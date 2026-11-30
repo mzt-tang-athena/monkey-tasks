@@ -620,7 +620,14 @@ The feature queue:
 
 - 0088 the journal tab, built with 0089 and 0090 in PR #143
 - 0091 reference notes on a task
-- 0092 optional quests and evergreen tasks, a discovery
+- 0092 optional quests and evergreen tasks, decided. Quests and
+  evergreens become kinds of note, and work notes move to `Dock/`.
+  The build waits on `20261124-deed-vault-tidy` and contracts ticket
+  `20261130-work-kinds`. Then it runs `20261130-app-reads-work-kinds`,
+  `20261130-vault-moves-to-dock`, `20261130-planner-quests` and
+  `20261130-planner-evergreens`. Contracts ticket
+  `20261130-repeats-move-to-series` gates
+  `20261130-app-repeats-on-series`
 - 0093 the task editor rebuild, shipped in #155. The phone pass for
   keyboard insets and Android back remains
 - 0095 the Inbox Notes tab, shipped in #164. The phone pass for

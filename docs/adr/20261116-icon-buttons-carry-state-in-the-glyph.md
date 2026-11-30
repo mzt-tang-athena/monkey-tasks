@@ -56,3 +56,19 @@ state need one, and the icon set grows a pair at a time. A filled glyph
 that also needs a color change is two props, so a caller can get one
 wrong. The gallery shows both states next to each other to keep that
 visible in review.
+
+## Amendment 2026-11-30: optional items draw as an outline
+
+ADR `20261124-optional-quests-and-evergreens` adds one state: an item
+the operator may skip. Quests and evergreens are optional. Tasks and
+deeds are commitments. The rule follows the glyph's: an outline means
+optional, and a fill means owed.
+
+- A chip or pill draws a dashed `inkMuted` hairline and no fill.
+- Its text is `inkMuted` too. That token passes 4.5 to 1 in all four
+  palettes per `theme-contrast.test.ts`. `inkFaint` would not: it
+  is the disabled token, under 4.5 to 1 in every palette.
+- Where an owed item draws a bar or a dot, an optional one draws a
+  hollow `inkMuted` ring.
+
+No opacity and no blur. Faded text would break the contrast rule.
