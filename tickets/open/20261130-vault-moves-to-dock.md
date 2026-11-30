@@ -16,8 +16,9 @@ deeds, quests, series and list notes in one `Dock/` folder.
 1. The app reads and writes `Dock/`. It still reads the old folders
    until the move lands, so no note vanishes during the move.
 2. Capture and every new note write into `Dock/`.
-3. List each note to move and get the operator's yes, per ticket
-   0094's rule. On 2026-11-30 that was 15 tasks, 61 deeds and 1
+3. List each note to move and get the operator's yes, as the deed
+   tidy does. No property changes, so ticket 0094's rule against
+   bulk rewrites holds. On 2026-11-30 that was 15 tasks, 61 deeds and 1
    list note. The 11 status-less deeds leave first, through the
    deed tidy.
 4. Move the files. Change no property: every note already carries

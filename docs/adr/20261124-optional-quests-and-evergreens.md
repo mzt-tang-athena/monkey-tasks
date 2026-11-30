@@ -35,11 +35,13 @@ where it shows. Tasks and deeds are commitments. Quests and evergreens
 are optional.
 
 - **Never late.** An optional item never goes overdue. It never
-  sits in Overdue or Past, and it rings only for its `reminders`.
+  sits in Overdue or Past. Its `due` never rings, even with a time.
+  Only its `reminders` ring.
 - **A quest tick means "I went".** The tick completes that day's
   quest. On a repeat, a tick on day D first writes `due: D`, then
-  spawns the next one after D. Phase 2 of the contracts ADR replaces
-  that step.
+  spawns the next one after D. The next note keeps
+  `kind: "[[quests]]"`. Phase 2 of the contracts ADR replaces that
+  step.
 - **An evergreen drop writes a dated task.** A drag onto a day
   leaves the evergreen alone. It writes `<name> <date>.md`, an owed
   task with `series: "[[<evergreen>]]"`. Completing or deleting
@@ -54,13 +56,20 @@ are optional.
   by the date. `+N` counts owed tasks only.
 - **Month.** A cell shows one filled dot for owed tasks and one
   hollow ring for quests, at most. It never shows a count. Its
-  accessible name counts them apart. A picked day lists owed tasks, then an Optional
-  group. The month list leaves quests out.
+  accessible name counts them apart. Before you pick a day, the
+  list under the grid leaves quests out. A picked day lists owed
+  tasks, then an Optional group.
 - **Evergreen strip.** The planner shows the evergreens in a strip
-  under its head row. Add from the strip makes an evergreen.
+  under its head row. A tap on one opens it in the task editor. Add
+  from the strip makes an evergreen: `kind: "[[series]]"` with
+  `makes: "[[tasks]]"` and no rule.
 - **Kind in the editor.** The task editor gains a **Kind** chip. It
   opens a picker like Status: Task, Deed, Quest and Evergreen. A
-  switch drops the fields that the new kind cannot hold.
+  switch drops the fields that the new kind cannot hold, and writes
+  what it needs. Deed writes `status: "[[backlog]]"`, as capture on
+  Board does. Quest needs a date: with none, the Due picker opens,
+  and a cancel keeps the old kind. Evergreen writes
+  `makes: "[[tasks]]"` and drops the date.
 - **Switches in Settings.** A Planner section, next to Built-in
   lists, switches quests and evergreens. Both start on.
   `lib/settings.ts` keeps them as `showQuests` and `showEvergreens`.

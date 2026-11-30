@@ -13,7 +13,9 @@ Waits for contracts ticket `20261130-repeats-move-to-series`. That
 ticket decides how a series stores reminders and when a dated note
 gets written.
 
-A repeat becomes a series note with a rule. Each dated occurrence
+A repeat becomes a series note with a rule and a `makes`:
+`[[tasks]]` for a repeating task, `[[quests]]` for a repeating
+quest. Each dated occurrence
 links to it with `series`. The planner draws the coming occurrences
 from the series rule. The `recurrence previous` chain retires.
 

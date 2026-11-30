@@ -69,7 +69,7 @@ below replaced it.
 We seeded six weekly quests and three evergreens as plain task
 notes in the web preview. The before shots show the problem:
 
-- Day: the eight quests fall into Overdue, in red.
+- Day: the quests fall into Overdue, in red.
 - Week: quests take the two chip slots. Thursday reads `+4`.
 - Month: every quest day gets the owed-task dot.
 - A drag of `Read a novel` onto Saturday writes
@@ -120,6 +120,9 @@ B is the cleanest model and the most code: every task feature
 would need a twin.
 
 ### Answers to the five questions
+
+These were the discovery's answers. Where they differ from the
+Decisions section below, the Decisions win.
 
 **1. Data.** Shape A. A quest carries `due`, `recurrence` and
 `list` as any task does. It carries no duration, cost or area.
@@ -229,9 +232,10 @@ source of truth. The contracts ADR says why both lost.
 
 ### Build order
 
-The contracts change lands first, then the app.
+The deed tidy and the contracts change land first, then the app.
 
-1. contracts `20261130-work-kinds`: the four kinds and `Dock/`.
+1. `20261124-deed-vault-tidy` moves the 11 status-less deeds out,
+   then contracts `20261130-work-kinds` adds the four kinds.
 2. `20261130-app-reads-work-kinds`: one rules table per kind.
 3. `20261130-vault-moves-to-dock`: the one-time move.
 4. `20261130-planner-quests`: quests, the mark, Today, Settings

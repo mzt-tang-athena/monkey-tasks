@@ -64,9 +64,10 @@ the operator may skip. Quests and evergreens are optional. Tasks and
 deeds are commitments. The rule follows the glyph's: an outline means
 optional, and a fill means owed.
 
-- A chip or pill draws a dashed `inkFaint` hairline and no fill.
-- Its text is `inkMuted`, which passes 4.5 to 1 in all four palettes
-  per `theme-contrast.test.ts`.
+- A chip or pill draws a dashed `inkMuted` hairline and no fill.
+- Its text is `inkMuted` too. That token passes 4.5 to 1 in all four
+  palettes per `theme-contrast.test.ts`. `inkFaint` would not: it
+  is the disabled token, at about 2 to 1 on paper.
 - Where an owed item draws a bar or a dot, an optional one draws a
   hollow `inkMuted` ring.
 
