@@ -25,7 +25,8 @@ with `- ` bullets under it.
 
 **Tap to write.** A tap on the blank rules below the last block raises
 the keyboard. The caret sits on a new bottom line. The first empty rule
-shows a faint "Tap to write" hint.
+shows a faint "Tap to write" hint. On a day with no blocks, that hint
+replaces "Nothing written yet today."
 
 **One time per writing session.** The rail shows the live clock in the
 accent color until you type. Your first keystroke fixes the time.
@@ -57,8 +58,9 @@ Obsidian changed the note since the app read it, the write stops. The
 page reads the note again, and your text stays for a retry.
 
 **`@` finds a reference.** Type `@oat` and a list of `References/`
-notes shows above the keyboard. It matches on the note's name and
-shows five at most. A pick replaces `@oat` with `[[oatmeal]]`. With no
+notes shows above the keyboard. It reuses the reference search that
+ships today, so it matches names and ingredients, and it shows five
+at most. A pick replaces `@oat` with `[[oatmeal]]`. With no
 match, the text stays as typed. The list never creates a note. A tap
 on a link still opens the reference sheet.
 
@@ -70,10 +72,12 @@ so "a banana" counts only once a banana note exists. The food
 check runs at save time. Changing a reference later leaves old lines
 as they are.
 
-A reference counts as food when its `types` holds `[[foods]]`. The
-contract names `types` as the field for what sort a reference is. The
-sample vault uses `kind: "[[foods]]"` instead, which the contract does
-not know. The build checks the real vault before it fixes this rule.
+Which property marks a food reference is still open. We first wrote
+`types` holding `[[foods]]`, but no note in the vault has it. On
+2026-11-30 the vault held 14 references: 13 recipes and 1 book. Each
+recipe has `types` holding `[[recipes]]` and a `food types` field. A
+plain food such as a banana is not a recipe, so the two candidates
+differ. The operator picks one before the `@` build.
 
 `Ate:` goes away for new lines. Old lines keep their `Ate` label, and
 their `#food` still counts.
@@ -91,9 +95,12 @@ in Obsidian may hold only a date. Those sit in one "Done today" group
 under the day's title. A tap on a done task opens it in the task
 editor. An untick removes it from the page.
 
-**Two smaller choices, made without the operator.** A session that
-runs past midnight stays in the day it started. A tap on a blank rule
-while you write moves the caret to the bottom line.
+**Smaller choices, made without the operator.** A session that runs
+past midnight stays in the day it started. A tap on a blank rule while
+you write moves the caret to the bottom line. A bare `@` lists
+references by name, five at most, before you type a letter. The `@`
+that Add types counts as no typing. The time waits for the first letter
+after it. A session holding only that `@` writes nothing.
 
 We rejected these options:
 
@@ -131,6 +138,7 @@ making its note first, in Obsidian for now. The Journal now reads task
 notes, so it no longer stands apart from the task store. The done log
 shows only in the app, because the daily note holds no copy.
 
-This supersedes the composer sheet, the Food chip, the `Ate:` prefix
-and the add-only rule in ADR 20261112-journal-format. That record gets
+This supersedes parts of ADR 20261112-journal-format. The composer
+sheet, the Food chip, the `Ate:` prefix and the add-only rule go. The
+journal also stops standing apart from task state. That record gets
 an amendment pointing here.

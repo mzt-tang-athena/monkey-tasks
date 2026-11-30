@@ -19,8 +19,12 @@ reads today's ticked tasks live. It writes nothing to the daily note.
 - A tap on a done row opens the task editor.
 - An untick removes the row.
 
-Say how a recurring task's tick shows, since it may not keep
-`completed`.
+Every tick writes `completed` with a time, recurring ones too. A
+recurring task's note name can carry another day, as in
+`Medication taken 2026-11-28.md`. Place each row by its `completed`
+time, never by the name.
+
+Update README's Journal section: the journal now reads task notes.
 
 ## Acceptance
 
