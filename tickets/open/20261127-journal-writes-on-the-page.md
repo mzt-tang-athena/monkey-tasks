@@ -21,7 +21,8 @@ Build the writing half of ADR `20261127-journal-tap-to-write`.
 - The sheet, the Food chip and the bar's sheet clock go away.
 - On a day with no blocks, "Tap to write" replaces "Nothing written
   yet today." Update `e2e/specs/journal.spec.ts` to match.
-- Update README's Journal section: the app now rewrites lines.
+- Update README: the Journal section and the tab summary line both
+  say the app appends. It now rewrites lines.
 
 `planAppend` grows into a line edit plan. Test every edit rule as pure
 functions in `lib/journal/format.ts` first.

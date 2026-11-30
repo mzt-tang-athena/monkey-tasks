@@ -13,7 +13,7 @@ Build the reference half of ADR `20261127-journal-tap-to-write`.
 
 - `@` plus letters lists matching `References/` notes, five at most.
   Reuse `lib/references/search.ts`, so ingredients match too.
-- A bare `@` lists references by name. Today the search returns
+- A bare `@` lists references in name order. Today the search returns
   nothing for an empty query, so that case is new.
 - A pick writes `[[name]]` in place of the typed text.
 - No match keeps the text. The list never creates a note.

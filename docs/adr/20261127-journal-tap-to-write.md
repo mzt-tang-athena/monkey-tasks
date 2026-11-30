@@ -64,18 +64,18 @@ at most. A pick replaces `@oat` with `[[oatmeal]]`. With no
 match, the text stays as typed. The list never creates a note. A tap
 on a link still opens the reference sheet.
 
-**Food comes from the reference.** A line that links a food reference
-is food. You type no marker. On save the app adds `#food` to the line
-when the line lacks it, so Obsidian search finds it too. The parser and the
+**Food comes from the reference.** A line that links a food reference is
+food. You type no marker. On save the app adds `#food` to the line when
+the line lacks it, so Obsidian search finds it too. The parser and the
 header count still read `#food`. A line with no food link is not food,
-so "a banana" counts only once a banana note exists. The food
-check runs at save time. Changing a reference later leaves old lines
-as they are.
+so "a banana" counts only once a banana note exists. The food check runs
+at save time. Changing a reference later leaves old lines as they are.
 
 Which property marks a food reference is still open. We first wrote
 `types` holding `[[foods]]`, but no note in the vault has it. On
 2026-11-30 the vault held 14 references: 13 recipes and 1 book. Each
-recipe has `types` holding `[[recipes]]` and a `food types` field. A
+recipe has `types` holding `[[recipes]]` and a `food types` field,
+though oatmeal's field is empty. A
 plain food such as a banana is not a recipe, so the two candidates
 differ. The operator picks one before the `@` build.
 
@@ -98,7 +98,7 @@ editor. An untick removes it from the page.
 **Smaller choices, made without the operator.** A session that runs
 past midnight stays in the day it started. A tap on a blank rule while
 you write moves the caret to the bottom line. A bare `@` lists
-references by name, five at most, before you type a letter. The `@`
+references in name order, five at most, before you type a letter. The `@`
 that Add types counts as no typing. The time waits for the first letter
 after it. A session holding only that `@` writes nothing.
 
@@ -140,5 +140,6 @@ shows only in the app, because the daily note holds no copy.
 
 This supersedes parts of ADR 20261112-journal-format. The composer
 sheet, the Food chip, the `Ate:` prefix and the add-only rule go. The
-journal also stops standing apart from task state. That record gets
-an amendment pointing here.
+journal also stops standing apart from task state. That record
+carries an amendment pointing here. One point stays open: the
+property that marks a food reference.
