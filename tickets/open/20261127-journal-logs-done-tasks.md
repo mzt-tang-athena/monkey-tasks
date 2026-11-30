@@ -24,6 +24,9 @@ recurring task's note name can carry another day, as in
 `Medication taken 2026-11-28.md`. Place each row by its `completed`
 time, never by the name.
 
+Decide how the page reads ticked tasks: through the task store or a
+query of its own. Record the pick in the ADR as a dated amendment.
+
 Update README's Journal section: the journal now reads task notes.
 
 ## Acceptance

@@ -75,9 +75,9 @@ Which property marks a food reference is still open. We first wrote
 `types` holding `[[foods]]`, but no note in the vault has it. On
 2026-11-30 the vault held 14 references: 13 recipes and 1 book. Each
 recipe has `types` holding `[[recipes]]` and a `food types` field,
-though oatmeal's field is empty. A
-plain food such as a banana is not a recipe, so the two candidates
-differ. The operator picks one before the `@` build.
+though oatmeal's field is empty. A plain food such as a banana is not a
+recipe, so the two candidates differ. The operator picks one before the
+`@` build.
 
 `Ate:` goes away for new lines. Old lines keep their `Ate` label, and
 their `#food` still counts.
