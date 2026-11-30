@@ -1,7 +1,7 @@
-# A flag on the task note marks quests and evergreens
+# Quests and evergreens are optional kinds in the planner
 
-- **Status:** proposed
-- **Date:** 2026-11-24
+- **Status:** accepted
+- **Date:** 2026-11-24, accepted 2026-11-30
 
 ## Context
 
@@ -16,44 +16,84 @@ Quests went overdue, filled the week's chip slots, and dotted
 every month cell. A drag of an evergreen onto a day wrote a due
 date onto it. It then left the pool after one use.
 
-The vault is data with a schema contract. A new property or a
-new kind changes `contracts/packages/schemas` first. Ticket 0092
-holds the findings, the mockups and the open questions.
+Release 1.4 added a Today list, a Board for deeds, and a Built-in
+lists section in Settings. Ticket 0092 holds the findings, the
+mockups and the design session. This record held the discovery's
+proposal, an `optional` flag on the task. The operator settled a
+different shape on 2026-11-29 and 2026-11-30.
 
 ## Decision
 
-We propose one boolean property, `optional`, on a task note. A
-quest is an optional note with a `due`. An evergreen is an
-optional note with no `due`. An optional note never goes overdue
-and never rings unless it has `reminders`. It draws as an
-outline, where an owed task draws filled.
+Quests and evergreens are their own kinds of note. Contracts ADR
+`20261130-work-notes-name-their-kind` defines them. A quest is
+`kind: "[[quests]]"` with a `due`. An evergreen is
+`kind: "[[series]]"` with no rule, and it makes tasks.
 
-A drag of an evergreen onto a day leaves the evergreen alone. It
-creates a new owed note for that day, named as ADR 0027 names an
-occurrence, with `From [[<evergreen>]]` in its body.
+The app reads the kind, never a mix of fields. One table holds the
+rules for each kind: whether the operator owes it, how it ends, and
+where it shows. Tasks and deeds are commitments. Quests and evergreens
+are optional.
 
-We considered two other shapes:
+- **Never late.** An optional item never goes overdue. It never
+  sits in Overdue or Past, and it rings only for its `reminders`.
+- **A quest tick means "I went".** The tick completes that day's
+  quest. On a repeat, a tick on day D first writes `due: D`, then
+  spawns the next one after D. Phase 2 of the contracts ADR replaces
+  that step.
+- **An evergreen drop writes a dated task.** A drag onto a day
+  leaves the evergreen alone. It writes `<name> <date>.md`, an owed
+  task with `series: "[[<evergreen>]]"`. Completing or deleting
+  the evergreen in the editor retires it.
+- **The outline mark.** An optional item draws as an outline. An
+  owed item draws filled. The glyph ADR carries the amendment.
+- **Today.** Today's quests sit in an Optional group under today's
+  tasks. Evergreens have no date, so Today never shows them. A
+  dated task from a drop shows like any other task.
+- **Week.** Owed tasks take the two chip slots first. A quest fills
+  a free slot, in time order. Without one, it leaves a hollow ring
+  by the date. `+N` counts owed tasks only.
+- **Month.** A cell shows one filled dot for owed tasks and one
+  hollow ring for quests, at most. It never shows a count. Its
+  accessible name counts them apart. A picked day lists owed tasks, then an Optional
+  group. The month list leaves quests out.
+- **Evergreen strip.** The planner shows the evergreens in a strip
+  under its head row. Add from the strip makes an evergreen.
+- **Kind in the editor.** The task editor gains a **Kind** chip. It
+  opens a picker like Status: Task, Deed, Quest and Evergreen. A
+  switch drops the fields that the new kind cannot hold.
+- **Switches in Settings.** A Planner section, next to Built-in
+  lists, switches quests and evergreens. Both start on.
+  `lib/settings.ts` keeps them as `showQuests` and `showEvergreens`.
+- **Off the Lists screen.** Quests and evergreens stay off Main and
+  the list tabs, as deeds do. A built-in tab can come later.
 
-- New kinds, `[[quests]]` and `[[evergreens]]`, in a new folder.
-  The model is cleaner, but every task feature would need a twin.
-- Two named lists, `Quests` and `Evergreen`, with no schema
-  change. It costs least, but the meaning hangs on a list name,
-  and a quest could not sit in another list.
+### Options we rejected
+
+- **An `optional` flag on the task.** This was the discovery's
+  proposal. Each role marked by a field is one more check that must
+  agree with `status`. The contracts ADR lists its other options.
+- **Writing `due` onto the evergreen.** The evergreen leaves the
+  pool after one use. That is the bug in the before shots.
+- **No tick on a quest.** A quest would only fade after its day.
+  The operator wants a record of going.
+- **Low opacity and blur.** Faded text breaks the contrast rule from
+  ticket 0082. Android has no cheap backdrop blur.
+- **Switches in the planner's head row.** A compass and a plant icon
+  crowd the row at 360pt. The operator prefers Settings.
+- **Quests hidden by default.** The planner is where the operator
+  sees what they could join.
 
 ## Consequences
 
-The contract grows by one property. The editor, capture, drag
-and recurrence code serve optional notes as they are. The Lists
-screen shows optional notes in their list, without the overdue
-mark.
+The Kind chip becomes the way to make a deed. A Status field shows
+only on a deed.
 
-The tick path changes for optional recurring notes. A skipped
-quest keeps an old `due`, so a tick first moves `due` to the day
-ticked, then spawns the next occurrence.
+Each evergreen drop adds a note to the vault. That is the price of a
+history: Obsidian backlinks on the evergreen list each dated task.
 
-Each evergreen drop adds a note to the vault. That is the price
-of a history: Obsidian backlinks on the evergreen list each dated
-note it spawned.
+The repeat tick for quests changes twice. Phase 1 moves `due` to the
+day ticked. Phase 2 moves repeats onto series notes. It decides when
+a dated note gets written, so a skipped quest can leave none.
 
-The status stays proposed until the operator picks a shape in
-ticket 0092.
+The build waits for the contracts schema. The child tickets of 0092
+list the order.

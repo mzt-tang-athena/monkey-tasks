@@ -61,7 +61,8 @@ build.
 ## Findings
 
 Discovery run on 2026-11-24. No app code changed. The proposal
-is ADR `20261124-optional-quests-and-evergreens`, status proposed.
+was ADR `20261124-optional-quests-and-evergreens`. The decisions
+below replaced it.
 
 ### What the app does today
 
@@ -201,30 +202,57 @@ the quest marks drawn on top. Budget palette, 412 by 915.
 The journeys that paint them, and the raw evidence, are in
 `~/code/monkey-tasks/worktrees/evidence-quests/`.
 
-### For the operator
+### Decisions
 
-- Shape: A flag, B kinds, or C lists?
-- Evergreen drop: a new dated note, or set `due` on it?
-- Quest tick: keep "I went", or no tick at all?
-- Mark: outline for available, no opacity or blur?
-- Toggles: head row icons, or the Settings screen?
-- Default: quests shown, or hidden until switched on?
+The operator settled the design with an agent on 2026-11-29 and
+2026-11-30. Contracts ADR `20261130-work-notes-name-their-kind`, in
+contracts#30, holds the data model. ADR
+`20261124-optional-quests-and-evergreens` holds the app behavior.
 
-Recommendation: shape A, a new dated note per drop, a tick that
-means "I went", and the outline mark. Then split the build into
-the contract field, the planner marks, the toggles, and the
-evergreen strip with its drop.
+| Question | Decision |
+|---|---|
+| Shape | Explicit kinds, not a flag |
+| Quest | `kind: "[[quests]]"` with a `due` |
+| Evergreen | `kind: "[[series]]"` with no rule |
+| Evergreen drop | A dated task that links its series |
+| Quest tick | "I went" |
+| Mark | An outline, no opacity or blur |
+| Switches | A Planner section in Settings |
+| Default | Both shown |
+| Today | An Optional group, never in Past |
+| Lists screen | Quests and evergreens stay off it |
+| Editor | A Kind chip with a picker |
+| Folder | One `Dock/` for work and list notes |
+
+The session also weighed a SQLite index and a database as the
+source of truth. The contracts ADR says why both lost.
+
+### Build order
+
+The contracts change lands first, then the app.
+
+1. contracts `20261130-work-kinds`: the four kinds and `Dock/`.
+2. `20261130-app-reads-work-kinds`: one rules table per kind.
+3. `20261130-vault-moves-to-dock`: the one-time move.
+4. `20261130-planner-quests`: quests, the mark, Today, Settings
+   and the Kind chip.
+5. `20261130-planner-evergreens`: the strip and the drop.
+6. contracts `20261130-repeats-move-to-series`, then
+   `20261130-app-repeats-on-series`.
 
 ## Acceptance
 
-- [ ] This ticket carries the agreed data shape and its ADR.
+- [x] This ticket carries the agreed data shape and its ADR.
 - [x] Two or three mockups show a quest in the week and in the month,
       along with the toggles. They also show an evergreen item dragged
       into a day.
-- [ ] The operator picks a direction.
-- [ ] Split the build into child tickets, or drop the idea.
+- [x] The operator picks a direction.
+- [x] Split the build into child tickets, or drop the idea.
       No app code ships from this ticket.
 
 ## Outcome
 
-(filled in before moving to done/)
+The operator chose to build. Quests and evergreens become kinds of
+note, and every work note moves to one `Dock/` folder. Five child
+tickets here and two in contracts hold the build. The mockups still
+show the head-row switches, which moved to Settings in the session.
