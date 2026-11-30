@@ -217,9 +217,9 @@ contracts#30, holds the data model. ADR
 | Shape | Explicit kinds, not a flag |
 | Quest | `kind: "[[quests]]"` with a `due` |
 | Evergreen | `kind: "[[series]]"` with no rule |
-| Evergreen drop | A dated task that links its series |
+| Evergreen drop | A dated task with a `series` property |
 | Quest tick | "I went" |
-| Mark | An outline, no opacity or blur |
+| Mark | A dashed `inkMuted` outline, no fill |
 | Switches | A Planner section in Settings |
 | Default | Both shown |
 | Today | An Optional group, never in Past |

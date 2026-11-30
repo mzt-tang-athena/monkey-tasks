@@ -22,7 +22,8 @@ strip and the drop.
   does not change. Reuse the occurrence naming from ADR 0027.
 - Add from the strip makes an evergreen, with `makes: "[[tasks]]"`.
 - The Kind chip gains Evergreen. A switch to it writes
-  `kind: "[[series]]"` and `makes: "[[tasks]]"`, and drops the date.
+  `kind: "[[series]]"` and `makes: "[[tasks]]"`, and drops the date
+  and any repeat rule.
 - Completing or deleting the evergreen in the editor retires it.
 - Settings: an Evergreens switch beside Quests, on by default,
   kept as `showEvergreens`.
@@ -35,7 +36,9 @@ strip and the drop.
 - [ ] Each dated task links its evergreen with `series`.
 - [ ] The Evergreens switch hides the strip, and it persists.
 - [ ] The strip fits the planner at 360pt wide.
-- [ ] Completing an evergreen in the editor removes it from the strip.
+- [ ] Completing or deleting an evergreen in the editor removes it
+      from the strip.
+- [ ] A repeating task switched to Evergreen loses its rule.
 - [ ] A new evergreen passes `vault-check`.
 
 ## Outcome

@@ -69,7 +69,7 @@ are optional.
   what it needs. Deed writes `status: "[[backlog]]"`, as capture on
   Board does. Quest needs a date: with none, the Due picker opens,
   and a cancel keeps the old kind. Evergreen writes
-  `makes: "[[tasks]]"` and drops the date.
+  `makes: "[[tasks]]"`, and drops the date and any repeat rule.
 - **Switches in Settings.** A Planner section, next to Built-in
   lists, switches quests and evergreens. Both start on.
   `lib/settings.ts` keeps them as `showQuests` and `showEvergreens`.

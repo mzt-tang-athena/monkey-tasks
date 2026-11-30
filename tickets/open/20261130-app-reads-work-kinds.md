@@ -13,8 +13,8 @@ Waits for contracts ticket `20261130-work-kinds` and its major
 release. Parent: ticket 0092. Data model: contracts ADR
 `20261130-work-notes-name-their-kind`.
 
-Today about 20 non-test files read `status`, and about 8 test it
-against null to spot a deed. Replace every guess with the note's
+Today about 13 non-test files read a note's `status`, and about 7
+use it to spot a deed. Replace every guess with the note's
 `kind`, read through one table of rules per kind:
 
 - `owed`: tasks and deeds yes, quests and series no.
