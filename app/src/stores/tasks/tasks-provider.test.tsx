@@ -39,7 +39,13 @@ const deletes: string[] = [];
 
 vi.mock("react-native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-native")>()),
-  Platform: { OS: "android" },
+  Platform: {
+    get OS() {
+      return "android";
+    },
+    select: (options: Record<string, unknown>) =>
+      options.android ?? options.default,
+  },
   AppState: {
     addEventListener: () => ({ remove: () => undefined }),
   },
@@ -59,6 +65,21 @@ vi.mock("./load-vault", async (importOriginal) => {
   };
 });
 
+// The row cache lives in app files, which a node test has none of. It
+// is held here instead, and the tests read what the store wrote.
+const cacheStore = vi.hoisted(() => ({
+  rows: null as unknown as CachedRows | null,
+  cleared: 0,
+}));
+vi.mock("./row-cache", () => ({
+  readCachedRows: () => cacheStore.rows,
+  clearCachedRows: () => {
+    cacheStore.cleared += 1;
+  },
+  MAX_CACHED_ROWS: 200,
+}));
+
+
 // The alarm code runs for real on a fake OS that keeps a list of the
 // alarms it holds.
 const os = vi.hoisted(() => ({ alarms: new Map<string, AlertRing>() }));
@@ -75,7 +96,7 @@ vi.mock("@/lib/notifications", () => ({
   listScheduledDetailed: async () =>
     [...os.alarms.values()].map((ring) => ({
       id: ring.id,
-      data: { uri: ring.uri, base: ring.base, step: ring.step, weight: ring.weight },
+      data: { uri: ring.uri, base: ring.base, weight: ring.weight },
     })),
   listDeliveredDetailed: async () => [],
   dismissDelivered: async () => undefined,
@@ -94,6 +115,7 @@ import { VaultProvider } from "@/lib/vault/vault-provider";
 import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
 import { todayIso } from "@/utils/dates";
 import { TasksProvider } from "./tasks-provider";
+import type { CachedRows } from "./row-cache";
 import type { TaskListData } from "./query";
 import type { TaskItem } from "@/types/task";
 import { spawnContent } from "./spawn";
@@ -324,7 +346,7 @@ function spawnOf(body = "\nWater.\n"): string {
       recurrence: "FREQ=WEEKLY",
       list: null,
       reminders: [],
-      alertWeight: "harsh",
+      alertWeight: "quiet",
       body,
     },
     "2026-10-24",
@@ -354,6 +376,8 @@ beforeEach(() => {
   os.alarms.clear();
   latest = null;
   queryClient = null;
+  cacheStore.rows = null;
+  cacheStore.cleared = 0;
 });
 
 describe("TasksProvider", () => {
@@ -703,9 +727,7 @@ describe("delete and Undo", () => {
     });
     await flush();
     const ringing = () =>
-      [...os.alarms.values()]
-        .filter((ring) => ring.step === 0)
-        .map((ring) => ring.base);
+      [...os.alarms.values()].map((ring) => ring.base);
     expect(ringing()).toEqual([new Date(2099, 0, 2, 9, 0).getTime()]);
 
     let deleted: Awaited<ReturnType<StoreSnapshot["remove"]>> | undefined;
@@ -1255,5 +1277,242 @@ describe("recurring completion", () => {
     expect(notice.message).toBe(
       "1 of 3 completed tasks stayed: its note is missing or unreadable",
     );
+  });
+});
+
+describe("deeds", () => {
+  const DEED_TEXT = [
+    "---",
+    'kind: "[[deeds]]"',
+    'status: "[[active]]"',
+    "created: 2026-09-12",
+    "due: 2026-10-28",
+    'parent deed: "[[Garden]]"',
+    "categories:",
+    '  - "[[digital]]"',
+    "types:",
+    '  - "[[project]]"',
+    'after: "[[Order things]]"',
+    "---",
+    "",
+    "Water the beds.",
+    "",
+  ].join("\n");
+
+  /** A deed note with no status: a reference note until the vault tidy. */
+  const REFERENCE_TEXT = [
+    "---",
+    'kind: "[[deeds]]"',
+    'parent deed: "[[Garden]]"',
+    "---",
+    "",
+    "Ideas that wait.",
+    "",
+  ].join("\n");
+
+  const DEED = "Deeds/Water the beds.md";
+
+  async function mountDeeds(): Promise<void> {
+    await mount({
+      "Tasks/Call.md": CALL_TEXT,
+      "Deeds/Water the beds.md": DEED_TEXT,
+      "Deeds/Brainstorm.md": REFERENCE_TEXT,
+    });
+  }
+
+  it("keeps a deed with no status out of the rows", async () => {
+    await mountDeeds();
+
+    expect(store().tasks.map((task) => task.name)).toEqual([
+      "Call",
+      "Water the beds",
+    ]);
+    expect(byName("Water the beds").folder).toBe("deeds");
+    expect(byName("Water the beds").data?.status).toBe("[[active]]");
+  });
+
+  it("ticks a deed done, then reopens it as active", async () => {
+    await mountDeeds();
+    const deed = byName("Water the beds");
+
+    await act(async () => {
+      await store().toggle(deed);
+    });
+    await flush();
+
+    const done = vault.hooks.read(DEED) as string;
+    expect(done).toContain('status: "[[done]]"');
+    expect(done).toMatch(/^completed: /m);
+    expect(byName("Water the beds").data?.status).toBe("[[done]]");
+
+    await act(async () => {
+      await store().toggle(byName("Water the beds"));
+    });
+    await flush();
+
+    const reopened = vault.hooks.read(DEED) as string;
+    expect(reopened).toContain('status: "[[active]]"');
+    expect(reopened).not.toContain("completed:");
+  });
+
+  it("reopens a someday deed as active, not backlog", async () => {
+    await mount({
+      [DEED]: DEED_TEXT.replace("[[active]]", "[[someday]]"),
+    });
+
+    await act(async () => {
+      await store().toggle(byName("Water the beds"));
+    });
+    await flush();
+    expect(vault.hooks.read(DEED)).toContain('status: "[[done]]"');
+
+    await act(async () => {
+      await store().toggle(byName("Water the beds"));
+    });
+    await flush();
+
+    const reopened = vault.hooks.read(DEED) as string;
+    expect(reopened).toContain('status: "[[active]]"');
+    expect(reopened).not.toContain("someday");
+    expect(reopened).not.toContain("backlog");
+  });
+
+  it("shows the reopened deed as active before the write lands", async () => {
+    await mountDeeds();
+    await act(async () => {
+      await store().toggle(byName("Water the beds"));
+    });
+    await flush();
+    holdWrites = true;
+
+    await act(async () => {
+      void store().toggle(byName("Water the beds"));
+    });
+    await flush();
+
+    expect(byName("Water the beds").data?.status).toBe("[[active]]");
+    expect(byName("Water the beds").data?.completed).toBeUndefined();
+
+    await release();
+  });
+
+  it("reopens a plain task without giving it a status", async () => {
+    await mountDeeds();
+
+    await act(async () => {
+      await store().toggle(byName("Call"));
+    });
+    await flush();
+    await act(async () => {
+      await store().toggle(byName("Call"));
+    });
+    await flush();
+
+    const reopened = vault.hooks.read("Tasks/Call.md") as string;
+    expect(reopened).not.toContain("status:");
+    expect(reopened).not.toContain("completed:");
+  });
+
+  it("writes the task kind on a deed edit and keeps every other property", async () => {
+    await mountDeeds();
+    const deed = byName("Water the beds");
+
+    await act(async () => {
+      await store().edit(deed, {
+        name: "Water the beds",
+        due: "2026-10-28",
+        recurrence: null,
+        list: null,
+        reminders: [],
+        alertWeight: "harsh",
+        body: "Watered.\n",
+      });
+    });
+    await flush();
+
+    const written = vault.hooks.read(DEED) as string;
+    expect(failures()).toEqual([]);
+    expect(written).toContain('kind: "[[tasks]]"');
+    expect(written).toContain('parent deed: "[[Garden]]"');
+    expect(written).toContain('categories:\n  - "[[digital]]"');
+    expect(written).toContain('types:\n  - "[[project]]"');
+    expect(written).toContain('after: "[[Order things]]"');
+    expect(written).toContain("Watered.");
+    // The note keeps its place and its status.
+    expect(vault.hooks.read(DEED)).not.toBeNull();
+    expect(byName("Water the beds").data?.status).toBe("[[active]]");
+  });
+});
+describe("the cached first frame (ADR 20261126-a-cached-first-frame)", () => {
+  const cachedNote: TaskItem = {
+    id: `content://vault/Tasks/From last time.md`,
+    uri: `content://vault/Tasks/From last time.md`,
+    fileName: "From last time.md",
+    name: "From last time",
+    text: "",
+    data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
+    body: "",
+  };
+
+  function cachedRows(tab = "Main"): CachedRows {
+    return {
+      version: 1,
+      root: MEMORY_ROOT,
+      tasksDir: TASKS,
+      tab,
+      tasks: [cachedNote],
+      lists: [{ name: "Focus", uri: `${TASKS}/Lists/Focus.md` }],
+      brokenLists: [],
+    };
+  }
+
+  it("draws last session's rows while the read runs, and the read replaces them", async () => {
+    cacheStore.rows = cachedRows();
+    const gate = Promise.withResolvers<void>();
+    loadGate = gate.promise;
+
+    await mount();
+
+    // The read is still open, and the rows on screen are the cache's.
+    expect(store().status).toBe("ready");
+    expect(store().stale).toBe(true);
+    expect(store().tasks.map((task) => task.name)).toEqual(["From last time"]);
+
+    loadGate = null;
+    gate.resolve();
+    await flush();
+
+    // The read wins, in full: the cached row is gone from the store.
+    expect(store().stale).toBe(false);
+    expect(store().tasks.map((task) => task.name)).toEqual(["Call"]);
+  });
+
+  /** A vault whose Today tab has a row, so the write path keeps the cache. */
+  function dueVault(): VaultSeed {
+    return {
+      "Tasks/Due today.md": `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ndue: ${todayIso()}\n---\n\nBody.\n`,
+      "Tasks/Lists/Focus.md": FOCUS_TEXT,
+    };
+  }
+
+  it("drops rows from another grant instead of drawing them", async () => {
+    cacheStore.rows = { ...cachedRows(), root: "content://tree/another-vault" };
+
+    await mount(dueVault());
+    await flush();
+
+    expect(cacheStore.cleared).toBe(1);
+    // The vault's own row is what shows, never the cache's.
+    expect(store().tasks.map((task) => task.name)).toEqual(["Due today"]);
+    expect(store().stale).toBe(false);
+  });
+
+  it("drops rows when the Tasks folder has moved", async () => {
+    cacheStore.rows = { ...cachedRows(), tasksDir: `${MEMORY_ROOT}/Old Tasks` };
+
+    await mount(dueVault());
+    await flush();
+
+    expect(cacheStore.cleared).toBe(1);
   });
 });

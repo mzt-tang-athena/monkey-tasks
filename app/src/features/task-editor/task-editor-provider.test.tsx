@@ -41,6 +41,23 @@ vi.mock("@/stores/tasks/task-state", () => ({
   useStoreMeta: () => ({ lists: store.lists, status: "ready" }),
 }));
 
+vi.mock("@/stores/references/use-references", () => ({
+  useReferenceNotes: () => ({
+    notes: [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "---\ningredients:\n  - oats\n---\n\nRolled oats.\n",
+        body: "\nRolled oats.\n",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+      },
+    ],
+    error: null,
+  }),
+}));
+
 vi.mock("@/stores/tasks/mutations/use-edit-task", () => ({
   useEditTask: () => store.edit,
 }));
@@ -63,7 +80,7 @@ function task(overrides: Partial<TaskItem> = {}): TaskItem {
     fileName: "Call.md",
     name: "Call Mum",
     text: TEXT,
-    data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
+    data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "quiet" },
     body: "\nOld body.\n",
     ...overrides,
   };
@@ -138,7 +155,13 @@ describe("the task editor sheet", () => {
       "value",
       "Call Mum",
     );
-    for (const name of ["add due date", "add repeat", "add reminder", "edit note"]) {
+    for (const name of [
+      "add due date",
+      "add repeat",
+      "add reminder",
+      "link a reference",
+      "edit note",
+    ]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
     // No Save: every change is already written.
@@ -198,33 +221,31 @@ describe("the task editor sheet", () => {
     expect(written().due).toBeNull();
   });
 
-  it("shows the note's weight in the Alerts picker, then writes Quiet", async () => {
+  it("offers one Alarm switch, off for a normal reminder, and writes harsh", async () => {
     mount();
     openTask();
 
     fireEvent.click(screen.getByRole("button", { name: "add reminder" }));
-    const tab = (name: string) =>
-      screen.getByRole("tab", { name }).getAttribute("aria-selected");
-    expect(tab("Harsh")).toBe("true");
-    expect(tab("Quiet")).toBe("false");
+    const alarm = () => screen.getByRole("switch", { name: "alarm" });
+    expect(alarm().getAttribute("aria-checked")).toBe("false");
     expect(
-      screen.getByText("Harsh rings on the alarm stream. Quiet is silent."),
+      screen.getByText("Sounds an alarm and breaks Do Not Disturb."),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Quiet" }));
+    fireEvent.click(alarm());
 
     await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(1));
-    expect(written().alertWeight).toBe("quiet");
-    expect(tab("Quiet")).toBe("true");
+    expect(written().alertWeight).toBe("harsh");
+    expect(alarm().getAttribute("aria-checked")).toBe("true");
   });
 
-  it("opens a quiet task at Quiet, and says so on its Alerts tile", () => {
+  it("opens an alarm task with the switch on, and says so on its Alerts tile", () => {
     store.tasks = [
       task({
         data: {
           kind: "[[tasks]]",
           created: "2026-10-20",
-          "alert weight": "quiet",
+          "alert weight": "harsh",
           reminders: ["2026-10-28T09:00"],
         },
       }),
@@ -233,10 +254,10 @@ describe("the task editor sheet", () => {
     openTask();
 
     const tile = screen.getByRole("button", { name: "change alerts" });
-    expect(tile.textContent).toContain("Quiet");
+    expect(tile.textContent).toContain("Alarm");
     fireEvent.click(tile);
     expect(
-      screen.getByRole("tab", { name: "Quiet" }).getAttribute("aria-selected"),
+      screen.getByRole("switch", { name: "alarm" }).getAttribute("aria-checked"),
     ).toBe("true");
     expect(store.edit).not.toHaveBeenCalled();
   });
@@ -387,5 +408,44 @@ describe("the task editor sheet", () => {
 
     expect(store.edit).not.toHaveBeenCalled();
     expect(field).toHaveProperty("value", "Call Mum");
+  });
+
+  it("attaches a reference, previews it, then detaches it from its row", async () => {
+    mount();
+    openTask();
+
+    fireEvent.click(screen.getByRole("button", { name: "link a reference" }));
+    expect(screen.getByRole("dialog", { name: "Reference" })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Find a reference" }), {
+      target: { value: "oats" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "oatmeal, physical, recipes" }),
+    );
+
+    await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(1));
+    expect(written().body).toBe(
+      "\nOld body.\n\n## Reference\n\n[[oatmeal]]\n",
+    );
+
+    // The link is on the tile now, and a press on it reads the note.
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "open reference oatmeal" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Reference" })).toBeTruthy();
+    expect(screen.getByText("Rolled oats.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "done with the reference" }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "remove reference oatmeal" }),
+    );
+
+    await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
+    expect(written(1).body).toBe("\nOld body.\n");
+    expect(screen.queryByRole("button", { name: "open reference oatmeal" })).toBeNull();
   });
 });

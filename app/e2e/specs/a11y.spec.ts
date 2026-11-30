@@ -1,8 +1,8 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { months, supplements, tabs, tomorrow, undated } from "../data";
-import { expectAbove, press, row } from "../locators";
+import { board, months, supplements, tabs, tomorrow, undated } from "../data";
+import { expectAbove, press, row, openMain } from "../locators";
 import { smallTargets } from "../targets";
 import { rgb, setTheme } from "../theme";
 import { THEMES } from "../../src/theme/palettes";
@@ -21,6 +21,7 @@ import {
 
 async function openLists(page: Page) {
   await page.goto("/");
+  await openMain(page);
   await expect(row(page, undated.second)).toBeVisible();
 }
 
@@ -43,6 +44,19 @@ async function openPlanner(page: Page, mode: "day" | "week" | "month") {
 
 async function expectTargets(page: Page) {
   expect(await smallTargets(page)).toEqual([]);
+}
+
+/** The board seed, with the Board switched on through Settings. */
+async function openBoard(page: Page) {
+  await page.goto(`/?vault=${board.seed}`);
+  await expect(page.getByTestId("lists-toolbar")).toBeVisible();
+  await press(page, page.getByRole("button", { name: "list menu" }));
+  await press(page, page.getByRole("menuitem", { name: "Settings" }));
+  await press(page, page.getByRole("switch", { name: "Board" }));
+  await page.goBack();
+  await press(page, page.getByRole("tab", { name: board.tab, exact: true }));
+  await expect(page.getByTestId("board-header:active")).toBeVisible();
+  await expect(row(page, board.active.first)).toBeVisible();
 }
 
 /** The Journal tab at 360, on today's note. */
@@ -154,13 +168,13 @@ test.describe("states", () => {
 
     const group = page.getByRole("radiogroup", { name: "Sort list" });
     await expect(
-      group.getByRole("radio", { name: "Due date Soonest first", exact: true }),
-    ).toHaveAttribute("aria-checked", "true");
-    await expect(
       group.getByRole("radio", {
         name: "My order Drag rows to sort",
         exact: true,
       }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(
+      group.getByRole("radio", { name: "Due date Soonest first", exact: true }),
     ).toHaveAttribute("aria-checked", "false");
   });
 
@@ -296,6 +310,11 @@ test.describe("touch targets", () => {
     await expectTargets(page);
   });
 
+  test("the Board", async ({ page }) => {
+    await openBoard(page);
+    await expectTargets(page);
+  });
+
   test("the month cell reaches 44 by 44 at 360pt", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await openPlanner(page, "month");
@@ -328,8 +347,13 @@ test.describe("errors announce", () => {
     );
     await returnToTab(page);
 
+    // The neighbouring page's peek draws the same alert, so read the
+    // live one.
     await expect(
-      page.getByRole("alert").filter({ hasText: "Needs repair" }),
+      page
+        .getByTestId("pager-live")
+        .getByRole("alert")
+        .filter({ hasText: "Needs repair" }),
     ).toBeVisible();
   });
 
@@ -513,6 +537,11 @@ test.describe("axe", () => {
     await scan(page, "lists");
   });
 
+  test("the Board", async ({ page }) => {
+    await openBoard(page);
+    await scan(page, "board");
+  });
+
   test("Planner in day mode", async ({ page }) => {
     await openPlanner(page, "day");
     await scan(page, "planner day");
@@ -545,6 +574,40 @@ test.describe("axe", () => {
     await press(page, page.getByRole("button", { name: "add task" }));
     await expect(page.getByRole("dialog", { name: "Add a task" })).toBeVisible();
     await scan(page, "capture sheet");
+  });
+
+  test("the reference picker and its preview", async ({ page }) => {
+    await openLists(page);
+    await press(
+      page,
+      row(page, undated.second).getByRole("button", { name: undated.second }),
+    );
+    const editor = page.getByRole("dialog", { name: "Task" });
+    await expect(editor.getByRole("textbox", { name: "Task name" })).toBeVisible();
+
+    await press(page, editor.getByRole("button", { name: "link a reference" }));
+    const picker = page.getByRole("dialog", { name: "Reference" });
+    await expect(picker).toHaveCSS("opacity", "1");
+    await expectTargets(page);
+    await scan(page, "reference picker");
+
+    await page.getByRole("textbox", { name: "Find a reference" }).fill("oats");
+    await press(
+      page,
+      picker.getByRole("button", { name: "oatmeal, physical, recipes" }),
+    );
+    await press(page, page.getByRole("button", { name: "Done", exact: true }));
+    await expect(page.getByRole("dialog", { name: "Reference" })).toHaveCount(0);
+
+    await press(
+      page,
+      editor.getByRole("button", { name: "open reference oatmeal" }),
+    );
+    const preview = page.getByRole("dialog", { name: "Reference" });
+    await expect(preview.getByText(/Rolled oats with milk/)).toBeVisible();
+    await expect(preview).toHaveCSS("opacity", "1");
+    await expectTargets(page);
+    await scan(page, "reference preview");
   });
 
   for (const palette of ["budget", "midnight"] as const) {

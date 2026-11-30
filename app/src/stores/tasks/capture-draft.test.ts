@@ -50,6 +50,13 @@ describe("captureContent", () => {
     expect(text.trimEnd().endsWith("---")).toBe(true);
   });
 
+  it("writes no alert weight line, so a new note is a normal reminder", () => {
+    expect(captureContent(sample)).not.toContain("alert weight");
+    expect(
+      captureDraft(sample, { kind: "main" }, "2026-10-25").content,
+    ).not.toContain("alert weight");
+  });
+
   it("writes no list property for the Main target", () => {
     expect(captureContent(sample)).not.toContain("list:");
   });
@@ -112,5 +119,38 @@ describe("month-end rules (ticket 0066)", () => {
     const rule = "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-1";
     expect(draft.data.recurrence).toBe(rule);
     expect(parsed(draft.content).recurrence).toBe(rule);
+  });
+
+  it("writes one reference line each, under the heading, in the body", () => {
+    const text = captureContent(sample, "Focus", CREATED, [
+      "oatmeal",
+      "miso-soup",
+    ]);
+
+    expect(text).toContain(
+      "---\n\n## Reference\n\n[[oatmeal]]\n[[miso-soup]]\n",
+    );
+    expect(parsed(text)).not.toHaveProperty("Reference");
+  });
+
+  it("gives the optimistic row the body it will hold", () => {
+    const draft = captureDraft(
+      { name: "buy oats" },
+      { kind: "list", name: "Groceries" },
+      undefined,
+      ["oatmeal"],
+    );
+
+    expect(draft.body).toBe("\n## Reference\n\n[[oatmeal]]\n");
+  });
+
+  it("writes a backlog deed when the capture is on Board", () => {
+    const draft = captureDraft({ name: "ship the board" }, { kind: "board" });
+
+    expect(draft.data.status).toBe("[[backlog]]");
+    expect(draft.content).toContain('status: "[[backlog]]"');
+    // Board stores no list and no date of its own.
+    expect(draft.content).not.toContain("list:");
+    expect(draft.content).not.toContain("due:");
   });
 });

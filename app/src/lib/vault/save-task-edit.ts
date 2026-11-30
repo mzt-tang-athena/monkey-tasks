@@ -9,6 +9,8 @@ import {
 import { monthEndRule } from "@/lib/recurrence";
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
+import { takeTaskShape } from "@/lib/vault/task-kind";
+import { nowStamp } from "@/utils/dates";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
 /** The day part of a stored due, or null with no due. */
@@ -42,16 +44,36 @@ export async function saveTaskEdit(
   // The draft was built from `expected`, so the property edits apply to
   // that text, not to whatever the store last read.
   let text = expected;
+  // A note from Deeds/ takes the task shape on this edit.
+  if (item.folder === "deeds") {
+    text = takeTaskShape(text, item.data?.created != null).text;
+  }
   text = updateProperty(text, "due", edit.due);
   text = updateProperty(text, "recurrence", recurrenceToWrite(item, edit));
-  // An unknown value reads as harsh, so an unchanged weight keeps its
+  // A deed's status moves with `completed`, which is the one done flag:
+  // setting Done writes a date, and leaving Done removes it. A plain
+  // task keeps both lines alone. A caller that predates the field
+  // leaves the note's own status as it was.
+  const status =
+    edit.status === undefined ? (item.data?.status ?? null) : edit.status;
+  text = updateProperty(text, "status", status);
+  if (status === "[[done]]" && item.data?.completed == null) {
+    text = updateProperty(text, "completed", nowStamp());
+  } else if (
+    status != null &&
+    status !== "[[done]]" &&
+    item.data?.completed != null
+  ) {
+    text = updateProperty(text, "completed", null);
+  }
+  // An unknown value reads as quiet, so an unchanged weight keeps its
   // line and its warning.
-  const weight = item.data?.["alert weight"] ?? "harsh";
+  const weight = item.data?.["alert weight"] ?? "quiet";
   if (edit.alertWeight !== weight) {
     text = updateProperty(
       text,
       "alert weight",
-      edit.alertWeight === "quiet" ? "quiet" : null,
+      edit.alertWeight === "harsh" ? "harsh" : null,
     );
   }
   text = setBlockList(text, "reminders", edit.reminders);
@@ -111,6 +133,7 @@ export async function saveTaskEdit(
     text: written,
     data: note.data,
     body: note.note.body,
+    ...(item.folder == null ? {} : { folder: item.folder }),
     ...(warnings.length > 0 ? { warnings } : {}),
   };
 }

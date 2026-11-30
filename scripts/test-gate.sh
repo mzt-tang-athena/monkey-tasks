@@ -23,7 +23,8 @@ fixture() {
     mkdir -p "$dir/repo/scripts" "$dir/bin" "$dir/state"
     cp "$gate" "$dir/repo/scripts/gate.sh"
     chmod +x "$dir/repo/scripts/gate.sh"
-    printf 'ci:\n\t@true\n\nlint:\n\t@true\n' > "$dir/repo/Makefile"
+    printf 'ci:\n\t@true\n\nlint:\n\t@true\n\nweb-suite:\n\t@touch web-ran\n' \
+        > "$dir/repo/Makefile"
     cat > "$dir/bin/date" <<EOF
 #!/usr/bin/env bash
 if [ "\${1:-}" = "+%s%3N" ]; then
@@ -45,15 +46,26 @@ EOF
     printf '%s\n' "$dir"
 }
 
-# run_gate <fixture dir> [gate args] runs a gate and keeps its exit code
-# and output.
+# run_gate <fixture dir> [gate args] runs a full gate and keeps its exit
+# code and output. run_gate_fast does the same for a fast one.
 run_gate() {
+    local dir="$1" mode=full
+    shift
+    set +e
+    out="$(cd "$dir/repo" && PATH="$dir/bin:$PATH" \
+        FAKE_CLOCK="$dir/clock" LOCAL_GATE_STATE="$dir/state" \
+        ./scripts/gate.sh "$mode" "$@" 2>&1)"
+    code=$?
+    set -e
+}
+
+run_gate_fast() {
     local dir="$1"
     shift
     set +e
     out="$(cd "$dir/repo" && PATH="$dir/bin:$PATH" \
         FAKE_CLOCK="$dir/clock" LOCAL_GATE_STATE="$dir/state" \
-        ./scripts/gate.sh full "$@" 2>&1)"
+        ./scripts/gate.sh fast "$@" 2>&1)"
     code=$?
     set -e
 }
@@ -146,6 +158,109 @@ assertions=$((assertions + 1))
 case "$out" in
     *'local-gate: full fail'*) ;;
     *) fail "failed check: did not report a fail: $out" ;;
+esac
+assertions=$((assertions + 1))
+
+# A repo's scripts/gate-prelude.sh runs first in a full gate, with the
+# gate's arguments. A fast gate stays out of it.
+dir="$(fixture prelude 1000)"
+cat > "$dir/repo/scripts/gate-prelude.sh" <<'EOF'
+printf 'prelude args:%s\n' "$*"
+EOF
+git -C "$dir/repo" add -A
+git -C "$dir/repo" commit -qm "add the prelude"
+run_gate "$dir" --no-status
+[ "$code" -eq 0 ] || fail "prelude: expected exit 0, got $code: $out"
+assertions=$((assertions + 1))
+case "$out" in
+    *'prelude args:full --no-status'*) ;;
+    *) fail "prelude: a full gate did not source it with its arguments: $out" ;;
+esac
+assertions=$((assertions + 1))
+run_gate_fast "$dir" --no-status
+[ "$code" -eq 0 ] || fail "prelude: a fast gate exited $code: $out"
+case "$out" in
+    *'prelude args'*) fail "prelude: a fast gate sourced the prelude: $out" ;;
+esac
+assertions=$((assertions + 1))
+
+# The web suite rides CI where the workflow runs e2e-web and the repo is
+# public. --web runs it here, and its receipt outranks a later plain run.
+dir="$(fixture web-on-ci 1000)"
+git -C "$dir/repo" remote add origin https://github.com/example/template.git
+mkdir -p "$dir/repo/.github/workflows"
+printf 'jobs:\n  e2e-web:\n    runs-on: ubuntu-latest\n' \
+    > "$dir/repo/.github/workflows/ci.yml"
+git -C "$dir/repo" add -A
+git -C "$dir/repo" commit -qm "ci runs e2e-web"
+cat > "$dir/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+if [ "${1:-}" = api ] && [ "${2:-}" = repos/example/template ]; then
+    printf 'false\n'
+fi
+exit 0
+EOF
+chmod +x "$dir/bin/gh"
+run_gate "$dir"
+[ "$code" -eq 0 ] || fail "web on CI: expected exit 0, got $code: $out"
+assertions=$((assertions + 1))
+jq -e '.web == false' "$(receipt "$dir")" >/dev/null ||
+    fail "web on CI: the receipt says the web suite ran"
+[ -e "$dir/repo/web-ran" ] && fail "web on CI: the gate ran the web suite"
+assertions=$((assertions + 1))
+case "$out" in
+    *'CI runs the web suite for example/template'*) ;;
+    *) fail "web on CI: no line about CI: $out" ;;
+esac
+assertions=$((assertions + 1))
+
+run_gate "$dir" --web
+[ "$code" -eq 0 ] || fail "web forced: expected exit 0, got $code: $out"
+assertions=$((assertions + 1))
+jq -e '.web == true' "$(receipt "$dir")" >/dev/null ||
+    fail "web forced: the receipt says the web suite did not run"
+[ -e "$dir/repo/web-ran" ] || fail "web forced: the web suite did not run"
+assertions=$((assertions + 1))
+
+rm -f "$dir/repo/web-ran"
+run_gate "$dir"
+case "$out" in
+    *'the web suite ran on this tree'*) ;;
+    *) fail "web kept: a plain run replaced the web receipt: $out" ;;
+esac
+assertions=$((assertions + 1))
+jq -e '.web == true' "$(receipt "$dir")" >/dev/null ||
+    fail "web kept: the receipt lost its web run"
+assertions=$((assertions + 1))
+
+# A repo whose workflow runs no e2e-web job runs the suite here.
+dir="$(fixture no-web-job 1000)"
+run_gate "$dir" --no-status
+[ "$code" -eq 0 ] || fail "no web job: expected exit 0, got $code: $out"
+[ -e "$dir/repo/web-ran" ] || fail "no web job: the gate skipped the web suite"
+assertions=$((assertions + 1))
+
+# A repo with no web-suite target runs as before: no web step, no CI line,
+# and a receipt that says the suite did not run.
+dir="$(fixture no-web-target 1000)"
+printf 'ci:\n\t@true\n\nlint:\n\t@true\n' > "$dir/repo/Makefile"
+git -C "$dir/repo" remote add origin https://github.com/example/template.git
+mkdir -p "$dir/repo/.github/workflows"
+printf 'jobs:\n  e2e-web:\n    runs-on: ubuntu-latest\n' \
+    > "$dir/repo/.github/workflows/ci.yml"
+git -C "$dir/repo" add -A
+git -C "$dir/repo" commit -qm "no web suite"
+cat > "$dir/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+printf 'false\n'
+EOF
+chmod +x "$dir/bin/gh"
+run_gate "$dir" --no-status
+[ "$code" -eq 0 ] || fail "no web target: expected exit 0, got $code: $out"
+jq -e '.web == false and (.steps | map(.cmd) == ["make ci"])' "$(receipt "$dir")" >/dev/null ||
+    fail "no web target: the receipt shows a web step"
+case "$out" in
+    *'CI runs the web suite'*) fail "no web target: the gate named a web suite: $out" ;;
 esac
 assertions=$((assertions + 1))
 

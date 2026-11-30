@@ -72,6 +72,11 @@ motion, gestures and the vault grant, which the preview cannot show. It needs th
 Android SDK in `~/Android/Sdk` and KVM. Its Android section has the
 steps, and it says what still needs the phone.
 
+The skill's `android-coldstart.sh` times a cold start. It runs the
+installed APK N times and prints one table. The table holds the first
+frame, the vault read and the first rows. A build made with
+`EXPO_PUBLIC_STARTUP_MARKS=1` logs the stages. A release APK logs none.
+
 Run the schema tests from `contracts/packages/schemas`:
 
 ```bash
@@ -102,6 +107,25 @@ The repo-specific suppressions stay in `.vale.ini` (ADR 0044).
 `write-good` comes from the release zip in `.vale.ini`'s `Packages` line.
 `scripts/sync-vale-packages.sh` fetches it once per version, and
 `make lint` runs that script first.
+
+### The gate
+
+`scripts/gate.sh` runs the CI steps here and leaves a receipt keyed by
+HEAD in `~/.local/state/local-gate/`. It picks a mode from the changed
+paths, and `fast` covers prose only.
+
+A full gate runs in one capped unit on the heavy lock, so it takes turns
+with a lane's build. `scripts/gate-prelude.sh` sets that up, so the gate
+stays the template's copy. It leaves the web suite to CI, which runs
+e2e-web on every PR and costs nothing here. `scripts/gate.sh full --web` runs
+the suite here too, for when CI is down. The merge bar is the local
+receipt plus CI's e2e-web green on the same head
+(ADR `20261126-ci-carries-the-web-suite`).
+
+`scripts/pc-gate.sh <ref>` runs the full gate on the operator's PC in
+about 3 minutes. It copies the receipt back under the same name. The ref
+must be on origin. If the PC does not answer, the local gate runs instead
+(ADR `20261127-pc-runs-the-heavy-gates`).
 
 ## Install it on a phone
 
@@ -137,6 +161,10 @@ package. The smoke must pass before we publish
 4. Pull main, run `scripts/gate.sh full` and wait for the receipt.
 5. Run `scripts/release.sh <version>`.
 
+The script ships the tip of main. From the bump PR in step 1 to the tag,
+merge nothing meant for the next version. On 2026-11-24 a 1.4 feature
+merged early, and 1.3 had to take it.
+
 It refuses unless main is clean, checked out and level with
 `origin/main`. The app version must match. The changelog section needs a
 date for the release. A full gate receipt must also pass for HEAD. It
@@ -160,9 +188,9 @@ exits 1, names the mismatch, and prints the `gh release edit --draft` and
 `gh release delete` commands. It does not retract the release.
 
 ```bash
-scripts/release.sh 1.3.0 --dry-run     # print every step, change nothing
-scripts/release.sh 1.3.0 --no-publish  # rehearse the local steps
-scripts/release.sh 1.3.0               # the real release
+scripts/release.sh 1.4.1 --dry-run     # print every step, change nothing
+scripts/release.sh 1.4.1 --no-publish  # rehearse the local steps
+scripts/release.sh 1.4.1               # the real release
 ```
 
 `--no-publish` makes the tag only in this clone. It stops before the
@@ -209,10 +237,20 @@ in a second. A new native module or permission still needs a rebuild.
 
 ## Check the vault
 
-The app reads `Tasks/`, `Tasks/Lists/` and `Deeds/`. One command checks
-the notes against the schemas and checks every note for a bare
-`[[wikilink]]`. It also compares the app's frontmatter parse with
-`js-yaml`:
+The app reads `Tasks/`, `Tasks/Lists/` and `Deeds/`. A deed is a task
+with a status (contracts ADR
+`20261124-deeds-are-tasks-with-a-status`). `Deeds/` reads with the
+task schema: one query, one task type, one done rule. Main and the list
+tabs show only the tasks with no status, so a deed never shows there.
+The Board groups the deeds by status (ADR
+`20261125-deed-board-is-the-kanban-list`). A
+dated deed shows on its day in the planner and rings like any task. A
+note in `Deeds/` with no status is a reference note and shows nowhere
+for now (ticket `20261124-deed-vault-tidy`).
+
+One command checks the notes against the schemas and checks every note
+for a bare `[[wikilink]]`. It also compares the app's frontmatter parse
+with `js-yaml`:
 
 ```bash
 npm run vault:check -- /path/to/vault
@@ -247,9 +285,10 @@ then. That keeps every group on the list full.
 | `default` | 16 tasks, 9 list notes, one journal day and one reference. `vault:check` finds nothing. |
 | `repair` | `Broken note.md` and `Lists/Garden.md`, for the repair block. |
 | `inbox` | Seven `Inbox/` notes with the name shapes the cards must read. |
+| `deeds` | A plain task, a deed with a status and a deed without one, for the deed journey. |
 
 With no `?vault=` in the page address, the preview loads `default`,
-then `repair`, then `inbox`.
+then `repair`, then `inbox`. `?vault=deeds` loads the deed seed alone.
 
 Metro cannot import a `.md` file, so the notes reach the app through
 the generated `sample/index.ts`. After a change to a sample note, run
@@ -327,7 +366,7 @@ documents its props, and each primitive has a component test.
 | `LoadingState`, `EmptyState`, `ErrorState` | One look for a list that loads, holds nothing or fails. |
 | `SectionHeader` | An eyebrow label over a group, with a count and a tone. With `expanded` and `onPress`, the row is a 44pt disclosure that opens the group. |
 | `CardGroupRow` | One row of a group card, with its edges and an inset divider. |
-| `TabStrip`, `SegmentedControl` | Tabs that scroll, with a fade over an edge that hides more tabs, and segments. Every target is at least 44 by 44. With a `PageFollow`, the selected rule tracks the pager's swipe. |
+| `TabStrip`, `SegmentedControl` | Tabs that scroll, with a fade over an edge that hides more tabs, and segments. Every target is at least 44 by 44. A segment draws a 36 high pill inside its target. With a `PageFollow`, the selected rule tracks the pager's swipe. |
 | `EdgeFade` | The stepped fade over the edge of a sideways strip that hides more items. The tab strip and the editor's add strip share it. |
 | `Pressable` | Every press target. React Native's press on the web, because it takes the browser click. A row that mounts or re-renders under the finger still presses. It needs no layout report. Gesture handler's on native, where a pan cancels it. A surface swallows the one click a pan activation leaves behind. A web keyboard focus draws the shared focus mark, in the active palette. |
 | `TextField` | A labelled input, with a hint or an error. |
@@ -344,15 +383,19 @@ keeps its styles in a `makeStyles(palette)` factory. It reads them
 through `useThemedStyles`. A theme switch then repaints it in place.
 The root layout draws the status bar in the palette's icon colour.
 `lib/settings-store.ts` holds the live sort order, task form, week
-view and week start for the mounted Lists and Planner screens.
+view, week start and Today switch. The mounted Lists and Planner
+screens read them.
 `features/settings` is the one screen that writes the palette and
 those settings (ADR 20261111-settings-screen). A week runs Monday to
 Sunday by default, and Settings lets you pick Sunday (ADR
-`20261118-week-start-setting`). Lists opens it from the list menu, and
-the command pane opens it from every tab. Its Diagnostics section
-reads the crash log from app storage and offers Copy and Share (ticket
-0081). It opens the diagnostics screen, which holds the one link to the
-gallery.
+`20261118-week-start-setting`). Built-in lists switches the optional
+tabs. Today sits before Main and the Board after it (ADR
+`20261125-today-list`, ADR
+`20261125-deed-board-is-the-kanban-list`). Lists opens the screen from
+the list menu, and the command pane opens it from
+every tab. Its Diagnostics section reads the crash log from app
+storage and offers Copy and Share (ticket 0081). It opens the
+diagnostics screen, which holds the one link to the gallery.
 
 `features/gallery` draws every primitive in every state, in the active
 palette (ADR 20261112-component-gallery). Its route is `/gallery`. A
@@ -382,7 +425,7 @@ the list, the title, and one control per property. A property with a
 value is a tile. One without is a chip in the add strip. `model.ts` is
 the property registry: Due, Repeat, Alerts and Note. Reference (ticket
 0091) joins it as one more entry. The Alerts picker also holds the
-task's alert weight, Harsh or Quiet.
+task's Alarm switch.
 
 Each committed change writes at once. `lib/session.ts` is the session
 reducer and its queue: one write per task, last draft wins, and a
@@ -410,9 +453,9 @@ Sort mode open Settings rather than repeat its pickers.
 |---|---|
 | `planner-screen.tsx` | Route and store reads, the list context, the overlays, the layout. |
 | `planner-layout.ts` | The shared frame and pane styles. Every other style sits next to its component. |
-| `components/planner-list-context.tsx` | What every task list shares: the source, the form and the row actions. |
+| `components/planner-list-context.tsx` | What every task list shares: the source, the form and the row actions. It also holds the hide choice. |
 | `components/day/` | The day. It holds the spread, the page, the timeline and list panes, and the day split. It also holds the overdue group and the swipe preview. |
-| `components/week-pane.tsx`, `month-pane.tsx` | The week and month bodies. Week puts its day boxes in the shared pager. Both put the card over the list with `SplitFit`, the day's divider held still. |
+| `components/week-pane.tsx`, `month-pane.tsx` | The week and month bodies. Week puts its day boxes in the shared pager. Both put the card over the list with `SplitFit`, the day's divider held still. A tap on the handle hides the list. The card then takes its room (ADR 20261127-planner-hides-its-tasks). |
 | `components/week-view.tsx` | The week body in both layouts, Spread and Rows. A static twin draws the pager's neighbour page. |
 | `lib/week-body.ts` | The seven days, the chip count, and the table of each layout's grid cells. |
 | `lib/plan-drag.ts` | The planner's one drag surface: the targets, the ghost payload and the pure drop patch. |
@@ -464,15 +507,19 @@ stays out of the Lists failure banner.
 
 ### Inbox Notes
 
-`features/inbox-notes` shows the notes in `Inbox/` as a two-column card
-grid, newest first. It reads no task state and does not use the task
-store. The tab's action is the note composer.
+`features/inbox-notes` shows the notes in `Inbox/` as a card grid, newest
+first, in one column or two. It reads no task state and does not use the
+task store. The tab's action is the note composer. The header is a
+search bar with the view button inside it, and the note count under it.
+The search filters by title and body as you type. The view choice is the
+`inboxColumns` setting, so it survives a restart. A search does not.
 
 | Piece | Holds |
 |---|---|
 | `inbox-notes-screen.tsx` | The read, the grid, the header and the bottom bar's action slot. |
 | `note-editor-screen.tsx` | The body-only editor and its conflict notice. |
-| `components/note-card.tsx` | One card: the name as the title and the body as the preview. |
+| `components/inbox-header.tsx` | The search bar, the view button and the count line. |
+| `components/note-card.tsx` | One card: the name as the title and the body as the preview. A one-column card shows more of the body. |
 | `components/note-dock.tsx` | The Add button, the note sheet and the failure toast. |
 | `components/note-form.tsx` | The body field, the optional title and the send control. |
 | `hooks/use-note-sheet.ts` | The sheet's clock, the draft and the failure toast. |
@@ -481,7 +528,8 @@ store. The tab's action is the note composer.
 functions. A bare `YYYYMMDDHHmm` name shows as a local date and time.
 Every other name shows exactly as written, so a slug or a sentence
 keeps its words. A card shows up to eight lines of the body with the markdown
-marks gone and the indentation flattened. A long name wraps after a hyphen,
+marks gone and the indentation flattened. Search reads the whole body in
+that plain form, and every word of the query must match. A long name wraps after a hyphen,
 never inside a word. `lib/inbox-notes/read-inbox.ts`
 lists, reads, creates and saves the notes. A read never makes the
 folder; the first capture does.
@@ -526,9 +574,10 @@ burst from the checkbox, in the active palette (ADR
 20261116-completion-celebration). Every tick control plays it, the
 editor sheet's included, and only when the press marks the task done.
 
-The launcher icon is a flat matcha tile with a white tick (ADR
-`20261118-app-icon`). The sources live in `app/scripts/app-icon/source/`,
-and `npm run app-icon:build` rebuilds every icon asset from them.
+The launcher icon is a monkey face on a banana-yellow tile (ADR
+`20261118-app-icon`). The drawing lives in
+`app/scripts/app-icon/monkey.ts`, and `npm run app-icon:build` rebuilds
+every icon asset from it.
 
 The design direction round started. `20261112-design-scale-guard`
 merged in `d26fcae`. It names the spacing and radius scale, moves
@@ -555,12 +604,17 @@ It added runtime themes, a settings screen, a crash log and a command
 pane. It also moved reorder to the grip only. Ticket 0082 shipped both
 halves of its pick, the icon glyphs and the week drop ring.
 
-The operator decided the schema review, 0094. Its remaining work is
-three child tickets:
+The schema review, 0094, has ended. Its three child tickets shipped,
+and the operator decided its three open questions.
 
-- `20261111-a-timed-due-rings`, in review
-- `20261111-completed-takes-a-time`
-- `20261111-kind-accepts-both-shapes`
+Deeds are tasks with a status (contracts ADR
+`20261124-deeds-are-tasks-with-a-status`). The work, in order:
+
+- contracts `20261124-task-status-and-blocked-by`
+- `20261124-app-reads-deeds-as-tasks`
+- `20261124-deed-board`
+- `20261124-deed-vault-tidy`, which takes over 0005
+- `20261124-deed-progress-over-time`, later
 
 The feature queue:
 
@@ -579,27 +633,30 @@ The feature queue:
   - Main holds the unfiled tasks
   - order the whole tab
   - pick one list in the editor, shipped in #155
-- 20261111 fold deeds into tasks, a spike
 - 20261117 Phosphor glyphs and an icon-only nav, in review
 
 Open feature tickets:
 
 - 0039 home screen widgets
 - 0065 the list menu actions
-- 0003, 0005 and 0008 carry the larger ideas.
+- 0003 and 0008 carry the larger ideas.
 
-The app has four tabs today, Lists, Planner, Journal and Inbox Notes. The bar
+The app has four tabs today, Lists, Planner, Inbox Notes and Journal. The bar
 carries no labels; each tab's name lives in its accessibility label
 (ADR 20261117-phosphor-glyphs). The bar's action is a split Add pill.
 Its plus half runs the tab's Add. Its Command half opens the pane
 (ADR 20261111-command-pane). A downward swipe on the empty gap between
 the tabs and the pill opens the pane too. Both halves are 44pt, so
 four tabs and the pill fit a 360pt screen. The Lists tab
-shows Main and the list notes. Main holds the tasks with no list. Any
-other tab shows the tasks whose `list` carries that name. My order makes
-each tab one flat list (ADR 0015 and its 2026-11-11 amendment,
-`20261111-one-list-and-tab-order`). The Journal tab shows today's note
-and appends to it.
+shows Today, then Main, then the list notes. Main holds the unfiled
+tasks: no list and no status. Today holds the tasks due today, with the
+past ones above them. A tick leaves it, and a capture taken there is
+due today. Settings switches it off, and Main leads again (ADR
+`20261125-today-list`). Any other tab shows the tasks whose `list`
+carries that name. My order makes each tab one flat list (ADR 0015 and
+its 2026-11-11 amendment, `20261111-one-list-and-tab-order`). Today is
+a date view, so it keeps its two groups in every sort order. The
+Journal tab shows today's note and appends to it.
 
 Each list tab folds its Completed group by default. The header keeps
 the count and opens or closes on a tap. It turns on the app's shared
@@ -640,12 +697,14 @@ Phases:
    rebuilds the alarm list after every successful vault read. A capture,
    a tick, or a drag leaves the schedule matching the vault. Ticking a
    recurring task completes the occurrence. It creates the next one as
-   its own note (ADR 0027). An alert uses its task's `alert weight`. A
-   harsh alert rings on the alarm stream and escalates at 1, 5 and 15
-   minutes. A quiet one rings once in silence. A tap or a tick clears
-   the group (ADR 20261111-reminder-weight).
-7. Later: deed vocabulary cleanup (0005), the quick-task and deed merge
-   decision, and capture text highlighting (0008). Location triggers,
+   its own note (ADR 0027). A reminder is
+   one normal notification that rings once, with Done, Snooze and
+   Didn't do. A task with `alert weight: harsh` is an alarm: it sounds a
+   bundled tone on the alarm stream and breaks Do Not Disturb. Neither
+   repeats, and a swipe clears either (ADR 20261111-reminder-weight,
+   amendment 2026-11-26).
+7. Later: deeds on a board, as tasks with a status, in the tickets
+   above. Capture text highlighting (0008). Location triggers,
    MCP capture on athena, ntfy fallback, and the athena operational
    dashboard as a possible app surface (idea only). Email and calendar
    integrations, and pull-only Google Calendar read.

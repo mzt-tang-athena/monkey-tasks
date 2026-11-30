@@ -28,13 +28,13 @@ describe("the sample notes", () => {
           file: "Tasks/Broken note.md",
           line: 2,
           kind: "invalid",
-          reason: "created: Invalid input: expected string, received undefined",
+          reason: "created: a task note needs a created date",
         },
         {
           file: "Tasks/Descale the kettle.md",
           line: 5,
           kind: "warning",
-          reason: 'alert weight "loud" is not harsh or quiet, so it rings harsh',
+          reason: 'alert weight "loud" is not harsh or quiet, so it is a normal reminder',
         },
         {
           file: "Tasks/Lists/Garden.md",
@@ -49,6 +49,13 @@ describe("the sample notes", () => {
           reason: "created: Invalid input: expected string, received undefined",
         },
       ],
+    });
+  });
+
+  it("pass vault:check in the deeds seed", () => {
+    expect(checkVault(join(sampleDir, "deeds"))).toEqual({
+      notes: 3,
+      findings: [],
     });
   });
 });

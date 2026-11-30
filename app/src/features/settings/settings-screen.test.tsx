@@ -112,24 +112,24 @@ describe("SettingsScreen", () => {
     expect(getComputedStyle(page).backgroundColor).toBe(rgb(THEMES.midnight.paper));
   });
 
-  it("saves the sort order and the task form, and reads them back", () => {
+  it("opens on My order, then saves the sort order and the task form", () => {
     const first = mount();
     expect(
-      screen.getByRole("tab", { name: "Due date" }).getAttribute("aria-selected"),
+      screen.getByRole("tab", { name: "My order" }).getAttribute("aria-selected"),
     ).toBe("true");
 
-    fireEvent.click(screen.getByRole("tab", { name: "My order" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Due date" }));
     fireEvent.click(screen.getByRole("tab", { name: "Chips" }));
 
-    expect(loadSettings().sortMode).toBe("manual");
+    expect(loadSettings().sortMode).toBe("due");
     expect(loadSettings().taskForm).toBe("pills");
-    expect(globalThis.localStorage.getItem("monkey-tasks.sort-mode")).toBe("manual");
+    expect(globalThis.localStorage.getItem("monkey-tasks.sort-mode")).toBe("due");
     expect(globalThis.localStorage.getItem("monkey-tasks.task-form")).toBe("pills");
     first.unmount();
 
     mount();
     expect(
-      screen.getByRole("tab", { name: "My order" }).getAttribute("aria-selected"),
+      screen.getByRole("tab", { name: "Due date" }).getAttribute("aria-selected"),
     ).toBe("true");
     expect(
       screen.getByRole("tab", { name: "Chips" }).getAttribute("aria-selected"),
@@ -165,11 +165,11 @@ describe("SettingsScreen", () => {
         <Reader />
       </ThemeProvider>,
     );
-    expect(screen.getByTestId("reader").textContent).toBe("due");
-
-    fireEvent.click(screen.getByRole("tab", { name: "My order" }));
-
     expect(screen.getByTestId("reader").textContent).toBe("manual");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Due date" }));
+
+    expect(screen.getByTestId("reader").textContent).toBe("due");
   });
 
   it("opens diagnostics and the repository from their rows", () => {
@@ -216,5 +216,51 @@ describe("SettingsScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "back" }));
 
     expect(spy.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches the Today list off and on, and keeps the choice", () => {
+    const first = mount();
+    const today = () => screen.getByRole("switch", { name: "Today list" });
+    expect(today().getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByText("Due today, with past tasks above them."),
+    ).toBeTruthy();
+
+    fireEvent.click(today());
+
+    expect(today().getAttribute("aria-checked")).toBe("false");
+    expect(loadSettings().todayList).toBe("off");
+    expect(globalThis.localStorage.getItem("monkey-tasks.today-list")).toBe("off");
+    first.unmount();
+
+    mount();
+    expect(today().getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(today());
+
+    expect(today().getAttribute("aria-checked")).toBe("true");
+    expect(loadSettings().todayList).toBe("on");
+  });
+
+  it("switches the Board on and off, and keeps the choice", () => {
+    const first = mount();
+    const board = () => screen.getByRole("switch", { name: "Board" });
+    expect(board().getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("Deeds by status, after Main.")).toBeTruthy();
+
+    fireEvent.click(board());
+
+    expect(board().getAttribute("aria-checked")).toBe("true");
+    expect(loadSettings().boardList).toBe("on");
+    expect(globalThis.localStorage.getItem("monkey-tasks.board-list")).toBe("on");
+    first.unmount();
+
+    mount();
+    expect(board().getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(board());
+
+    expect(board().getAttribute("aria-checked")).toBe("false");
+    expect(loadSettings().boardList).toBe("off");
   });
 });

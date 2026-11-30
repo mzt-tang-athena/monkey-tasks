@@ -3,7 +3,7 @@
     "name": "monkey-tasks",
     "slug": "monkey-tasks",
     "scheme": "monkeytasks",
-    "version": "1.2.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,13 +12,13 @@
     },
     "android": {
       "package": "dev.monkey.monkeytasks",
-      "versionCode": 3,
+      "versionCode": 6,
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
         "ACCESS_NOTIFICATION_POLICY"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#7A9A3E",
+        "backgroundColor": "#DFB431",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -41,6 +41,22 @@
         "expo-status-bar",
         {
           "style": "dark"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#DFB431",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/alarm.wav"
+          ]
         }
       ]
     ]

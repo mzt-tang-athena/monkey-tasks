@@ -1,15 +1,18 @@
 include template.mk
 
 .PHONY: lint ci typecheck eslint vitest web-suite hooks check-docs \
-	check-changelog check-changelog-entry test-pre-commit test-release
+	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
+	test-pc-gate
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
 lint: check-docs check-changelog check-changelog-entry
 
-# What scripts/gate.sh runs for code: the ci job's steps, then the web
-# suite. The suite takes the heavy lock itself.
-ci: typecheck eslint vitest lint test-pre-commit test-release web-suite
+# What scripts/gate.sh runs for code: the ci job's steps. The web suite
+# rides CI, which runs e2e-web for free on this public repo, so a PR's
+# gate leaves it out. `scripts/gate.sh full --web` runs it here, and a
+# lane still needs it when CI is down.
+ci: typecheck eslint vitest lint test-pre-commit test-release test-heavy test-pc-gate
 
 typecheck:
 	cd app && npx tsc --noEmit
@@ -39,6 +42,14 @@ check-changelog-entry:
 test-pre-commit:
 	@bash scripts/test-pre-commit.sh
 
+test-pc-gate:
+	@bash scripts/test-pc-gate.sh
+
 test-release:
 	@bash scripts/test-check-release-notes.sh
 	@bash scripts/test-release.sh
+
+# heavy.sh decides whether a caller already holds the heavy lock, so a
+# regression here hangs every heavy job instead of failing it.
+test-heavy:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-heavy.sh

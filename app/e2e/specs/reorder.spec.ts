@@ -9,6 +9,7 @@ import {
   press,
   type Input,
 } from "../gestures";
+import { commitsThatWentBack, sampleCommits } from "../commits";
 import {
   expectAbove,
   expectBefore,
@@ -16,6 +17,7 @@ import {
   openCompleted,
   row,
   sectionHeader,
+  useDueOrder,
 } from "../locators";
 import { noteText } from "../vault";
 
@@ -32,7 +34,10 @@ const apples = "Groceries: milk, eggs, oats";
 
 async function openMain(page: Page) {
   await page.goto("/");
+  await expect(page.getByTestId("lists-toolbar")).toBeVisible();
+  await listTab(page, "Main").click();
   await expect(row(page, undated.second)).toBeVisible();
+  await useDueOrder(page);
 }
 
 async function openMyOrder(page: Page) {
@@ -274,6 +279,35 @@ test.describe("the drop", () => {
     });
   }
 
+  test("a drop never draws the old order again", async ({ page }) => {
+    // Ticket 20261126-drop-flickers-the-old-order: the surface cleared
+    // its shifts in the drop's own commit, and the rows the write moved
+    // reached React a task later, so one commit drew the old order.
+    await openMyOrder(page);
+    await expect(row(page, undated.second)).toBeVisible();
+    await row(page, undated.second).scrollIntoViewIfNeeded();
+    const point = await pointOn(page, row(page, undated.first), "upper");
+    const read = await sampleCommits(page, "reorder-item:");
+    const pointer = await press(
+      page,
+      "mouse",
+      page.getByTestId(`reorder-grip:${undated.second}`),
+      { holdMs: 0 },
+    );
+    await pointer.moveTo(point);
+    // A paused clock holds the write's cache notification, so the
+    // drop's own commit always draws before the new order can.
+    await pauseClock(page);
+    await pointer.up();
+    await expect(page.getByTestId("drag-ghost")).toHaveCount(0);
+    await page.clock.resume();
+    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await expectResting(page);
+    await pauseClock(page);
+    const commits = await read();
+    expect(commitsThatWentBack(commits)).toEqual([]);
+  });
+
   test("a grip drop writes the new order to the notes", async ({ page }) => {
     await openMyOrder(page);
     await holdDrag(
@@ -318,6 +352,55 @@ test.describe("the drop", () => {
         "the last open row closes the tab at n",
       )
       .toBe(12);
+  });
+
+  test("a tick that lands mid-drag leaves the drop where the row was shown", async ({
+    page,
+  }) => {
+    // Ticket 20261111-reorder-during-a-tick-hold: the ticked row leaves
+    // the group between pick-up and drop. The drop then reads the
+    // pickup's data indexes off a group that no longer has it, so the
+    // row below the held one takes the top slot.
+    await openMyOrder(page);
+    await row(page, tomorrow.task).scrollIntoViewIfNeeded();
+    const height = (await row(page, undated.first).boundingBox())?.height ?? 0;
+    const point = await pointOn(page, row(page, undated.first), "upper");
+
+    const pointer = await press(
+      page,
+      "mouse",
+      page.getByTestId(`reorder-grip:${tomorrow.task}`),
+      { holdMs: 0 },
+    );
+    await pointer.moveTo(point);
+    await expect(page.getByTestId("drag-ghost")).toBeVisible();
+    await expect
+      .poll(() => offsetOf(page, tomorrow.task))
+      .toBeLessThan(-Math.max(1, height / 2));
+
+    // A second finger ticks the row above the held one. Its press is
+    // its own pointer down, so it also disarms the drag's click guard.
+    // The tick's hold ends here, and its row leaves the group.
+    await page.evaluate((name) => {
+      const button = document.querySelector(
+        `[data-testid="task-row:${name}"] [role="checkbox"]`,
+      );
+      if (button == null) {
+        throw new Error("no tick button");
+      }
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      (button as HTMLElement).click();
+    }, undated.second);
+    await expect(
+      row(page, undated.second),
+      "the ticked row left the group under the drag",
+    ).toHaveCount(0);
+
+    await pointer.up();
+
+    await expectAbove(row(page, tomorrow.task), row(page, undated.first));
+    await expect.poll(() => writtenOrder(page, tomorrow.task)).toBe(1);
+    await expect.poll(() => writtenOrder(page, undated.first)).toBe(2);
   });
 
   test("a row moves from the top of the tab to the bottom and back", async ({

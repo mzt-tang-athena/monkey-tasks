@@ -141,10 +141,16 @@ instance runs per console port. The default is 5580. Set
 
 This host has 15 GB, so one heavy job runs at a time.
 
+Never wrap these scripts in your own `flock`. Each takes the lock in its
+own unit, so a wrapper makes the job wait on itself. A holder in the
+caller's process tree gets a printed line and the job runs in place.
+
 - `web-suite.sh <checkout> <tag> <port>`: the full web suite.
 - `android-build.sh <checkout>`: the full release build.
 - `android-release-smoke.sh <apk>`: the release smoke on the emulator.
 - `heavy-emulator.sh <script> [args]`: any emulator script.
+- `scripts/gate.sh full`: the repo's gate. Its tsc, eslint and vitest
+  peak at 2.2 GB with no cap, so the whole run takes one slot.
 
 Each starts itself in its own unit, capped at 8G, and queues on
 `/tmp/monkey-tasks-heavy.lock`. A plain run waits and exits with the
@@ -161,6 +167,14 @@ $S/heavy-emulator.sh $S/android-launch.sh
 leaves the emulator running for the next pass. `MONKEY_HEAVY_LOCK=1`
 means you hold the lock, so a job runs in place and nothing nests.
 
+The emulator does not hold the lock after its unit ends. It stops
+itself instead. `android-launch.sh` starts `android-idle-watch.sh`,
+which stops it after `ANDROID_VERIFY_IDLE` seconds (300) with no use.
+Every android script stamps use when it sources `android-env.sh`. A
+script that is still running keeps the emulator up too, so a journey
+never loses it. A leftover emulator cost 2911 MB for 90 minutes on
+2026-11-26.
+
 Logs land in `$MONKEY_LOG_DIR`, default `/tmp/monkey-tasks`.
 
 ### The release pass
@@ -175,9 +189,14 @@ checks:
 - Lists: the tabs, a tick, Completed and delete all done.
 - The task sheet's drag, the journal, food and Inbox Notes.
 - The planner split and the theme switch.
-- A pull on the bar's gap opens the command pane. The smoke pulls up
-  first, then down, which still opens 1.2 and earlier APKs. The pass
-  line names the one that worked.
+- A swipe down on the bar's Add button opens the command pane. The
+  button sits at the window's edge. The finger has about 30 dp of room
+  there, so the smoke's swipe is short. The pane lists its commands, and
+  Close shuts it.
+- Settings, reached from the bar's Add button and its own row in the
+  pane, because #168 dropped the planner's gear. The theme switch then
+  reads the screen's mean colour twice, before and after. A tap that
+  found nothing fails the step.
 - The task editor clears three-button navigation.
 - The editor keyboard journey, one try per navigation mode.
 - The app log, for a crash.
@@ -187,7 +206,7 @@ keyboard. That journey is the proof; run it with more tries when the
 keyboard itself is the change.
 
 Every step looks its row up on the current screen before it taps. The
-gap, editor and keyboard steps take whatever row the screen shows. A
+button, editor and keyboard steps take whatever row the screen shows. A
 row below the fold cannot fail the pass and cost a second launch. The
 three-button step reads the editor's bottom and the navigation bar's top
 out of the same dump.
@@ -210,6 +229,15 @@ A lane is an agent working one PR in its own worktree. Set up the
 worktree with `scripts/worktree-setup.sh`. Run `scripts/gate.sh`
 before the PR. Lanes wait on the heavy lock, so every slot one takes
 delays the rest.
+
+A full gate leaves the web suite to CI. CI runs e2e-web on every PR,
+and it costs nothing in a public repo. The merge bar is the local
+receipt plus CI's e2e-web green on the same head
+(ADR `20261126-ci-carries-the-web-suite`). Run `scripts/gate.sh full
+--web` when CI is down or the change touches the web build.
+
+When a `beforeEach` hangs at a click, keep the trace and read the page's
+last frame time (ticket `20261126-pager-setup-hang`).
 
 Speed tips for this repo:
 
@@ -245,12 +273,13 @@ JavaScript over a base APK's native layer. `full` means a real build.
 A swap proves JavaScript, not native code. The cache holds one APK per
 fingerprint, so delete folders under it by hand when the disk fills.
 
-A proof build targets only the emulator's x86_64, so it does not
-install on the phone. Set `ARCHS` to build more.
+Every build targets only the emulator's x86_64, so it does not install
+on the phone. `CLEAN=1` included: the flag changes where the build runs,
+not which CPU types it compiles. Set `ARCHS` to build more.
 
-Never ship a swapped APK. A release builds with `android-build.sh`
-and `CLEAN=1`, for every CPU type. A tagged commit forces the full
-path here. ADR
+Never ship a swapped APK. `scripts/release.sh` runs the build with
+`CLEAN=1` and `ARCHS=armeabi-v7a,arm64-v8a,x86,x86_64`, the only place
+that builds all four. A tagged commit forces the full path here. ADR
 `20261118-fast-android-proof` records the limits.
 
 The `android` workflow also builds a release APK from a branch in 19 to
@@ -320,6 +349,55 @@ lock for its whole life, so every later `flock` waits forever. `-o`
 closes that copy before the command starts. The script also closes every
 inherited file handle above 2 itself.
 
+### Press a notification's button
+
+`scripts/android-press.sh <title> <button> <name>` opens the shade, the app's
+group and the notification, and taps a button. Android folds both, so it
+walks in until the button shows, and keeps the screen before the tap as
+`<name>-buttons.png`. `scripts/android-shade.mjs` does the reading: it takes
+the last dump and prints the next tap, `press`, `expand` or `none`.
+`journeys/android-reminder-actions.sh` is the model. It writes tasks that
+fall due in a few minutes, kills the app, then presses a button on each.
+
+### Time a cold start
+
+`scripts/android-coldstart.sh <label> [runs]` times a cold start of the
+installed APK. Each run force-stops the app, records a Perfetto trace
+and runs `am start -W`. It waits for the first rows, then stops the
+trace. `scripts/coldstart.mjs` reads each trace and prints one table.
+The table holds the platform's first frame and the app's own stages.
+It holds the rows the first frame draws, and the main thread going
+idle. `rows visible` comes from the cached frame when there is one.
+`rows ready` comes from the read. It adds the CPU time of the
+main and JS threads between the stages. It also lists the CPU by
+process during the vault read. Run it through `heavy-emulator.sh`:
+
+```sh
+S=.claude/skills/verify-monkey-tasks/scripts
+EXPO_PUBLIC_STARTUP_MARKS=1 $S/android-apk.sh .
+$S/heavy-emulator.sh $S/android-coldstart.sh before 5
+```
+
+The app's stages come from marks in the log. A build made with
+`EXPO_PUBLIC_STARTUP_MARKS=1` logs them. A release APK has none, so the
+marks cost nothing there. Compare two builds that both carry the marks.
+The trace needs `trace_processor_shell`: set `TRACE_PROCESSOR`, or
+fetch it once with
+`python3 -I get.perfetto.dev/trace_processor --version`.
+
+The runs on one emulator moved by up to a factor of two with the host's
+load. Take five runs, read the median and state the range. The table
+shows the host's load for each run. The CPU time columns move less than
+the wall time. The emulator draws in software, so "rows drawn" holds a
+long render thread frame that a phone does not have.
+
+A release Hermes has no sampling profiler. `HermesInternal` lists no
+profiler call, and the APK has no `libjsijniprofiler`. The JS thread's
+CPU time between the stages stands in for a profile.
+
+`journeys/android-cold-start-vault-change.sh` proves that a vault
+change made while the app sat closed shows after a cold start.
+
 ### Doctor
 
 ```sh
@@ -361,6 +439,17 @@ for the window to draw and for its frame to stop moving. It takes as
 long as the host needs. Give it a timeout in seconds as the second
 argument.
 
+`type` reads the focused field back, so a key it loses cannot pass
+quietly. A controlled field can drop keys: one `input text` sends a
+burst faster than the app writes its value back. The keys after that
+last write never land. Measured on the 1.2.0 APK under load, a burst
+lost the tail in 20 of 20 rounds. The step sends one key per
+`input text`, a tenth of a second apart, and reads the field after.
+When it still does not match, it empties the field and sends the whole
+text again. It tries three times at most, then fails with the text it
+wanted and the text it read. A field that already held text appends;
+both readings pass.
+
 A handle matches `content-desc` (the accessibility label), then
 `resource-id` (the `testID`), then text. A handle matches exactly, or as a
 substring with a leading `~`. `outer>>inner` finds inner within outer's bounds.
@@ -372,7 +461,7 @@ on the gesture. Handles in this app: the tab names, `add task`,
 `task-row:<name>`, `list-pager`, `repair-notice`, `reorder-grip:<name>`.
 
 Proven on the emulator so far: `tap`, `wait`, `scroll-to`, `swipe`,
-`frames`, `record`, `note` and `log`. `hold-drag`, `drag` and `type`
+`frames`, `record`, `note`, `type` and `log`. `hold-drag` and `drag`
 exist but have not yet run on an APK. Check them before you rely on them.
 
 Make a journey safe to run again: `journeys/android-list-swipe.sh` is
@@ -404,6 +493,12 @@ made, under `app/build/verify/evidence/android-<stamp>/`.
   (`DELAY_BEFORE_HANDLE_FADES_OUT` in `android.widget.Editor`). Read the
   handle from a frame taken at the tap. A shot after that window reads
   `no handle`, and that matches the platform.
+
+- `scripts/android-color.mjs <shot.png> ...` prints each shot's mean
+  colour and its luma, one line per shot. Compare two shots to prove a
+  repaint, such as a palette switch: `luma` falls from the light paper
+  to Midnight's. It reads only, and exits nonzero on a file it cannot
+  unpack.
 
 Proof standards: drive the user path, capture the action and the
 result, and read the note back for every write. For motion, compare a
@@ -446,6 +541,12 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - A starved emulator stops drawing (screenshots come back black) and drops taps. The picker walk then fails with `picker-stuck.txt`. Wait for the host to calm down, or stop the other load, and launch again. Once the grant exists, launch no longer needs the picker.
 - Heavy screen capture can spoil a gesture. A `screencap` loop during a swipe left the page unturned. `frames` uses `screenrecord`, and the same swipe turned the page.
 - A swipe that ends off screen reads as a system gesture. Drive clamps the end to the screen.
+- An open notification shade covers the app, and no task row can show
+  under it. A run that presses a notification button can leave it open.
+  Every start of the app shuts it first: `android-launch.sh`, `$D restart`,
+  `$D new-run` (so each journey) and `android-coldstart.sh` call
+  `collapse_shade` from `android-env.sh`. A script of your own that starts
+  the app should call it too.
 - `FRESH=1` clears the app data, so the notification permission goes.
   Launch grants it again, so no prompt covers the app.
 - After `force-stop` the old window lingers in the screen tree for a moment. `$D restart` waits for it to go.
@@ -459,12 +560,16 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - `android-release-smoke.sh <apk>` runs the release smoke in its own capped unit.
 - `web-suite.sh <checkout> <tag> <port>` runs the full web suite in its own capped unit.
 - `heavy-emulator.sh <script> [args]` runs an emulator script under both locks.
+- `android-idle-watch.sh` stops an emulator that nothing has used for
+  `ANDROID_VERIFY_IDLE` seconds.
 - `heavy.sh` is the prelude the scripts above source.
 - `android-launch.sh [apk]` boots, installs, seeds, grants and waits.
 - `android-doctor.sh [--host]` is the read-only check.
 - `android-drive.sh <step>` drives and saves evidence.
 - `android-cleanup.sh [--delete-avd]` stops our emulator.
 - `android-seed.ts <out dir> <YYYY-MM-DD> [seeds]` writes the sample vault for a day. Run it from `app/` with `npx tsx`.
-- `android-ui.mjs <dump.xml> find|text|list [handle]` reads a screen tree.
+- `android-ui.mjs <dump.xml> find|text|focused|list [handle]` reads a screen tree.
 - `android-frames.mjs <frames.raw> <out dir> [columns]` turns raw `screenrecord` frames into PNGs and a grid.
 - `android-handle.mjs <shot.png> ...` reads the insertion handle and the caret from a shot.
+- `android-color.mjs <shot.png> ...` reads each shot's mean colour and luma.
+- `png.mjs` unpacks a PNG for the two readers above.

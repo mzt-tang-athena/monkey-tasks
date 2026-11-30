@@ -13,8 +13,8 @@ import type { TaskItem } from "@/types/task";
 import { ClearCompletedSheet } from "./clear-completed-sheet";
 
 const sortOptions: { key: SortMode; label: string; hint: string }[] = [
-  { key: "due", label: "Due date", hint: "Soonest first" },
   { key: "manual", label: "My order", hint: "Drag rows to sort" },
+  { key: "due", label: "Due date", hint: "Soonest first" },
 ];
 
 /**
@@ -31,6 +31,7 @@ export function ListsToolbar({
   follow,
   sortMode,
   onSortMode,
+  sortable = true,
   completed,
   onClearCompleted,
 }: {
@@ -41,6 +42,8 @@ export function ListsToolbar({
   follow?: PageFollow;
   sortMode: SortMode;
   onSortMode: (mode: SortMode) => void;
+  /** The tab has an order to pick. Today is a date view, so it does not. */
+  sortable?: boolean;
   /** The current tab's completed rows: what a clear deletes. */
   completed: readonly TaskItem[];
   onClearCompleted: (tasks: readonly TaskItem[]) => void;
@@ -57,8 +60,9 @@ export function ListsToolbar({
   const sortAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
   const moreAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
   const close = React.useCallback(() => setOpen(null), []);
-  // One filled mark covers both an open menu and a sort other than due.
-  const sortSelected = open === "sort" || sortMode !== "due";
+  // One filled mark covers both an open menu and a sort other than the
+  // default, My order.
+  const sortSelected = open === "sort" || sortMode !== "manual";
   const moreSelected = open === "more";
 
   const sortItems: MenuItem[] = sortOptions.map((option) => ({
@@ -118,19 +122,21 @@ export function ListsToolbar({
           follow={follow}
         />
         <View style={styles.spacer} />
-        <View ref={sortAnchor} testID="sort-menu-anchor">
-          <IconButton
-            label="sort list"
-            expanded={open === "sort"}
-            onPress={() => setOpen(open === "sort" ? null : "sort")}
-          >
-            <Icon
-              name="sort"
-              weight={sortSelected ? "fill" : "outline"}
-              color={sortSelected ? "ink" : "inkMuted"}
-            />
-          </IconButton>
-        </View>
+        {sortable ? (
+          <View ref={sortAnchor} testID="sort-menu-anchor">
+            <IconButton
+              label="sort list"
+              expanded={open === "sort"}
+              onPress={() => setOpen(open === "sort" ? null : "sort")}
+            >
+              <Icon
+                name="sort"
+                weight={sortSelected ? "fill" : "outline"}
+                color={sortSelected ? "ink" : "inkMuted"}
+              />
+            </IconButton>
+          </View>
+        ) : null}
         <View ref={moreAnchor} testID="list-menu-anchor">
           <IconButton
             label="list menu"

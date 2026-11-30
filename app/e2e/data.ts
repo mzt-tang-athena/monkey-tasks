@@ -57,7 +57,7 @@ export const broken = "Broken note";
 export const warnedWeight = {
   name: "Descale the kettle",
   path: "Tasks/Descale the kettle.md",
-  warning: 'alert weight "loud" is not harsh or quiet, so it rings harsh',
+  warning: 'alert weight "loud" is not harsh or quiet, so it is a normal reminder',
 } as const;
 
 /** An overdue task with no time: due yesterday. */
@@ -124,4 +124,70 @@ export const bareKindNote = {
 export const rename = {
   from: "Call Mum",
   to: "Call Mum about Sunday",
+} as const;
+
+/** The deed seed (`?vault=deeds`): one plain task and two deed notes.
+    A deed is a task with a status, and one without a status is a
+    reference note that shows nowhere. */
+export const deeds = {
+  seed: "deeds",
+  plain: "Plain task",
+  active: "Water the beds",
+  reference: "Brainstorm",
+  /** The day the active deed is due, two days after TODAY. */
+  day: "2026-10-28",
+  /** TODAY in the page's zone, which is the day the seed is written
+      against: the sample's dates do not move. */
+  seedDay: "2026-10-26",
+  note: "Deeds/Water the beds.md",
+  referenceNote: "Deeds/Brainstorm.md",
+} as const;
+
+/** The board seed (`?vault=board`): deeds across all five statuses, one
+    blocked by an open note, one plain task, and one deed in Tasks/. */
+export const board = {
+  seed: "board",
+  seedDay: "2026-10-26",
+  tab: "Board",
+  groups: {
+    active: "Active",
+    backlog: "Backlog",
+    someday: "Someday",
+    done: "Done",
+    dropped: "Dropped",
+  },
+  active: { first: "Water the beds", second: "Ship the board design" },
+  backlog: {
+    blocker: "Draft the game tutorial",
+    second: "Plan the spring planting",
+  },
+  someday: "Learn the lathe",
+  done: "Finish the bench",
+  dropped: "Build a snowman",
+  plain: "Plain task",
+  /** The deed in Tasks/ that still reads on the board. */
+  filed: "Move the budget",
+  capture: "Trim the hedge",
+  notes: {
+    water: "Deeds/Water the beds.md",
+    ship: "Deeds/Ship the board design.md",
+    lathe: "Deeds/Learn the lathe.md",
+  },
+} as const;
+
+/** The References folder and the notes a task can point at (ticket 0091). */
+export const references = {
+  /** A task the reference tests open, and its note. */
+  task: undated.first,
+  path: `Tasks/${undated.first}.md`,
+  /** A note found by its file name. */
+  eggs: "chinese-steamed-eggs",
+  /** A note found by an ingredient alone. */
+  oatmeal: "oatmeal",
+  /** The ingredient query that finds `oatmeal`. */
+  ingredient: "oats",
+  /** The words a picker row shows under its name. */
+  words: "physical · recipes",
+  /** A link whose note is not in the folder. */
+  missing: "gone-note",
 } as const;

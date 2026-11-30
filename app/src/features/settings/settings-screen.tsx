@@ -1,15 +1,18 @@
 import * as React from "react";
-import { Linking, Platform, StyleSheet, Text, View } from "react-native";
+import { AppState, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import AlarmAccess from "alarm-access";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { SegmentedControl, type Segment } from "@/components/ui/segmented-control";
 import { SectionHeader } from "@/components/ui/section-header";
+import { Switch } from "@/components/ui/switch";
 import { ScrollEdge } from "@/components/motion/scroll-edge";
 import { MotionScrollView } from "@/components/motion/scroll-view";
 import { useVault } from "@/lib/vault/vault-provider";
+import { askExactAlarms, exactAlarmState } from "@/lib/notifications";
 import { useSetting } from "@/lib/settings-store";
 import { appVersion, buildChannel } from "@/lib/build-info";
 import type { SortMode, TaskForm, WeekLayout, WeekStart } from "@/lib/settings";
@@ -28,14 +31,8 @@ import { CrashLogCard } from "./components/crash-log-card";
 
 const REPO = "https://github.com/mzt-tang-athena/monkey-tasks";
 
-async function openNotificationPolicy(): Promise<void> {
-  try {
-    await Linking.sendIntent(
-      "android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS",
-    );
-  } catch {
-    await Linking.openSettings();
-  }
+function openNotificationPolicy(): void {
+  AlarmAccess.openDndAccess();
 }
 
 const sortOptions: Segment<SortMode>[] = [
@@ -59,11 +56,12 @@ const weekStartOptions: Segment<WeekStart>[] = [
 ];
 
 /**
- * The settings screen. It owns the palette picker and the two settings
- * the Lists and Planner screens share. Every value reads and writes
- * `lib/settings.ts`; the theme goes through its provider, and the two
- * screen settings go through the live store so a mounted screen
- * agrees with what the picker shows. It reads no vault note.
+ * The settings screen. It owns the palette picker, the settings the
+ * Lists and Planner screens share, and the optional built-in lists.
+ * Every value reads and writes `lib/settings.ts`; the theme goes
+ * through its provider, and the screen settings go through the live
+ * store so a mounted screen agrees with what the picker shows. It
+ * reads no vault note.
  */
 export default function SettingsScreen() {
   const { styles } = useThemedStyles(makeStyles);
@@ -72,11 +70,53 @@ export default function SettingsScreen() {
   const [taskForm, setTaskForm] = useSetting("taskForm");
   const [weekView, setWeekView] = useSetting("weekView");
   const [weekStart, setWeekStart] = useSetting("weekStart");
+  const [todayList, setTodayList] = useSetting("todayList");
+  const [boardList, setBoardList] = useSetting("boardList");
   const vault = useVault();
+  // Read when this screen shows again, which is when the operator comes
+  // back from granting the access.
+  const [dndAccess, setDndAccess] = React.useState(() =>
+    AlarmAccess.hasDndAccess(),
+  );
+  const [exactAlarms, setExactAlarms] = React.useState(true);
+  React.useEffect(() => {
+    void exactAlarmState().then(setExactAlarms, () => undefined);
+  }, []);
+  const readAccess = React.useCallback(() => {
+    setDndAccess(AlarmAccess.hasDndAccess());
+    void exactAlarmState().then(setExactAlarms, () => undefined);
+  }, []);
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        readAccess();
+      }
+    });
+    return () => subscription.remove();
+  }, [readAccess]);
 
   const version = appVersion();
   const channel = buildChannel();
   const root = vault.root ?? "Not granted";
+
+  // One row per optional built-in list. Off is the default, so a fresh
+  // install sees Main and the list notes alone until a switch turns on.
+  const builtinRows = [
+    {
+      key: "today",
+      label: "Today list",
+      hint: "Due today, with past tasks above them.",
+      on: todayList === "on",
+      change: (next: boolean) => setTodayList(next ? "on" : "off"),
+    },
+    {
+      key: "board",
+      label: "Board",
+      hint: "Deeds by status, after Main.",
+      on: boardList === "on",
+      change: (next: boolean) => setBoardList(next ? "on" : "off"),
+    },
+  ];
 
   return (
     <View
@@ -160,6 +200,26 @@ export default function SettingsScreen() {
             </View>
           </Section>
 
+          <Section label="Built-in lists">
+            {builtinRows.map((row, at) => (
+              <React.Fragment key={row.key}>
+                {at > 0 ? <Divider /> : null}
+                <View style={styles.action}>
+                  <View style={styles.rowText}>
+                    <Text style={styles.actionLabel}>{row.label}</Text>
+                    <Text style={styles.fieldHint}>{row.hint}</Text>
+                  </View>
+                  <Switch
+                    checked={row.on}
+                    label={row.label}
+                    onCheckedChange={row.change}
+                    testID={`builtin-switch:${row.key}`}
+                  />
+                </View>
+              </React.Fragment>
+            ))}
+          </Section>
+
           {Platform.OS === "android" ? (
             <Section label="Alerts">
               <Pressable
@@ -176,7 +236,29 @@ export default function SettingsScreen() {
               </Pressable>
               <View style={styles.field}>
                 <Text style={styles.fieldHint}>
-                  A harsh alert stays below Do Not Disturb until you grant this.
+                  {dndAccess
+                    ? "Granted. An alarm sounds past Do Not Disturb."
+                    : "An alarm stays below Do Not Disturb until you grant this."}
+                </Text>
+              </View>
+              <Divider />
+              <Pressable
+                role="button"
+                accessibilityLabel="Alarms and reminders"
+                onPress={() => void askExactAlarms()}
+                style={({ pressed }) => [
+                  styles.action,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.actionLabel}>Alarms and reminders</Text>
+                <Icon name="chevron-right" color="inkFaint" />
+              </Pressable>
+              <View style={styles.field}>
+                <Text style={styles.fieldHint}>
+                  {exactAlarms
+                    ? "Granted. An alarm rings at its minute."
+                    : "Until you grant this, the phone may ring an alarm late."}
                 </Text>
               </View>
             </Section>
@@ -330,6 +412,10 @@ const makeStyles = (colors: Palette) => ({
       ...type.body,
       flex: 1,
       color: colors.ink,
+    },
+    rowText: {
+      flex: 1,
+      gap: 2,
     },
     infoRow: {
       minHeight: touchTarget,

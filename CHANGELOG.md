@@ -6,17 +6,139 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
-## 1.3.0 - unreleased
+## 1.4.1 - 2026-11-28
+
+### Fixes
+
+- A tick on Today now lands in Completed on its own list.
+
+## 1.4.0 - 2026-11-27
+
+### Deeds
+
+- The app reads your deeds, as tasks with a status.
+- A dated deed shows on its day in the planner.
+- Main and the lists show plain tasks only.
+- A deed with no status waits in the vault, unseen.
+
+### Tabs and lists
+
+- A Today list leads the tabs, due today and past.
+- Settings can add or remove the Today list.
+- Capture on Today dates the task today.
+- The Inbox tab drops its title and keeps the note count.
+- A search bar tops the Inbox. It matches titles and note text.
+- A button in the bar shows the Inbox as one column or two.
+- The tab fade ends on a gap, so no tab name shows cut.
+- The chip row in the task editor fades the same way.
+- The Inbox remembers its one or two column choice.
+- Swipe right on Add for the next tab, left for the previous.
+- The Day, Week, Month and form toggles draw shorter.
+
+### Planner
+
+- A tap on the split handle hides the task half.
+- The calendar then fills the screen in Day, Week and Month.
+- Tap the handle again to bring the list back.
+- The planner keeps your choice over a restart.
+- Enter on the handle does the same.
+
+### Board
+
+- A Board tab groups your deeds by status.
+- Settings can add or remove the Board. It starts off.
+- Active, Backlog and Someday stack down the page.
+- Done and Dropped fold at the end.
+- Drag a deed onto a group to move its status.
+- Drag inside a group to set its order.
+- A due-date sort turns the board's drag off.
+- Done writes the completion date. Leaving Done clears it.
+- A deed blocked by an open note shows a red rail.
+- Capture on Board makes a backlog deed.
+- Un-tick a done deed and it returns to Active.
+
+### Speed
+
+- A cold start shows last session's rows at once.
+- They stay dim and untappable until the fresh read lands.
+- A cold start reads your notes side by side, not in turn.
+- It reads a big vault 32 notes at a time, not all at once.
+- The first rows show sooner, most with a big vault.
+
+### Reminders
+
+- A reminder is one normal notification. It rings once.
+- It uses your phone's sound and follows Do Not Disturb.
+- A swipe clears it. It never repeats.
+- A task can be an alarm. The editor has one Alarm switch.
+- An alarm plays a loud tone and breaks Do Not Disturb.
+- Old tasks become normal reminders. No note changes.
+- The app drops its old reminder channels on start.
+- A reminder has three buttons: Done, Snooze, Didn't do.
+- Done and Didn't do work with the app closed or killed.
+- Done ticks the task, and a repeat makes its next note.
+- Didn't do drops a task. A repeat skips only that day.
+- A dropped task leaves your lists and folds on the Board.
+- Snooze opens a sheet: Later, Tomorrow or Pick a day.
+- Later moves it an hour on. Tomorrow moves it to 09:00.
+- Later and Tomorrow move the due date and the reminder.
+- Pick a day opens the task on its due date.
+- The reminder stays until you save a date.
+- A task due on a day offers Done and Didn't do.
+- Reminders set before this build gain the new buttons.
+- A press that cannot save says so in a notification.
+- The app lists a failed press, and can retry it.
+- This build adds a native module: install a new APK.
+
+### Capture sheet
+
+- The list and link controls sit in one row with Send.
+- The list switcher and link control draw smaller, squarer.
+- The Send button draws a proper arrow glyph.
+- An attached link shows in the same row as the controls.
+
+### Fixes
+
+- Done in the reference picker leaves the keyboard up.
+- TalkBack hears the theme and week start you picked.
+- A dropped row lands without a flash of the old order.
+
+## 1.3.0 - 2026-11-25
 
 ### Command pane
 
 - It rises from the bottom edge, as the thumb is.
-- Swipe up on the bar's gap to open it.
+- Add is one wide button again, with a plus and its word.
+- Swipe down on Add to open the commands.
+- Swipe left or right on Add to change tab.
 - Drag the title down to close it.
 
 ### Planner
 
 - The planner's dates follow a swipe, as the tabs do.
+- The planner keeps the day you picked.
+
+### Tabs and lists
+
+- The tabs run Lists, Planner, Inbox, Journal.
+- My order is the default sort, first in its menu.
+
+### References
+
+- A task can link a note from References.
+- Search the folder by note name or ingredient.
+- Browse the folder, then tap a note to link it.
+- Tap a link on the task to read the note.
+- Remove a link from its own row.
+
+### Look and feel
+
+- A new app icon: the monkey, on a banana tile.
+- The splash shows the monkey on the same tile.
+
+### Fixes
+
+- A drag under a tick lands where you dropped the row.
 
 ## 1.2.0 - 2026-11-19
 

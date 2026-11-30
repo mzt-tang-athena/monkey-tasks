@@ -16,14 +16,28 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 import { MotionScrollView } from "@/components/motion/scroll-view";
 import { useTickBurst } from "@/components/motion/celebration";
 import { SheetGrab } from "@/components/motion/sheet-drag";
+import { ReferencePicker } from "@/components/references/reference-picker";
+import { ReferenceSheet } from "@/components/references/reference-sheet";
 import { Banner } from "@/components/ui/banner";
-import { EdgeFade, fadedEdges } from "@/components/ui/edge-fade";
+import {
+  EdgeFade,
+  fadedEdges,
+  fadeReach,
+  type FadeBox,
+} from "@/components/ui/edge-fade";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu } from "@/components/ui/menu";
 import { Pressable } from "@/components/ui/pressable";
 import { Sheet } from "@/components/ui/sheet";
+import { PickerSheet } from "@/components/ui/picker-sheet";
+import {
+  attachReference,
+  detachReference,
+  parseReferences,
+} from "@/lib/references/links";
 import type { Progress } from "@/lib/motion/progress";
+import { useReferenceNotes } from "@/stores/references/use-references";
 import type { TaskEdit } from "@/types/task";
 import {
   radii,
@@ -34,15 +48,16 @@ import {
   type Palette,
 } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
-import { useClampedHeight } from "../hooks/use-clamped-height";
+import { useClampedHeight } from "@/hooks/use-clamped-height";
 import { bodyOf, noteText, PROPERTIES, type Property } from "../model";
 import type { WriteFailure, WriteState } from "../lib/session";
 import { AlertsPicker } from "./alerts-picker";
 import { DuePicker } from "./due-picker";
 import { ListPicker } from "./list-picker";
 import { NoteEditor } from "./note-editor";
-import { PickerSheet } from "./picker-sheet";
+import { ReferenceTile } from "./reference-tile";
 import { RepeatPicker } from "./repeat-picker";
+import { StatusPicker } from "./status-picker";
 
 // A browser textarea holds two rows by default. The title follows its
 // text instead, as a native multiline input does.
@@ -52,7 +67,14 @@ const autoSizedTitle = Platform.select({
 });
 
 /** The sheet's open pickers: one at a time, over the editor. */
-export type Picker = "due" | "repeat" | "list" | "alerts" | null;
+export type Picker =
+  | "status"
+  | "due"
+  | "repeat"
+  | "list"
+  | "alerts"
+  | "reference"
+  | null;
 
 /**
  * The task editor's sheet: the list, the menu, the title, then the
@@ -63,6 +85,7 @@ export type Picker = "due" | "repeat" | "list" | "alerts" | null;
 export function EditorSheet({
   open,
   progress,
+  initialPicker = null,
   draft,
   done,
   today,
@@ -76,6 +99,8 @@ export function EditorSheet({
 }: {
   open: boolean;
   progress: Progress;
+  /** The picker already open as the sheet shows. */
+  initialPicker?: Picker;
   draft: TaskEdit;
   /** The task is already done, so the tick reopens it. */
   done: boolean;
@@ -93,8 +118,12 @@ export function EditorSheet({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const keyboard = useKeyboardState((state) => state.height);
-  const [picker, setPicker] = React.useState<Picker>(null);
+  const [picker, setPicker] = React.useState<Picker>(initialPicker);
   const [noteOpen, setNoteOpen] = React.useState(false);
+  // The linked note the preview shows, by name, or null.
+  const [preview, setPreview] = React.useState<string | null>(null);
+  const references = useReferenceNotes();
+  const linked = parseReferences(draft.body);
   // The field's text as typed, or null when it holds the draft's name.
   // A press handler belongs to an earlier render, so the typed text is
   // a ref the field writes on every keystroke. The field reads the
@@ -149,7 +178,9 @@ export function EditorSheet({
 
   const showing = PROPERTIES.filter((property) => property.isSet(draft));
   const missing = PROPERTIES.filter(
-    (property) => property.many || !property.isSet(draft),
+    (property) =>
+      !property.onlyWhenSet &&
+      (property.many || !property.isSet(draft)),
   );
 
   return (
@@ -160,7 +191,7 @@ export function EditorSheet({
         progress={progress}
         rideKeyboard
         scrim
-        covered={picker != null || noteOpen}
+        covered={picker != null || noteOpen || preview != null}
         label="Task"
         closeLabel="close the task"
       >
@@ -257,21 +288,33 @@ export function EditorSheet({
           <View style={styles.body} onLayout={body.onLayout}>
             {showing.length > 0 ? (
               <View style={styles.tiles}>
-                {showing.map((property) => (
-                  <PropertyTile
-                    key={property.key}
-                    property={property}
-                    draft={draft}
-                    today={today}
-                    onPress={() => openPicker(property)}
-                    onClear={() => {
-                      const patch = property.clear(draft);
-                      if (patch != null) {
-                        onChange(patch);
+                {showing.map((property) =>
+                  property.key === "reference" ? (
+                    <ReferenceTile
+                      key={property.key}
+                      names={linked}
+                      onOpen={setPreview}
+                      onRemove={(name) =>
+                        onChange({ body: detachReference(draft.body, name) })
                       }
-                    }}
-                  />
-                ))}
+                      onAdd={() => setPicker("reference")}
+                    />
+                  ) : (
+                    <PropertyTile
+                      key={property.key}
+                      property={property}
+                      draft={draft}
+                      today={today}
+                      onPress={() => openPicker(property)}
+                      onClear={() => {
+                        const patch = property.clear(draft);
+                        if (patch != null) {
+                          onChange(patch);
+                        }
+                      }}
+                    />
+                  ),
+                )}
               </View>
             ) : null}
             {missing.length > 0 ? (
@@ -299,6 +342,29 @@ export function EditorSheet({
           },
         ]}
       />
+
+      <PickerSheet
+        open={picker === "status"}
+        onClose={() => setPicker(null)}
+        title="Status"
+      >
+        <StatusPicker
+          current={draft.status ?? null}
+          onPick={(status) => {
+            // Done is the tick's path, so `completed` and a repeat's
+            // next note stay in one write.
+            if (status === "[[done]]") {
+              if (!done) {
+                celebrate();
+                onToggle();
+              }
+              return;
+            }
+            onChange({ status });
+          }}
+          onClose={() => setPicker(null)}
+        />
+      </PickerSheet>
 
       <PickerSheet
         open={picker === "due"}
@@ -364,6 +430,39 @@ export function EditorSheet({
         />
       </PickerSheet>
 
+      <ReferencePicker
+        open={picker === "reference"}
+        onClose={() => setPicker(null)}
+        notes={references.notes}
+        attached={linked}
+        onAttach={(name) =>
+          onChange({ body: attachReference(draft.body, name) })
+        }
+        error={references.error}
+      />
+
+      <ReferenceSheet
+        open={preview != null}
+        name={preview ?? ""}
+        note={
+          preview == null
+            ? null
+            : (references.notes?.find((note) => note.name === preview) ?? null)
+        }
+        loading={
+          preview != null &&
+          references.notes == null &&
+          references.error == null
+        }
+        onClose={() => setPreview(null)}
+        onDetach={() => {
+          if (preview != null) {
+            onChange({ body: detachReference(draft.body, preview) });
+            setPreview(null);
+          }
+        }}
+      />
+
       <NoteEditor
         open={noteOpen}
         text={noteText(draft.body)}
@@ -378,6 +477,9 @@ export function EditorSheet({
   );
 }
 
+/** A chip's padding, and the space between two chips. */
+const chipSpace = { inset: spacing.xs, gap: spacing.s };
+
 /**
  * The chips of the properties with no value, in one row. A row wider
  * than the sheet scrolls, and the edge that hides a chip fades.
@@ -391,7 +493,9 @@ function AddStrip({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [frame, setFrame] = React.useState({ view: 0, content: 0, x: 0 });
+  const [places, setPlaces] = React.useState<Record<string, FadeBox>>({});
   const fade = fadedEdges(frame);
+  const boxes = properties.map((property) => places[property.key] ?? null);
   return (
     <View>
       <MotionScrollView
@@ -417,6 +521,16 @@ function AddStrip({
             key={property.key}
             style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
             onPress={() => onPick(property)}
+            onLayout={(event: LayoutChangeEvent) => {
+              const { x, width } = event.nativeEvent.layout;
+              setPlaces((current) => {
+                const place = current[property.key];
+                if (place?.x === x && place.width === width) {
+                  return current;
+                }
+                return { ...current, [property.key]: { x, width } };
+              });
+            }}
             accessibilityRole="button"
             accessibilityLabel={property.names.add}
           >
@@ -425,8 +539,20 @@ function AddStrip({
           </Pressable>
         ))}
       </MotionScrollView>
-      {fade.start ? <EdgeFade side="start" testID="strip-fade-start" /> : null}
-      {fade.end ? <EdgeFade side="end" testID="strip-fade-end" /> : null}
+      {fade.start ? (
+        <EdgeFade
+          side="start"
+          reach={fadeReach("start", frame, boxes, chipSpace)}
+          testID="strip-fade-start"
+        />
+      ) : null}
+      {fade.end ? (
+        <EdgeFade
+          side="end"
+          reach={fadeReach("end", frame, boxes, chipSpace)}
+          testID="strip-fade-end"
+        />
+      ) : null}
     </View>
   );
 }

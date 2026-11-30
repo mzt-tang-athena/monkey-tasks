@@ -12,12 +12,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import * as yaml from "js-yaml";
 import {
-  deedFrontmatter,
   listFrontmatter,
   parseFrontmatter,
   taskFrontmatter,
   taskWarnings,
   validateNote,
+  type TaskFrontmatter,
 } from "@monkey-tasks/schemas";
 
 export type FindingKind =
@@ -47,12 +47,13 @@ const BARE_SCALAR = /^[^:#\s][^:]*:\s*\[\[[^\]]+\]\]\s*$/;
 
 /**
  * The schema for a note, by its folder. `null` means the app does not
- * read this note; only the wikilink check applies to it.
+ * read this note; only the wikilink check applies to it. A deed note
+ * gets the task schema, because a deed is a task with a status.
  */
 function schemaFor(file: string) {
   if (/^Tasks\/Lists\/[^/]+\.md$/.test(file)) return listFrontmatter;
   if (/^Tasks\/[^/]+\.md$/.test(file)) return taskFrontmatter;
-  if (/^Deeds\/[^/]+\.md$/.test(file)) return deedFrontmatter;
+  if (/^Deeds\/[^/]+\.md$/.test(file)) return taskFrontmatter;
   return null;
 }
 
@@ -85,6 +86,24 @@ function lineOfKey(block: string, key: string): number {
   const lines = block.split(/\r?\n/);
   const index = lines.findIndex((line) => line.startsWith(`${key}:`));
   return index === -1 ? 2 : index + 2;
+}
+
+/**
+ * The line of the property a warning names. A task warning says which
+ * value it replaced or which two disagree, so the key the message
+ * repeats is the one to fix. The longest key wins, so `alert weight`
+ * beats a shorter property it holds.
+ */
+function lineOfWarning(block: string, warning: string): number {
+  const keys = block
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      const pair = /^([^:\s][^:]*):/.exec(line);
+      return pair == null ? [] : [pair[1].trim()];
+    })
+    .sort((a, b) => b.length - a.length);
+  const named = keys.find((key) => warning.includes(`${key} `));
+  return named == null ? 2 : lineOfKey(block, named);
 }
 
 /** A value as the file holds it, for a finding's reason. */
@@ -123,7 +142,11 @@ function sameValue(
   );
 }
 
-function checkNote(file: string, text: string): Finding[] {
+function checkNote(
+  file: string,
+  text: string,
+  names: ReadonlySet<string>,
+): Finding[] {
   const findings: Finding[] = [];
   const block = frontmatterBlock(text);
   if (block == null) return findings;
@@ -163,10 +186,25 @@ function checkNote(file: string, text: string): Finding[] {
     for (const warning of taskWarnings(note.values)) {
       findings.push({
         file,
-        line: lineOfKey(block, "alert weight"),
+        line: lineOfWarning(block, warning),
         kind: "warning",
         reason: warning,
       });
+    }
+    // A `blocked by` link that reaches no note does not block, and the
+    // board would read the deed as ready. The checker names the link,
+    // so a typo does not hide a wait.
+    const deed = checked.data as TaskFrontmatter;
+    for (const link of deed["blocked by"] ?? []) {
+      const name = linkTarget(link);
+      if (!names.has(name.toLowerCase())) {
+        findings.push({
+          file,
+          line: lineOfWarning(block, "blocked by "),
+          kind: "warning",
+          reason: `blocked by ${link} reaches no note`,
+        });
+      }
     }
   }
 
@@ -237,12 +275,35 @@ function previousKey(block: string, index: number): string | null {
   return null;
 }
 
+/** The note name a wikilink points at: no brackets, alias or heading,
+    and the last path segment. */
+function linkTarget(link: string): string {
+  const bare = link
+    .trim()
+    .replace(/^\[\[/, "")
+    .replace(/\]\]$/, "")
+    .split("|")[0]
+    .split("#")[0]
+    .trim();
+  return bare.split("/").pop() ?? bare;
+}
+
+/** A note's file name without its extension, lowercased: what a
+    wikilink may point at. */
+function noteName(path: string): string {
+  const base = path.split("/").pop() ?? path;
+  return base.replace(/\.md$/, "").toLowerCase();
+}
+
 /** Walk `vaultDir` and report every finding. */
 export function checkVault(vaultDir: string): VaultCheck {
   const files = walk(vaultDir);
+  const names = new Set(files.map(noteName));
   const findings: Finding[] = [];
   for (const file of files) {
-    findings.push(...checkNote(file, readFileSync(join(vaultDir, file), "utf8")));
+    findings.push(
+      ...checkNote(file, readFileSync(join(vaultDir, file), "utf8"), names),
+    );
   }
   return { notes: files.length, findings };
 }

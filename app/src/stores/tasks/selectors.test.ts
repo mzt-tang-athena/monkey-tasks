@@ -7,7 +7,9 @@ import {
   selectOpenTasks,
   selectSections,
   selectTabTasks,
+  selectTodaySections,
 } from "./selectors";
+import { TODAY_LIST } from "@/lib/list-tabs";
 
 // The selectors only read day boundaries out of `now`, so a pinned
 // local midnight keeps the ordering deterministic in any timezone.
@@ -21,6 +23,8 @@ type TaskFields = {
   completed?: string;
   recurrence?: string;
   "recurrence previous"?: string;
+  status?: TaskFrontmatter["status"];
+  reminders?: string[];
 };
 
 function task(name: string, fields: TaskFields = {}): TaskItem {
@@ -103,6 +107,18 @@ describe("selectOpenTasks", () => {
   it("returns an empty pool for no tasks", () => {
     expect(selectOpenTasks([], NOW)).toEqual([]);
   });
+
+  it("keeps a deed in the pool, for its day and its overdue group", () => {
+    const tasks = [
+      task("Water the beds", { status: "[[active]]", due: "2026-10-22" }),
+      task("Plan the week", { status: "[[backlog]]" }),
+    ];
+
+    expect(names(selectOpenTasks(tasks, NOW))).toEqual([
+      "Water the beds",
+      "Plan the week",
+    ]);
+  });
 });
 
 describe("selectTabTasks", () => {
@@ -156,6 +172,21 @@ describe("selectTabTasks", () => {
     expect(selectTabTasks(tasks, "Someday", NOW)).toEqual([]);
   });
 
+  it("keeps a deed off Main and off every list tab", () => {
+    const active = task("Water the beds", { status: "[[active]]" });
+    const filed = task("Garden plan", {
+      status: "[[backlog]]",
+      list: "[[Focus]]",
+    });
+
+    expect(names(selectTabTasks([active, filed, ...tasks], "Main", NOW))).toEqual(
+      ["Call bank"],
+    );
+    expect(names(selectTabTasks([active, filed, ...tasks], "Focus", NOW))).toEqual(
+      ["Plan week", "Second focus"],
+    );
+  });
+
   it("hides a spawned occurrence until its due day", () => {
     const spawn = task("Water plants", {
       due: "2026-10-30",
@@ -173,6 +204,57 @@ describe("selectTabTasks", () => {
     ]);
     expect(isHiddenOccurrence(spawn, NOW)).toBe(true);
     expect(isHiddenOccurrence(overdue, NOW)).toBe(false);
+  });
+});
+
+describe("selectTabTasks on Today", () => {
+  // NOW is Thursday 22 October 2026, local midnight.
+  const tasks = [
+    task("Due all day", { due: "2026-10-22" }),
+    task("Due early", { due: "2026-10-22T08:00" }),
+    task("Yesterday", { due: "2026-10-21" }),
+    task("Daily", { due: "2026-10-19", recurrence: "FREQ=DAILY" }),
+    task("In a list", { due: "2026-10-22", list: "[[Errands]]" }),
+    task("Tomorrow", { due: "2026-10-23" }),
+    task("Undated", {}),
+    task("Ticked", { due: "2026-10-22", completed: "2026-10-22T07:00" }),
+    task("Reminder later", {
+      due: "2026-10-24",
+      reminders: ["2026-10-22T09:00"],
+    }),
+    task("Water the beds", { status: "[[active]]", due: "2026-10-22" }),
+  ];
+
+  it("holds the due tasks of every list and the overdue ones", () => {
+    expect(
+      names(selectTabTasks(tasks, TODAY_LIST, NOW)).sort(),
+    ).toEqual(["Daily", "Due all day", "Due early", "In a list", "Yesterday"]);
+  });
+
+  it("keeps a tick, a reminder and a deed out", () => {
+    const today = names(selectTabTasks(tasks, TODAY_LIST, NOW));
+
+    expect(today).not.toContain("Ticked");
+    expect(today).not.toContain("Reminder later");
+    expect(today).not.toContain("Water the beds");
+  });
+
+  it("groups the past above today, as the page draws them", () => {
+    // The page groups the tab's own rows, so the deed is gone already.
+    const sections = selectTodaySections(
+      selectTabTasks(tasks, TODAY_LIST, NOW),
+      NOW,
+    );
+
+    expect(sections.map((section) => section.title)).toEqual(["Past", "Today"]);
+    expect(sections.map((section) => section.tone)).toEqual(["danger", "ink"]);
+    expect(names(sections[0].items)).toEqual(["Yesterday"]);
+    expect(names(sections[1].items).sort()).toEqual([
+      "Daily",
+      "Due all day",
+      "Due early",
+      "In a list",
+    ]);
   });
 });
 

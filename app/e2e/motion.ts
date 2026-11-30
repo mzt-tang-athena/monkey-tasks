@@ -17,6 +17,14 @@ export type MotionMark = {
 };
 
 export const marks: Readonly<Record<string, MotionMark>> = {
+  "add-button.spec.ts": {
+    runsIn: "both",
+    why: "reads the button's mid-swipe travel, and that reduce holds it still",
+  },
+  "board.spec.ts": {
+    runsIn: "both",
+    why: "the header drop and the group drag, which must land under reduce too",
+  },
   "capture-clock.spec.ts": {
     runsIn: "both",
     why: "samples the sheet, scrim and bar every frame, then the reduce path",
@@ -24,6 +32,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
   "celebration.spec.ts": {
     runsIn: "both",
     why: "watches the burst per frame, and that reduce paints none",
+  },
+  "deeds.spec.ts": {
+    runsIn: "both",
+    why: "opens a deed from a row that animates, and reads the note it writes",
   },
   "motion.spec.ts": {
     runsIn: "both",
@@ -37,9 +49,17 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "both",
     why: "steps the settle frame by frame and checks the reduce track",
   },
+  "planner-day.spec.ts": {
+    runsIn: "both",
+    why: "the day a route keeps, which must not depend on the motion setting",
+  },
   "planner-drag.spec.ts": {
     runsIn: "both",
     why: "samples the ghost per frame, the lift shake and its absence",
+  },
+  "planner-hide-tasks.spec.ts": {
+    runsIn: "both",
+    why: "samples the hide frame by frame, then the reduce path",
   },
   "planner-period.spec.ts": {
     runsIn: "both",
@@ -65,6 +85,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "both",
     why: "checks the spring back from a short drag",
   },
+  "tab-order.spec.ts": {
+    runsIn: "both",
+    why: "the bar and the pane's order, which do not depend on the motion setting",
+  },
   "vault.spec.ts": {
     runsIn: "both",
     why: "checks the tick's wash while the write is slow, and reduce's own",
@@ -77,6 +101,14 @@ export const marks: Readonly<Record<string, MotionMark>> = {
   "capture.spec.ts": {
     runsIn: "once",
     why: "the typed phrase's parse and its note, read after the send lands",
+  },
+  "capture-reference-focus.spec.ts": {
+    runsIn: "both",
+    why: "where focus lands after the picker closes, which reduce must not change",
+  },
+  "capture-controls.spec.ts": {
+    runsIn: "both",
+    why: "the sheet's controls lay out the same under reduce, as one row at 44pt",
   },
   "capture-dock.spec.ts": {
     runsIn: "once",
@@ -102,9 +134,17 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "colors, sizes and axe on every primitive at rest",
   },
+  "inbox-title.spec.ts": {
+    runsIn: "both",
+    why: "the title is absent once the tab settles, with and without reduce",
+  },
   "inbox-notes.spec.ts": {
     runsIn: "once",
     why: "note text, frontmatter and axe around the composer",
+  },
+  "inbox-view-search.spec.ts": {
+    runsIn: "both",
+    why: "a view switch remounts the list, and it must settle under reduce too",
   },
   "journal.spec.ts": {
     runsIn: "once",
@@ -122,6 +162,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "a swipe's landed day, week or month, and what it holds",
   },
+  "references.spec.ts": {
+    runsIn: "once",
+    why: "the picker's matches, the note on disk and the sheet at rest",
+  },
   "settings.spec.ts": {
     runsIn: "once",
     why: "the picker's stored choice and the screens it repaints",
@@ -130,6 +174,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "the hairline's opacity and color once it settles",
   },
+  "sort-default.spec.ts": {
+    runsIn: "both",
+    why: "the stored order, which must read the same under reduce",
+  },
   "tasks.spec.ts": {
     runsIn: "once",
     why: "row text, the sections it folds into, and the note a tick writes",
@@ -137,6 +185,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
   "theme.spec.ts": {
     runsIn: "once",
     why: "palette colors and axe, each polled to its final value",
+  },
+  "today-list.spec.ts": {
+    runsIn: "both",
+    why: "the landing tab, its groups and the switch, which must hold under reduce",
   },
 };
 

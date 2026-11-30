@@ -2,8 +2,10 @@ import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { TaskItem } from "@/types/task";
 import { formatTime, parseStoredDate, startOfToday } from "@/utils/dates";
+import { parseReferences } from "@/lib/references/links";
 import { fonts, radii, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { Icon } from "./ui/icon";
 
 /** The toggle circle's size. */
 const circle = 24;
@@ -32,9 +34,14 @@ export const taskRowFace = {
 /**
  * The row body's name: the task and its meta, for example
  * "Buy milk, 3:00 PM, overdue". The meta line is hidden from assistive
- * tech, so this name is the one a reader hears.
+ * tech, so this name is the one a reader hears. A linked reference
+ * reads after the meta, so a reader hears the note the task points at.
  */
-export function taskRowLabel(task: TaskItem, done: boolean): string {
+export function taskRowLabel(
+  task: TaskItem,
+  done: boolean,
+  blockedBy?: string | null,
+): string {
   const meta = taskMeta(task, done);
   return [
     task.name,
@@ -42,6 +49,8 @@ export function taskRowLabel(task: TaskItem, done: boolean): string {
     meta.badDate ? "bad date" : null,
     meta.recurring ? "repeats" : null,
     meta.overdue ? "overdue" : null,
+    blockedBy == null ? null : `blocked by ${blockedBy}`,
+    parseReferences(task.body).join(", "),
   ]
     .filter((part): part is string => part != null && part !== "")
     .join(", ");
@@ -70,6 +79,7 @@ export function TaskRowFace({
   timeAlign = "under",
   toggle,
   renderText,
+  blockedBy,
 }: {
   task: TaskItem;
   done: boolean;
@@ -80,6 +90,8 @@ export function TaskRowFace({
   /** Wraps the text, so the live row can make it a press target. The
       wrapper must carry `faceStyles.text`. */
   renderText?: (content: React.ReactNode) => React.ReactNode;
+  /** The deed's first open blocker, named under the row. */
+  blockedBy?: string | null;
 }) {
   const { faceStyles, styles } = useThemedStyles(makeStyles);
   const meta = taskMeta(task, done);
@@ -89,6 +101,8 @@ export function TaskRowFace({
   // The meta line shows only when it holds something. An empty one
   // would add its gap under every single-line row (ADR 0012).
   const hasMeta = timeUnder || badDate || recurring || overdue;
+  const references = parseReferences(task.body);
+  const blocked = blockedBy != null && blockedBy !== "";
 
   // A non-breaking space joins the meta words in the button's name. The
   // flex gap draws the space on screen but leaves no text for the name.
@@ -109,8 +123,30 @@ export function TaskRowFace({
           {overdue ? <Text style={styles.overdueText}>{"\u00a0overdue"}</Text> : null}
         </View>
       ) : null}
+      {/* The link line reads under the meta. Its words are in the row's
+          name, so a reader hears them once. */}
+      {references.length > 0 ? (
+        <View style={styles.referenceRow} aria-hidden>
+          <Icon name="link" size={12} color="accent" />
+          <Text style={styles.reference} numberOfLines={1}>
+            {references.join(", ")}
+          </Text>
+        </View>
+      ) : null}
     </>
   );
+
+  // A deed that waits on another note names it here, in the danger ink,
+  // beside the board's own rail. It sits outside the text press target,
+  // so it never joins the button's visible text.
+  const blockedLine = blocked ? (
+    <View testID="blocker-line" style={styles.blockerRow} aria-hidden>
+      <Icon name="link" size={12} color="danger" />
+      <Text style={styles.blocker} numberOfLines={1}>
+        {`Blocked by ${blockedBy}`}
+      </Text>
+    </View>
+  ) : null;
 
   // A live row's text target owns the vertical padding, so its press box
   // reaches 44 without growing the row. The circle's slot takes the same
@@ -137,9 +173,15 @@ export function TaskRowFace({
         )}
       </View>
       {renderText == null ? (
-        <View style={faceStyles.text}>{content}</View>
+        <View style={faceStyles.text}>
+          {content}
+          {blockedLine}
+        </View>
       ) : (
-        renderText(content)
+        <View style={faceStyles.text}>
+          {renderText(content)}
+          {blockedLine}
+        </View>
       )}
     </View>
   );
@@ -161,10 +203,12 @@ export function taskFaceHeight(
   const timeUnder = timeAlign === "under" && !done && due?.hasTime === true;
   const badDate = due == null && Boolean(task.data?.due);
   const meta = timeUnder || badDate || recurring || overdue;
+  const links = parseReferences(task.body).length > 0;
   return (
     taskRowFace.padY * 2 +
     24 * Math.min(Math.max(lines, 1), 2) +
-    (meta ? 20 : 0)
+    (meta ? 20 : 0) +
+    (links ? 18 : 0)
   );
 }
 
@@ -267,6 +311,33 @@ const makeStyles = (colors: Palette) => ({
       lineHeight: 18,
       fontFamily: fonts.body,
       color: colors.accent,
+    },
+    referenceRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+      height: 18,
+    },
+    reference: {
+      flexShrink: 1,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.body,
+      color: colors.accent,
+    },
+    blockerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+      height: 18,
+      paddingBottom: 0,
+    },
+    blocker: {
+      flexShrink: 1,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.body,
+      color: colors.danger,
     },
     overdueText: {
       fontSize: 13,

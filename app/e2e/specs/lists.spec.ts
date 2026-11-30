@@ -2,21 +2,31 @@ import { expect, test } from "../fixtures";
 import { sections, supplements, tabs, undated, warnedWeight } from "../data";
 import { holdDrag, swipe, touchSwipe } from "../gestures";
 import {
+  completedToggle,
   expectAbove,
   listTab,
   openCompleted,
   press,
   row,
   sectionHeader,
+  useDueOrder,
+  openMain,
 } from "../locators";
 import { noteText, putNote, returnToTab } from "../vault";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
+  await openMain(page);
   await expect(row(page, undated.second)).toBeVisible();
 });
 
 test.describe("tab swipe", () => {
+  // The page turns on a date section, so the list reads in Due date as
+  // an existing phone has it saved.
+  test.beforeEach(async ({ page }) => {
+    await useDueOrder(page);
+  });
+
   test("a swipe left turns to the next list", async ({ page }) => {
     await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
 
@@ -62,6 +72,10 @@ test.describe("tab swipe", () => {
 
 test.describe("tab swipe on a touch screen", () => {
   test.use({ hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ page }) => {
+    await useDueOrder(page);
+  });
 
   test("a touch swipe turns the page", async ({ page }) => {
     // B2: the pager sets `touch-action: pan-y`, so the browser leaves
@@ -204,6 +218,11 @@ test.describe("the sort control", () => {
 
 test.describe("the tab strip", () => {
   test("a clipped tab name has a fade over its edge", async ({ page }) => {
+    // A fresh page leads with Today, at the strip's own start.
+    await page.goto("/");
+    // The strip first draws Today and Main, then the list notes arrive.
+    // Measure it once they are in, or the wheel finds nothing to scroll.
+    await expect(listTab(page, tabs.focus)).toBeAttached();
     // At 412 wide the strip holds more tabs than fit, so the last one
     // shows cut ("Fo"). A fade tells the user that more waits there.
     await expect(page.getByTestId("tab-fade-end")).toBeVisible();
@@ -218,6 +237,60 @@ test.describe("the tab strip", () => {
 
     await expect(page.getByTestId("tab-fade-end")).toHaveCount(0);
     await expect(page.getByTestId("tab-fade-start")).toBeVisible();
+  });
+
+  test("no tab name shows cut at either edge", async ({ page }) => {
+    await page.goto("/");
+    await expect(listTab(page, tabs.focus)).toBeAttached();
+    const strip = page.getByRole("tablist", { name: "Lists" });
+    const names = await strip.getByRole("tab").allInnerTexts();
+
+    // Every tab in turn, so the strip rests at the start, in the middle
+    // and clamped at the end.
+    for (const picked of names) {
+      await listTab(page, picked).click();
+      await expect(listTab(page, picked)).toHaveAttribute("aria-selected", "true");
+      let last = Number.NaN;
+      await expect
+        .poll(async () => {
+          const now = await strip.evaluate((node) => node.scrollLeft);
+          const still = now === last;
+          last = now;
+          return still;
+        })
+        .toBe(true);
+
+      const fadeBox = async (id: string) =>
+        (await page.getByTestId(id).count()) === 0
+          ? null
+          : await page.getByTestId(id).boundingBox();
+      // React Native Web sends the last scroll position 100 ms after
+      // the scroll stops, and the fade follows it.
+      await expect
+        .poll(async () => {
+          const start = await fadeBox("tab-fade-start");
+          const end = await fadeBox("tab-fade-end");
+          const cut: string[] = [];
+          for (const name of names) {
+            const box = await listTab(page, name)
+              .getByText(name, { exact: true })
+              .boundingBox();
+            if (box == null) {
+              throw new Error(`the ${name} tab has no box`);
+            }
+            const right = box.x + box.width;
+            const edges = [
+              start == null ? null : start.x + start.width,
+              end == null ? null : end.x,
+            ];
+            if (edges.some((edge) => edge != null && box.x < edge - 0.5 && right > edge + 0.5)) {
+              cut.push(name);
+            }
+          }
+          return cut;
+        }, { message: `a name is cut by a fade with ${picked} selected` })
+        .toEqual([]);
+    }
   });
 
   test("the start fade leaves the selected tab's name clear", async ({ page }) => {
@@ -238,11 +311,17 @@ test.describe("the tab strip", () => {
       })
       .toBe(true);
 
-    const fade = await page.getByTestId("tab-fade-start").boundingBox();
-    if (fade == null) {
-      throw new Error("the start fade has no box");
-    }
-    expect(fade.x + fade.width).toBeLessThanOrEqual(await left());
+    // React Native Web sends the last scroll position 100 ms after the
+    // scroll stops, and the fade follows it.
+    await expect
+      .poll(async () => {
+        const fade = await page.getByTestId("tab-fade-start").boundingBox();
+        if (fade == null) {
+          throw new Error("the start fade has no box");
+        }
+        return fade.x + fade.width <= (await left());
+      })
+      .toBe(true);
   });
 });
 
@@ -328,14 +407,21 @@ test.describe("a note that needs repair", () => {
       '---\nkind: "[[tasks]]"\n---\n\nNo created date.\n',
     );
     await returnToTab(page);
-    await expect(page.getByText("Needs repair")).toBeVisible();
+    // The neighbouring page's peek draws the same notice, so read the
+    // live one.
+    await expect(
+      page.getByTestId("pager-live").getByText("Needs repair"),
+    ).toBeVisible();
   });
 
   test("the notice scrolls with the list", async ({ page }) => {
     // Bug 7: the notice sat fixed above the list, 168 points tall, and
     // cards slid under its edge. It is the list's header now.
     await page.setViewportSize({ width: 412, height: 560 });
-    const notice = page.getByText("Needs repair");
+    // The re-read fills the rows in stages, and a wheel into a page that
+    // is still short scrolls nothing. Wait for the whole list.
+    await expect(completedToggle(page)).toBeVisible();
+    const notice = page.getByTestId("pager-live").getByText("Needs repair");
     const before = (await notice.boundingBox())?.y ?? Number.NaN;
 
     await page.mouse.move(206, 450);
@@ -347,13 +433,17 @@ test.describe("a note that needs repair", () => {
   });
 
   test("the notice names the file and its error", async ({ page }) => {
-    await expect(page.getByText("Broken note.md")).toBeVisible();
+    await expect(
+      page.getByTestId("pager-live").getByText("Broken note.md"),
+    ).toBeVisible();
   });
 });
 
 test.describe("a note whose alert weight is a typo", () => {
   test("keeps its row and names the warning", async ({ page }) => {
-    await expect(page.getByText(warnedWeight.warning)).toBeVisible();
+    await expect(
+      page.getByTestId("pager-live").getByText(warnedWeight.warning),
+    ).toBeVisible();
 
     await press(page, listTab(page, tabs.focus));
     await expect(listTab(page, tabs.focus)).toHaveAttribute(

@@ -1,9 +1,16 @@
 import type { IconName } from "@/components/ui/icon";
+import { bodyWithoutReferences, parseReferences } from "@/lib/references/links";
 import { ruleWords } from "@/lib/recurrence";
 import type { TaskEdit } from "@/types/task";
 import { clockOf, clockWords, dayOf, whenWords } from "./lib/when";
 
-export type PropertyKey = "due" | "repeat" | "alerts" | "note";
+export type PropertyKey =
+  | "status"
+  | "due"
+  | "repeat"
+  | "alerts"
+  | "reference"
+  | "note";
 
 /**
  * One property the sheet shows as a tile when it has a value, and as a
@@ -29,9 +36,17 @@ export type Property = {
   aside?: (draft: TaskEdit) => string | null;
   /** The change the tile's clear button makes, or null for no button. */
   clear: (draft: TaskEdit) => Partial<TaskEdit> | null;
+  /** A property only a note that already has it can show: no add chip. */
+  onlyWhenSet?: boolean;
   /** Accessible names: the tile, its clear button, the chip. */
   names: { open: string; clear: string; add: string };
 };
+
+/** A status in the words a person reads: "[[backlog]]" -> "Backlog". */
+export function statusWords(status: string): string {
+  const bare = status.replace(/^\[\[|\]\]$/g, "");
+  return bare.charAt(0).toUpperCase() + bare.slice(1);
+}
 
 /**
  * The alerts in words: "at due" for a timed due, then each reminder. A
@@ -51,9 +66,9 @@ export function alertWords(draft: TaskEdit, today: Date): string[] {
   return clockOf(draft.due) == null ? reminders : ["At due", ...reminders];
 }
 
-/** The first two lines of a note that hold text. */
+/** The first two lines of a note that hold text, with the links left out. */
 export function noteLines(body: string): string {
-  return body
+  return bodyWithoutReferences(body)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "")
@@ -73,6 +88,22 @@ export function bodyOf(text: string): string {
 }
 
 export const PROPERTIES: readonly Property[] = [
+  {
+    key: "status",
+    title: "Status",
+    chip: "Status",
+    icon: "rows",
+    // Only a deed has a status. A plain task keeps no way to become
+    // one by accident.
+    isSet: (draft) => draft.status != null,
+    many: false,
+    wide: false,
+    onlyWhenSet: true,
+    words: (draft) => (draft.status == null ? "" : statusWords(draft.status)),
+    // A status is what makes a deed a deed, so the tile has no clear.
+    clear: () => null,
+    names: { open: "change status", clear: "", add: "add status" },
+  },
   {
     key: "due",
     title: "Due",
@@ -114,18 +145,39 @@ export const PROPERTIES: readonly Property[] = [
         ? lines.join(", ")
         : `${lines[0]} and ${lines.length - 1} more`;
     },
-    // Harsh is the default, so only the quiet weight earns a word.
-    aside: (draft) => (draft.alertWeight === "quiet" ? "Quiet" : null),
+    // A normal reminder is the default, so only an alarm earns a word.
+    aside: (draft) => (draft.alertWeight === "harsh" ? "Alarm" : null),
     // A timed due rings by itself. Only the reminders clear.
     clear: (draft) => (draft.reminders.length > 0 ? { reminders: [] } : null),
     names: { open: "change alerts", clear: "clear reminders", add: "add reminder" },
+  },
+  {
+    key: "reference",
+    title: "Reference",
+    chip: "Reference",
+    icon: "link",
+    isSet: (draft) => parseReferences(draft.body).length > 0,
+    // A tap on a link opens it, so the tile keeps its own rows and the
+    // chip stays in the strip for the next link.
+    many: true,
+    wide: true,
+    words: (draft) => parseReferences(draft.body).join(", "),
+    // A link detaches from its own row, never from one stray tap.
+    clear: () => null,
+    names: {
+      open: "change reference",
+      clear: "",
+      add: "link a reference",
+    },
   },
   {
     key: "note",
     title: "Note",
     chip: "Note",
     icon: "note",
-    isSet: (draft) => draft.body.trim() !== "",
+    // The reference section is its own tile, so it never makes an empty
+    // Note tile show.
+    isSet: (draft) => bodyWithoutReferences(draft.body).trim() !== "",
     many: false,
     wide: true,
     words: (draft) => noteLines(draft.body),

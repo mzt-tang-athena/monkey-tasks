@@ -2,13 +2,41 @@
 // file. Do not edit it: a test fails when it is out of date.
 
 export const sampleNotes: Record<string, Record<string, string>> = {
+  "board": {
+    "Deeds/Build a snowman.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[dropped]]\"\ncreated: 2026-09-02\norder: 1\n---\n\nThe weather never came.\n",
+    "Deeds/Draft the game tutorial.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-20\norder: 1\n---\n\nTwo rules for the tutorial.\n",
+    "Deeds/Finish the bench.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[done]]\"\ncreated: 2026-09-01\ncompleted: 2026-10-20\norder: 1\n---\n\nThe bench is finished.\n",
+    "Deeds/Learn the lathe.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[someday]]\"\ncreated: 2026-09-22\norder: 1\n---\n\nA workshop class, one weekend.\n",
+    "Deeds/Plan the spring planting.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-21\norder: 2\n---\n\nBeds first, then the path.\n",
+    "Deeds/Ship the board design.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-14\norder: 2\nblocked by:\n  - \"[[Draft the game tutorial]]\"\n---\n\nThe backlog waits behind this one.\n",
+    "Deeds/Water the beds.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-12\norder: 1\ndue: 2026-10-28\n---\n\nWater the beds before the heat.\n",
+    "Tasks/Move the budget.md":
+      "---\nkind: \"[[tasks]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-25T09:00\norder: 3\n---\n\nA deed filed anywhere with a status reads on the board.\n",
+    "Tasks/Plain task.md":
+      "---\nkind: \"[[tasks]]\"\ncreated: 2026-09-26T09:00\n---\n\nThe only plain task in this vault.\n",
+  },
+  "deeds": {
+    "Deeds/Brainstorm.md":
+      "---\nkind: \"[[deeds]]\"\nparent deed: \"[[Garden]]\"\n---\n\nIdeas that wait for a status.\n",
+    "Deeds/Water the beds.md":
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-12\ndue: 2026-10-28\nparent deed: \"[[Garden]]\"\ncategories:\n  - \"[[digital]]\"\ntypes:\n  - \"[[project]]\"\nafter: \"[[Order things]]\"\nalert weight: quiet\n---\n\nWater the beds before the heat.\n",
+    "Tasks/Plain task.md":
+      "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n\nThe only plain task in this vault.\n",
+  },
   "default": {
     "Journal/Daily/2026-10-26.md":
       "---\nbanner_image: Attachments/Banners/office.jpg\nbanner_position: 20\n---\n\n**To-do**\n\n- [ ] Reply to the plumber\n- [ ] Send the meter reading\n\n8:05\n- Woke up early, before the alarm\n- Walked to the bakery and back\n\n12:40\n- Ate: [[oatmeal]] with milk and brown sugar #food\n- Ate: [[chinese-steamed-eggs]] #food #protein\n\n16:20\n- Paid the water bill\n- Fixed the monkey-budget category and groups issues\n\n19:52\n- Went out for dessert with others\n- Plan the weekend hike\n\n![[daily.base]]\n",
     "References/chinese-steamed-eggs.md":
-      "---\nkind: \"[[foods]]\"\n---\n\nSteamed eggs with a splash of soy.\n",
+      "---\nkind: \"[[foods]]\"\ningredients:\n  - eggs\n  - soy-sauce\ncategories:\n  - \"[[Waypoints/physical|physical]]\"\ntypes:\n  - \"[[recipes]]\"\n---\n\nSteamed eggs with a splash of soy.\n",
     "References/oatmeal.md":
-      "---\nkind: \"[[foods]]\"\n---\n\nRolled oats with milk and brown sugar. The usual breakfast on a\nworking day.\n",
+      "---\nkind: \"[[foods]]\"\ningredients:\n  - oats\n  - milk\n  - protein-powder\ncategories:\n  - \"[[Waypoints/physical|physical]]\"\ntypes:\n  - \"[[recipes]]\"\n---\n\nRolled oats with milk and brown sugar. The usual breakfast on a\nworking day.\n",
     "Tasks/Book train tickets home.md":
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n",
     "Tasks/Buy stamps.md":

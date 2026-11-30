@@ -11,9 +11,18 @@ import type { CaptureDraft } from "@/features/capture/hooks/use-capture-draft";
 import { targetLabel } from "@/features/capture/lib/chip-labels";
 import { CaptureChips } from "./capture-chips";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
-import { captureText, fonts, sheetMaxShare, sheetReserve, spacing, type Palette } from "@/theme/tokens";
+import {
+  captureText,
+  fonts,
+  spacing,
+  sheetMaxShare,
+  sheetReserve,
+  type Palette,
+} from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { CaptureReference } from "./capture-reference";
 
 // The sheet input carries focus by caret and placeholder alone: no
 // app ring, and the browser's own focus outline is suppressed on
@@ -31,17 +40,24 @@ const autoSizedInput = Platform.select({
 });
 
 /**
- * The content of the capture sheet: the input, the parse chips and the
- * action row. Everything that changes lives in the draft or in the
- * props. The form only renders them. The `Sheet` around it owns the
- * scrim, the keyboard lift and the dialog.
+ * The content of the capture sheet: the input, the reference the task
+ * points at, the parse chips and the action row. Everything that
+ * changes lives in the draft or in the props. The form only renders
+ * them. The `Sheet` around it owns the scrim, the keyboard lift and the
+ * dialog.
  */
 export function CaptureForm({
   draft,
   onClose,
+  referenceOpen,
+  onOpenReferences,
+  onCloseReferences,
 }: {
   draft: CaptureDraft;
   onClose: () => void;
+  referenceOpen: boolean;
+  onOpenReferences: () => void;
+  onCloseReferences: () => void;
 }) {
   const { styles, colors } = useThemedStyles(makeStyles);
   const window = useWindowDimensions();
@@ -57,6 +73,9 @@ export function CaptureForm({
   // The input, so send can drop focus, and with it the keyboard, in
   // the same frame the sheet starts to close.
   const inputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const focusInput = React.useCallback(() => {
+    inputRef.current?.focus();
+  }, []);
 
   const send = () => {
     if (!draft.canSend) {
@@ -93,12 +112,33 @@ export function CaptureForm({
       />
       <CaptureChips parsed={draft.parsed} />
       <View style={styles.actions}>
-        <Pill
-          label={label}
-          onPress={draft.cycleTarget}
-          accessibilityLabel={`target list: ${label}`}
-        />
-        <View style={styles.spacer} />
+        <View style={styles.controls}>
+          <Pill
+            label={label}
+            onPress={draft.cycleTarget}
+            accessibilityLabel={`target list: ${label}`}
+            trailing={<Icon name="caret-up-down" color="accent" />}
+          />
+          {draft.target.kind === "list" ? (
+            <Pill
+              label="Link a reference"
+              accessibilityLabel="link a reference"
+              onPress={onOpenReferences}
+              labelHidden
+            >
+              <Icon name="link" color="accent" />
+            </Pill>
+          ) : null}
+          {draft.references.map((name) => (
+            <Pill
+              key={name}
+              label={name}
+              accessibilityLabel={`remove reference ${name}`}
+              onPress={() => draft.removeReference(name)}
+              trailing={<Icon name="close" size={12} color="accent" />}
+            />
+          ))}
+        </View>
         <Button
           label="send task"
           onPress={send}
@@ -109,6 +149,13 @@ export function CaptureForm({
           accessibilityLabel="send task"
         />
       </View>
+      <CaptureReference
+        open={referenceOpen}
+        attached={draft.references}
+        onAttach={draft.addReference}
+        onClose={onCloseReferences}
+        returnFocus={focusInput}
+      />
     </>
   );
 }
@@ -125,13 +172,19 @@ const makeStyles = (colors: Palette) => ({
       paddingVertical: spacing.m,
       ...noFocusOutline,
     },
+    // The controls share one row, wrapping only when attached
+    // references outgrow it. Send keeps the row's top right.
     actions: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "flex-start",
       gap: spacing.s,
     },
-    spacer: {
+    controls: {
       flex: 1,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.s,
     },
   }),
 });

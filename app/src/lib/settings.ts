@@ -13,6 +13,10 @@ export type SortMode = "due" | "manual";
 export type WeekLayout = "spread" | "rows";
 /** The first day of the week, on every week-ordered surface. */
 export type WeekStart = "monday" | "sunday";
+/** A built-in list's switch: its tab shows, or it stays out. */
+export type Toggle = "on" | "off";
+/** The Inbox's card layout: one full-width column, or two. */
+export type InboxColumns = "one" | "two";
 
 /** The name each sort order shows on screen. */
 export const SORT_LABELS: Record<SortMode, string> = {
@@ -31,14 +35,26 @@ export type Settings = {
   weekView: WeekLayout;
   /** The day a week starts on: Monday, or Sunday. */
   weekStart: WeekStart;
+  /** The Today list's tab. It starts on (ADR 20261125-today-list). */
+  todayList: Toggle;
+  /** The Board's tab. It starts off (ADR 20261125-deed-board-is-the-kanban-list). */
+  boardList: Toggle;
+  /** The Inbox cards: one column or two. */
+  inboxColumns: InboxColumns;
+  /** The planner's task half: "off" hides it, so the calendar fills the screen. */
+  plannerTasks: Toggle;
 };
 
 const DEFAULTS: Settings = {
   taskForm: "rows",
-  sortMode: "due",
+  sortMode: "manual",
   theme: "budget",
   weekView: "spread",
   weekStart: "monday",
+  todayList: "on",
+  boardList: "off",
+  inboxColumns: "two",
+  plannerTasks: "on",
 };
 
 const LOCAL_KEYS: Record<keyof Settings, string> = {
@@ -47,6 +63,10 @@ const LOCAL_KEYS: Record<keyof Settings, string> = {
   theme: "monkey-tasks.theme",
   weekView: "monkey-tasks.week-view",
   weekStart: "monkey-tasks.week-start",
+  todayList: "monkey-tasks.today-list",
+  boardList: "monkey-tasks.board-list",
+  inboxColumns: "monkey-tasks.inbox-columns",
+  plannerTasks: "monkey-tasks.planner-tasks",
 };
 
 const FILE_NAME = "monkey-tasks-settings.json";
@@ -85,6 +105,10 @@ function pick<K extends keyof Settings>(
     theme: Object.keys(THEMES),
     weekView: ["spread", "rows"],
     weekStart: ["monday", "sunday"],
+    todayList: ["on", "off"],
+    boardList: ["on", "off"],
+    inboxColumns: ["one", "two"],
+    plannerTasks: ["on", "off"],
   };
   return typeof value === "string" && allowed[key].includes(value)
     ? (value as Settings[K])
