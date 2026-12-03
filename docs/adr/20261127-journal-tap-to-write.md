@@ -143,3 +143,17 @@ sheet, the Food chip, the `Ate:` prefix and the add-only rule go. The
 journal also stops standing apart from task state. That record
 carries an amendment pointing here. One point stays open: the
 property that marks a food reference.
+
+## Amendment, 2026-12-03: what marks a food reference
+
+The operator picked. A reference is food when either holds:
+
+- its `types` holds `[[recipes]]`, or
+- it has a `food types` field, even an empty one.
+
+All 13 recipes count today, oatmeal included. A plain food, such as
+a banana, counts once its note has a `food types` line. A book has
+neither, so it never counts. The alternatives were recipes only, or
+the field only. Either one covers both today's recipes and plain
+foods with no change to old notes.
+
