@@ -154,6 +154,4 @@ The operator picked. A reference is food when either holds:
 All 13 recipes count today, oatmeal included. A plain food, such as
 a banana, counts once its note has a `food types` line. A book has
 neither, so it never counts. The alternatives were recipes only, or
-the field only. Either one covers both today's recipes and plain
-foods with no change to old notes.
-
+the field only. Each alone would miss a case, so either one counts.
