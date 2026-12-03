@@ -2,7 +2,7 @@
 title: The Journal writes on the page
 created: 2026-11-27
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261126-journal-tap-to-write]
 ---
