@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildEntry,
+  bulletText,
+  bulletsOf,
   entrySegments,
   foodLabel,
   hasFoodTag,
   journalPage,
   parseDailyNote,
   planAppend,
+  planEdit,
   segmentsOf,
   timeLine,
+  type JournalEdit,
 } from "./format";
 
 const live = [
@@ -130,43 +133,173 @@ describe("segmentsOf", () => {
   });
 });
 
-describe("buildEntry", () => {
-  it("writes one bullet per typed line at the local time", () => {
-    expect(buildEntry({ text: "one\n\n  two  \n", food: false, at: at(9, 5) })).toEqual({
-      time: "09:05",
-      block: "09:05\n- one\n- two",
-      retry: false,
+describe("planEdit", () => {
+  const append = (time: string, lines: string[], retry = false): JournalEdit => ({
+    kind: "append",
+    time,
+    lines,
+    retry,
+  });
+  const block = (
+    ordinal: number,
+    time: string,
+    lines: string[],
+  ): JournalEdit => ({ kind: "block", ordinal, time, lines });
+
+  it("appends a new block before the embed", () => {
+    const plan = planEdit(live, append("20:15", ["new line"]));
+    expect(plan.outcome).toBe("written");
+    expect(plan.text.slice(plan.text.indexOf("\n20:15"))).toBe(
+      "\n20:15\n- new line\n\n![[daily.base]]\n",
+    );
+  });
+
+  it("writes nothing for an append with no bullet", () => {
+    expect(planEdit(live, append("20:15", ["  ", ""]))).toEqual({
+      text: live,
+      outcome: "unchanged",
     });
   });
 
-  it("drops a typed bullet so it does not double", () => {
-    expect(buildEntry({ text: "- one", food: false, at: at(9, 5) })?.block).toBe(
-      "09:05\n- one",
+  it("does not repeat a retried block that ends the note", () => {
+    const once = planEdit(live, append("20:15", ["new line"])).text;
+    expect(planEdit(once, append("20:15", ["new line"], true))).toEqual({
+      text: once,
+      outcome: "unchanged",
+    });
+  });
+
+  it("rewrites one line and keeps every other line's bytes", () => {
+    const before = live.split("\n");
+    const plan = planEdit(
+      live,
+      block(1, "12:40", [
+        "Ate: [[oatmeal]] with milk #food",
+        "Ate: [[chinese-steamed-eggs]] and toast #food #protein",
+      ]),
+    );
+    expect(plan.outcome).toBe("written");
+    const after = plan.text.split("\n");
+    expect(after).toHaveLength(before.length);
+    const changed = after.filter((line, index) => line !== before[index]);
+    expect(changed).toEqual([
+      "- Ate: [[chinese-steamed-eggs]] and toast #food #protein",
+    ]);
+    expect(plan.text.indexOf("- Ate: [[oatmeal]] with milk #food")).toBe(
+      live.indexOf("- Ate: [[oatmeal]] with milk #food"),
     );
   });
 
-  it("marks every line as food with the chip on", () => {
-    expect(buildEntry({ text: "toast\neggs #protein", food: true, at: at(12, 40) })?.block).toBe(
-      "12:40\n- Ate: toast #food\n- Ate: eggs #protein #food",
+  it("keeps a line it did not touch byte for byte", () => {
+    const note = "8:05\n-  two spaces before  \n- plain\n";
+    const plan = planEdit(note, block(0, "8:05", ["two spaces before", "changed"]));
+    expect(plan.text).toBe("8:05\n-  two spaces before  \n- changed\n");
+  });
+
+  it("deletes a line emptied in the middle", () => {
+    const plan = planEdit(live, block(2, "19:52", ["Went out for dessert with others"]));
+    expect(plan.outcome).toBe("written");
+    expect(plan.text).toContain(
+      "19:52\n- Went out for dessert with others\n",
+    );
+    expect(plan.text).not.toContain("Fixing monkey-budget");
+  });
+
+  it("inserts a line under the same time", () => {
+    const plan = planEdit(live, block(2, "19:52", [
+      "Went out for dessert with others",
+      "Fixing monkey-budget category and groups issues",
+      "A new thought",
+    ]));
+    expect(plan.text).toContain(
+      "- Fixing monkey-budget category and groups issues\n- A new thought\n",
     );
   });
 
-  it("does not double a typed prefix or tag", () => {
-    expect(buildEntry({ text: "ate: toast #food", food: true, at: at(12, 40) })?.block).toBe(
-      "12:40\n- ate: toast #food",
-    );
+  it("drops a typed bullet marker so the line does not double", () => {
+    const plan = planEdit("8:05\n- one\n", block(0, "8:05", ["- one", "- two"]));
+    expect(plan.text).toBe("8:05\n- one\n- two\n");
   });
 
-  it("leaves a plain entry alone with the chip off", () => {
-    expect(buildEntry({ text: "toast", food: false, at: at(12, 40) })?.block).toBe(
-      "12:40\n- toast",
-    );
+  it("removes a block whose last bullet went, and one gap", () => {
+    const note = "8:05\n- up\n\n12:40\n- ate\n\n19:52\n- out\n\n![[daily.base]]\n";
+    const plan = planEdit(note, block(1, "12:40", [""]));
+    expect(plan.text).toBe("8:05\n- up\n\n19:52\n- out\n\n![[daily.base]]\n");
   });
 
-  it("builds nothing from blank text", () => {
-    expect(buildEntry({ text: " \n\n", food: true, at: at(9, 0) })).toBeNull();
+  it("removes the first block without a leading gap", () => {
+    const note = "---\nx: y\n---\n\n8:05\n- up\n\n12:40\n- ate\n";
+    const plan = planEdit(note, block(0, "8:05", []));
+    expect(plan.text).toBe("---\nx: y\n---\n\n12:40\n- ate\n");
   });
 
+  it("removes a block that ends a note with no trailing break", () => {
+    expect(planEdit("12:40\n- ate\n\n19:52\n- out", block(1, "19:52", []))).toEqual({
+      text: "12:40\n- ate\n",
+      outcome: "written",
+    });
+  });
+
+  it("removes the only block and leaves an empty note", () => {
+    expect(planEdit("9:00\n- one\n", block(0, "9:00", [])).text).toBe("");
+  });
+
+  it("gives a time-only block its first bullet", () => {
+    expect(planEdit("9:00\n\n10:00\n- two\n", block(0, "9:00", ["one"]))).toEqual({
+      text: "9:00\n- one\n\n10:00\n- two\n",
+      outcome: "written",
+    });
+  });
+
+  it("puts a break under a time line that ends the file", () => {
+    expect(planEdit("9:00", block(0, "9:00", ["one"]))).toEqual({
+      text: "9:00\n- one",
+      outcome: "written",
+    });
+  });
+
+  it("keeps a CRLF note's line ending", () => {
+    expect(
+      planEdit("9:00\r\n- one\r\n- two\r\n", block(0, "9:00", ["one", "three"])).text,
+    ).toBe("9:00\r\n- one\r\n- three\r\n");
+  });
+
+  it("writes nothing when the block already reads the same", () => {
+    expect(planEdit(live, block(0, "8:05", ["Woke up early"]))).toEqual({
+      text: live,
+      outcome: "unchanged",
+    });
+  });
+
+  it("stops when the block is not where the session left it", () => {
+    expect(planEdit(live, block(0, "12:40", ["x"]))).toEqual({
+      text: live,
+      outcome: "stale",
+    });
+    expect(planEdit(live, block(9, "12:40", ["x"]))).toEqual({
+      text: live,
+      outcome: "stale",
+    });
+  });
+
+  it("never touches the frontmatter or a to-do bullet", () => {
+    const plan = planEdit(live, block(0, "8:05", ["Woke up early, before the alarm!"]));
+    const before = live.split("\n");
+    const after = plan.text.split("\n");
+    expect(after.slice(0, 7)).toEqual(before.slice(0, 7));
+    expect(after.at(-1)).toBe(before.at(-1));
+  });
+});
+
+describe("bulletText", () => {
+  it("drops a typed marker and the edge spaces", () => {
+    expect(bulletText("  - two  ")).toBe("two");
+    expect(bulletText("-5 degrees")).toBe("-5 degrees");
+    expect(bulletsOf(["", " one ", "-  two"])).toEqual(["one", "two"]);
+  });
+});
+
+describe("timeLine", () => {
   it("pads the time", () => {
     expect(timeLine(at(0, 7))).toBe("00:07");
   });
