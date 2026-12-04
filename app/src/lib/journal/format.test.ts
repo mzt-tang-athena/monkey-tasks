@@ -282,6 +282,49 @@ describe("planEdit", () => {
     });
   });
 
+  it("keeps a line another app wrote in the same block", () => {
+    const outside = "19:52\n- Went out for dessert with others\n- Plan the weekend hike\n- Wrote this in Obsidian\n";
+    const plan = planEdit(outside, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: ["Went out for dessert with others", "Plan the weekend hike today"],
+      from: ["Went out for dessert with others", "Plan the weekend hike"],
+    });
+    expect(plan.outcome).toBe("written");
+    expect(plan.text).toBe(
+      "19:52\n- Went out for dessert with others\n- Plan the weekend hike today\n- Wrote this in Obsidian\n",
+    );
+  });
+
+  it("keeps a line another app added above the session's change", () => {
+    const outside = "19:52\n- Went out for dessert with others\n- Wrote this in Obsidian\n- Plan the weekend hike\n";
+    const plan = planEdit(outside, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: ["Went out for dessert with others", "Plan the weekend hike today"],
+      from: ["Went out for dessert with others", "Plan the weekend hike"],
+    });
+    expect(plan.text).toBe(
+      "19:52\n- Went out for dessert with others\n- Wrote this in Obsidian\n- Plan the weekend hike today\n",
+    );
+  });
+
+  it("keeps a line another app deleted", () => {
+    const outside = "19:52\n- Went out for dessert with others\n";
+    const plan = planEdit(outside, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: ["Went out for dessert with others", "Plan the weekend hike today"],
+      from: ["Went out for dessert with others", "Plan the weekend hike"],
+    });
+    expect(plan.text).toBe(
+      "19:52\n- Went out for dessert with others\n- Plan the weekend hike today\n",
+    );
+  });
+
   it("never touches the frontmatter or a to-do bullet", () => {
     const plan = planEdit(live, block(0, "8:05", ["Woke up early, before the alarm!"]));
     const before = live.split("\n");

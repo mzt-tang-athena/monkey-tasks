@@ -1,16 +1,22 @@
 import * as React from "react";
 import {
+  Platform,
   RefreshControl,
   StyleSheet,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardState } from "react-native-keyboard-controller";
+import { AddButton } from "@/components/bottom-bar/add-button";
+import { Pressable } from "@/components/ui/pressable";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
-import type { JournalDockSlot } from "@/components/bottom-bar/dock-slot";
-import { MotionScrollView } from "@/components/motion/scroll-view";
+import { useBarSpace } from "@/components/bottom-bar/bar-space";
+import { MotionScrollView, type MotionScrollRef } from "@/components/motion/scroll-view";
 import { ErrorState, LoadingState } from "@/components/ui/list-states";
+import { Toast } from "@/components/ui/toast";
 import { VaultPrompt } from "@/components/ui/vault-prompt";
 import { useToday } from "@/hooks/use-today";
 import { journalPage } from "@/lib/journal/format";
@@ -20,28 +26,35 @@ import {
   useJournalNote,
   useRefreshJournal,
 } from "@/stores/journal/use-journal-note";
-import { journal, measure, pageGutter, type Palette } from "@/theme/tokens";
+import { journal, measure, pageGutter, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { isoOf } from "@/utils/dates";
 import { JournalHeader } from "./components/journal-header";
 import { JournalHeading } from "./components/journal-heading";
 import { JournalPaper } from "./components/journal-paper";
 import { ReferenceSheet } from "./components/reference-sheet";
+import { useJournalWriting } from "./hooks/use-journal-writing";
 import { STICK_SLOP } from "./lib/page-grid";
 
+/** The heading's height, so the page knows where its rules start. */
+const HEADING = journal.line * 3;
+
 /**
- * The Journal tab. Today's note as a ruled page under a fixed header,
- * with the composer in the bottom bar's action slot.
+ * The Journal tab. Today's note as a ruled page under a fixed header.
+ * A tap on the blank rules raises the keyboard on a new bottom line,
+ * and a tap on an old line edits it where it sits (ADR
+ * 20261127-journal-tap-to-write). There is no sheet and no Send: the
+ * keyboard going down saves the rest.
  *
  * The screen is a column: header, the page, the bar. The header holds
  * the month and the day's food count. The day is the page's serif title,
  * so it scrolls with the writing. The page opens at its newest line and
- * follows a sent entry down, but a reader who scrolled up keeps their
+ * follows a written line down, but a reader who scrolled up keeps their
  * place.
  *
  * It reads no task state. The note is its own query.
  */
-export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
+export default function JournalScreen() {
   const { styles, colors } = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const day = isoOf(useToday());
@@ -49,6 +62,10 @@ export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
   const refresh = useRefreshJournal(day);
   const grantFolder = useGrantFolder(day);
   const { root, booted } = useVault();
+  const writing = useJournalWriting(day);
+  const bar = useBarSpace();
+  const focused = useIsFocused();
+  const keyboard = useKeyboardState((state) => state.height);
 
   // The page is derived from the note's text on every read of it, so
   // there is no second copy of the journal anywhere.
@@ -70,9 +87,10 @@ export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
   }, [refresh]);
 
   // The page follows its end only while the reader is there. The first
-  // content size jumps without motion; a send scrolls with it. A reader
-  // who scrolled up is never yanked by a read that landed behind them.
-  const scroller = React.useRef<React.ComponentRef<typeof MotionScrollView>>(null);
+  // content size jumps without motion; a written line scrolls with it.
+  // A reader who scrolled up is never yanked by a read that landed
+  // behind them.
+  const scroller = React.useRef<MotionScrollRef>(null);
   const stick = React.useRef(true);
   const first = React.useRef(true);
   const size = React.useRef({ height: 0, view: 0 });
@@ -96,20 +114,6 @@ export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
     [scrollToEnd],
   );
 
-  // A send follows the end even when the reader had scrolled up: the
-  // block they just wrote is the one they want to see. The dock bumps
-  // this, and the effect below runs after the block has its height.
-  const [sent, setSent] = React.useState(0);
-  const sentOnce = React.useRef(false);
-  React.useEffect(() => {
-    if (!sentOnce.current) {
-      sentOnce.current = true;
-      return;
-    }
-    stick.current = true;
-    scrollToEnd(true);
-  }, [sent, scrollToEnd]);
-
   const onScroll = React.useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const y = event.nativeEvent.contentOffset.y;
@@ -119,10 +123,45 @@ export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
     [],
   );
 
+  // The keyboard covers the bar and the page's bottom. The content takes
+  // that room back, so the line being written can scroll clear of it.
+  const hidden = Math.max(0, keyboard - (bar?.height ?? 0));
+  const [editorY, setEditorY] = React.useState(0);
+  React.useEffect(() => {
+    if (keyboard <= 0) {
+      return;
+    }
+    const y = Math.max(0, HEADING + editorY - journal.line * 2);
+    scroller.current?.scrollTo({ y, animated: true });
+  }, [keyboard, editorY]);
+
+  // The keyboard going down ends the session and saves the rest. On the
+  // web there is no soft keyboard, so the field's blur is the end.
+  const wasUp = React.useRef(false);
+  React.useEffect(() => {
+    if (keyboard > 0) {
+      wasUp.current = true;
+      return;
+    }
+    if (wasUp.current) {
+      wasUp.current = false;
+      writing.close();
+    }
+  }, [keyboard, writing]);
+
+  // A tab switch ends the session too: its field is leaving the screen.
+  React.useEffect(() => {
+    if (!focused) {
+      writing.close();
+    }
+  }, [focused, writing]);
+
   return (
     <View testID="journal-screen" style={styles.screen}>
       <View style={[styles.statusStrip, { height: insets.top }]} />
-      <JournalHeader day={day} foodCount={page.food.length} />
+      <Pressable onPress={writing.close} accessible={false}>
+        <JournalHeader day={day} foodCount={page.food.length} />
+      </Pressable>
       <View style={styles.body}>
         {root == null && booted ? (
           <VaultPrompt
@@ -133,7 +172,11 @@ export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
         <MotionScrollView
           ref={scroller}
           style={styles.scroll}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: journal.line + hidden },
+          ]}
+          keyboardShouldPersistTaps="handled"
           onContentSizeChange={onContentSizeChange}
           onLayout={(event) => {
             size.current.view = event.nativeEvent.layout.height;
@@ -158,13 +201,44 @@ export default function JournalScreen({ dock }: { dock: JournalDockSlot }) {
               retryLabel="retry journal read"
             />
           ) : (
-            <JournalPaper page={page} onReference={setReference} />
+            <JournalPaper
+              page={page}
+              editor={writing.editor}
+              session={writing.session}
+              caret={writing.caret}
+              clock={writing.clock}
+              onStart={writing.start}
+              onEdit={writing.edit}
+              onText={writing.setText}
+              onReturn={writing.save}
+              onBlur={Platform.OS === "web" ? writing.close : undefined}
+              onEditorLayout={setEditorY}
+              onReference={setReference}
+            />
           )}
         </MotionScrollView>
       </View>
       <BottomBar
-        action={dock({ day, onSend: () => setSent((count) => count + 1) })}
+        action={<AddButton label="add entry" onPress={writing.start} />}
       />
+      {writing.toast != null ? (
+        <Toast
+          message={writing.toast.message}
+          bottom={(bar?.height ?? 0) + spacing.s}
+          actions={[
+            {
+              label: "Retry",
+              accessibilityLabel: "retry the line",
+              onPress: writing.toast.retry,
+            },
+            {
+              label: "Dismiss",
+              accessibilityLabel: "dismiss the failure",
+              onPress: writing.toast.dismiss,
+            },
+          ]}
+        />
+      ) : null}
       <ReferenceSheet name={reference} onClose={() => setReference(null)} />
     </View>
   );
@@ -193,7 +267,6 @@ const makeStyles = (colors: Palette) => ({
       width: "100%",
       alignSelf: "center",
       paddingHorizontal: pageGutter,
-      paddingBottom: journal.line,
     },
   }),
 });

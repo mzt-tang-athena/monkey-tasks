@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseDailyNote } from "./format";
 import {
   blockAt,
+  settled,
   blockText,
   caretAtLine,
   editOf,
@@ -20,6 +21,7 @@ describe("a session", () => {
     expect(openNew()).toEqual({
       target: { kind: "new", time: null },
       text: "",
+      base: [],
       retry: false,
     });
   });
@@ -77,6 +79,7 @@ describe("editOf", () => {
       ordinal: 0,
       time: "8:05",
       lines: ["up"],
+      from: ["up", "coffee"],
     });
   });
 
@@ -143,6 +146,25 @@ describe("nextTarget", () => {
 
   it("keeps a live clock live until the first keystroke", () => {
     expect(nextTarget(blocks, openNew())).toEqual({ kind: "new", time: null });
+  });
+});
+
+describe("settled", () => {
+  it("moves a new session onto the block it wrote", () => {
+    const after = parseDailyNote(`${note}\n09:12\n- one\n`);
+    const state = settled({ ...openNew("09:12"), text: "one" }, `${note}\n09:12\n- one\n`);
+    expect(state.target).toEqual({ kind: "block", ordinal: 2, time: "09:12" });
+    expect(state.base).toEqual(["one"]);
+    expect(after[2].entries.map((entry) => entry.text)).toEqual(["one"]);
+  });
+
+  it("makes the block's bullets the base for the next save", () => {
+    const text = "8:05\n- up\n- coffee\n- tea\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\ncoffee\ntea" },
+      text,
+    );
+    expect(state.base).toEqual(["up", "coffee", "tea"]);
   });
 });
 

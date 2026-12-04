@@ -1,5 +1,6 @@
 import {
   bulletsOf,
+  parseDailyNote,
   type EditTarget,
   type JournalBlock,
   type JournalEdit,
@@ -15,13 +16,19 @@ export type EditorState = {
   target: EditTarget;
   /** The field's text: one bullet per line, no `- `. */
   text: string;
+  /**
+   * The block's bullets as the last save left them. A save merges the
+   * session's changes from here, so a line another app wrote in the
+   * same block survives a retry.
+   */
+  base: string[];
   /** Set after a failed save, so a retry can find that it landed. */
   retry: boolean;
 };
 
 /** The bottom line of a fresh session, its clock still live. */
 export function openNew(time: string | null = null): EditorState {
-  return { target: { kind: "new", time }, text: "", retry: false };
+  return { target: { kind: "new", time }, text: "", base: [], retry: false };
 }
 
 /** A block's bullets as the field shows them. */
@@ -31,9 +38,11 @@ export function blockText(block: JournalBlock): string {
 
 /** A session that edits a block already on the page. */
 export function openBlock(block: JournalBlock, ordinal: number): EditorState {
+  const bullets = block.entries.map((entry) => entry.text);
   return {
     target: { kind: "block", ordinal, time: block.time },
-    text: blockText(block),
+    text: bullets.join("\n"),
+    base: bullets,
     retry: false,
   };
 }
@@ -103,6 +112,7 @@ export function editOf(
     ordinal: state.target.ordinal,
     time: state.target.time,
     lines,
+    from: state.base,
   };
 }
 
@@ -143,4 +153,36 @@ export function blockAt(
     return null;
   }
   return blocks[target.ordinal]?.time === target.time ? target.ordinal : null;
+}
+
+/**
+ * The session once the note holds its save: the text lands on the block
+ * it went to, and that block's bullets become the base for the next
+ * save. Only a save that landed moves the base, because a failed one
+ * leaves the note as the session found it.
+ */
+export function settled(state: EditorState, text: string): EditorState {
+  const blocks = parseDailyNote(text);
+  const target = nextTarget(blocks, state);
+  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
+  return {
+    ...state,
+    target,
+    base:
+      block == null
+        ? state.base
+        : block.entries.map((entry) => entry.text),
+    retry: false,
+  };
+}
+
+/** Whether two sessions write to the same place. */
+export function sameTarget(a: EditTarget, b: EditTarget): boolean {
+  if (a.kind === "new" && b.kind === "new") {
+    return a.time === b.time;
+  }
+  if (a.kind === "block" && b.kind === "block") {
+    return a.ordinal === b.ordinal && a.time === b.time;
+  }
+  return false;
 }

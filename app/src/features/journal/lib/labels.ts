@@ -49,11 +49,11 @@ export function foodName(count: number): string {
   return count === 0 ? "food today, no entries" : `food today, ${count} ${noun}`;
 }
 
-/** A failed send, as the toast reads it. */
+/** A failed save, as the toast reads it. */
 export function failureMessage(error: unknown, changed: boolean): string {
   if (changed) {
-    return "Your note changed in another app. Retry adds this entry to the new version.";
+    return "Your note changed in another app. Retry saves this line to the new version.";
   }
   const message = error instanceof Error ? error.message : String(error);
-  return `Couldn't save the entry. ${message}`;
+  return `Couldn't save the line. ${message}`;
 }

@@ -86,7 +86,19 @@ export type JournalEdit =
        */
       retry?: boolean;
     }
-  | { kind: "block"; ordinal: number; time: string; lines: string[] };
+  | {
+      kind: "block";
+      ordinal: number;
+      time: string;
+      lines: string[];
+      /**
+       * The bullets the session started from, when they differ from the
+       * note now. The session's changes are merged into the note's
+       * current bullets, so a line written in Obsidian survives a
+       * retry.
+       */
+      from?: string[];
+    };
 
 /** What a save did, so the caller knows whether to write the file. */
 export type EditOutcome =
@@ -319,6 +331,10 @@ export function journalPage(day: string, text: string): JournalPage {
   return { day, blocks, food };
 }
 
+function sameLines(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((line, index) => line === b[index]);
+}
+
 /** One typed line as the note writes it: no `- `, no edge spaces. */
 export function bulletText(line: string): string {
   return line.trim().replace(/^-\s+/, "").trim();
@@ -329,16 +345,13 @@ export function bulletsOf(lines: string[]): string[] {
   return lines.map(bulletText).filter((line) => line !== "");
 }
 
-/**
- * The bullets a block edit writes, each with the file line it keeps.
- * An unchanged bullet keeps its own bytes, so a line the operator did
- * not touch is never rewritten. A new bullet gets `- `.
- */
-function mergeBullets(
-  raw: string[],
-  before: string[],
-  after: string[],
-): string[] {
+/** One step from a list of lines to another. */
+type LineOp =
+  | { kind: "keep" | "delete"; at: number }
+  | { kind: "insert"; line: string };
+
+/** The steps from `before` to `after`, longest common run kept. */
+function diffLines(before: string[], after: string[]): LineOp[] {
   const width = after.length + 1;
   const common: number[][] = Array.from({ length: before.length + 1 }, () =>
     new Array<number>(width).fill(0),
@@ -351,24 +364,83 @@ function mergeBullets(
           : Math.max(common[row + 1][column], common[row][column + 1]);
     }
   }
-  const merged: string[] = [];
+  const ops: LineOp[] = [];
   let row = 0;
   let column = 0;
   while (row < before.length && column < after.length) {
     if (before[row] === after[column]) {
-      merged.push(raw[row]);
+      ops.push({ kind: "keep", at: row });
       row += 1;
       column += 1;
     } else if (common[row + 1][column] >= common[row][column + 1]) {
+      ops.push({ kind: "delete", at: row });
       row += 1;
     } else {
-      merged.push(`- ${after[column]}`);
+      ops.push({ kind: "insert", line: after[column] });
       column += 1;
     }
   }
+  while (row < before.length) {
+    ops.push({ kind: "delete", at: row });
+    row += 1;
+  }
   while (column < after.length) {
-    merged.push(`- ${after[column]}`);
+    ops.push({ kind: "insert", line: after[column] });
     column += 1;
+  }
+  return ops;
+}
+
+/** The file lines a block writes: unchanged bullets keep their bytes. */
+function mergeBullets(
+  raw: string[],
+  before: string[],
+  after: string[],
+): string[] {
+  const merged: string[] = [];
+  for (const op of diffLines(before, after)) {
+    if (op.kind === "keep") {
+      merged.push(raw[op.at]);
+    } else if (op.kind === "insert") {
+      merged.push(`- ${op.line}`);
+    }
+  }
+  return merged;
+}
+
+/**
+ * A session's changes applied to the note as it is now. The steps run
+ * from the bullets the session started from, so a line another app
+ * wrote or deleted in the same block keeps its own fate, and the
+ * session's own edit still lands.
+ */
+function mergeInto(
+  current: string[],
+  from: string[],
+  next: string[],
+): string[] {
+  const merged: string[] = [];
+  let at = 0;
+  for (const op of diffLines(from, next)) {
+    if (op.kind === "insert") {
+      merged.push(op.line);
+      continue;
+    }
+    const line = from[op.at];
+    const found = current.indexOf(line, at);
+    if (found < 0) {
+      continue;
+    }
+    for (; at < found; at += 1) {
+      merged.push(current[at]);
+    }
+    at = found + 1;
+    if (op.kind === "keep") {
+      merged.push(current[found]);
+    }
+  }
+  for (; at < current.length; at += 1) {
+    merged.push(current[at]);
   }
   return merged;
 }
@@ -435,20 +507,21 @@ export function planEdit(
   if (block == null || block.time !== edit.time) {
     return { text, outcome: "stale" };
   }
-  const same =
-    block.bullets.length === lines.length &&
-    block.bullets.every((line, index) => line === lines[index]);
-  if (same) {
+  const next =
+    edit.from != null && !sameLines(edit.from, block.bullets)
+      ? mergeInto(block.bullets, edit.from, lines)
+      : lines;
+  if (sameLines(block.bullets, next)) {
     return { text, outcome: "unchanged" };
   }
-  if (lines.length === 0) {
+  if (next.length === 0) {
     return { text: removeBlock(text, scan, block), outcome: "written" };
   }
 
   const raw = block.bullets.map(
     (_line, index) => text.slice(scan.lines[block.first + 1 + index].start, scan.lines[block.first + 1 + index].end),
   );
-  const merged = mergeBullets(raw, block.bullets, lines);
+  const merged = mergeBullets(raw, block.bullets, next);
   const timeLine = scan.lines[block.first];
   const startsEmpty = block.bullets.length === 0;
   const from = startsEmpty ? timeLine.next : scan.lines[block.first + 1].start;
@@ -458,9 +531,9 @@ export function planEdit(
   const atEnd = timeLine.next === timeLine.end;
   const lead = startsEmpty && atEnd ? scan.eol : "";
   const tail = startsEmpty && !atEnd ? scan.eol : "";
-  const next =
+  const written =
     text.slice(0, from) + lead + merged.join(scan.eol) + tail + text.slice(to);
-  return { text: next, outcome: "written" };
+  return { text: written, outcome: "written" };
 }
 
 /**
