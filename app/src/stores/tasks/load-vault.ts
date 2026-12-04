@@ -7,52 +7,33 @@ import { markOnce } from "@/lib/startup-marks";
 
 /**
  * The one folder every work note lands in (contracts ADR
- * `20261130-work-notes-name-their-kind`). A write makes it when it is
- * missing.
+ * `20261130-work-notes-name-their-kind`). A write uses it only once it
+ * exists; the move lane makes it.
  */
 export const DOCK_FOLDER = "Dock";
 
-/** The old task folder. Read until the move lands, and written never. */
+/** The old task folder. Read until the move lands, and written only
+    while Dock is missing. */
 export const TASKS_FOLDER = "Tasks";
 
 /** The old deed folder. Read until the move lands, and written never. */
 export const DEEDS_FOLDER = "Deeds";
 
-/** A note name, as links and the merge compare it. */
-const nameKey = (name: string) => name.toLowerCase();
-
-/** The first note for each key, so a leftover copy never shows twice. */
-function firstBy<T>(items: T[], keyOf: (item: T) => string): T[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    const key = nameKey(keyOf(item));
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
-}
-
 /**
- * Merge the list notes read from Dock and from the old Lists folder.
- * A name in both places is taken from Dock, because Dock is where the
- * note lives after the move. A broken Dock note keeps its repair row
- * and hides the old copy, so a note that must be fixed is never
- * shadowed by the one it replaced.
+ * Merge the list notes read from Dock and from the old Lists folder. A
+ * name in both places shows both notes, each with its own uri, so a
+ * repair or a write reaches one file. A broken Dock note keeps its
+ * repair row beside the old copy.
  */
 function mergeListReads(reads: ListRead[]): ListRead {
-  const read = firstBy(
-    reads.flatMap(({ lists, broken }) => [...lists, ...broken]),
-    (item) => item.name,
-  );
+  const all = reads.flatMap(({ lists, broken }) => [...lists, ...broken]);
   const byName = (a: { name: string }, b: { name: string }) =>
     a.name.localeCompare(b.name);
   return {
-    lists: read
+    lists: all
       .filter((item): item is ListItem => !("errors" in item))
       .sort(byName),
-    broken: read
+    broken: all
       .filter((item): item is BrokenList => "errors" in item)
       .sort(byName),
   };
@@ -63,14 +44,14 @@ function mergeListReads(reads: ListRead[]): ListRead {
  * in the two old folders, and the lists their tabs come from.
  *
  * Dock is read once, and each note goes to the read that owns its kind.
- * It is read first, so a name that a move left in two places shows
- * once, from Dock. The old folders stay read until the move lands, so
- * no note vanishes while the vault is in between. The root is the
- * folder the user picked. The folders are derived from the root on
- * every load, so a reload can never read from the wrong place. A read
- * never creates a folder: a slow listing that misses one would make a
- * second. With no work folder there are no list tabs, and the first
- * capture makes Dock.
+ * A name that a half-done move left in two folders shows as two rows,
+ * because each row carries its own uri and a write must reach one file.
+ * The old folders stay read until the move lands, so no note vanishes
+ * while the vault is in between. The root is the folder the user
+ * picked. The folders are derived from the root on every load, so a
+ * reload can never read from the wrong place. A read never creates a
+ * folder: a slow listing that misses one would make a second. With no
+ * work folder there are no list tabs.
  *
  * A deed note with a status is a deed. One in the old Deeds folder
  * without a status is a reference note, and the vault tidy moves those
@@ -102,12 +83,9 @@ export async function loadVault(
     readNoteFiles(adapter, oldListsDir),
   ]);
   markOnce("load-done");
-  // Two copies of one note share a file name. The display name can come
-  // from a title, so the file name is the key.
-  const rows = firstBy(
-    [...rowsFromNotes(dockNotes), ...taskRows, ...deedRows],
-    (row) => row.fileName,
-  );
+  // A name in two folders is two notes, not one. The display name can
+  // come from a title, so the file name is no key for a merge.
+  const rows = [...rowsFromNotes(dockNotes), ...taskRows, ...deedRows];
   const tasks = rows.filter((row) => !isReferenceNote(row));
   const { lists, broken } = mergeListReads([
     listsFromNotes(dockNotes),
@@ -116,13 +94,22 @@ export async function loadVault(
   return { tasksDir: dockDir ?? tasksDir, tasks, lists, broken };
 }
 
-/** The Dock folder under the root. A write makes it when it is missing. */
-export async function ensureDockFolder(
+/**
+ * The folder a capture writes. Dock when the vault already has it,
+ * because the move lane makes it first. Otherwise Tasks, where 1.4
+ * writes, so a 1.4 install keeps seeing every new note until the move.
+ * The app never makes Dock itself.
+ */
+export async function captureFolder(
   adapter: VaultAdapter,
   root: string,
 ): Promise<string> {
+  const dock = await adapter.findFolder(root, DOCK_FOLDER);
+  if (dock != null) {
+    return dock;
+  }
   return (
-    (await adapter.findFolder(root, DOCK_FOLDER)) ??
-    (await adapter.makeFolder(root, DOCK_FOLDER))
+    (await adapter.findFolder(root, TASKS_FOLDER)) ??
+    (await adapter.makeFolder(root, TASKS_FOLDER))
   );
 }

@@ -17,7 +17,7 @@ import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { SAMPLE_DAY, sampleSeed } from "@/lib/vault/sample/seed";
 import { showsOn } from "@/lib/work-rules";
-import { ensureDockFolder, loadVault } from "./load-vault";
+import { captureFolder, loadVault } from "./load-vault";
 
 type Vault = { adapter: VaultAdapter; root: string };
 
@@ -138,7 +138,7 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.tasksDir).toBe(await vault.adapter.findFolder(vault.root, "Dock"));
   });
 
-  it("shows a name that sits in Dock and an old folder once, from Dock", async () => {
+  it("shows both rows when a name sits in Dock and an old folder", async () => {
     const vault = await subject.open({
       "Dock/Call.md": task.replace("2026-10-20", "2026-11-01"),
       "Tasks/Call.md": task,
@@ -148,36 +148,69 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     const read = await loadVault(vault.adapter, vault.root);
 
     const dock = await vault.adapter.findFolder(vault.root, "Dock");
-    expect(read.tasks.map((row) => row.name)).toEqual(["Call"]);
-    expect(read.tasks[0].uri.startsWith(dock ?? "no dock")).toBe(true);
+    const tasks = await vault.adapter.findFolder(vault.root, "Tasks");
+    const deeds = await vault.adapter.findFolder(vault.root, "Deeds");
+    expect(read.tasks.map((row) => row.name)).toEqual(["Call", "Call", "Call"]);
+    // Each row keeps its own uri, so a write reaches one file.
+    const uris = read.tasks.map((row) => row.uri);
+    expect(new Set(uris).size).toBe(3);
+    expect(uris[0].startsWith(dock ?? "no dock")).toBe(true);
+    expect(uris[1].startsWith(tasks ?? "no tasks")).toBe(true);
+    expect(uris[2].startsWith(deeds ?? "no deeds")).toBe(true);
     expect(read.tasks[0].data?.created).toBe("2026-11-01");
   });
 
-  it("takes a list name from Dock, and a broken Dock list hides the old copy", async () => {
+  it("shows both list notes when a name sits in Dock and the old Lists folder", async () => {
     const vault = await subject.open({
       "Dock/Focus.md": list,
       "Tasks/Lists/Focus.md": list,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.lists.map((item) => item.name)).toEqual(["Focus", "Focus"]);
+    expect(read.lists[0].uri).not.toBe(read.lists[1].uri);
+  });
+
+  it("keeps a broken Dock list and the old good copy", async () => {
+    const vault = await subject.open({
       "Dock/Errands.md": '---\nkind: "[[lists]]"\ncreated:\n---\n',
       "Tasks/Lists/Errands.md": list,
     });
 
     const read = await loadVault(vault.adapter, vault.root);
 
-    expect(read.lists.map((item) => item.name)).toEqual(["Focus"]);
+    expect(read.lists.map((item) => item.name)).toEqual(["Errands"]);
     expect(read.broken.map((item) => item.name)).toEqual(["Errands"]);
   });
 
-  it("makes the Dock folder once for a write, and finds it after", async () => {
+  it("writes a capture into Tasks when the vault has no Dock", async () => {
     const vault = await subject.open({ "Tasks/Call.md": task });
 
-    const made = await ensureDockFolder(vault.adapter, vault.root);
-    const found = await ensureDockFolder(vault.adapter, vault.root);
+    const folder = await captureFolder(vault.adapter, vault.root);
 
-    expect(found).toBe(made);
-    expect((await vault.adapter.list(vault.root)).map((entry) => entry.name)).toEqual([
-      "Dock",
-      "Tasks",
-    ]);
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Tasks"));
+    expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
+  });
+
+  it("writes a capture into Dock when the vault has one", async () => {
+    const vault = await subject.open({
+      "Dock/Call.md": task,
+      "Tasks/Old.md": task,
+    });
+
+    const folder = await captureFolder(vault.adapter, vault.root);
+
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Dock"));
+  });
+
+  it("makes Tasks for a capture when the vault has neither folder", async () => {
+    const vault = await subject.open({ "Inbox/Note.md": "a note" });
+
+    const folder = await captureFolder(vault.adapter, vault.root);
+
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Tasks"));
+    expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
   });
 
   it("reads deeds beside tasks and drops a deed with no status", async () => {
