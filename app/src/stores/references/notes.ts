@@ -36,7 +36,11 @@ export function referenceOf(
     : Array.isArray(note.values.types)
       ? note.values.types
       : [note.values.types];
-  const recipe = typeValues.some((type) => linkTarget(type) === "recipes");
+  // Obsidian matches a link's target without regard to case, so a note
+  // that writes `[[Recipes]]` is the same recipe as `[[recipes]]`.
+  const recipe = typeValues.some(
+    (type) => linkTarget(type).toLowerCase() === "recipes",
+  );
   return {
     name: note.title,
     uri,

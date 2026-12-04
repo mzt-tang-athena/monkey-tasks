@@ -35,6 +35,11 @@ describe("referenceOf", () => {
     ).toBe(true);
   });
 
+  it("matches the recipe type in any case, as Obsidian links do", () => {
+    expect(note("toast", 'types:\n  - "[[Recipes]]"').food).toBe(true);
+    expect(note("tea", 'types:\n  - "[[RECIPES]]"').food).toBe(true);
+  });
+
   it("keeps the display words for a type", () => {
     expect(note("stew", 'types:\n  - "[[recipes|recipe]]"').types).toEqual([
       "recipe",
