@@ -1,0 +1,71 @@
+# Journal
+
+The Journal tab shows today's daily note as a ruled page you write on.
+A tap on the blank rules raises the keyboard on a new bottom line under
+a live clock. The first keystroke fixes the time. Return saves the line,
+and the keyboard going down saves the rest. A tap on an old line edits
+its block in place, and emptying a line deletes it. The page rewrites
+only the lines you touched (ADR `20261127-journal-tap-to-write`).
+
+## Sub-features
+
+- `journal-open` opens a new line on the blank rules, with the live clock.
+- `journal-type` fixes the time and keeps the caret in the field.
+- `journal-return` saves a line and adds the next bullet under the time.
+- `journal-close` saves the rest when the keyboard goes down.
+- `journal-edit` edits an old line where it sits.
+- `journal-empty` deletes a line, and a block that loses its last bullet.
+- `journal-changed` stops a write when another app changed the note.
+
+## How to get to it (user POV)
+
+- Tap `Journal` in the bottom bar.
+- Tap the blank rules, or `Add`, to write.
+- Tap a line of an old block to edit it.
+
+## Driving it with Playwright
+
+Preconditions: a fresh page on `/`, then
+`getByRole("tab", { name: "Journal" }).click()`.
+
+- **Open.** `getByRole("button", { name: "Tap to write" }).click()`. A
+  textarea labelled `journal line` takes focus, and the rail shows the
+  pinned clock, `09:00`.
+- **Type.** `getByLabel("journal line").pressSequentially("one")`. The
+  rail keeps `09:00` and the hint `Tap to write` goes.
+- **Return.** `press("Enter")`. The note holds the block after the first
+  line, before `![[daily.base]]`.
+- **Close.** Click the month (`October 2026`). The field goes, and the
+  note holds the rest.
+- **Edit.** Click an old line's text. The field holds the block's
+  bullets, with the caret at the end of the tapped line.
+- **Empty.** `fill("")` on an old block and leave. The block's time line
+  goes too.
+- **Side effect.** `noteText(page, "Journal/Daily/2026-10-26.md")` shows
+  the bytes before and after. Assert every other line is identical.
+- **Failure.** `failNextWrite(page, "2026-10-26.md")` before a save. A
+  toast offers `retry the line`, and the field keeps the text.
+- **Changed.** `putNote` the note without `returnToTab`, then save. The
+  write stops with `Your note changed in another app.`, and a retry
+  merges the session's line into the note as it now reads.
+- **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
+
+## Driving it on Android
+
+`journeys/android-journal-write.sh` runs on an emulator from
+`android-launch.sh` with the vault granted. It taps the page and types
+with the real keyboard up. It sends Return, then closes the keyboard. It
+edits an old line and empties it. It reads the daily note after every
+step, and the frames show the keyboard rising and falling.
+
+## Gotchas
+
+- A hardware `ENTER` on the emulator hides the soft keyboard, and the
+  app then ends the session, as its rule says. Send Return only with
+  the soft keyboard up.
+- The page's field does not expose its text to a UI dump, so
+  `android-drive.sh type` cannot read it back. Type paced and prove the
+  write with `note`.
+- The field must keep its place in the page's children across a save. A
+  remount hides the keyboard, and the session ends on the first Return.
+- The web has no soft keyboard. A click outside the field is its close.

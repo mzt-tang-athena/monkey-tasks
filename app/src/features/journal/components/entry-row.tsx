@@ -1,5 +1,6 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Pressable } from "@/components/ui/pressable";
 import { entrySegments, type JournalEntry } from "@/lib/journal/format";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
@@ -13,16 +14,22 @@ import { LinkedText } from "./linked-text";
  * Every vertical value here is `journal.line`, and the row takes no
  * vertical padding, because the rules behind are drawn at that rhythm.
  * A wrapped bullet then lands on the rules.
+ *
+ * A tap on the row opens its block in place, with the caret at the end
+ * of the tapped line. The row stays out of the accessibility tree as a
+ * whole, so the links inside it keep their own place there.
  */
 export function EntryRow({
   blockTime,
   entry,
+  onPress,
   onReference,
 }: {
   /** The block's time on its first row, null on later rows. */
   blockTime: string | null;
   /** Null for a time line that owns no bullets. */
   entry: JournalEntry | null;
+  onPress: () => void;
   onReference: (name: string) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
@@ -31,7 +38,12 @@ export function EntryRow({
     [entry],
   );
   return (
-    <View style={styles.row}>
+    <Pressable
+      onPress={onPress}
+      accessible={false}
+      style={styles.row}
+      testID={entry == null ? undefined : `journal-line:${entry.id}`}
+    >
       <View style={styles.rail}>
         {blockTime == null ? null : <Text style={styles.time}>{blockTime}</Text>}
       </View>
@@ -46,7 +58,7 @@ export function EntryRow({
           />
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 

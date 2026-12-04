@@ -1,70 +1,150 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Landing } from "@/components/motion/landing";
+import { Pressable } from "@/components/ui/pressable";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
-import { motion } from "@/lib/motion/tokens";
+import type { EditorState } from "@/lib/journal/writing";
+import { blockAt } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { BlockEditor } from "./block-editor";
 import { EntryRow } from "./entry-row";
 import { PaperRules } from "./paper-rules";
 
 /**
  * The ruled page. It fills the space under the heading, so the rules
- * reach the bottom on a quiet day, and it draws them behind the blocks.
+ * reach the bottom on a quiet day, and it draws them behind the text.
  *
  * Blocks sit one `journal.line` apart, which reads as one blank ruled
- * line. A block the user just sent rises with `Landing`; the append
- * mutation sets the mark under the block's own id.
- *
- * The notebook margin is one hairline the paper's whole height, so it
- * runs unbroken past the last entry.
+ * line. The session's field takes the place of the block it edits, or
+ * the bottom line for a new one, so the page never shows the same line
+ * twice. The blank rules under the last block are the page's own tap
+ * target: a tap starts writing, and the first empty rule says so.
  */
 export function JournalPaper({
   page,
+  editor,
+  session,
+  caret,
+  clock,
+  onStart,
+  onEdit,
+  onText,
+  onReturn,
+  onBlur,
+  onEditorLayout,
   onReference,
 }: {
   page: JournalPage;
+  editor: EditorState | null;
+  /** Bumped when a session opens, so the field takes focus. */
+  session: number;
+  /** Where the caret lands when the session opens. */
+  caret: number | null;
+  /** The live clock, for a new block's rail. */
+  clock: string;
+  onStart: () => void;
+  onEdit: (block: JournalBlock, ordinal: number, line: number) => void;
+  onText: (text: string) => void;
+  onReturn: (text: string) => void;
+  onBlur?: () => void;
+  onEditorLayout?: (y: number) => void;
   onReference: (name: string) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
+  const editing = editor == null ? null : blockAt(page.blocks, editor.target);
+
+  const field = (time: string, live: boolean) => (
+    <View
+      key="editor"
+      onLayout={(event) => onEditorLayout?.(event.nativeEvent.layout.y)}
+    >
+      <BlockEditor
+        text={editor?.text ?? ""}
+        time={time}
+        live={live}
+        caret={caret}
+        session={session}
+        label="journal line"
+        onChangeText={onText}
+        onReturn={onReturn}
+        onBlur={onBlur}
+      />
+    </View>
+  );
+
+  // One children array, so the field keeps its place in it when a new
+  // block lands under it: React moves the keyed field instead of
+  // remounting it, and the keyboard stays up across the save.
+  const items: React.ReactNode[] = [];
+  page.blocks.forEach((block, ordinal) => {
+    if (editing === ordinal && editor != null) {
+      items.push(field(editor.target.time ?? clock, editor.target.time == null));
+    } else {
+      items.push(
+        <View key={block.id}>
+          <BlockRows
+            block={block}
+            ordinal={ordinal}
+            onEdit={onEdit}
+            onReference={onReference}
+          />
+        </View>,
+      );
+    }
+  });
+  if (editor != null && editing == null) {
+    items.push(field(editor.target.time ?? clock, editor.target.time == null));
+  }
+
   return (
     <View
       style={styles.paper}
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
     >
       <PaperRules height={height} />
-      <View pointerEvents="none" style={styles.gutter} />
-      {page.blocks.length === 0 ? (
-        <Text style={styles.empty}>Nothing written yet today.</Text>
-      ) : (
-        page.blocks.map((block) => (
-          <Landing
-            key={block.id}
-            id={block.id}
-            rise={journal.line * 2}
-            delay={motion.ms.sheet}
-            wash={false}
-          >
-            <Block block={block} onReference={onReference} />
-          </Landing>
-        ))
-      )}
+      <View pointerEvents="none" style={styles.hairline} />
+      {items}
+      <Pressable
+        style={styles.blank}
+        onPress={onStart}
+        accessibilityRole="button"
+        accessibilityLabel="Tap to write"
+      >
+        <View style={styles.rail} />
+        <View style={styles.gutter} />
+        <View style={styles.line}>
+          {editor == null ? (
+            <Text style={styles.hint}>Tap to write</Text>
+          ) : null}
+        </View>
+      </Pressable>
     </View>
   );
 }
 
 /** A time line with its bullets. A block with no bullets shows its time
     alone: the note said it, so the page says it. */
-function Block({
+function BlockRows({
   block,
+  ordinal,
+  onEdit,
   onReference,
 }: {
   block: JournalBlock;
+  ordinal: number;
+  onEdit: (block: JournalBlock, ordinal: number, line: number) => void;
   onReference: (name: string) => void;
 }) {
   if (block.entries.length === 0) {
-    return <EntryRow blockTime={block.time} entry={null} onReference={onReference} />;
+    return (
+      <EntryRow
+        blockTime={block.time}
+        entry={null}
+        onPress={() => onEdit(block, ordinal, 0)}
+        onReference={onReference}
+      />
+    );
   }
   return (
     <>
@@ -73,6 +153,7 @@ function Block({
           key={entry.id}
           blockTime={index === 0 ? block.time : null}
           entry={entry}
+          onPress={() => onEdit(block, ordinal, index)}
           onReference={onReference}
         />
       ))}
@@ -88,7 +169,7 @@ const makeStyles = (colors: Palette) => ({
       flexGrow: 1,
       gap: journal.line,
     },
-    gutter: {
+    hairline: {
       position: "absolute",
       top: 0,
       bottom: 0,
@@ -96,7 +177,27 @@ const makeStyles = (colors: Palette) => ({
       width: StyleSheet.hairlineWidth,
       backgroundColor: colors.accentSoft,
     },
-    empty: {
+    // The blank rules under the last block are the page's tap target.
+    // The hint sits in the same three columns as a row, so it starts
+    // with the text and never crosses the margin's hairline.
+    blank: {
+      flexGrow: 1,
+      minHeight: journal.line * 2,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.s,
+    },
+    // The margin's room in a row: the same hairline, in flow.
+    gutter: {
+      width: StyleSheet.hairlineWidth,
+    },
+    rail: {
+      width: journal.rail,
+    },
+    line: {
+      flex: 1,
+    },
+    hint: {
       ...type.body,
       lineHeight: journal.line,
       color: colors.inkMuted,

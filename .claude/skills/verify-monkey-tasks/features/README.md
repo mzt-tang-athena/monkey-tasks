@@ -39,6 +39,7 @@ before `Gotchas`.
 ## Features
 
 - [Lists](./lists.md) covers the list tabs, the sections, ticks, the sort sheet and reorder. It has an Android recipe for the list swipe with motion on and off.
+- [Journal](./journal.md) covers tap to write, Return and the keyboard-down save. It also covers an old line edited in place and the changed-note stop. It has an Android recipe.
 - [Capture](./capture.md) covers the add sheet, the natural-language parse, the send and a failed write.
 - [Planner](./planner.md) covers day, week and month, the split, and drag to schedule.
 - [Task editor](./task-editor.md) covers opening a task, editing and saving.
