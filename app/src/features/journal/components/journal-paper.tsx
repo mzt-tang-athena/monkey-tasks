@@ -73,6 +73,30 @@ export function JournalPaper({
     </View>
   );
 
+  // One children array, so the field keeps its place in it when a new
+  // block lands under it: React moves the keyed field instead of
+  // remounting it, and the keyboard stays up across the save.
+  const items: React.ReactNode[] = [];
+  page.blocks.forEach((block, ordinal) => {
+    if (editing === ordinal && editor != null) {
+      items.push(field(editor.target.time ?? clock, editor.target.time == null));
+    } else {
+      items.push(
+        <View key={block.id}>
+          <BlockRows
+            block={block}
+            ordinal={ordinal}
+            onEdit={onEdit}
+            onReference={onReference}
+          />
+        </View>,
+      );
+    }
+  });
+  if (editor != null && editing == null) {
+    items.push(field(editor.target.time ?? clock, editor.target.time == null));
+  }
+
   return (
     <View
       style={styles.paper}
@@ -80,23 +104,7 @@ export function JournalPaper({
     >
       <PaperRules height={height} />
       <View pointerEvents="none" style={styles.gutter} />
-      {page.blocks.map((block, ordinal) =>
-        editing === ordinal && editor != null
-          ? field(editor.target.time ?? clock, editor.target.time == null)
-          : (
-              <View key={block.id}>
-                <BlockRows
-                  block={block}
-                  ordinal={ordinal}
-                  onEdit={onEdit}
-                  onReference={onReference}
-                />
-              </View>
-            ),
-      )}
-      {editor != null && editing == null
-        ? field(editor.target.time ?? clock, editor.target.time == null)
-        : null}
+      {items}
       <Pressable
         style={styles.blank}
         onPress={onStart}

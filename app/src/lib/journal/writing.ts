@@ -13,6 +13,8 @@ import {
  * closes. Nothing here touches the vault.
  */
 export type EditorState = {
+  /** Names one session. A save updates only the session it started in. */
+  id: number;
   target: EditTarget;
   /** The field's text: one bullet per line, no `- `. */
   text: string;
@@ -27,8 +29,8 @@ export type EditorState = {
 };
 
 /** The bottom line of a fresh session, its clock still live. */
-export function openNew(time: string | null = null): EditorState {
-  return { target: { kind: "new", time }, text: "", base: [], retry: false };
+export function openNew(time: string | null = null, id = 0): EditorState {
+  return { id, target: { kind: "new", time }, text: "", base: [], retry: false };
 }
 
 /** A block's bullets as the field shows them. */
@@ -37,9 +39,14 @@ export function blockText(block: JournalBlock): string {
 }
 
 /** A session that edits a block already on the page. */
-export function openBlock(block: JournalBlock, ordinal: number): EditorState {
+export function openBlock(
+  block: JournalBlock,
+  ordinal: number,
+  id = 0,
+): EditorState {
   const bullets = block.entries.map((entry) => entry.text);
   return {
+    id,
     target: { kind: "block", ordinal, time: block.time },
     text: bullets.join("\n"),
     base: bullets,
@@ -176,13 +183,4 @@ export function settled(state: EditorState, text: string): EditorState {
   };
 }
 
-/** Whether two sessions write to the same place. */
-export function sameTarget(a: EditTarget, b: EditTarget): boolean {
-  if (a.kind === "new" && b.kind === "new") {
-    return a.time === b.time;
-  }
-  if (a.kind === "block" && b.kind === "block") {
-    return a.ordinal === b.ordinal && a.time === b.time;
-  }
-  return false;
-}
+

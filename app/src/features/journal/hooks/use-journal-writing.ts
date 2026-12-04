@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   parseDailyNote,
   planEdit,
-  type EditTarget,
   type JournalBlock,
 } from "@/lib/journal/format";
 import {
@@ -13,7 +12,6 @@ import {
   nextTarget,
   openBlock,
   openNew,
-  sameTarget,
   settled,
   typed,
   type EditorState,
@@ -84,9 +82,12 @@ export function useJournalWriting(day: string): JournalWriting {
   // The session a close already saved, and when. A blur and the tap
   // that caused it both end a session, and the second one must not save
   // again behind the first.
-  const closing = React.useRef<{ target: EditTarget; at: number } | null>(
-    null,
-  );
+  const closing = React.useRef<{ id: number; at: number } | null>(null);
+  const sessionIds = React.useRef(0);
+  const nextId = () => {
+    sessionIds.current += 1;
+    return sessionIds.current;
+  };
 
   const write = React.useCallback(
     (state: EditorState): Promise<boolean> | null => {
@@ -103,7 +104,7 @@ export function useJournalWriting(day: string): JournalWriting {
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
         setEditor((current) =>
-          current == null || !sameTarget(current.target, fixed.target)
+          current == null || current.id !== fixed.id
             ? current
             : { ...current, base: fixed.base, retry: true },
         );
@@ -116,7 +117,7 @@ export function useJournalWriting(day: string): JournalWriting {
       }
       if (plan.outcome === "unchanged") {
         setEditor((current) =>
-          current == null || !sameTarget(current.target, fixed.target)
+          current == null || current.id !== fixed.id
             ? current
             : settled(current, plan.text),
         );
@@ -126,14 +127,14 @@ export function useJournalWriting(day: string): JournalWriting {
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
       setEditor((current) =>
-        current == null || !sameTarget(current.target, fixed.target)
+        current == null || current.id !== fixed.id
           ? current
           : settled(current, plan.text),
       );
       return save({ base, next: plan.text, edit }).then(
         () => {
           setEditor((current) =>
-            current == null || !sameTarget(current.target, fixed.target)
+            current == null || current.id !== fixed.id
               ? current
               : settled(current, plan.text),
           );
@@ -146,7 +147,7 @@ export function useJournalWriting(day: string): JournalWriting {
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
           setEditor((current) =>
-            current == null || !sameTarget(current.target, fixed.target)
+            current == null || current.id !== fixed.id
               ? current
               : { ...current, base: fixed.base, retry: true },
           );
@@ -188,7 +189,7 @@ export function useJournalWriting(day: string): JournalWriting {
       setSession((count) => count + 1);
       return;
     }
-    setEditor(openNew());
+    setEditor(openNew(null, nextId()));
     setCaret(null);
     setSession((count) => count + 1);
   }, []);
@@ -203,7 +204,7 @@ export function useJournalWriting(day: string): JournalWriting {
       if (current != null) {
         latest.current.write(current);
       }
-      setEditor(openBlock(block, ordinal));
+      setEditor(openBlock(block, ordinal, nextId()));
       setCaret(caretAtLine(blockText(block), line));
       setSession((count) => count + 1);
     },
@@ -225,6 +226,9 @@ export function useJournalWriting(day: string): JournalWriting {
       return;
     }
     const next = typed(current, text, clock);
+    // The close that a Return can cause in the same tick reads the
+    // session from the ref, so the ref takes the new text now.
+    latest.current = { ...latest.current, editor: next };
     setEditor(next);
     void latest.current.write(next);
   }, [clock]);
@@ -240,12 +244,12 @@ export function useJournalWriting(day: string): JournalWriting {
     const at = Date.now();
     if (
       closing.current != null &&
-      sameTarget(closing.current.target, current.target) &&
+      closing.current.id === current.id &&
       at - closing.current.at < CLOSE_GUARD_MS
     ) {
       return;
     }
-    closing.current = { target: current.target, at };
+    closing.current = { id: current.id, at };
     const pending = latest.current.write(current);
     if (pending == null) {
       closing.current = null;
@@ -254,9 +258,7 @@ export function useJournalWriting(day: string): JournalWriting {
     }
     void pending.then((landed) => {
       if (landed) {
-        setEditor((now) =>
-          now != null && sameTarget(now.target, current.target) ? null : now,
-        );
+        setEditor((now) => (now != null && now.id === current.id ? null : now));
       }
     });
   }, []);

@@ -19,6 +19,7 @@ const blocks = parseDailyNote(note);
 describe("a session", () => {
   it("starts on the bottom line with a live clock", () => {
     expect(openNew()).toEqual({
+      id: 0,
       target: { kind: "new", time: null },
       text: "",
       base: [],

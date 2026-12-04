@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Native check on the emulator: the Journal page writes where it sits.
+# A tap opens a line under a live clock, typing fixes the time, Return
+# adds a bullet under it, and the keyboard going down saves the rest. A
+# tap on an old line edits it, and emptying that line deletes it.
+#
+# The daily note is read after every step, so each write is proved on
+# the device, not on the screen.
+#
+# Run it on an instance from android-launch.sh with the vault granted:
+#
+#   journeys/android-journal-write.sh
+#
+# Evidence lands in a new run folder: the page before, the keyboard
+# rising and falling frame by frame, and the note after each write.
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+drive="$here/../scripts/android-drive.sh"
+source "$here/../scripts/android-env.sh"
+
+# The emulator carries a host keyboard, so the soft IME stays hidden
+# unless it is asked to show beside a hardware one.
+adb shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null
+# The page's field does not expose its text to a UI dump, so the drive's
+# `type` step cannot read it back. These keys go in paced, one per
+# character, as that step sends them, and the note is the proof.
+typed() {
+  local text=${1//\'/\'\\\'\'}
+  adb shell "printf %s '$text' | while IFS= read -r -n1 c; do
+    [ \"\$c\" = ' ' ] && c=%s
+    input text \"\$c\"
+    sleep 0.1
+  done"
+}
+
+day=$(adb shell date +%F | tr -d '\r')
+note="Journal/Daily/$day.md"
+# Each run writes its own lines, so a note that already holds an earlier
+# run's block still proves this run.
+stamp=$(date +%H%M%S)
+line1="Read two chapters $stamp"
+line2="Made soup $stamp"
+line3="$line2 and bread"
+run=$("$drive" new-run)
+echo "run: $run"
+echo "day: $day"
+
+"$drive" restart >/dev/null 2>&1
+"$drive" wait "~task-row:" 60 >/dev/null || { echo "no task row" >&2; exit 1; }
+"$drive" tap "Journal" >/dev/null
+"$drive" wait "Tap to write" 20 >/dev/null || { echo "the page did not open" >&2; exit 1; }
+"$drive" shot "01-page" >/dev/null
+"$drive" note "$note" before >/dev/null
+
+# A tap raises the keyboard on a new bottom line. The frames catch the
+# page opening and the keyboard rising.
+"$drive" frames "keyboard-up" 2 tap "Tap to write" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the keyboard did not settle up" >&2; exit 1; }
+"$drive" shot "02-open" >/dev/null
+"$drive" dump "02-open" >/dev/null
+
+typed "$line1"
+"$drive" key ENTER >/dev/null
+sleep 0.5
+typed "$line2"
+"$drive" shot "03-typed" >/dev/null
+
+# Return already saved the first line. The keyboard going down saves the
+# rest, and the frames catch it leaving.
+"$drive" frames "keyboard-down" 2 key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null || { echo "the keyboard did not settle down" >&2; exit 1; }
+sleep 1
+"$drive" shot "04-closed" >/dev/null
+"$drive" note "$note" after-first >/dev/null
+
+# A tap on an old line edits it where it sits.
+"$drive" tap "$line2" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the edit did not raise the keyboard" >&2; exit 1; }
+"$drive" shot "05-edit" >/dev/null
+typed " and bread"
+"$drive" shot "06-edited" >/dev/null
+"$drive" key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null
+sleep 1
+"$drive" shot "07-edited-saved" >/dev/null
+"$drive" note "$note" after-edit >/dev/null
+
+# Emptying a line deletes it, and the block keeps its time.
+"$drive" tap "$line3" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the second edit did not raise the keyboard" >&2; exit 1; }
+for ((i = 0; i < 18; i++)); do
+  "$drive" key DEL >/dev/null
+  sleep 0.1
+done
+"$drive" shot "08-emptied" >/dev/null
+"$drive" key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null
+sleep 1
+"$drive" shot "09-empty-saved" >/dev/null
+"$drive" note "$note" after-empty >/dev/null
+"$drive" log >/dev/null 2>&1 || true
+
+fail=0
+check() {
+  if grep -qF -- "$2" "$run/note-$1.md"; then
+    echo "$1: $2"
+  else
+    echo "fail: note-$1.md does not hold '$2'" >&2
+    fail=1
+  fi
+}
+absent() {
+  if grep -qxF -- "$2" "$run/note-$1.md"; then
+    echo "fail: note-$1.md still holds '$2'" >&2
+    fail=1
+  else
+    echo "$1: no '$2'"
+  fi
+}
+
+check after-first "- $line1"
+check after-first "- $line2"
+check after-edit "- $line3"
+absent after-edit "- $line2"
+check after-empty "- $line1"
+absent after-empty "$line2"
+
+# The first block carries the time the session fixed, and the edit and
+# the deletion kept it.
+time=$(grep -B1 -F -- "- $line1" "$run/note-after-empty.md" | head -1 | tr -d '\r')
+if [[ $time =~ ^[0-9]{1,2}:[0-9]{2}$ ]]; then
+  echo "block time: $time"
+else
+  echo "fail: the block's time line reads '$time'" >&2
+  fail=1
+fi
+
+if ((fail > 0)); then
+  echo "evidence: $run" >&2
+  exit 1
+fi
+echo "pass: tap, type, Return, keyboard down, edit and empty on the device"
+echo "evidence: $run"

@@ -103,6 +103,7 @@ export function BlockEditor({
           ref={input}
           value={text}
           onChangeText={change}
+          autoFocus
           multiline
           submitBehavior="newline"
           selection={selection}

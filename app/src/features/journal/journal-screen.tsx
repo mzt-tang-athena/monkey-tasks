@@ -135,26 +135,33 @@ export default function JournalScreen() {
     scroller.current?.scrollTo({ y, animated: true });
   }, [keyboard, editorY]);
 
-  // The keyboard going down ends the session and saves the rest. On the
-  // web there is no soft keyboard, so the field's blur is the end.
+  // The keyboard going down ends the session and saves the rest. A
+  // field that grows can read the keyboard as gone for a frame, so a
+  // close waits for it to stay down. On the web there is no soft
+  // keyboard, and the field's blur is the end.
   const wasUp = React.useRef(false);
+  const close = writing.close;
   React.useEffect(() => {
     if (keyboard > 0) {
       wasUp.current = true;
       return;
     }
-    if (wasUp.current) {
-      wasUp.current = false;
-      writing.close();
+    if (!wasUp.current) {
+      return;
     }
-  }, [keyboard, writing]);
+    const timer = setTimeout(() => {
+      wasUp.current = false;
+      close();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [keyboard, close]);
 
   // A tab switch ends the session too: its field is leaving the screen.
   React.useEffect(() => {
     if (!focused) {
-      writing.close();
+      close();
     }
-  }, [focused, writing]);
+  }, [focused, close]);
 
   return (
     <View testID="journal-screen" style={styles.screen}>
