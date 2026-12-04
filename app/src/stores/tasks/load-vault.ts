@@ -1,7 +1,8 @@
 import type { VaultAdapter } from "@/lib/vault/adapter";
-import { loadLists, type ListRead } from "./list-notes";
+import { readNoteFiles } from "@/lib/vault/notes";
+import { listsFromNotes, type ListRead } from "./list-notes";
 import type { BrokenList, ListItem, TaskItem } from "@/types/task";
-import { isReferenceNote, loadTasks } from "./task-notes";
+import { isReferenceNote, loadTasks, rowsFromNotes } from "./task-notes";
 import { markOnce } from "@/lib/startup-marks";
 
 /**
@@ -61,7 +62,8 @@ function mergeListReads(reads: ListRead[]): ListRead {
  * The vault session for one granted root: the work notes in Dock and
  * in the two old folders, and the lists their tabs come from.
  *
- * Dock is read first, so a name that a move left in two places shows
+ * Dock is read once, and each note goes to the read that owns its kind.
+ * It is read first, so a name that a move left in two places shows
  * once, from Dock. The old folders stay read until the move lands, so
  * no note vanishes while the vault is in between. The root is the
  * folder the user picked. The folders are derived from the root on
@@ -93,23 +95,24 @@ export async function loadVault(
   // List notes sit at Dock's root, and in the old Tasks/Lists.
   const oldListsDir =
     tasksDir == null ? null : await adapter.findFolder(tasksDir, "Lists");
-  const [dockRows, taskRows, deedRows, dockLists, oldLists] =
-    await Promise.all([
-      loadTasks(adapter, dockDir),
-      loadTasks(adapter, tasksDir),
-      loadTasks(adapter, deedsDir, "deeds"),
-      loadLists(adapter, dockDir),
-      loadLists(adapter, oldListsDir, { anyNote: true }),
-    ]);
+  const [dockNotes, taskRows, deedRows, oldListNotes] = await Promise.all([
+    readNoteFiles(adapter, dockDir),
+    loadTasks(adapter, tasksDir),
+    loadTasks(adapter, deedsDir, "deeds"),
+    readNoteFiles(adapter, oldListsDir),
+  ]);
   markOnce("load-done");
   // Two copies of one note share a file name. The display name can come
   // from a title, so the file name is the key.
   const rows = firstBy(
-    [...dockRows, ...taskRows, ...deedRows],
+    [...rowsFromNotes(dockNotes), ...taskRows, ...deedRows],
     (row) => row.fileName,
   );
   const tasks = rows.filter((row) => !isReferenceNote(row));
-  const { lists, broken } = mergeListReads([dockLists, oldLists]);
+  const { lists, broken } = mergeListReads([
+    listsFromNotes(dockNotes),
+    listsFromNotes(oldListNotes, { anyNote: true }),
+  ]);
   return { tasksDir: dockDir ?? tasksDir, tasks, lists, broken };
 }
 

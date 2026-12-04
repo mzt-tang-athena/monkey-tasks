@@ -1,11 +1,8 @@
 import type { VaultAdapter } from "@/lib/vault/adapter";
+import { readNoteFiles, type NoteText } from "@/lib/vault/notes";
 import { WORK_RULES } from "@/lib/work-rules";
 import { hasStatus, healDeedKind, parseWorkNote } from "@/lib/work-note";
-import { settleLimited } from "@/utils/settle-limited";
 import type { TaskItem } from "@/types/task";
-
-/** The most note reads the vault has open at once. */
-export const READS_IN_FLIGHT = 32;
 
 /** The base fields of a row, before its file text is read. */
 export type TaskBase = {
@@ -13,7 +10,7 @@ export type TaskBase = {
   uri: string;
   fileName: string;
   name: string;
-  /** Set for a note in `Deeds/`; absent means `Tasks/`. */
+  /** Set for a note in the old `Deeds/` folder. */
   folder?: TaskItem["folder"];
 };
 
@@ -33,12 +30,12 @@ export function isReferenceNote(row: TaskItem): boolean {
  * the text on disk, so a write still checks against it.
  *
  * A quest or a series returns null: it parsed, and the app keeps no row
- * for it until its planner ticket. One that fails its schema keeps its
- * row, so it lands in the repair block instead of vanishing.
+ * for it until its planner ticket. A list note returns null too, since
+ * the list read owns it. One that fails its schema keeps its row, so it
+ * lands in the repair block instead of vanishing.
  */
 export function taskFromText(base: TaskBase, text: string): TaskItem | null {
   const parsed = parseWorkNote(base.fileName, healDeedKind(text));
-  // A list note sits beside the work in Dock, and the list read owns it.
   if (parsed.list) {
     return null;
   }
@@ -59,44 +56,34 @@ export function taskFromText(base: TaskBase, text: string): TaskItem | null {
   return parsed.warnings.length > 0 ? { ...row, warnings: parsed.warnings } : row;
 }
 
+/**
+ * The work rows among notes a folder read already holds. A spawned
+ * occurrence carries a date-suffixed file name, so the display name
+ * comes from its title.
+ */
+export function rowsFromNotes(
+  notes: NoteText[],
+  folder?: TaskItem["folder"],
+): TaskItem[] {
+  return notes.flatMap((note) => {
+    const row = taskFromText(
+      {
+        id: note.uri,
+        uri: note.uri,
+        fileName: note.fileName,
+        name: note.fileName.replace(/\.md$/, ""),
+        ...(folder == null ? {} : { folder }),
+      },
+      note.text,
+    );
+    return row == null ? [] : [row];
+  });
+}
+
 export async function loadTasks(
   adapter: VaultAdapter,
   dirUri: string | null,
   folder?: TaskItem["folder"],
 ): Promise<TaskItem[]> {
-  if (dirUri == null) {
-    return [];
-  }
-  const entries = await adapter.list(dirUri);
-  const files = entries.filter(
-    (entry) => !entry.isFolder && entry.name.endsWith(".md"),
-  );
-  // One unreadable entry (a folder named "Notes.md", a revoked grant)
-  // must not blank the whole list, so failures are dropped per file.
-  // The reads run in a pool, so a big vault never opens every note at
-  // once (ADR 20261125-notes-read-on-the-io-pool).
-  const settled = await settleLimited(
-    files,
-    READS_IN_FLIGHT,
-    async (file): Promise<TaskItem | null> => {
-      const text = await adapter.read(file.uri);
-      return taskFromText(
-        {
-          id: file.uri,
-          uri: file.uri,
-          fileName: file.name,
-          // A spawned occurrence carries a date-suffixed file name, so
-          // the display name comes from its title.
-          name: file.name.replace(/\.md$/, ""),
-          ...(folder == null ? {} : { folder }),
-        },
-        text,
-      );
-    },
-  );
-  return settled.flatMap((outcome) =>
-    outcome.status === "fulfilled" && outcome.value != null
-      ? [outcome.value]
-      : [],
-  );
+  return rowsFromNotes(await readNoteFiles(adapter, dirUri), folder);
 }

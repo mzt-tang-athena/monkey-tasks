@@ -1,6 +1,7 @@
 import { listFrontmatter, validateNote } from "@monkey-tasks/schemas";
 import { bareKind } from "@/lib/work-note";
 import type { VaultAdapter } from "@/lib/vault/adapter";
+import { readNoteFiles, type NoteText } from "@/lib/vault/notes";
 import { formatIssues } from "@/utils/schema-errors";
 import type { BrokenList, ListItem } from "@/types/task";
 
@@ -40,48 +41,50 @@ export function parseListNote(fileName: string, text: string): ParsedList {
 }
 
 /**
- * The list notes in one folder, sorted by name: Dock's root after the
- * move, or the old Tasks/Lists. A null folder reads nothing, so a
- * vault with no list folder keeps the fixed Main tab.
- *
- * Dock holds the work notes beside the lists, so only a note that
- * names the list kind is a candidate there. The old Lists folder held
- * nothing else, so `anyNote` reads every note in it, and a note with
- * no kind at all is reported as broken instead of vanishing. A note
- * that fails the list frontmatter is reported as broken, never
- * counted as a tab; an unreadable note is dropped like before.
+ * The list notes among notes a folder read already holds, sorted by
+ * name. Dock holds the work notes beside the lists, so only a note
+ * that names the list kind is a candidate there. The old Lists folder
+ * held nothing else, so `anyNote` reads every note in it, and a note
+ * with no kind at all is reported as broken instead of vanishing. A
+ * note that fails the list frontmatter is reported as broken, never
+ * counted as a tab.
  */
-export async function loadLists(
-  adapter: VaultAdapter,
-  folder: string | null,
+export function listsFromNotes(
+  notes: NoteText[],
   { anyNote = false }: { anyNote?: boolean } = {},
-): Promise<ListRead> {
-  if (folder == null) {
-    return { lists: [], broken: [] };
-  }
-  const entries = await adapter.list(folder);
-  const files = entries.filter(
-    (entry) => !entry.isFolder && entry.name.endsWith(".md"),
-  );
-  const settled = await Promise.allSettled(
-    files.map(async (file) => {
-      const text = await adapter.read(file.uri);
-      const { name, list, errors } = parseListNote(file.name, text);
-      const title = file.name.replace(/\.md$/, "");
-      return { name: name ?? title, uri: file.uri, errors, list };
-    }),
-  );
-  const read = settled.flatMap((outcome) =>
-    outcome.status === "fulfilled" ? [outcome.value] : [],
-  );
-  const candidates = read.filter((item) => anyNote || item.list);
-  const lists = candidates
+): ListRead {
+  const read = notes
+    .map(({ fileName, uri, text }) => {
+      const { name, list, errors } = parseListNote(fileName, text);
+      return {
+        name: name ?? fileName.replace(/\.md$/, ""),
+        uri,
+        errors,
+        list,
+      };
+    })
+    .filter((item) => anyNote || item.list);
+  const lists = read
     .filter((item) => item.errors.length === 0)
     .map(({ name, uri }) => ({ name, uri }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const broken = candidates
+  const broken = read
     .filter((item) => item.errors.length > 0)
     .map(({ name, uri, errors }) => ({ name, uri, errors }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { lists, broken };
+}
+
+/**
+ * The list notes in one folder: Dock's root after the move, or the old
+ * Tasks/Lists. A null folder reads nothing, so a vault with no list
+ * folder keeps the fixed Main tab. An unreadable note is dropped like
+ * before.
+ */
+export async function loadLists(
+  adapter: VaultAdapter,
+  folder: string | null,
+  options: { anyNote?: boolean } = {},
+): Promise<ListRead> {
+  return listsFromNotes(await readNoteFiles(adapter, folder), options);
 }

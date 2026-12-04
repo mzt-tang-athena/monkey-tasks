@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
-import { loadTasks, READS_IN_FLIGHT } from "./task-notes";
+import { READS_IN_FLIGHT } from "@/lib/vault/notes";
+import { loadTasks } from "./task-notes";
 
 // The test pins what a broken task note keeps: its row, its file name,
 // and the errors that explain why it cannot render as a task.
