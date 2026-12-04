@@ -15,7 +15,7 @@ export const sampleNotes: Record<string, Record<string, string>> = {
       "---\nkind: \"[[deeds]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-21\norder: 2\n---\n\nBeds first, then the path.\n",
     "Deeds/Ship the board design.md":
       "---\nkind: \"[[deeds]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-14\norder: 2\nblocked by:\n  - \"[[Draft the game tutorial]]\"\n---\n\nThe backlog waits behind this one.\n",
-    "Deeds/Water the beds.md":
+    "Dock/Water the beds.md":
       "---\nkind: \"[[deeds]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-12\norder: 1\ndue: 2026-10-28\n---\n\nWater the beds before the heat.\n",
     "Tasks/Move the budget.md":
       "---\nkind: \"[[deeds]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-25T09:00\norder: 3\n---\n\nA deed filed anywhere reads on the board by its kind.\n",
@@ -31,6 +31,10 @@ export const sampleNotes: Record<string, Record<string, string>> = {
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n\nThe only plain task in this vault.\n",
   },
   "default": {
+    "Dock/Call Mum.md":
+      "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n",
+    "Dock/Focus.md":
+      "---\nkind: \"[[lists]]\"\ncreated: 2026-10-26\n---\n",
     "Journal/Daily/2026-10-26.md":
       "---\nbanner_image: Attachments/Banners/office.jpg\nbanner_position: 20\n---\n\n**To-do**\n\n- [ ] Reply to the plumber\n- [ ] Send the meter reading\n\n8:05\n- Woke up early, before the alarm\n- Walked to the bakery and back\n\n12:40\n- Ate: [[oatmeal]] with milk and brown sugar #food\n- Ate: [[chinese-steamed-eggs]] #food #protein\n\n16:20\n- Paid the water bill\n- Fixed the monkey-budget category and groups issues\n\n19:52\n- Went out for dessert with others\n- Plan the weekend hike\n\n![[daily.base]]\n",
     "References/chinese-steamed-eggs.md":
@@ -41,8 +45,6 @@ export const sampleNotes: Record<string, Record<string, string>> = {
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n",
     "Tasks/Buy stamps.md":
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\ncompleted: 2026-10-26\n---\n",
-    "Tasks/Call Mum.md":
-      "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n",
     "Tasks/Clear vault inbox.md":
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\nlist: \"[[Focus]]\"\n---\n",
     "Tasks/Dentist appointment.md":
@@ -54,8 +56,6 @@ export const sampleNotes: Record<string, Record<string, string>> = {
     "Tasks/Lists/Errands.md":
       "---\nkind: \"[[lists]]\"\ncreated: 2026-10-26\n---\n",
     "Tasks/Lists/Finance.md":
-      "---\nkind: \"[[lists]]\"\ncreated: 2026-10-26\n---\n",
-    "Tasks/Lists/Focus.md":
       "---\nkind: \"[[lists]]\"\ncreated: 2026-10-26\n---\n",
     "Tasks/Lists/Health.md":
       "---\nkind: \"[[lists]]\"\ncreated: 2026-10-26\n---\n",

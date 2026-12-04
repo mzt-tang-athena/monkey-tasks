@@ -72,7 +72,7 @@ test("a tap in the first layout frame of a row ticks it", async ({
   // completion is the proof that the row mounted and the tap ran, and
   // it is the wait the row's own visibility used to be.
   await expect
-    .poll(() => noteText(page, `Tasks/${capture.name}.md`))
+    .poll(() => noteText(page, capture.path))
     .toContain("completed: 2026-10-26T");
   const seen = await page.evaluate(
     () => (window as unknown as { firstTap: string }).firstTap,

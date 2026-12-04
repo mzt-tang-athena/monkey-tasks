@@ -1,5 +1,48 @@
 import type { VaultAdapter } from "./adapter";
 import { updateProperty } from "./frontmatter";
+import { settleLimited } from "@/utils/settle-limited";
+
+/** The most note reads the vault has open at once. */
+export const READS_IN_FLIGHT = 32;
+
+/** One note file as the folder read found it. */
+export type NoteText = {
+  uri: string;
+  fileName: string;
+  text: string;
+};
+
+/**
+ * Every note file in a folder, read in a pool so a big vault never
+ * opens every note at once (ADR 20261125-notes-read-on-the-io-pool).
+ * One unreadable entry (a folder named "Notes.md", a revoked grant) is
+ * dropped, so it never blanks the whole list. A null folder reads
+ * nothing.
+ */
+export async function readNoteFiles(
+  adapter: VaultAdapter,
+  folder: string | null,
+): Promise<NoteText[]> {
+  if (folder == null) {
+    return [];
+  }
+  const entries = await adapter.list(folder);
+  const files = entries.filter(
+    (entry) => !entry.isFolder && entry.name.endsWith(".md"),
+  );
+  const settled = await settleLimited(
+    files,
+    READS_IN_FLIGHT,
+    async (file) => ({
+      uri: file.uri,
+      fileName: file.name,
+      text: await adapter.read(file.uri),
+    }),
+  );
+  return settled.flatMap((outcome) =>
+    outcome.status === "fulfilled" ? [outcome.value] : [],
+  );
+}
 
 /** Another writer changed the file between the read and the write. */
 export class NoteChangedError extends Error {

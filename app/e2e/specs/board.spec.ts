@@ -366,9 +366,9 @@ test("a capture on Board writes a backlog deed", async ({ page }) => {
   await press(page, page.getByRole("button", { name: "send task" }));
 
   await expect
-    .poll(async () => noteText(page, `Tasks/${board.capture}.md`))
+    .poll(async () => noteText(page, board.capturePath))
     .toContain('status: "[[backlog]]"');
-  const written = (await noteText(page, `Tasks/${board.capture}.md`)) as string;
+  const written = (await noteText(page, board.capturePath)) as string;
   expect(written).not.toContain("list:");
   await expect(row(page, board.capture)).toBeVisible();
 });
