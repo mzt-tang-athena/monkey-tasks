@@ -51,6 +51,26 @@ What the two kept records say:
 Next hang: keep the trace and read the page's last frame time. The
 loop scripts are in the lane's evidence folder.
 
+## 2026-12-04: a trace from CI run 47237695505
+
+Main's run 47237695505 failed `[reduced-motion] sheet-drag.spec.ts:60`
+at head `976f215`. The trace is in the run's `playwright-report` artifact,
+id 15790895981, kept until about 2026-12-11.
+
+- The press is a row press in `openEditor` in `sheet-drag.spec.ts`, not
+  the sort button. The pattern reaches past `pagers.spec.ts`.
+- The last screencast frame is at 749190.563.
+- The click log says "performing click action" on `task-row:Call Mum`
+  at 749245.112, a 55 ms gap after that frame.
+- No ack came back for that click (callId `sjjw@20794`). The test timed
+  out at 778246.
+- The page had settled: the action snapshot shows the pager at rest,
+  and Playwright's actionability and hit-target checks passed.
+
+This is the first trace of a hang. It matches the stalled-page reading
+above: the page stopped drawing frames after the click action started.
+It does not name the cause.
+
 ## Outcome
 
 (filled in before moving to done/)
