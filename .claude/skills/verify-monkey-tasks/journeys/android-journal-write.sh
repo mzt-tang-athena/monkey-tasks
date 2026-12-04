@@ -22,16 +22,14 @@ source "$here/../scripts/android-env.sh"
 # The emulator carries a host keyboard, so the soft IME stays hidden
 # unless it is asked to show beside a hardware one.
 adb shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null
-# One key per character, on a slow pause. The controlled field can drop
-# or move a character when keys arrive faster than its own write-back:
-# at 0.1 s it did, at 0.4 s three lines in a row came through clean. The
-# note stays the proof of what landed.
+# One key per character, at a fast typist's pace. The field must take
+# every key; the note stays the proof of what landed.
 typed() {
   local text=${1//\'/\'\\\'\'}
   adb shell "printf %s '$text' | while IFS= read -r -n1 c; do
     [ \"\$c\" = ' ' ] && c=%s
     input text \"\$c\"
-    sleep 0.4
+    sleep 0.1
   done"
 }
 
@@ -45,6 +43,7 @@ line1="Read two chapters $stamp"
 line2="Made soup $stamp"
 line3="$line2 and bread"
 mid="Wrote mid $stamp"
+fast="Read three chapters and then some more $stamp"
 run=$("$drive" new-run)
 echo "run: $run"
 echo "day: $day"
@@ -69,6 +68,18 @@ settled() {
   done
   return 1
 }
+
+# A long line typed fast lands exactly. The whole line goes in one
+# `input text` call, as a swipe keyboard or a fast typist sends it.
+"$drive" tap "Tap to write" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the fast line did not open" >&2; exit 1; }
+adb shell input text "${fast// /%s}"
+sleep 0.5
+"$drive" shot "02c-fast" >/dev/null
+"$drive" key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null
+sleep 1
+"$drive" note "$note" after-fast >/dev/null
 
 # A tap raises the keyboard on a new bottom line. The frames catch the
 # page opening and the keyboard rising.
@@ -168,6 +179,8 @@ absent() {
     echo "$1: no '$2'"
   fi
 }
+
+check after-fast "- $fast"
 
 order() {
   local file=$1 a b c

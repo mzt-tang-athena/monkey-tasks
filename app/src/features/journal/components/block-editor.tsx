@@ -65,10 +65,15 @@ export function BlockEditor({
 }) {
   const { styles, colors } = useThemedStyles(makeStyles);
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  const [selection, setSelection] = React.useState(() => {
-    const at = caret ?? text.length;
-    return { start: at, end: at };
-  });
+  // The caret the app places itself: on a session open, or on a save
+  // that replaced the text. Between those the native input owns the
+  // caret, so a keystroke never races a selection write.
+  const [placed, setPlaced] = React.useState<number | null>(
+    () => caret ?? text.length,
+  );
+  // The caret the native input last reported. A ref, so tracking it
+  // never re-renders the field.
+  const at = React.useRef(caret ?? text.length);
   const typed = React.useRef(text);
   // A save can replace the field's text, as when a merge shows a line
   // another app wrote. The next keystroke compares against that text,
@@ -78,10 +83,9 @@ export function BlockEditor({
     if (typed.current === text) {
       return;
     }
-    const at = caretAfter(typed.current, text, selection.start);
+    setPlaced(caretAfter(typed.current, text, at.current));
     typed.current = text;
-    setSelection({ start: at, end: at });
-  }, [text, selection.start]);
+  }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
   // the effect below acts only when the session changes.
   const opened = React.useRef(-1);
@@ -91,8 +95,8 @@ export function BlockEditor({
       return;
     }
     opened.current = session;
-    const at = caret ?? text.length;
-    setSelection({ start: at, end: at });
+    at.current = caret ?? text.length;
+    setPlaced(at.current);
     input.current?.focus();
   }, [session, caret, text]);
 
@@ -119,10 +123,14 @@ export function BlockEditor({
           autoFocus
           multiline
           submitBehavior="newline"
-          selection={selection}
-          onSelectionChange={(event) =>
-            setSelection(event.nativeEvent.selection)
+          selection={
+            placed == null ? undefined : { start: placed, end: placed }
           }
+          onSelectionChange={(event) => {
+            at.current = event.nativeEvent.selection.start;
+            // The native applied the place, so it owns the caret again.
+            setPlaced((current) => (current == null ? current : null));
+          }}
           onFocus={onFocus}
           onBlur={onBlur}
           selectionColor={colors.accent}
