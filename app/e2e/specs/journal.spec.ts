@@ -261,6 +261,9 @@ test("a note changed in another app stops the write and keeps the text", async (
   await expect(page.getByLabel("journal line")).toHaveValue(
     "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian",
   );
+  // A blur and the tap that caused it both close a session, and the
+  // second waits 400 ms. The page's clock is the suite's, so let it run.
+  await page.clock.runFor(600);
   await leave(page);
   expect(await noteText(page, journalPath)).toBe(landed);
 });

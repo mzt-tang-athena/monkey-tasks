@@ -92,7 +92,20 @@ sleep 1
 "$drive" shot "04-closed" >/dev/null
 "$drive" note "$note" after-first >/dev/null
 
-# A tap on an old line edits it where it sits.
+# A tap on an old line edits it where it sits. The page scrolls while the
+# keyboard settles, so wait for the line to hold still before tapping it.
+settled() {
+  local handle=$1 first next
+  first=$("$drive" bounds "$handle") || return 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 0.5
+    next=$("$drive" bounds "$handle") || return 1
+    [[ $first == "$next" ]] && return 0
+    first=$next
+  done
+  return 1
+}
+settled "$line2" || { echo "the page never settled on $line2" >&2; exit 1; }
 "$drive" tap "$line2" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the edit did not raise the keyboard" >&2; exit 1; }
 "$drive" shot "05-edit" >/dev/null
@@ -105,6 +118,7 @@ sleep 1
 "$drive" note "$note" after-edit >/dev/null
 
 # Emptying a line deletes it, and the block keeps its time.
+settled "$line3" || { echo "the page never settled on $line3" >&2; exit 1; }
 "$drive" tap "$line3" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the second edit did not raise the keyboard" >&2; exit 1; }
 # One DEL per character, so the field is empty when the keys stop and
@@ -144,6 +158,19 @@ check after-edit "- $line3"
 absent after-edit "- $line2"
 check after-empty "- $line1"
 absent after-empty "- $line3"
+
+# A short delete would leave a prefix of the line, which the exact check
+# above cannot see. The block is the last one in the note, so counting
+# its bullets proves the whole line went and the first one stayed.
+last_block=$(awk '/^[0-9]+:[0-9][0-9]$/ { start = NR } { line[NR] = $0 }
+  END { for (i = start; i <= NR; i++) print line[i] }' "$run/note-after-empty.md")
+bullets=$(printf '%s\n' "$last_block" | grep -c '^- ')
+if [[ $bullets == 1 ]]; then
+  echo "after-empty: the block holds only its first line"
+else
+  echo "fail: the block holds $bullets bullets, not 1" >&2
+  fail=1
+fi
 
 # The first block carries the time the session fixed, and the edit and
 # the deletion kept it.
