@@ -98,6 +98,43 @@ describe("JournalPaper", () => {
     expect(props.onReturn).toHaveBeenCalledWith("one\ntwo");
   });
 
+  it("keeps the caret on the operator's line when a merge adds one", () => {
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      text: "Woke up early\nCoffee\n",
+      base: ["Woke up early", "Coffee"],
+      retry: false,
+    };
+    const { rerender } = paper({ editor });
+    const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+    // The operator is on the blank last line, where Return left them.
+    expect(field.selectionStart).toBe(editor.text.length);
+
+    rerender(
+      <JournalPaper
+        page={page()}
+        editor={{
+          ...editor,
+          text: "Woke up early\nCoffee\nAte: toast #food\n",
+        }}
+        session={0}
+        caret={null}
+        clock="09:00"
+        onStart={vi.fn()}
+        onEdit={vi.fn()}
+        onText={vi.fn()}
+        onReturn={vi.fn()}
+        onBlur={vi.fn()}
+        onReference={vi.fn()}
+      />,
+    );
+    const merged = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+    expect(merged.value).toBe("Woke up early\nCoffee\nAte: toast #food\n");
+    // The caret followed the operator's blank line below the new one.
+    expect(merged.selectionStart).toBe(merged.value.length);
+  });
+
   it("edits a block in place with its bullets", () => {
     const { props } = paper({
       editor: {

@@ -147,6 +147,70 @@ test("a tap on an old line edits it where it sits", async ({ page }) => {
   ]);
 });
 
+test("Return in the middle of a block adds a bullet there", async ({ page }) => {
+  await openJournal(page);
+  const before = (await noteText(page, journalPath)) as string;
+
+  await page.getByText("Went out for dessert with others").click();
+  const field = page.getByLabel("journal line");
+  await field.press("End");
+  await field.press("Enter");
+  // The line Return made stays, so the next keystroke starts a bullet
+  // between the block's two lines.
+  await expect(field).toHaveValue(
+    "Went out for dessert with others\n\nPlan the weekend hike",
+  );
+  await field.pressSequentially("Dessert with friends");
+  await leave(page);
+
+  await expectNote(page, "- Dessert with friends");
+  const after = (await noteText(page, journalPath)) as string;
+  expect(after).toBe(
+    before.replace(
+      "- Went out for dessert with others\n- Plan the weekend hike",
+      "- Went out for dessert with others\n- Dessert with friends\n- Plan the weekend hike",
+    ),
+  );
+});
+
+test("a merge keeps the caret on the operator's own line", async ({ page }) => {
+  await openJournal(page);
+  const before = (await noteText(page, journalPath)) as string;
+  const outside = before.replace(
+    "Plan the weekend hike\n",
+    "Plan the weekend hike\n- Wrote this in Obsidian\n",
+  );
+  // Written under the app, which has not read the note again.
+  await putNote(page, journalPath, outside);
+
+  await page.getByText("Plan the weekend hike").click();
+  const field = page.getByLabel("journal line");
+  await field.press("End");
+  await field.pressSequentially(" today");
+  // Return saves and leaves the blank line the next bullet goes on. The
+  // note moved under the page, so this save stops.
+  await field.press("Enter");
+  await expect(page.getByText(/Your note changed in another app\./)).toBeVisible();
+  await expect(field).toHaveValue(
+    "Went out for dessert with others\nPlan the weekend hike today\n",
+  );
+
+  // The page read the note again, so the next Return lands the merge.
+  await field.press("Enter");
+  await expect.poll(() => noteText(page, journalPath)).toContain(
+    "Wrote this in Obsidian",
+  );
+
+  // The merged line goes in above the operator's blank line, and the
+  // caret follows it down, so the next keystroke starts a bullet.
+  await expect(field).toHaveValue(
+    "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian\n",
+  );
+  const at = await field.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
+  const end = await field.evaluate((el) => (el as HTMLTextAreaElement).value.length);
+  expect(at).toBe(end);
+});
+
 test("emptying a line deletes it and leaves the block's time", async ({
   page,
 }) => {

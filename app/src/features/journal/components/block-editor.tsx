@@ -7,6 +7,7 @@ import {
   View,
   type TextStyle,
 } from "react-native";
+import { caretAfter } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 
@@ -71,10 +72,16 @@ export function BlockEditor({
   const typed = React.useRef(text);
   // A save can replace the field's text, as when a merge shows a line
   // another app wrote. The next keystroke compares against that text,
-  // not against what was typed before the save.
+  // not against what was typed before the save, and the caret stays on
+  // the operator's own line.
   React.useEffect(() => {
+    if (typed.current === text) {
+      return;
+    }
+    const at = caretAfter(typed.current, text, selection.start);
     typed.current = text;
-  }, [text]);
+    setSelection({ start: at, end: at });
+  }, [text, selection.start]);
   // The caret belongs to the session's open, not to every keystroke, so
   // the effect below acts only when the session changes.
   const opened = React.useRef(-1);

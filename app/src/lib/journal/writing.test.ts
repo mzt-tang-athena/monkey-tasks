@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseDailyNote } from "./format";
 import {
   blockAt,
+  caretAfter,
   settled,
   blockText,
   caretAtLine,
@@ -178,6 +179,15 @@ describe("settled", () => {
     expect(state.base).toEqual(["up", "coffee", "wrote this in Obsidian"]);
   });
 
+  it("keeps the blank line Return made in the middle of a block", () => {
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
+      note,
+    );
+    expect(state.text).toBe("up\n\ncoffee");
+    expect(state.base).toEqual(["up", "coffee"]);
+  });
+
   it("leaves the field alone when the operator typed on", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
@@ -187,6 +197,23 @@ describe("settled", () => {
     );
     expect(state.text).toBe("up\ncoffee\nmore");
     expect(state.base).toEqual(["up", "coffee"]);
+  });
+});
+
+describe("caretAfter", () => {
+  it("follows the operator's blank last line below a merged one", () => {
+    expect(caretAfter("up\ncoffee\n", "up\ncoffee\nwrote this\n", 11)).toBe(
+      21,
+    );
+  });
+
+  it("keeps the caret on the line it was on", () => {
+    expect(caretAfter("up\ncoffee", "up\ncoffee\nwrote this", 10)).toBe(10);
+    expect(caretAfter("up\ncoffee", "up\ncoffee\nwrote this", 2)).toBe(2);
+  });
+
+  it("stays inside a text that got shorter", () => {
+    expect(caretAfter("up\ncoffee", "up", 10)).toBe(2);
   });
 });
 

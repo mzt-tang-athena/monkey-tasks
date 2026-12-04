@@ -43,6 +43,11 @@ stamp=$(date +%H%M%S)
 line1="Read two chapters $stamp"
 line2="Made soup $stamp"
 line3="$line2 and bread"
+mid="Wrote mid $stamp"
+caret1="Caret base $stamp"
+caret2="Caret next $stamp"
+outside="Wrote this in Obsidian $stamp"
+tail="Wrote after $stamp"
 run=$("$drive" new-run)
 echo "run: $run"
 echo "day: $day"
@@ -53,6 +58,44 @@ echo "day: $day"
 "$drive" wait "Tap to write" 20 >/dev/null || { echo "the page did not open" >&2; exit 1; }
 "$drive" shot "01-page" >/dev/null
 "$drive" note "$note" before >/dev/null
+
+# The page scrolls while the keyboard settles, so wait for a line to
+# hold still before tapping it.
+settled() {
+  local handle=$1 first next
+  first=$("$drive" bounds "$handle") || return 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 0.5
+    next=$("$drive" bounds "$handle") || return 1
+    [[ $first == "$next" ]] && return 0
+    first=$next
+  done
+  return 1
+}
+
+# A merge keeps the caret on the operator's own line. Write a line in
+# Obsidian under the app, so the next Return stops; the Return after it
+# merges that line in, and the line typed after must land below it.
+"$drive" tap "Tap to write" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the caret block did not open" >&2; exit 1; }
+typed "$caret1"
+"$drive" key ENTER >/dev/null
+typed "$caret2"
+tmp=$(mktemp)
+adb pull "$VAULT_DIR/$note" "$tmp" >/dev/null
+sed -i "/^- $caret1\$/a - $outside" "$tmp"
+adb push "$tmp" "$VAULT_DIR/$note" >/dev/null
+rm -f "$tmp"
+"$drive" key ENTER >/dev/null
+sleep 1
+"$drive" key ENTER >/dev/null
+sleep 1
+typed "$tail"
+"$drive" shot "02b-merge" >/dev/null
+"$drive" key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null
+sleep 1
+"$drive" note "$note" after-caret >/dev/null
 
 # A tap raises the keyboard on a new bottom line. The frames catch the
 # page opening and the keyboard rising.
@@ -92,19 +135,19 @@ sleep 1
 "$drive" shot "04-closed" >/dev/null
 "$drive" note "$note" after-first >/dev/null
 
-# A tap on an old line edits it where it sits. The page scrolls while the
-# keyboard settles, so wait for the line to hold still before tapping it.
-settled() {
-  local handle=$1 first next
-  first=$("$drive" bounds "$handle") || return 1
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    sleep 0.5
-    next=$("$drive" bounds "$handle") || return 1
-    [[ $first == "$next" ]] && return 0
-    first=$next
-  done
-  return 1
-}
+# Return in the middle of a block adds a bullet there. The field keeps
+# the blank line Return made, so the typed line lands between the two.
+settled "$line1" || { echo "the page never settled on $line1" >&2; exit 1; }
+"$drive" tap "$line1" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the mid-block edit did not raise the keyboard" >&2; exit 1; }
+"$drive" key ENTER >/dev/null
+typed "$mid"
+"$drive" key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null
+sleep 1
+"$drive" shot "04b-mid" >/dev/null
+"$drive" note "$note" after-mid >/dev/null
+
 settled "$line2" || { echo "the page never settled on $line2" >&2; exit 1; }
 "$drive" tap "$line2" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the edit did not raise the keyboard" >&2; exit 1; }
@@ -152,23 +195,46 @@ absent() {
   fi
 }
 
+order() {
+  local file=$1 a b c
+  a=$(grep -nF -- "$2" "$run/note-$file.md" | head -1 | cut -d: -f1)
+  b=$(grep -nF -- "$3" "$run/note-$file.md" | head -1 | cut -d: -f1)
+  c=$(grep -nF -- "$4" "$run/note-$file.md" | head -1 | cut -d: -f1)
+  if [[ -n $a && -n $b && -n $c ]] && ((a < b && b < c)); then
+    echo "$file: '$2', '$3', '$4' in order"
+  else
+    echo "fail: $file: '$2', '$3', '$4' not in order" >&2
+    fail=1
+  fi
+}
+
+check after-caret "- $caret1"
+check after-caret "- $caret2"
+check after-caret "- $outside"
+check after-caret "- $tail"
+order after-caret "- $caret2" "- $outside" "- $tail"
 check after-first "- $line1"
 check after-first "- $line2"
+check after-mid "- $line1"
+check after-mid "- $mid"
+check after-mid "- $line2"
+order after-mid "- $line1" "- $mid" "- $line2"
 check after-edit "- $line3"
 absent after-edit "- $line2"
 check after-empty "- $line1"
+check after-empty "- $mid"
 absent after-empty "- $line3"
 
 # A short delete would leave a prefix of the line, which the exact check
-# above cannot see. The block is the last one in the note, so counting
-# its bullets proves the whole line went and the first one stayed.
+# above cannot see. The main block is the last one in the note, so
+# counting its bullets proves the whole line went and the others stayed.
 last_block=$(awk '/^[0-9]+:[0-9][0-9]$/ { start = NR } { line[NR] = $0 }
   END { for (i = start; i <= NR; i++) print line[i] }' "$run/note-after-empty.md")
 bullets=$(printf '%s\n' "$last_block" | grep -c '^- ')
-if [[ $bullets == 1 ]]; then
-  echo "after-empty: the block holds only its first line"
+if [[ $bullets == 2 ]]; then
+  echo "after-empty: the block holds its first and mid lines"
 else
-  echo "fail: the block holds $bullets bullets, not 1" >&2
+  echo "fail: the block holds $bullets bullets, not 2" >&2
   fail=1
 fi
 
@@ -186,5 +252,5 @@ if ((fail > 0)); then
   echo "evidence: $run" >&2
   exit 1
 fi
-echo "pass: tap, type, Return, keyboard down, edit and empty on the device"
+echo "pass: tap, Return mid-block, merge, keyboard down, edit and empty"
 echo "evidence: $run"

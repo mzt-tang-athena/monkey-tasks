@@ -188,13 +188,9 @@ export function settled(
   }
   const bullets = block.entries.map((entry) => entry.text);
   if (sameLines(bullets, saved)) {
-    return {
-      ...state,
-      target,
-      text: joinBullets(bullets, state.text),
-      base: bullets,
-      retry: false,
-    };
+    // The note says what the field says. Leave the text as typed, so a
+    // blank line Return made in the middle of the block stays put.
+    return { ...state, target, base: bullets, retry: false };
   }
   const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
   return {
@@ -204,6 +200,23 @@ export function settled(
     base: typedOn ? saved : bullets,
     retry: false,
   };
+}
+
+/**
+ * Where the caret goes when a save replaces the field's text. The
+ * operator's own line keeps the caret: a blank last line moves below
+ * the merged lines, so the caret goes to the end with it; any other
+ * place stays where it was.
+ */
+export function caretAfter(
+  before: string,
+  after: string,
+  at: number,
+): number {
+  if (before.endsWith("\n")) {
+    return after.length;
+  }
+  return Math.min(Math.max(at, 0), after.length);
 }
 
 /** The field's text for a block's bullets, keeping a blank last line. */
