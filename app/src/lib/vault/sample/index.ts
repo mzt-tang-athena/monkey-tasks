@@ -108,6 +108,10 @@ export const sampleNotes: Record<string, Record<string, string>> = {
     "Inbox/have an agent monitor, organise and automate my emails.md":
       "A standing agent that triages the family email inbox.\n",
   },
+  "legacy": {
+    "Deeds/Repair the gate latch.md":
+      "---\nkind: \"[[tasks]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-12\norder: 1\n---\n\nThe 1.4 app wrote the task kind onto this deed.\n",
+  },
   "repair": {
     "Tasks/Broken note.md":
       "---\nkind: \"[[tasks]]\"\n---\n\nNo created date.\n",
