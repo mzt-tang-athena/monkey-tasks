@@ -104,6 +104,14 @@ export function BlockEditor({
   // keystroke's echo can land after the next key's change, so the newest
   // sent text alone would read that older echo as another app's write.
   const sent = React.useRef<string[]>([]);
+  // A pick's text can reach the page after a key's change event has
+  // already left the input on the older text. The input drops a text
+  // write that a key has outrun, so the pick would vanish and the key
+  // would stand in its place. The pick leaves the text it replaced, and
+  // the first change rewrites its keys onto the link.
+  const held = React.useRef<{ from: string; to: string; caret: number } | null>(
+    null,
+  );
   // The text the page last showed the field.
   const seen = React.useRef(text);
   // A save can replace the field's text, as when a merge shows a line
@@ -174,7 +182,19 @@ export function BlockEditor({
       ? []
       : searchReferences(references, mention.query).slice(0, SUGGESTIONS);
 
-  const change = (next: string) => {
+  const change = (raw: string) => {
+    let next = raw;
+    const write = held.current;
+    if (write != null) {
+      held.current = null;
+      if (raw.startsWith(write.from) && !raw.startsWith(write.to)) {
+        next = write.to + raw.slice(write.from.length);
+        const caret = write.caret + (raw.length - write.from.length);
+        at.current = caret;
+        setCaretNow(caret);
+        setPlaced(caret);
+      }
+    }
     const before = typed.current;
     typed.current = next;
     sent.current.push(next);
@@ -192,6 +212,7 @@ export function BlockEditor({
       return;
     }
     const next = insertMention(text, mention, name);
+    held.current = { from: text, to: next.text, caret: next.caret };
     typed.current = next.text;
     sent.current.push(next.text);
     at.current = next.caret;
