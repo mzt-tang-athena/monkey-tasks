@@ -30,7 +30,7 @@ typed() {
   adb shell "printf %s '$text' | while IFS= read -r -n1 c; do
     [ \"\$c\" = ' ' ] && c=%s
     input text \"\$c\"
-    sleep 0.1
+    sleep ${PACE:-0.1}
   done"
 }
 
@@ -73,14 +73,18 @@ fi
 # Typing filters the list. The field is not readable in the dump, so the
 # note is the proof of the text; the row's presence proves the filter.
 typed "oat"
+# The bare @ already showed oatmeal, so wait for the filter itself: the
+# other row goes, and the last key lands before the tap. A tap while a
+# key is still in flight leaves that character after the link.
+"$drive" gone "insert reference chinese-steamed-eggs" 10 >/dev/null || {
+  echo "fail: the list did not filter to oatmeal" >&2
+  fail=1
+}
 "$drive" wait "insert reference oatmeal" 10 >/dev/null || {
   echo "typing oat lost the list" >&2
   fail=1
 }
-"$drive" has "insert reference chinese-steamed-eggs" && {
-  echo "fail: the list did not filter to oatmeal" >&2
-  fail=1
-}
+sleep 0.5
 "$drive" keyboard up 5 >/dev/null || {
   echo "fail: the keyboard went down while typing" >&2
   fail=1
@@ -104,7 +108,9 @@ else
 fi
 
 # Keep typing at the same pace, then put the keyboard down. The close
-# saves the line with #food.
+# saves the line with #food. The pick's controlled text and caret settle
+# for a moment first, as a finger leaving the list does.
+sleep 1
 typed " with milk $stamp"
 "$drive" shot "05-typed" >/dev/null
 "$drive" frames "06-keyboard-down" 2 key BACK >/dev/null
