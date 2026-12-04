@@ -3,7 +3,7 @@ title: A small tidy of the deed notes
 created: 2026-11-24
 priority: low
 assignee: pstack-lane
-pr: 0
+pr: 273
 depends: ["20261124-deed-board"]
 ---
 
