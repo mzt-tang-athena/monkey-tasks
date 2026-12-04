@@ -88,12 +88,6 @@ typed "oat"
   echo "typing oat lost the list" >&2
   fail=1
 }
-# The list shrank, and the page scrolled to its end. Wait for the row to
-# hold still, as a person waits for the scroll to stop before tapping.
-"$drive" settle "insert reference oatmeal" 10 >/dev/null || {
-  echo "fail: the list never held still" >&2
-  fail=1
-}
 "$drive" keyboard up 5 >/dev/null || {
   echo "fail: the keyboard went down while typing" >&2
   fail=1

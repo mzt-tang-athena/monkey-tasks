@@ -423,7 +423,6 @@ D=.claude/skills/verify-monkey-tasks/scripts/android-drive.sh
 $D tap "add task"                                # tap by label, testID or text
 $D tap "task-row:Call Mum>>mark done"            # a node inside another node
 $D wait "Nothing on this list yet." 10           # wait for a node
-$D settle "insert reference oatmeal" 10          # wait until its bounds hold still
 $D scroll-to "task-row:Fix bike light" [up]      # scroll until it is clear of the bars
 $D swipe "~TODAY" -600 0 300                     # swipe from a node's center
 $D hold-drag "task-row:Call Mum" 0 -300 600      # press, hold, then move in steps
@@ -432,9 +431,6 @@ $D keyboard up                                   # wait for the drawn, settled k
 $D motion off                                    # animation scales to 0, restart the app
 $D list                                          # every labelled node on screen
 ```
-
-`settle` dumps the tree until a node's bounds hold still. A tap then
-lands where the eye saw the row, even while a list scrolls.
 
 `keyboard up` and `keyboard down` read the window manager, not the
 app's request. `mInputShown` turns true before the input method's
@@ -478,8 +474,8 @@ The list and pane handles are `sort list`, `list menu` and `connect
 vault folder`. The testIDs are `task-row:<name>`, `list-pager`,
 `repair-notice` and `reorder-grip:<name>`.
 
-Proven on the emulator so far: `tap`, `wait`, `settle`, `scroll-to`
-and `swipe`. `frames`, `record`, `note`, `type` and `log` also work.
+Proven on the emulator so far: `tap`, `wait`, `scroll-to`, `swipe`,
+`frames`, `record`, `note`, `type` and `log`.
 `hold-drag` and `drag` exist but have not run on an APK. Test one
 before you use it.
 
