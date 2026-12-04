@@ -1,7 +1,6 @@
 import { listFrontmatter, validateNote } from "@monkey-tasks/schemas";
 import { bareKind } from "@/lib/work-note";
-import type { VaultAdapter } from "@/lib/vault/adapter";
-import { readNoteFiles, type NoteText } from "@/lib/vault/notes";
+import type { NoteText } from "@/lib/vault/notes";
 import { formatIssues } from "@/utils/schema-errors";
 import type { BrokenList, ListItem } from "@/types/task";
 
@@ -73,18 +72,4 @@ export function listsFromNotes(
     .map(({ name, uri, errors }) => ({ name, uri, errors }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { lists, broken };
-}
-
-/**
- * The list notes in one folder: Dock's root after the move, or the old
- * Tasks/Lists. A null folder reads nothing, so a vault with no list
- * folder keeps the fixed Main tab. An unreadable note is dropped like
- * before.
- */
-export async function loadLists(
-  adapter: VaultAdapter,
-  folder: string | null,
-  options: { anyNote?: boolean } = {},
-): Promise<ListRead> {
-  return listsFromNotes(await readNoteFiles(adapter, folder), options);
 }
