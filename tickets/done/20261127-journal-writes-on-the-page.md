@@ -3,7 +3,7 @@ title: The Journal writes on the page
 created: 2026-11-27
 priority: normal
 assignee: omp
-pr:
+pr: 274
 depends: [20261126-journal-tap-to-write]
 ---
 
@@ -30,12 +30,26 @@ functions in `lib/journal/format.ts` first.
 
 ## Acceptance
 
-- [ ] Tap, type, Return, keyboard down: one block lands.
-- [ ] A tap with no typing writes nothing.
-- [ ] Editing and emptying an older line rewrite only that line.
-- [ ] A note changed in Obsidian stops the write and keeps the text.
-- [ ] Emulator frames with the real keyboard up.
+- [x] Tap, type, Return, keyboard down: one block lands.
+- [x] A tap with no typing writes nothing.
+- [x] Editing and emptying an older line rewrite only that line.
+- [x] A note changed in Obsidian stops the write and keeps the text.
+- [x] Emulator frames with the real keyboard up.
 
 ## Outcome
 
-(filled in before moving to done/)
+Shipped in #274. The Journal tab is a page you write on. A tap opens a
+bottom line under a live clock, and the first keystroke fixes the time.
+Return saves a line, and the keyboard going down saves the rest. A tap
+on an old line edits its block in place. Emptying a line deletes it, and
+an emptied block loses its time line. The sheet, the Food chip and the
+Send button go away.
+
+Writes go through `planEdit`, so only the touched lines change. A note
+changed in Obsidian stops the write and keeps the text. A retry merges
+the session's own change into the note as it now reads.
+
+Proof: `app/e2e/specs/journal.spec.ts` in both motion modes, and
+`journeys/android-journal-write.sh` on the emulator, which reads the
+daily note after every write. Evidence in
+`~/code/monkey-tasks/worktrees/evidence-journal-write/`.
