@@ -8,8 +8,6 @@ import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
  * builds on this one instead of overwriting it, and the row can render
  * before any file I/O starts.
  *
- * The write puts a 1.4 deed's kind back, so the row does too.
- *
  * An unreadable note has no frontmatter to edit, so it comes back
  * unchanged; the caller's write would have nothing to anchor to either.
  */

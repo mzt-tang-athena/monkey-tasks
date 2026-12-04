@@ -54,11 +54,9 @@ export function parseWorkNote(fileName: string, text: string): ParsedWork {
   };
 }
 
-/** Whether a note's frontmatter carries any status at all. */
 export function hasStatus(text: string): boolean {
   return parseFrontmatter("", text).values.status != null;
 }
-
 /**
  * The text of a note the 1.4 app rewrote into a task. That app wrote
  * `kind: "[[tasks]]"` onto every deed it ticked or edited, and kept the

@@ -56,10 +56,6 @@ export async function loadVault(
   return { tasksDir, tasks: [...tasks, ...deedRows], lists, broken };
 }
 
-/**
- * Whether a note sits in the vault's `Deeds/` folder. A notification
- * press knows the note's uri and nothing else.
- */
 export async function inDeedsFolder(
   adapter: VaultAdapter,
   uri: string,

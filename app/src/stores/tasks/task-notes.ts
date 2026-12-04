@@ -20,8 +20,7 @@ export type TaskBase = {
 /**
  * A note in `Deeds/` with no status is a reference note, not a deed.
  * It shows nowhere for now, until the vault tidy moves it to `Notes/`
- * (ticket `20261124-deed-vault-tidy`). A note with a status is a deed
- * the app keeps, even when it needs repair.
+ * (ticket `20261124-deed-vault-tidy`).
  */
 export function isReferenceNote(row: TaskItem): boolean {
   return row.folder === "deeds" && row.data == null && !hasStatus(row.text);
@@ -31,8 +30,7 @@ export function isReferenceNote(row: TaskItem): boolean {
  * One task note as the store carries it, from its file text. The
  * vault read and the retry after a write conflict both build rows
  * here, so a re-read row is shaped like a loaded one. The row keeps
- * the text on disk, so a write still checks against it, and reads it
- * as a deed when the 1.4 app wrote the task kind onto it.
+ * the text on disk, so a write still checks against it.
  *
  * A quest or a series returns null: it parsed, and the app keeps no row
  * for it until its planner ticket. One that fails its schema keeps its
