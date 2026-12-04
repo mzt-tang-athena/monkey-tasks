@@ -55,6 +55,7 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
+import type { DeedFrontmatter } from "@monkey-tasks/schemas";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { saveTaskEdit } from "./save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
@@ -522,6 +523,7 @@ describe("saveTaskEdit on a deed", () => {
     "---",
     'kind: "[[deeds]]"',
     'status: "[[active]]"',
+    "created: 2026-09-12",
     "due: 2026-10-28",
     'parent deed: "[[Garden]]"',
     "categories:",
@@ -535,7 +537,7 @@ describe("saveTaskEdit on a deed", () => {
     "",
   ].join("\n");
 
-  function deed(): TaskItem {
+  function deed(): TaskItem & { data: DeedFrontmatter } {
     return {
       id: OLD_URI,
       uri: OLD_URI,
@@ -544,8 +546,9 @@ describe("saveTaskEdit on a deed", () => {
       folder: "deeds",
       text: DEED_TEXT,
       data: {
-        kind: "[[tasks]]",
+        kind: "[[deeds]]",
         status: "[[active]]",
+        created: "2026-09-12",
         "alert weight": "quiet",
         due: "2026-10-28",
       },
@@ -553,7 +556,7 @@ describe("saveTaskEdit on a deed", () => {
     };
   }
 
-  it("writes the task kind, adds a created date and keeps the rest", async () => {
+  it("keeps the deed kind and every other property", async () => {
     state.fileText = DEED_TEXT;
     const result = await saveTaskEdit(
       safAdapter,
@@ -562,35 +565,36 @@ describe("saveTaskEdit on a deed", () => {
     );
 
     const written = state.writes[0].text;
-    expect(written).toContain('kind: "[[tasks]]"');
-    expect(written).toMatch(/^created: \d{4}-\d{2}-\d{2}T/m);
+    expect(written).toContain('kind: "[[deeds]]"');
+    expect(written).not.toContain('kind: "[[tasks]]"');
+    expect(written).toContain("created: 2026-09-12");
+    expect(written.match(/^created:/gm)).toHaveLength(1);
     expect(written).toContain('status: "[[active]]"');
     expect(written).toContain('parent deed: "[[Garden]]"');
     expect(written).toContain('categories:\n  - "[[digital]]"');
     expect(written).toContain('types:\n  - "[[project]]"');
     expect(written).toContain('after: "[[Order things]]"');
-    expect(written).not.toContain("[[deeds]]");
     expect(result.folder).toBe("deeds");
-    expect(result.data?.created).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(result.data?.kind).toBe("[[deeds]]");
   });
 
-  it("keeps a created date the deed already has", async () => {
-    state.fileText = DEED_TEXT.replace("---\n", "---\ncreated: 2026-09-12\n");
-    const item: TaskItem = {
-      ...deed(),
-      text: DEED_TEXT.replace("---\n", "---\ncreated: 2026-09-12\n"),
-      data: { ...deed().data!, created: "2026-09-12" },
-    };
-
-    await saveTaskEdit(
+  it("puts a 1.4 deed's kind back and changes no other line", async () => {
+    const legacy = DEED_TEXT.replace('kind: "[[deeds]]"', 'kind: "[[tasks]]"');
+    state.fileText = legacy;
+    const result = await saveTaskEdit(
       safAdapter,
-      item,
-      edit({ name: "Water the beds", due: "2026-10-28", list: null, reminders: [] }),
+      { ...deed(), text: legacy },
+      edit({
+        name: "Water the beds",
+        due: "2026-10-28",
+        list: null,
+        reminders: [],
+        body: "\nWater the beds.\n",
+      }),
     );
 
-    const written = state.writes[0].text;
-    expect(written).toContain("created: 2026-09-12");
-    expect(written.match(/^created:/gm)).toHaveLength(1);
+    expect(state.writes[0].text).toBe(DEED_TEXT);
+    expect(result.data?.kind).toBe("[[deeds]]");
   });
 
   it("writes Done with a completed date, in one write", async () => {

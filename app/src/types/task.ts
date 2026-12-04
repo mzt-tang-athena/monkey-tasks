@@ -1,4 +1,22 @@
-import type { AlertWeight, TaskFrontmatter, TaskStatus } from "@monkey-tasks/schemas";
+import type {
+  AlertWeight,
+  DeedFrontmatter,
+  TaskFrontmatter,
+  TaskStatus,
+} from "@monkey-tasks/schemas";
+
+/**
+ * The frontmatter of an owed work note: a task or a deed. The kind
+ * decides which, and the two share every field but `status`, so the app
+ * reads them as one shape. A quest or a series parses at the boundary,
+ * then never becomes a row.
+ */
+export type WorkData = TaskFrontmatter | DeedFrontmatter;
+
+/** A frontmatter change the app may write to a task or a deed. */
+export type WorkPatch = Partial<Omit<TaskFrontmatter, "status">> & {
+  status?: TaskStatus | null;
+};
 
 export type TaskItem = {
   /**
@@ -15,7 +33,8 @@ export type TaskItem = {
   name: string;
   /** Full file text; the source for surgical edits. */
   text: string;
-  data: TaskFrontmatter | null;
+  /** The note's frontmatter, when it parses as owed work. */
+  data: WorkData | null;
   /** Body below the frontmatter. */
   body: string;
   /**

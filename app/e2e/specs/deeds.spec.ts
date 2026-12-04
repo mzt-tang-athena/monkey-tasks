@@ -6,10 +6,11 @@ import { sampleSeed } from "../../src/lib/vault/sample/seed";
 
 /**
  * A deed is a task with a status (ADR
- * `20261124-deeds-are-tasks-with-a-status`). The app reads `Deeds/`
- * beside `Tasks/`, Main shows only the tasks with no status, the
- * planner shows a dated deed on its day, and an edit writes the task
- * kind. A read never writes, so each note keeps its exact bytes.
+ * `20261124-deeds-are-tasks-with-a-status`, narrowed by contracts ADR
+ * `20261130-work-notes-name-their-kind`). The app reads `Deeds/` beside
+ * `Tasks/`, Main shows only tasks, the planner shows a dated deed on
+ * its day, and an edit keeps the deed kind. A read never writes, so
+ * each note keeps its exact bytes.
  */
 
 /** The seed's own notes, exactly as the preview loads them. */
@@ -49,7 +50,7 @@ test.describe("deeds", () => {
     expect(await noteText(page, deeds.note)).toBe(FIXTURES[deeds.note]);
   });
 
-  test("an edit of a deed writes the task kind and keeps its properties", async ({
+  test("an edit of a deed keeps its kind and its properties", async ({
     page,
   }) => {
     await page.goto(`/planner?mode=day&day=${deeds.day}&${query}`);
@@ -63,7 +64,7 @@ test.describe("deeds", () => {
 
     await expect
       .poll(async () => noteText(page, deeds.note))
-      .toContain('kind: "[[tasks]]"');
+      .toContain('kind: "[[deeds]]"');
 
     const written = (await noteText(page, deeds.note)) as string;
     expect(written).toContain("recurrence: FREQ=WEEKLY");
@@ -73,6 +74,6 @@ test.describe("deeds", () => {
     expect(written).toContain('types:\n  - "[[project]]"');
     expect(written).toContain('after: "[[Order things]]"');
     expect(written).toContain("Water the beds before the heat.");
-    expect(written).not.toContain("[[deeds]]");
+    expect(written).not.toContain('kind: "[[tasks]]"');
   });
 });

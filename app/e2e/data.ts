@@ -143,6 +143,13 @@ export const deeds = {
   referenceNote: "Deeds/Brainstorm.md",
 } as const;
 
+/** A deed the 1.4 app rewrote to the task kind, and kept its status. */
+export const legacyDeed = {
+  seed: "legacy",
+  name: "Repair the gate latch",
+  note: "Deeds/Repair the gate latch.md",
+} as const;
+
 /** The board seed (`?vault=board`): deeds across all five statuses, one
     blocked by an open note, one plain task, and one deed in Tasks/. */
 export const board = {

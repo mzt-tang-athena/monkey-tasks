@@ -34,7 +34,7 @@ describe("checkVault", () => {
       "Tasks/Lists/Focus.md":
         '---\nkind: "[[lists]]"\ncreated: 2026-10-25\n---\n\n# Focus\n',
       "Deeds/Garden.md":
-        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\n---\n\n# Garden\n',
+        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-25\n---\n\n# Garden\n',
       "Journal/Daily/2026-10-25.md": "Just a body, no frontmatter.\n",
     });
 
@@ -255,20 +255,37 @@ describe("the one list field", () => {
 });
 
 describe("deed notes", () => {
-  it("reads a deed with the task schema, created date or not", () => {
+  it("reads a deed by its kind, in either shape", () => {
     const dir = vault({
       "Deeds/Garden.md":
-        '---\nkind: deeds\nstatus: "[[active]]"\nparent deed: "[[Home]]"\nafter: "[[Order]]"\n---\n\n# Garden\n',
-      "Deeds/Ideas.md":
-        '---\nkind: "[[deeds]]"\nparent deed: "[[Home]]"\n---\n\nSomeday.\n',
+        '---\nkind: deeds\nstatus: "[[active]]"\ncreated: 2026-10-25\nparent deed: "[[Home]]"\nafter: "[[Order]]"\n---\n\n# Garden\n',
+      "Deeds/Bench.md":
+        '---\nkind: "[[deeds]]"\nstatus: "[[backlog]]"\ncreated: 2026-10-25\n---\n\n# Bench\n',
     });
 
     expect(checkVault(dir)).toEqual({ notes: 2, findings: [] });
   });
 
+  it("reports a deed with no status as invalid", () => {
+    const dir = vault({
+      "Deeds/Ideas.md":
+        '---\nkind: "[[deeds]]"\ncreated: 2026-10-25\nparent deed: "[[Home]]"\n---\n\nSomeday.\n',
+    });
+
+    const { findings } = checkVault(dir);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      file: "Deeds/Ideas.md",
+      line: 2,
+      kind: "invalid",
+      reason: "status: a deed needs a status",
+    });
+  });
+
   it("warns on status done with no completed, at the status line", () => {
     const dir = vault({
-      "Deeds/Garden.md": '---\nkind: "[[deeds]]"\nstatus: "[[done]]"\n---\n',
+      "Deeds/Garden.md":
+        '---\nkind: "[[deeds]]"\nstatus: "[[done]]"\ncreated: 2026-10-25\n---\n',
     });
 
     const { findings } = checkVault(dir);
@@ -284,14 +301,14 @@ describe("deed notes", () => {
   it("warns on a completed date that is not done, at its own line", () => {
     const dir = vault({
       "Deeds/Garden.md":
-        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncompleted: 2026-10-25\n---\n',
+        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-25\ncompleted: 2026-10-25\n---\n',
     });
 
     const { findings } = checkVault(dir);
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       file: "Deeds/Garden.md",
-      line: 4,
+      line: 5,
       kind: "warning",
     });
     expect(findings[0].reason).toBe(
@@ -301,7 +318,8 @@ describe("deed notes", () => {
 
   it("reports a status outside the five values as invalid", () => {
     const dir = vault({
-      "Deeds/Garden.md": '---\nkind: "[[deeds]]"\nstatus: "[[growing]]"\n---\n',
+      "Deeds/Garden.md":
+        '---\nkind: "[[deeds]]"\nstatus: "[[growing]]"\ncreated: 2026-10-25\n---\n',
     });
 
     const { findings } = checkVault(dir);
@@ -317,14 +335,14 @@ describe("deed notes", () => {
   it("warns on an unreadable alert weight at its own line", () => {
     const dir = vault({
       "Deeds/Garden.md":
-        '---\nkind: "[[deeds]]"\nstatus: "[[backlog]]"\nalert weight: loud\n---\n',
+        '---\nkind: "[[deeds]]"\nstatus: "[[backlog]]"\ncreated: 2026-10-25\nalert weight: loud\n---\n',
     });
 
     const { findings } = checkVault(dir);
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       file: "Deeds/Garden.md",
-      line: 4,
+      line: 5,
       kind: "warning",
     });
     expect(findings[0].reason).toContain("alert weight");
@@ -333,14 +351,14 @@ describe("deed notes", () => {
   it("names a blocked by link that reaches no note", () => {
     const dir = vault({
       "Deeds/Garden.md":
-        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\nblocked by:\n  - "[[Gone note]]"\n---\n',
+        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-25\nblocked by:\n  - "[[Gone note]]"\n---\n',
     });
 
     const { findings } = checkVault(dir);
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       file: "Deeds/Garden.md",
-      line: 4,
+      line: 5,
       kind: "warning",
       reason: "blocked by [[Gone note]] reaches no note",
     });
@@ -349,7 +367,7 @@ describe("deed notes", () => {
   it("accepts a blocked by link that reaches a note, done or not", () => {
     const dir = vault({
       "Deeds/Garden.md":
-        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\nblocked by:\n  - "[[Order things]]"\n---\n',
+        '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-25\nblocked by:\n  - "[[Order things]]"\n---\n',
       "Tasks/Order things.md": task(),
     });
 

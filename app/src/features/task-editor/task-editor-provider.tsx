@@ -18,7 +18,7 @@ import type { TaskEdit } from "@/types/task";
 import { taskIsDone } from "@monkey-tasks/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
-import { draftOf, findTask, isTaskNote } from "./lib/draft";
+import { draftOf, findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
   reduce,
@@ -174,9 +174,9 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       showing: session != null,
       open: (id, options) => {
         const target = findTask(tasks, id);
-        // The editor writes task frontmatter, so a note that is not a
-        // task keeps its read-only screen.
-        if (target == null || !isTaskNote(target)) {
+        // The editor writes work frontmatter, so a note that is not a
+        // task or a deed keeps its read-only screen.
+        if (target == null || !isWorkNote(target)) {
           return;
         }
         setNotice(null);

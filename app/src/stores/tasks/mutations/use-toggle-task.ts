@@ -130,6 +130,9 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
         },
         spawnContent(input, nowStamp()),
       );
+      if (successor == null) {
+        return { rows: next, context: { previous, text: updated.text } };
+      }
       successorText = successor.text;
       next = insertRow(next, successor);
     }
@@ -250,7 +253,7 @@ async function reopen(
   }
   try {
     const fresh = taskFromText(spawn, await io.adapter.read(spawn.uri));
-    if (!isUntouchedSpawn(fresh, spawnInput(before, due))) {
+    if (fresh == null || !isUntouchedSpawn(fresh, spawnInput(before, due))) {
       return {
         before,
         after,

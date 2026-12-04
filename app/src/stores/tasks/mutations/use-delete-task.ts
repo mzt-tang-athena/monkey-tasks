@@ -25,7 +25,7 @@ const spec: VaultMutationSpec<DeleteVariables, DeletedTask, TaskItem | undefined
     // bytes the vault held, even what another app wrote since the read.
     const text = await io.adapter.read(row.uri);
     await io.adapter.remove(row.uri);
-    return { row: taskFromText(row, text), text };
+    return { row: taskFromText(row, text) ?? row, text };
   },
   rollback(rows, _v, previous) {
     return previous == null || rowById(rows, previous.id) != null

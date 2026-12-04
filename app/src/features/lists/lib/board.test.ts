@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
-import type { TaskItem } from "@/types/task";
+import type { DeedFrontmatter } from "@monkey-tasks/schemas";
+import type { TaskItem, WorkData } from "@/types/task";
 import {
   blockerOf,
   foldBoard,
@@ -13,9 +13,10 @@ import {
 
 function item(
   name: string,
-  data: Partial<TaskFrontmatter> = {},
+  data: Partial<DeedFrontmatter> = {},
   extra: Partial<TaskItem> = {},
 ): TaskItem {
+  const kind = data.status == null ? "[[tasks]]" : "[[deeds]]";
   return {
     id: name,
     uri: `vault:${name}`,
@@ -23,11 +24,11 @@ function item(
     name,
     text: "",
     data: {
-      kind: "[[tasks]]",
+      kind,
       created: "2026-10-20",
       "alert weight": "harsh",
       ...data,
-    },
+    } as WorkData,
     body: "",
     ...extra,
   };

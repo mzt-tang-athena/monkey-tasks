@@ -4,6 +4,7 @@ import type { SortMode } from "@/lib/settings";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { useTabSections, useTabTasks } from "@/stores/tasks/selectors";
 import { TODAY_LIST } from "@/lib/list-tabs";
+import { showsOn } from "@/lib/work-rules";
 import { buildSections, type ListsSection } from "../lib/list-sections";
 
 /**
@@ -28,10 +29,12 @@ export function useListSections(tab: string, sortMode: SortMode) {
   const { status, brokenLists } = useStoreMeta();
   const rows = useTaskList();
   const shown = useTabTasks(tab);
-  // Needs repair reports what a list tab can show. A deed shows on its
-  // day and, later, on the board, and `vault:check` names its warnings.
+  // Needs repair reports what a list surface can show. A deed shows on
+  // its day and on the board, and `vault:check` names its warnings. A
+  // note whose frontmatter failed has no kind, and stays here so it is
+  // reachable.
   const allTasks = React.useMemo(
-    () => rows.filter((task) => task.data?.status == null),
+    () => rows.filter((task) => task.data == null || showsOn(task, "lists")),
     [rows],
   );
 

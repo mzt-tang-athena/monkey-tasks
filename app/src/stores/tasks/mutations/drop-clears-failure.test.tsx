@@ -48,6 +48,7 @@ import { usePatchTask } from "./use-patch-task";
 const uri = `${MEMORY_ROOT}/Tasks/Call Mum.md`;
 const draft: TaskEdit = {
   name: "Call Mum",
+  status: "[[active]]",
   due: null,
   recurrence: null,
   list: null,
@@ -59,14 +60,14 @@ const draft: TaskEdit = {
 function setup() {
   const vault = createMemoryVault({
     "Tasks/Call Mum.md":
-      '---\nkind: "[[tasks]]"\ncreated: 2026-11-20\ntitle: Call Mum\n---\nBody.\n',
+      '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-11-20\ntitle: Call Mum\n---\nBody.\n',
   });
   held.vault = vault;
   const client = new QueryClient();
   const row = taskFromText(
     { id: uri, uri, fileName: "Call Mum.md", name: "Call Mum" },
     vault.hooks.read("Tasks/Call Mum.md") ?? "",
-  );
+  )!;
   client.setQueryData<TaskListData>(tasksKey(MEMORY_ROOT), {
     tasksDir: `${MEMORY_ROOT}/Tasks`,
     tasks: [row],

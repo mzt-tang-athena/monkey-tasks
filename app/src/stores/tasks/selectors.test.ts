@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
-import type { TaskItem } from "@/types/task";
+import type { DeedFrontmatter } from "@monkey-tasks/schemas";
+import type { TaskItem, WorkData } from "@/types/task";
 import {
   groupByDue,
   isHiddenOccurrence,
@@ -23,18 +23,18 @@ type TaskFields = {
   completed?: string;
   recurrence?: string;
   "recurrence previous"?: string;
-  status?: TaskFrontmatter["status"];
+  status?: DeedFrontmatter["status"] | null;
   reminders?: string[];
 };
 
 function task(name: string, fields: TaskFields = {}): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
-  const data: TaskFrontmatter = {
-    kind: "[[tasks]]",
+  const data = {
+    kind: fields.status == null ? "[[tasks]]" : "[[deeds]]",
     created: "2026-10-20",
     "alert weight": "harsh",
     ...fields,
-  };
+  } as WorkData;
   return {
     id: uri,
     uri,

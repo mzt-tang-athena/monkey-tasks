@@ -11,6 +11,7 @@ import {
 import type { TaskItem } from "@/types/task";
 import type { WeekStart } from "@/lib/settings";
 import { occursOn } from "@/lib/recurrence";
+import { showsOn } from "@/lib/work-rules";
 import { MONTHS, MONTHS_SHORT, WEEKDAYS } from "@/features/planner/lib/labels";
 
 /*
@@ -132,9 +133,9 @@ export function pillsForSource(
 }
 
 export function inSourceList(task: TaskItem, list: string): boolean {
-  // A named source is a plain task list, so a deed stays off it. The
+  // A named source is a list surface, so a deed stays off it. The
   // planner still shows a dated deed on its day.
-  if (task.data?.status != null) {
+  if (!showsOn(task, "lists")) {
     return false;
   }
   if (list === "Main") {
