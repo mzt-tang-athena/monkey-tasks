@@ -1,5 +1,6 @@
 import { taskIsDone, type TaskStatus } from "@monkey-tasks/schemas";
 import type { SortMode } from "@/lib/settings";
+import { showsOn } from "@/lib/work-rules";
 import type { SectionTone } from "@/stores/tasks/selectors";
 import type { TaskItem } from "@/types/task";
 
@@ -42,13 +43,12 @@ export type BoardSection = {
   data: TaskItem[];
 };
 
-/** The bare status of a deed, or null for a plain task. */
+/** The bare status of a deed, or null for any other row. */
 export function deedStatus(task: TaskItem): BoardStatus | null {
-  const status = task.data?.status;
-  if (status == null) {
+  if (!showsOn(task, "board") || task.data?.status == null) {
     return null;
   }
-  const bare = status.replace(/^\[\[|\]\]$/g, "") as BoardStatus;
+  const bare = task.data.status.replace(/^\[\[|\]\]$/g, "") as BoardStatus;
   return (BOARD_STATUSES as readonly string[]).includes(bare) ? bare : null;
 }
 

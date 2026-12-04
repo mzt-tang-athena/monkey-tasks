@@ -75,8 +75,12 @@ const spec: VaultMutationSpec<
         continue;
       }
       const fresh = taskFromText(task, text);
-      if (fresh.data?.completed == null) {
-        kept.push({ task, message: notCompleted(fresh) });
+      if (fresh?.data?.completed == null) {
+        kept.push({
+          task,
+          message:
+            fresh == null ? "its frontmatter no longer reads" : notCompleted(fresh),
+        });
         continue;
       }
       deleteAttempts += 1;

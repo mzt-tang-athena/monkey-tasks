@@ -1,6 +1,6 @@
-import { taskFrontmatter, taskWarnings, validateNote } from "@monkey-tasks/schemas";
 import type { VaultAdapter } from "@/lib/vault/adapter";
-import { formatIssues } from "@/utils/schema-errors";
+import { WORK_RULES } from "@/lib/work-rules";
+import { hasStatus, healDeedKind, parseWorkNote } from "@/lib/work-note";
 import { settleLimited } from "@/utils/settle-limited";
 import type { TaskItem } from "@/types/task";
 
@@ -23,29 +23,36 @@ export type TaskBase = {
  * (ticket `20261124-deed-vault-tidy`).
  */
 export function isReferenceNote(row: TaskItem): boolean {
-  return row.folder === "deeds" && row.data?.status == null;
+  return row.folder === "deeds" && row.data == null && !hasStatus(row.text);
 }
 
 /**
  * One task note as the store carries it, from its file text. The
  * vault read and the retry after a write conflict both build rows
- * here, so a re-read row is shaped like a loaded one.
+ * here, so a re-read row is shaped like a loaded one. The row keeps
+ * the text on disk, so a write still checks against it.
+ *
+ * A quest or a series returns null: it parsed, and the app keeps no row
+ * for it until its planner ticket. One that fails its schema keeps its
+ * row, so it lands in the repair block instead of vanishing.
  */
-export function taskFromText(base: TaskBase, text: string): TaskItem {
-  const result = validateNote(base.fileName, text, taskFrontmatter);
+export function taskFromText(base: TaskBase, text: string): TaskItem | null {
+  const parsed = parseWorkNote(base.fileName, healDeedKind(base.folder, text));
+  const owed = parsed.kind == null || WORK_RULES[parsed.kind].owed;
+  if (!owed && parsed.errors == null) {
+    return null;
+  }
   const row: TaskItem = {
     ...base,
     text,
-    data: result.data,
-    body: result.note.body,
-    name: result.data?.title ?? base.name,
+    data: parsed.data,
+    body: parsed.body,
+    name: parsed.data?.title ?? base.name,
   };
-  if (result.errors != null) {
-    return { ...row, errors: formatIssues(result.errors.issues) };
+  if (parsed.errors != null) {
+    return { ...row, errors: parsed.errors };
   }
-  const warnings =
-    result.data == null ? [] : taskWarnings(result.note.values);
-  return warnings.length > 0 ? { ...row, warnings } : row;
+  return parsed.warnings.length > 0 ? { ...row, warnings: parsed.warnings } : row;
 }
 
 export async function loadTasks(
@@ -67,7 +74,7 @@ export async function loadTasks(
   const settled = await settleLimited(
     files,
     READS_IN_FLIGHT,
-    async (file): Promise<TaskItem> => {
+    async (file): Promise<TaskItem | null> => {
       const text = await adapter.read(file.uri);
       return taskFromText(
         {
@@ -84,6 +91,8 @@ export async function loadTasks(
     },
   );
   return settled.flatMap((outcome) =>
-    outcome.status === "fulfilled" ? [outcome.value] : [],
+    outcome.status === "fulfilled" && outcome.value != null
+      ? [outcome.value]
+      : [],
   );
 }

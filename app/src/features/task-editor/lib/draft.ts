@@ -54,13 +54,13 @@ export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
 }
 
 /**
- * The editor writes task frontmatter, so only a note whose kind is the
- * tasks wikilink may open in it. Save on any other note would rewrite
- * a deed or a plain note as a task.
+ * The editor writes work frontmatter, so a task or a deed may open in
+ * it. A quest or a series keeps its read-only screen until its planner
+ * ticket, because the editor has no fields for what makes it one.
  */
-export function isTaskNote(task: TaskItem): boolean {
+export function isWorkNote(task: TaskItem): boolean {
   const kind: unknown = task.data?.kind;
-  return kind === "[[tasks]]";
+  return kind === "[[tasks]]" || kind === "[[deeds]]";
 }
 
 /**

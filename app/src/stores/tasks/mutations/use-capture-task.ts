@@ -52,10 +52,14 @@ const spec: VaultMutationSpec<CaptureVariables, TaskItem, undefined> = {
       draft.content,
       draft.name,
     );
-    return taskFromText(
+    const made = taskFromText(
       { id, uri: created.uri, fileName: created.fileName, name: draft.name },
       created.text,
     );
+    if (made == null) {
+      throw new Error("the captured note did not read as work");
+    }
+    return made;
   },
   settle: (rows, { id, draft }, created) =>
     settleRow(rows, id, draft.content, created),

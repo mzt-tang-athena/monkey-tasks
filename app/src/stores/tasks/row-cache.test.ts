@@ -55,7 +55,7 @@ describe("the row cache", () => {
 
     const read = readCachedRows();
 
-    expect(read?.version).toBe(1);
+    expect(read?.version).toBe(2);
     expect(read?.root).toBe(rows.root);
     expect(read?.tasksDir).toBe(rows.tasksDir);
     expect(read?.tab).toBe("Main");

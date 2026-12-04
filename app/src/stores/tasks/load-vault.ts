@@ -8,9 +8,9 @@ import { markOnce } from "@/lib/startup-marks";
 export const TASKS_FOLDER = "Tasks";
 
 /**
- * The folder that holds the deed notes. A deed is a task with a
- * status, so it reads with the same schema and lands in the same rows
- * (ADR `20261124-deeds-are-tasks-with-a-status`).
+ * The folder that holds the deed notes. A deed keeps its own kind and
+ * its status, so it reads through the work schema and lands in the same
+ * rows (contracts ADR `20261130-work-notes-name-their-kind`).
  */
 export const DEEDS_FOLDER = "Deeds";
 
@@ -54,6 +54,18 @@ export async function loadVault(
   markOnce("load-done");
   const deedRows = deeds.filter((row) => !isReferenceNote(row));
   return { tasksDir, tasks: [...tasks, ...deedRows], lists, broken };
+}
+
+export async function inDeedsFolder(
+  adapter: VaultAdapter,
+  uri: string,
+): Promise<boolean> {
+  const root = await adapter.savedRoot();
+  if (root == null) {
+    return false;
+  }
+  const deeds = await adapter.findFolder(root, DEEDS_FOLDER);
+  return deeds != null && adapter.parentOf(uri) === deeds;
 }
 
 /** The Tasks folder under the root. A write makes it when it is missing. */

@@ -82,3 +82,14 @@ We rejected Didn't do in place of Tomorrow. That keeps three
 buttons and costs the one-tap move to tomorrow. We rejected one
 merged Later and Tomorrow button. It would keep only one of the
 two common times.
+
+## Amendment 2026-12-04: a dropped task becomes a deed
+
+Contracts ADR `20261130-work-notes-name-their-kind` lets only a deed
+carry a status. A plain task has no status to write.
+
+- Didn't do on a plain task writes `kind: "[[deeds]]"` and
+  `status: "[[dropped]]"`, and no `completed`.
+- The task still leaves the lists and shows under Dropped on the
+  board, so the visible result does not change.
+- A repeat still makes its next occurrence first, as Done does.
