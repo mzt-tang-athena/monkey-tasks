@@ -54,7 +54,8 @@ loop scripts are in the lane's evidence folder.
 ## 2026-12-04: a trace from CI run 47237695505
 
 Main's run 47237695505 failed `[reduced-motion] sheet-drag.spec.ts:60`
-at head `976f215`. The trace is at `/tmp/pr278-art-vMfh/`.
+at head `976f215`. The trace is in the run's `playwright-report` artifact,
+id 15790895981, kept until about 2026-12-11.
 
 - The press is a row press in `openEditor` in `sheet-drag.spec.ts`, not
   the sort button. The pattern reaches past `pagers.spec.ts`.
