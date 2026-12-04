@@ -3,7 +3,7 @@ title: The Journal's @ finds a reference, and food comes from it
 created: 2026-11-27
 priority: normal
 assignee: omp
-pr:
+pr: 279
 depends: [20261127-journal-writes-on-the-page]
 ---
 
@@ -30,13 +30,24 @@ a `food types` field, even an empty one. The operator picked this on
 
 ## Acceptance
 
-- [ ] `@oat` lists `oatmeal`; a pick writes `[[oatmeal]]`.
-- [ ] A line linking a food reference saves with `#food`.
-- [ ] A line with no food link saves with no tag.
-- [ ] Add opens a session with the list showing.
-- [ ] Add, then keyboard down with nothing typed, writes nothing.
-- [ ] Emulator frames of the list above the keyboard.
+- [x] `@oat` lists `oatmeal`; a pick writes `[[oatmeal]]`.
+- [x] A line linking a food reference saves with `#food`.
+- [x] A line with no food link saves with no tag.
+- [x] Add opens a session with the list showing.
+- [x] Add, then keyboard down with nothing typed, writes nothing.
+- [x] Emulator frames of the list above the keyboard.
 
 ## Outcome
 
-(filled in before moving to done/)
+Shipped in #279. Typing `@` on the Journal lists the References
+folder, five at most, by name or ingredient. A bare `@` lists the folder
+in name order. A pick writes `[[name]]` in place of the typed text, and
+no match keeps the text. Add starts a line with `@`; the bare `@` waits
+for a letter and writes nothing. A line that links a food reference
+saves with `#food`, and a line with no food link saves with no tag. The
+sample references now use `kind: "[[references]]"`.
+
+Proof: `app/e2e/specs/journal.spec.ts` in both motion modes, and
+`journeys/android-journal-reference.sh` on the emulator, which reads the
+daily note after each close. Frames in
+`~/code/monkey-tasks/worktrees/evidence-journal-at/`.
