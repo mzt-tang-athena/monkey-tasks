@@ -3,7 +3,7 @@ title: The app reads each note's kind from one rules table
 created: 2026-11-30
 priority: normal
 assignee: omp
-pr:
+pr: 275
 depends: []
 ---
 
@@ -28,11 +28,17 @@ to ADR `20261124-a-deed-shows-on-its-day` if its rules change.
 
 ## Acceptance
 
-- [ ] No app file outside the rules table tests `status` to find a
+- [x] No app file outside the rules table tests `status` to find a
       deed.
-- [ ] Main, the lists, Board, Today and the planner show the same
+- [x] Main, the lists, Board, Today and the planner show the same
       rows as before on the seeded vault.
-- [ ] A quest or series note neither crashes a screen nor lands in
+- [x] A quest or series note neither crashes a screen nor lands in
       the repair block.
 
 ## Outcome
+
+The app reads every work note with `workFrontmatter` and one row in
+`app/src/lib/work-rules.ts` decides what to do with its kind. Tasks
+and deeds keep their rows. A quest or series parses, and the read
+drops it before it becomes a row. A deed keeps `kind: "[[deeds]]"` on write.
+The emulator before/after frames and the web suite are in the PR.
