@@ -230,6 +230,52 @@ describe("BlockEditor", () => {
     expect(spy.selections.at(-1)).toBeUndefined();
   });
 
+  it("keeps a pick when a key lands before the input takes it", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text="@oat"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]]");
+    // The space key landed on the input's older text before the pick's
+    // text reached it, so the input reports "@oat ".
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "@oat " },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]] ");
+    rerender(
+      <BlockEditor
+        {...props}
+        text="[[oatmeal]] "
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    // The link and the key both stay, and the caret sits after them.
+    expect(spy.selections.at(-1)).toBeUndefined();
+  });
+
   it("places no caret when a keystroke's echo lands late", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
