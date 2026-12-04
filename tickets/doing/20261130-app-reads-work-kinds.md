@@ -2,7 +2,7 @@
 title: The app reads each note's kind from one rules table
 created: 2026-11-30
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: []
 ---
