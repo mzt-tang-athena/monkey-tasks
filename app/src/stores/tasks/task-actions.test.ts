@@ -170,6 +170,25 @@ describe("completeTask", () => {
     );
   });
 
+  it("makes the next occurrence in the note's own folder", async () => {
+    const vault = createMemoryVault({ "Dock/Stretch.md": daily });
+    const uri = `${MEMORY_ROOT}/Dock/Stretch.md`;
+    const before = taskFromText(
+      { id: uri, uri, fileName: "Stretch.md", name: "Stretch" },
+      daily,
+    ) as ReadTask;
+
+    const done = await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(["Stretch.md"]),
+    });
+
+    // A Dock note spawns into Dock. The old folder is never written.
+    expect(done.successor?.uri).toBe(`${MEMORY_ROOT}/Dock/Stretch 2026-11-26.md`);
+    expect(vault.hooks.read("Dock/Stretch 2026-11-26.md")).not.toBeNull();
+    expect(vault.hooks.read("Tasks/Stretch 2026-11-26.md")).toBeNull();
+  });
+
   it("makes no next occurrence when asked not to", async () => {
     const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
 

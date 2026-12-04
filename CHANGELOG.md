@@ -8,6 +8,11 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.0 - unreleased
 
+### Notes
+
+- New notes land in `Dock/`, one folder for every kind.
+- The app still reads your old `Tasks/` and `Deeds/` notes.
+
 ### Journal
 
 - A tap on the Journal page opens a line to write on.

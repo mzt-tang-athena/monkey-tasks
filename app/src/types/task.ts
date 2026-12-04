@@ -38,9 +38,10 @@ export type TaskItem = {
   /** Body below the frontmatter. */
   body: string;
   /**
-   * Set for a note read from `Deeds/`. Absent means `Tasks/`. The app
-   * keeps the folder here because a note's kind no longer says where it
-   * lives: a deed reads as a task.
+   * Set for a note read from the old `Deeds/` folder. Absent for a note
+   * from Dock or the old `Tasks/`. The app keeps the folder here only
+   * to spot a reference note: a `Deeds/` note with no status is one.
+   * The kind decides what a note is, never the folder.
    */
   folder?: "deeds";
   /** Why the frontmatter failed, when it did. Absent on a valid note. */

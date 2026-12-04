@@ -229,7 +229,7 @@ export async function rescheduleTask(
     );
   }
   text = setBlockList(text, "reminders", [target]);
-  text = healDeedKind(before.folder, text);
+  text = healDeedKind(text);
   await writeNoteIfUnchanged(adapter, before.uri, before.text, text);
   const after = taskFromText(before, text) ?? { ...before, text };
   return { before, after };

@@ -389,6 +389,27 @@ describe("saveTaskEdit", () => {
     expect(result.id).toBe(OLD_URI);
   });
 
+  it("renames a Dock note in Dock", async () => {
+    const dockOld = OLD_URI.replace("%2FTasks%2F", "%2FDock%2F");
+    const dockFolder = FOLDER_URI.replace("%2FTasks", "%2FDock");
+    state.createdUri = NEW_URI.replace("%2FTasks%2F", "%2FDock%2F");
+    const item: TaskItem = { ...task(), id: dockOld, uri: dockOld };
+
+    const result = await saveTaskEdit(
+      safAdapter,
+      item,
+      edit({ name: "New name" }),
+    );
+
+    // A rename is a create in the note's own folder, so a Dock note
+    // stays in Dock.
+    expect(state.creates).toEqual([
+      { folder: dockFolder, fileName: "New name.md", mime: "text/markdown" },
+    ]);
+    expect(state.deletes).toEqual([dockOld]);
+    expect(result.uri).toBe(state.createdUri);
+  });
+
   it("writes the typed title when the provider renames on a rename", async () => {
     state.createdUri = NEW_URI.replace("New%20name.md", "New%20name%20(1).md");
 

@@ -37,7 +37,11 @@ export function isReferenceNote(row: TaskItem): boolean {
  * row, so it lands in the repair block instead of vanishing.
  */
 export function taskFromText(base: TaskBase, text: string): TaskItem | null {
-  const parsed = parseWorkNote(base.fileName, healDeedKind(base.folder, text));
+  const parsed = parseWorkNote(base.fileName, healDeedKind(text));
+  // A list note sits beside the work in Dock, and the list read owns it.
+  if (parsed.list) {
+    return null;
+  }
   const owed = parsed.kind == null || WORK_RULES[parsed.kind].owed;
   if (!owed && parsed.errors == null) {
     return null;

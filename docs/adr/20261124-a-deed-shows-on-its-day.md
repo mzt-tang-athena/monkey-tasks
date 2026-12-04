@@ -85,3 +85,19 @@ runs 1.4.1, so a deed touched before 1.5 can carry that shape.
 - An untick returns a deed to Active, not Backlog. The Decision above
   still says Backlog, and ADR `20261126-untick-returns-active` replaced
   that line.
+
+## Amendment 2026-12-04: the heal reads the shape, not the folder
+
+The move puts deeds in `Dock/`. The heal above keyed on `Deeds/`. A
+deed the 1.4 app rewrote there would stop reading as a deed once the
+move carried it into `Dock/`.
+
+- A note that names the task kind and carries a status is a deed,
+  wherever it lives. Only a deed has a status, so the shape alone says
+  what the note is.
+- Its next app write puts `kind: "[[deeds]]"` back and changes no other
+  line. A reminder button and the editor write it the same way.
+- The heal no longer asks which folder holds the note. The read of
+  `Deeds/` keeps its reference-note rule: a note there with no status
+  shows nowhere.
+- The heal still goes when no 1.4 install remains.

@@ -554,7 +554,7 @@ test.describe("a drop on Saturday", () => {
       await pointer.up();
 
       await expect
-        .poll(() => noteText(page, "Tasks/Call Mum.md"))
+        .poll(() => noteText(page, undated.secondPath))
         .toContain(`due: ${saturday}`);
       await expect(box.getByText(undated.second)).toBeVisible();
     });
@@ -572,7 +572,7 @@ test.describe("a drop on Saturday", () => {
     await pointer.up();
 
     await expect
-      .poll(() => noteText(page, "Tasks/Call Mum.md"))
+      .poll(() => noteText(page, undated.secondPath))
       .toContain(`due: ${saturday}`);
   });
 });

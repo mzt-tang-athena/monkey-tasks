@@ -42,6 +42,7 @@ import { parseCapture } from "@/features/capture/parse";
   true;
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
+const DOCK = `${MEMORY_ROOT}/Dock`;
 
 /** The vault the store runs on. */
 let vault: MemoryVault;
@@ -683,7 +684,7 @@ describe("preview and empty folder (ticket 0051)", () => {
     expect(await vault.findFolder(MEMORY_ROOT, "Tasks")).toBeNull();
   });
 
-  it("makes the Tasks folder with the first capture", async () => {
+  it("makes the Dock folder with the first capture", async () => {
     vault = createMemoryVault({ "Inbox/Note.md": "a note" });
     await mount();
 
@@ -693,8 +694,8 @@ describe("preview and empty folder (ticket 0051)", () => {
     await flush();
 
     expect(Object.keys(vault.hooks.files())).toEqual([
+      "Dock/Milk.md",
       "Inbox/Note.md",
-      "Tasks/Milk.md",
     ]);
     // A tick on the new row lands: the store needs no read first.
     await act(async () => {
@@ -702,7 +703,7 @@ describe("preview and empty folder (ticket 0051)", () => {
     });
     await flush();
     expect(store().failures).toEqual([]);
-    expect(disk.get(`${TASKS}/Milk.md`)).toContain("completed:");
+    expect(disk.get(`${DOCK}/Milk.md`)).toContain("completed:");
   });
 
   it("keeps a typed name with a colon after a refresh", async () => {
@@ -716,7 +717,7 @@ describe("preview and empty folder (ticket 0051)", () => {
     await flush();
 
     expect(hasRow("Pay bill: water")).toBe(true);
-    expect(disk.get(`${TASKS}/Pay bill water.md`)).toContain(
+    expect(disk.get(`${DOCK}/Pay bill water.md`)).toContain(
       'title: "Pay bill: water"',
     );
   });
@@ -824,8 +825,8 @@ describe("month-end recurrence (ticket 0066)", () => {
       "2027-02-15",
       "2027-03-15",
     ]);
-    expect(disk.get(`${TASKS}/pay rent.md`)).toContain("FREQ=MONTHLY");
-    expect(disk.get(`${TASKS}/pay rent.md`)).not.toContain("BYMONTHDAY");
+    expect(disk.get(`${DOCK}/pay rent.md`)).toContain("FREQ=MONTHLY");
+    expect(disk.get(`${DOCK}/pay rent.md`)).not.toContain("BYMONTHDAY");
   });
 
   it("ticks a bare monthly note due on the 31st through February", async () => {

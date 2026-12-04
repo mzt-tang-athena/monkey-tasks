@@ -122,6 +122,7 @@ import { spawnContent } from "./spawn";
 import type { VaultFailure } from "./use-vault-failures";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
+const DOCK = `${MEMORY_ROOT}/Dock`;
 const CALL_TEXT = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nBody.\n';
 const FOCUS_TEXT = '---\nkind: "[[lists]]"\ncreated: 2026-10-20\n---\n';
 
@@ -518,10 +519,26 @@ describe("TasksProvider", () => {
 
     expect(store().tasks.length).toBe(before + 1);
     const captured = byName("Water plants");
-    expect(captured.uri).toBe(`${TASKS}/Water plants.md`);
-    expect(vault.hooks.read("Tasks/Water plants.md")).toBe(captured.text);
+    expect(captured.uri).toBe(`${DOCK}/Water plants.md`);
+    expect(vault.hooks.read("Dock/Water plants.md")).toBe(captured.text);
     // A capture still reads no notes: only the boot load happened.
     expect(loadCalls).toBe(1);
+  });
+
+  it("captures a board deed into Dock", async () => {
+    await mount();
+
+    await act(async () => {
+      await store().capture({ name: "Trim the hedge" }, { kind: "board" });
+    });
+    await flush();
+
+    // Board capture writes the same folder as any other: the note's
+    // kind and status decide where it shows, not where it sits.
+    const captured = byName("Trim the hedge");
+    expect(captured.uri).toBe(`${DOCK}/Trim the hedge.md`);
+    expect(captured.data?.kind).toBe("[[deeds]]");
+    expect(captured.data?.status).toBe("[[backlog]]");
   });
 
   it("keeps the typed name when the provider renames the file", async () => {
@@ -845,7 +862,7 @@ describe("vault writes are mutations (ADR 0037)", () => {
 
     const pending = byName("Milk");
     expect(pending.uri).toMatch(/^pending:\/\//);
-    expect(vault.hooks.read("Tasks/Milk.md")).toBeNull();
+    expect(vault.hooks.read("Dock/Milk.md")).toBeNull();
 
     createGate = null;
     gate.resolve();
@@ -856,11 +873,11 @@ describe("vault writes are mutations (ADR 0037)", () => {
 
     const landed = byName("Milk");
     expect(landed.id).toBe(pending.id);
-    expect(landed.uri).toBe(`${TASKS}/Milk.md`);
-    expect(vault.hooks.read("Tasks/Milk.md")).toBe(landed.text);
+    expect(landed.uri).toBe(`${DOCK}/Milk.md`);
+    expect(vault.hooks.read("Dock/Milk.md")).toBe(landed.text);
   });
 
-  it("makes one Tasks folder for two captures in flight", async () => {
+  it("makes one Dock folder for two captures in flight", async () => {
     await mount({ "Inbox/Note.md": "a note" });
     await act(async () => {
       void store().capture({ name: "Milk" }, { kind: "main" });
@@ -869,9 +886,9 @@ describe("vault writes are mutations (ADR 0037)", () => {
     await flush();
 
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Dock/Eggs.md",
+      "Dock/Milk.md",
       "Inbox/Note.md",
-      "Tasks/Eggs.md",
-      "Tasks/Milk.md",
     ]);
   });
 

@@ -19,10 +19,12 @@ describe("parseListNote", () => {
   it("names a list note after its file, minus the extension", () => {
     expect(parseListNote("Focus.md", listText("Focus"))).toEqual({
       name: "Focus",
+      list: true,
       errors: [],
     });
     expect(parseListNote("2026 groceries.md", listText("groceries"))).toEqual({
       name: "2026 groceries",
+      list: true,
       errors: [],
     });
   });
@@ -32,6 +34,7 @@ describe("parseListNote", () => {
 
     expect(parseListNote("Errands.md", text)).toEqual({
       name: "Errands",
+      list: true,
       errors: [],
     });
   });
@@ -40,6 +43,7 @@ describe("parseListNote", () => {
     const result = parseListNote("Call.md", taskText);
 
     expect(result.name).toBeNull();
+    expect(result.list).toBe(false);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toMatch(/^kind: /);
   });
@@ -81,21 +85,36 @@ describe("parseListNote", () => {
 
     const result = parseListNote("Focus.md", text);
 
-    expect(result).toEqual({ name: "Focus", errors: [] });
+    expect(result).toEqual({ name: "Focus", list: true, errors: [] });
     // The block below the frontmatter is note content, never parsed.
     expect(text).toContain("```list.base");
   });
 });
 
 describe("loadLists", () => {
-  it("reads the Lists folder inside Tasks and returns its notes sorted", async () => {
+  it("reads only the list notes when the folder holds work too", async () => {
+    const vault = createMemoryVault({
+      "Dock/Call.md": taskText,
+      "Dock/Focus.md": listText("Focus"),
+      "Dock/Bad.md": '---\nkind: "[[lists]]"\ncreated:\n---\n',
+    });
+
+    const result = await loadLists(vault, `${MEMORY_ROOT}/Dock`);
+
+    // Dock holds the work notes beside the lists. A work note is not a
+    // broken list, and a list that fails its own frontmatter still is.
+    expect(result.lists.map((item) => item.name)).toEqual(["Focus"]);
+    expect(result.broken.map((item) => item.name)).toEqual(["Bad"]);
+  });
+
+  it("reads one folder of list notes and returns them sorted", async () => {
     const vault = createMemoryVault({
       "Tasks/Lists/Work.md": listText("Work"),
       "Tasks/Lists/Focus.md": listText("Focus"),
       "Tasks/Lists/Archive/Old.md": listText("Old"),
     });
 
-    const result = await loadLists(vault, tasksDir);
+    const result = await loadLists(vault, listsDir, { anyNote: true });
 
     expect(result).toEqual({
       lists: [
@@ -113,7 +132,7 @@ describe("loadLists", () => {
       "Tasks/Lists/Errands.md": '---\nkind: "[[lists]]"\ncreated:\n---\n',
     });
 
-    const result = await loadLists(vault, tasksDir);
+    const result = await loadLists(vault, listsDir, { anyNote: true });
 
     expect(result.lists).toEqual([
       { name: "Focus", uri: `${listsDir}/Focus.md` },
@@ -139,7 +158,7 @@ describe("loadLists", () => {
     });
     vault.hooks.failNext("read", "Locked.md");
 
-    const result = await loadLists(vault, tasksDir);
+    const result = await loadLists(vault, listsDir, { anyNote: true });
 
     expect(result).toEqual({
       lists: [{ name: "Focus", uri: `${listsDir}/Focus.md` }],
@@ -147,10 +166,10 @@ describe("loadLists", () => {
     });
   });
 
-  it("returns nothing when the Lists folder does not exist", async () => {
+  it("returns nothing when there is no folder to read", async () => {
     const vault = createMemoryVault({ "Tasks/Call.md": taskText });
 
-    await expect(loadLists(vault, tasksDir)).resolves.toEqual({
+    await expect(loadLists(vault, null)).resolves.toEqual({
       lists: [],
       broken: [],
     });

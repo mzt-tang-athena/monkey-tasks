@@ -17,7 +17,7 @@ import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { SAMPLE_DAY, sampleSeed } from "@/lib/vault/sample/seed";
 import { showsOn } from "@/lib/work-rules";
-import { ensureTasksFolder, loadVault } from "./load-vault";
+import { ensureDockFolder, loadVault } from "./load-vault";
 
 type Vault = { adapter: VaultAdapter; root: string };
 
@@ -87,13 +87,14 @@ beforeEach(() => {
 describe.each(subjects)("loadVault on the $name adapter", (subject) => {
   // Ticket 0051: the read made the folder when its listing missed it,
   // so a slow listing left a second Tasks folder and an empty list.
-  it("creates nothing when the root has no Tasks folder", async () => {
+  it("creates nothing when the root has no work folder", async () => {
     const vault = await subject.open({ "Inbox/Note.md": "a note" });
 
     const read = await loadVault(vault.adapter, vault.root);
 
     expect(read).toEqual({ tasksDir: null, tasks: [], lists: [], broken: [] });
     expect(await vault.adapter.findFolder(vault.root, "Tasks")).toBeNull();
+    expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
     expect((await vault.adapter.list(vault.root)).map((entry) => entry.name)).toEqual([
       "Inbox",
     ]);
@@ -114,14 +115,67 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.broken.map((item) => item.name)).toEqual(["Garden"]);
   });
 
-  it("makes the Tasks folder once for a write, and finds it after", async () => {
-    const vault = await subject.open({});
+  it("reads Dock and both old folders as one set of rows", async () => {
+    const vault = await subject.open({
+      "Dock/Call.md": task,
+      "Tasks/Milk.md": task,
+      "Deeds/Water the beds.md": deed,
+      "Dock/Focus.md": list,
+      "Tasks/Lists/Garden.md": list,
+    });
 
-    const made = await ensureTasksFolder(vault.adapter, vault.root);
-    const found = await ensureTasksFolder(vault.adapter, vault.root);
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual([
+      "Call",
+      "Milk",
+      "Water the beds",
+    ]);
+    expect(read.lists.map((item) => item.name)).toEqual(["Focus", "Garden"]);
+    expect(read.broken).toEqual([]);
+    // The row cache dates the rows by the folder they came from, and
+    // Dock is where they live now.
+    expect(read.tasksDir).toBe(await vault.adapter.findFolder(vault.root, "Dock"));
+  });
+
+  it("shows a name that sits in Dock and an old folder once, from Dock", async () => {
+    const vault = await subject.open({
+      "Dock/Call.md": task.replace("2026-10-20", "2026-11-01"),
+      "Tasks/Call.md": task,
+      "Deeds/Call.md": deed,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    const dock = await vault.adapter.findFolder(vault.root, "Dock");
+    expect(read.tasks.map((row) => row.name)).toEqual(["Call"]);
+    expect(read.tasks[0].uri.startsWith(dock ?? "no dock")).toBe(true);
+    expect(read.tasks[0].data?.created).toBe("2026-11-01");
+  });
+
+  it("takes a list name from Dock, and a broken Dock list hides the old copy", async () => {
+    const vault = await subject.open({
+      "Dock/Focus.md": list,
+      "Tasks/Lists/Focus.md": list,
+      "Dock/Errands.md": '---\nkind: "[[lists]]"\ncreated:\n---\n',
+      "Tasks/Lists/Errands.md": list,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.lists.map((item) => item.name)).toEqual(["Focus"]);
+    expect(read.broken.map((item) => item.name)).toEqual(["Errands"]);
+  });
+
+  it("makes the Dock folder once for a write, and finds it after", async () => {
+    const vault = await subject.open({ "Tasks/Call.md": task });
+
+    const made = await ensureDockFolder(vault.adapter, vault.root);
+    const found = await ensureDockFolder(vault.adapter, vault.root);
 
     expect(found).toBe(made);
     expect((await vault.adapter.list(vault.root)).map((entry) => entry.name)).toEqual([
+      "Dock",
       "Tasks",
     ]);
   });
@@ -153,6 +207,17 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.tasks[0].data?.status).toBe("[[active]]");
     expect(showsOn(read.tasks[0], "board")).toBe(true);
     expect(await snapshot(vault)).toEqual(before);
+  });
+
+  it("reads a deed the 1.4 app rewrote after the move carried it to Dock", async () => {
+    const vault = await subject.open({ "Dock/Old shape.md": legacyDeed });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["Old shape"]);
+    expect(read.tasks[0].folder).toBeUndefined();
+    expect(read.tasks[0].data?.kind).toBe("[[deeds]]");
+    expect(showsOn(read.tasks[0], "board")).toBe(true);
   });
 
   it("keeps a deed with a status but no created date for repair", async () => {

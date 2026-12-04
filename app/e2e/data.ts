@@ -26,10 +26,13 @@ export const sections = {
 } as const;
 
 /** Tasks with no date. In My order they sort by name, so the first
-    two are `first` then `second`. */
+    two are `first` then `second`. `second` lives in Dock, so the
+    suite proves a row read from the new home beside the old one. */
 export const undated = {
   first: "Book train tickets home",
+  firstPath: "Tasks/Book train tickets home.md",
   second: "Call Mum",
+  secondPath: "Dock/Call Mum.md",
 } as const;
 
 /** A task due today, at 7:00 PM, that repeats daily. */
@@ -92,6 +95,8 @@ export const months = {
 export const capture = {
   typed: "Buy stamps for card friday 5pm",
   name: "Buy stamps for card",
+  /** Capture writes into Dock, the one home for new notes. */
+  path: "Dock/Buy stamps for card.md",
   chipDay: "Fri 30",
   chipTime: "5:00 PM",
   section: "Fri, 30 Oct",
@@ -103,7 +108,7 @@ export const capture = {
     title (ADR 0028). */
 export const colonCapture = {
   typed: "Pay bill: water",
-  note: "Tasks/Pay bill water.md",
+  note: "Dock/Pay bill water.md",
   title: 'title: "Pay bill: water"',
 } as const;
 
@@ -120,10 +125,12 @@ export const bareKindNote = {
   path: "Tasks/Read the meter.md",
 } as const;
 
-/** The editor rename. */
+/** The editor rename. A Dock note renames in Dock. */
 export const rename = {
   from: "Call Mum",
   to: "Call Mum about Sunday",
+  path: "Dock/Call Mum.md",
+  renamedPath: "Dock/Call Mum about Sunday.md",
 } as const;
 
 /** The deed seed (`?vault=deeds`): one plain task and two deed notes.
@@ -151,7 +158,7 @@ export const legacyDeed = {
 } as const;
 
 /** The board seed (`?vault=board`): deeds across all five statuses, one
-    blocked by an open note, one plain task, and one deed in Tasks/. */
+    blocked by an open note, one plain task, and one deed in Dock/. */
 export const board = {
   seed: "board",
   seedDay: "2026-10-26",
@@ -175,8 +182,9 @@ export const board = {
   /** The deed in Tasks/ that still reads on the board. */
   filed: "Move the budget",
   capture: "Trim the hedge",
+  capturePath: "Dock/Trim the hedge.md",
   notes: {
-    water: "Deeds/Water the beds.md",
+    water: "Dock/Water the beds.md",
     ship: "Deeds/Ship the board design.md",
     lathe: "Deeds/Learn the lathe.md",
   },
