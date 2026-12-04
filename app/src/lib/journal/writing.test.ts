@@ -7,11 +7,13 @@ import {
   blockText,
   caretAtLine,
   editOf,
+  hasTypedText,
   lineAt,
   nextTarget,
   openBlock,
   openNew,
   typed,
+  withFoodTag,
 } from "./writing";
 
 const note = "8:05\n- up\n- coffee\n\n12:40\n- ate\n";
@@ -50,12 +52,83 @@ describe("a session", () => {
       { kind: "new", time: "09:12" },
     );
   });
+
+  it("waits for a letter after the bare @ that Add types", () => {
+    const live = openNew();
+    expect(hasTypedText("@")).toBe(false);
+    expect(hasTypedText(" @ ")).toBe(false);
+    expect(hasTypedText("@o")).toBe(true);
+    expect(typed(live, "@", "09:12").target).toEqual({
+      kind: "new",
+      time: null,
+    });
+    expect(typed(live, "@o", "09:12").target).toEqual({
+      kind: "new",
+      time: "09:12",
+    });
+  });
+});
+
+describe("the food tag", () => {
+  const food = (name: string) => name.toLowerCase() === "oatmeal";
+
+  it("tags a line that links a food reference", () => {
+    expect(withFoodTag("[[oatmeal]] with milk", food)).toBe(
+      "[[oatmeal]] with milk #food",
+    );
+    expect(withFoodTag("[[Oatmeal|oats]] and tea", food)).toBe(
+      "[[Oatmeal|oats]] and tea #food",
+    );
+  });
+
+  it("leaves a line with no food link alone", () => {
+    expect(withFoodTag("went for a walk", food)).toBe("went for a walk");
+    expect(withFoodTag("[[Circe]]", food)).toBe("[[Circe]]");
+  });
+
+  it("keeps the tag a line already carries", () => {
+    expect(withFoodTag("[[oatmeal]] #food", food)).toBe("[[oatmeal]] #food");
+  });
 });
 
 describe("editOf", () => {
   it("writes nothing for a session with no text", () => {
     expect(editOf(openNew("09:12"), "09:12", blocks)).toBeNull();
     expect(editOf(openNew("09:12"), "09:12", [])).toBeNull();
+  });
+
+  it("writes nothing for a session holding only Add's @", () => {
+    expect(editOf({ ...openNew(), text: "@" }, "09:12", blocks)).toBeNull();
+  });
+
+  it("adds #food to a line that links a food reference", () => {
+    const isFood = (name: string) => name === "oatmeal";
+    expect(
+      editOf(
+        { ...openNew(), text: "[[oatmeal]] with milk" },
+        "09:12",
+        blocks,
+        isFood,
+      ),
+    ).toEqual({
+      kind: "append",
+      time: "09:12",
+      lines: ["[[oatmeal]] with milk #food"],
+      retry: false,
+    });
+    expect(
+      editOf(
+        { ...openNew(), text: "[[Circe]]" },
+        "09:12",
+        blocks,
+        isFood,
+      ),
+    ).toEqual({
+      kind: "append",
+      time: "09:12",
+      lines: ["[[Circe]]"],
+      retry: false,
+    });
   });
 
   it("appends a new block at the session's time", () => {

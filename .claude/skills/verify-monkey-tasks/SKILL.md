@@ -450,19 +450,34 @@ text again. It tries three times at most, then fails with the text it
 wanted and the text it read. A field that already held text appends;
 both readings pass.
 
+### A journey types at human speed
+
+- Type at 0.1 s per key or faster, as a person does.
+- No `sleep` between a tap and the typing after it.
+- A sleep there hides a race the app must survive.
+- When a journey fails on input, fix the field.
+- A timing change that makes it pass is a bug to find.
+- Twice a lane slowed a journey and hid a real typing bug.
+- The second was the Journal's @ pick on 2026-12-04.
+- Waits for a UI state are fine: `wait`, `gone`, `keyboard up`.
+- A sleep after the keyboard is down waits for the write.
+
 A handle matches `content-desc` (the accessibility label), then
 `resource-id` (the `testID`), then text. A handle matches exactly, or as a
 substring with a leading `~`. `outer>>inner` finds inner within outer's bounds.
 Use it for `mark done` and `open task`, which every row has. `@x,y` is
 a known point. Read it with `bounds` first when a recording must start
-on the gesture. Handles in this app: the tab names, `add task`,
-`send task`, `open task`, `mark done`, `mark not done`, `save task`,
-`sort list`, `list menu`, `connect vault folder`, and the testIDs
-`task-row:<name>`, `list-pager`, `repair-notice`, `reorder-grip:<name>`.
+on the gesture. The handles are the tab names, `add task`, `send task`,
+`open task`, `mark done`, `mark not done` and `save task`.
+
+The list and pane handles are `sort list`, `list menu` and `connect
+vault folder`. The testIDs are `task-row:<name>`, `list-pager`,
+`repair-notice` and `reorder-grip:<name>`.
 
 Proven on the emulator so far: `tap`, `wait`, `scroll-to`, `swipe`,
-`frames`, `record`, `note`, `type` and `log`. `hold-drag` and `drag`
-exist but have not yet run on an APK. Check them before you rely on them.
+`frames`, `record`, `note`, `type` and `log`.
+`hold-drag` and `drag` exist but have not run on an APK. Test one
+before you use it.
 
 Make a journey safe to run again: `journeys/android-list-swipe.sh` is
 the model, since it undoes its own change.

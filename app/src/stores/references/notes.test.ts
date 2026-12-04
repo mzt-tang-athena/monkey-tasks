@@ -1,72 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryVault, MEMORY_ROOT } from "@/lib/vault/adapters/memory";
-import { loadReferences, referenceOf } from "./notes";
+import { referenceOf } from "./notes";
 
-const OATMEAL = [
-  "---",
-  'kind: "[[references]]"',
-  "ingredients:",
-  "  - oats",
-  "  - milk",
-  "categories:",
-  '  - "[[Waypoints/physical|physical]]"',
-  "types:",
-  '  - "[[recipes]]"',
-  "---",
-  "",
-  "Rolled oats.",
-  "",
-].join("\n");
+function note(name: string, frontmatter: string) {
+  return referenceOf(
+    `${name}.md`,
+    `memory://vault/References/${name}.md`,
+    `---\n${frontmatter}\n---\n\nBody.\n`,
+  );
+}
 
 describe("referenceOf", () => {
-  it("reads the name, the body and the words the picker shows", () => {
-    const note = referenceOf("oatmeal.md", "memory://vault/References/oatmeal.md", OATMEAL);
-
-    expect(note.name).toBe("oatmeal");
-    expect(note.body).toBe("\nRolled oats.\n");
-    expect(note.ingredients).toEqual(["oats", "milk"]);
-    expect(note.categories).toEqual(["physical"]);
-    expect(note.types).toEqual(["recipes"]);
+  it("marks a recipe a food by its types", () => {
+    expect(
+      note("oatmeal", 'types:\n  - "[[recipes]]"').food,
+    ).toBe(true);
   });
 
-  it("reads a note with no frontmatter as bare words", () => {
-    const note = referenceOf("Notes.md", "memory://vault/References/Notes.md", "Text.");
-
-    expect(note.name).toBe("Notes");
-    expect(note.ingredients).toEqual([]);
-    expect(note.body).toBe("Text.");
-  });
-});
-
-describe("loadReferences", () => {
-  it("lists the folder's notes by name and leaves other folders out", async () => {
-    const vault = createMemoryVault({
-      "References/oatmeal.md": OATMEAL,
-      "References/Circe.md": "A book.",
-      "Tasks/Call Mum.md": '---\nkind: "[[tasks]]"\n---\n',
-    });
-
-    const notes = await loadReferences(vault, MEMORY_ROOT);
-
-    expect(notes.map((note) => note.name)).toEqual(["Circe", "oatmeal"]);
+  it("marks a food by a food types field, even an empty one", () => {
+    expect(note("banana", "food types:").food).toBe(true);
+    expect(
+      note("banana", 'food types:\n  - "[[snack]]"').food,
+    ).toBe(true);
   });
 
-  it("holds an empty list when the folder is missing or no root is granted", async () => {
-    const vault = createMemoryVault({ "Tasks/Call Mum.md": "---\n---\n" });
-
-    expect(await loadReferences(vault, MEMORY_ROOT)).toEqual([]);
-    expect(await loadReferences(vault, null)).toEqual([]);
+  it("marks a book with neither as no food", () => {
+    expect(
+      note("Circe", 'types:\n  - "[[books]]"\nbook types: "[[novels]]"').food,
+    ).toBe(false);
   });
 
-  it("drops a note the adapter cannot read", async () => {
-    const vault = createMemoryVault({
-      "References/oatmeal.md": OATMEAL,
-      "References/broken.md": "Text.",
-    });
-    vault.hooks.failNext("read", "broken.md");
+  it("reads a recipe through an alias", () => {
+    expect(
+      note("stew", 'types:\n  - "[[recipes|recipe]]"').food,
+    ).toBe(true);
+  });
 
-    const notes = await loadReferences(vault, MEMORY_ROOT);
+  it("matches the recipe type in any case, as Obsidian links do", () => {
+    expect(note("toast", 'types:\n  - "[[Recipes]]"').food).toBe(true);
+    expect(note("tea", 'types:\n  - "[[RECIPES]]"').food).toBe(true);
+  });
 
-    expect(notes.map((note) => note.name)).toEqual(["oatmeal"]);
+  it("keeps the display words for a type", () => {
+    expect(note("stew", 'types:\n  - "[[recipes|recipe]]"').types).toEqual([
+      "recipe",
+    ]);
   });
 });

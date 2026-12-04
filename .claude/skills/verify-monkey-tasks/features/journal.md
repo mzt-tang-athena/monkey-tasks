@@ -16,6 +16,8 @@ only the lines you touched (ADR `20261127-journal-tap-to-write`).
 - `journal-edit` edits an old line where it sits.
 - `journal-empty` deletes a line, and a block that loses its last bullet.
 - `journal-changed` stops a write when another app changed the note.
+- `journal-reference` opens the `@` list, filters it and links a pick.
+- `journal-food` tags a line that links a food reference with `#food`.
 
 ## How to get to it (user POV)
 
@@ -48,6 +50,10 @@ Preconditions: a fresh page on `/`, then
 - **Changed.** `putNote` the note without `returnToTab`, then save. The
   write stops with `Your note changed in another app.`, and a retry
   merges the session's line into the note as it now reads.
+- **Reference.** Click `add entry`. The field holds `@` and the list
+  shows. Type `oat`, then click `insert reference oatmeal`. The field
+  holds `[[oatmeal]]` and keeps focus. A save tags the line `#food`.
+- **Plain line.** A line with no food link saves with no tag.
 - **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
 
 ## Driving it on Android
@@ -57,6 +63,11 @@ Preconditions: a fresh page on `/`, then
 with the real keyboard up. It sends Return, then closes the keyboard. It
 edits an old line and empties it. It reads the daily note after every
 step, and the frames show the keyboard rising and falling.
+
+`journeys/android-journal-reference.sh` runs the same way. Add opens
+the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
+line saves with `#food`. A plain line saves with no tag. The frames show
+the list above the keyboard.
 
 ## Gotchas
 

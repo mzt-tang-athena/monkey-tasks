@@ -7,9 +7,18 @@ import {
   View,
   type TextStyle,
 } from "react-native";
+import { Pressable } from "@/components/ui/pressable";
+import { insertMention, mentionAt } from "@/lib/journal/mention";
 import { caretAfter } from "@/lib/journal/writing";
-import { journal, spacing, type, type Palette } from "@/theme/tokens";
+import { searchReferences } from "@/lib/references/search";
+import { journal, radius, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import type { ReferenceNote } from "@/types/reference";
+
+/** The list shows five notes at most, as the ADR says. */
+const SUGGESTIONS = 5;
+/** A press on the list blurs the field just before the pick lands. */
+const PICK_BLUR_MS = 750;
 
 // The browser's focus ring is suppressed on web so no UA ring appears
 // inside the page, as the capture input does it.
@@ -42,6 +51,7 @@ export function BlockEditor({
   caret,
   session,
   label,
+  references = null,
   onChangeText,
   onReturn,
   onFocus,
@@ -57,6 +67,8 @@ export function BlockEditor({
   /** Bumped when the session opens, so the field takes focus again. */
   session: number;
   label: string;
+  /** The References folder's notes, or null while the first read runs. */
+  references?: ReferenceNote[] | null;
   onChangeText: (text: string) => void;
   /** Return: the text just typed, so the save sees it in the same frame. */
   onReturn: (text: string) => void;
@@ -65,48 +77,172 @@ export function BlockEditor({
 }) {
   const { styles, colors } = useThemedStyles(makeStyles);
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  // The caret the app places itself: on a session open, or on a save
-  // that replaced the text. Between those the native input owns the
-  // caret, so a keystroke never races a selection write.
+  // The caret the app places itself: on a session open, on a pick, or on
+  // a save that replaced the text. It rides one commit and is then gone,
+  // so no later render repeats it. A keystroke's render carries no
+  // selection, and the native input keeps the caret it already has.
   const [placed, setPlaced] = React.useState<number | null>(
     () => caret ?? text.length,
   );
-  // The caret the native input last reported. A ref, so tracking it
-  // never re-renders the field.
-  const at = React.useRef(caret ?? text.length);
-  const typed = React.useRef(text);
-  // A save can replace the field's text, as when a merge shows a line
-  // another app wrote. The next keystroke compares against that text,
-  // not against what was typed before the save, and the caret stays on
-  // the operator's own line.
-  React.useEffect(() => {
-    if (typed.current === text) {
+  React.useLayoutEffect(() => {
+    if (placed == null) {
       return;
     }
-    setPlaced(caretAfter(typed.current, text, at.current));
+    // The place is a one-shot: the commit that carries it clears it, so
+    // a later render never repeats the caret. That costs one render per
+    // caret move, and it is the point of the state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlaced(null);
+  }, [placed]);
+  // The caret the native input last reported, as a ref for the saves
+  // that need it and in state for the `@` list, which opens and filters
+  // on where the caret sits.
+  const at = React.useRef(caret ?? text.length);
+  const [caretNow, setCaretNow] = React.useState(caret ?? text.length);
+  const typed = React.useRef(text);
+  // The texts this field sent up that the page has not echoed yet. A
+  // keystroke's echo can land after the next key's change, so the newest
+  // sent text alone would read that older echo as another app's write.
+  const sent = React.useRef<string[]>([]);
+  // A pick's text can reach the page after a key's change event has
+  // already left the input on the older text. The input drops a text
+  // write that a key has outrun, so the pick would vanish and the key
+  // would stand in its place. The pick leaves the mention it replaced,
+  // and every change that still holds that mention rewrites its keys
+  // onto the link, however many land first.
+  const held = React.useRef<{
+    from: string;
+    to: string;
+    caret: number;
+    start: number;
+    end: number;
+    query: string;
+  } | null>(null);
+  // The text the page last showed the field.
+  const seen = React.useRef(text);
+  // A save can replace the field's text, as when a merge shows a line
+  // another app wrote. The caret then follows the operator's own line.
+  // A keystroke's own echo is not a replacement: the native input
+  // already holds the caret for it, and moving it would reorder the
+  // keys typed after it.
+  React.useEffect(() => {
+    if (text === seen.current) {
+      return;
+    }
+    const before = seen.current;
+    seen.current = text;
+    const echo = sent.current.indexOf(text);
+    if (echo >= 0) {
+      sent.current.splice(0, echo + 1);
+      return;
+    }
+    // A real replacement, as a tap on another block makes, sets the
+    // text the next keystroke counts its lines against. The sends it
+    // outran can no longer echo, so drop them.
     typed.current = text;
+    sent.current = [];
+    const next = caretAfter(before, text, at.current);
+    setPlaced(next);
+    at.current = next;
+    setCaretNow(next);
   }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
-  // the effect below acts only when the session changes.
-  const opened = React.useRef(-1);
+  // the effect below acts only when the session changes. The mount's
+  // first render already placed the caret, so the ref starts at it.
+  const opened = React.useRef(session);
+
+  React.useEffect(() => {
+    input.current?.focus();
+  }, []);
 
   React.useEffect(() => {
     if (opened.current === session) {
       return;
     }
     opened.current = session;
-    at.current = caret ?? text.length;
-    setPlaced(at.current);
+    const next = caret ?? text.length;
+    at.current = next;
+    setCaretNow(next);
+    setPlaced(next);
     input.current?.focus();
   }, [session, caret, text]);
 
-  const change = (next: string) => {
+  // A press on the list must not take focus from the field, or the
+  // session ends before the pick lands. On the web the list swallows
+  // the press's default focus move; on a phone the field takes focus
+  // back after the pick.
+  const pressedAt = React.useRef(0);
+  const list = React.useRef<React.ComponentRef<typeof View>>(null);
+  const mention = mentionAt(text, caretNow);
+  const open = mention != null;
+  React.useEffect(() => {
+    if (Platform.OS !== "web" || !open) {
+      return;
+    }
+    const node = list.current as unknown as HTMLElement | null;
+    if (node == null) {
+      return;
+    }
+    const stop = (event: MouseEvent) => event.preventDefault();
+    node.addEventListener("mousedown", stop);
+    return () => node.removeEventListener("mousedown", stop);
+  }, [open]);
+
+  const rows =
+    mention == null || references == null
+      ? []
+      : searchReferences(references, mention.query).slice(0, SUGGESTIONS);
+
+  const change = (raw: string) => {
+    let next = raw;
+    const write = held.current;
+    if (write != null) {
+      // The key landed on the input's older text, so the mention still
+      // sits at its place. Replace it with the link and keep the key,
+      // wherever in the line the mention was.
+      if (raw.slice(write.start, write.end) === write.query) {
+        const link = write.to.slice(write.start, write.caret);
+        next = raw.slice(0, write.start) + link + raw.slice(write.end);
+        const caret = write.caret + (raw.length - write.from.length);
+        at.current = caret;
+        setCaretNow(caret);
+        setPlaced(caret);
+      } else {
+        held.current = null;
+      }
+    }
     const before = typed.current;
     typed.current = next;
+    sent.current.push(next);
+    if (sent.current.length > 8) {
+      sent.current.shift();
+    }
     onChangeText(next);
     if (next.split("\n").length > before.split("\n").length) {
       onReturn(next);
     }
+  };
+
+  const pick = (name: string) => {
+    if (mention == null) {
+      return;
+    }
+    const next = insertMention(text, mention, name);
+    held.current = {
+      from: text,
+      to: next.text,
+      caret: next.caret,
+      start: mention.start,
+      end: mention.end,
+      query: text.slice(mention.start, mention.end),
+    };
+    typed.current = next.text;
+    sent.current.push(next.text);
+    at.current = next.caret;
+    setCaretNow(next.caret);
+    setPlaced(next.caret);
+    onChangeText(next.text);
+    input.current?.focus();
   };
 
   return (
@@ -128,17 +264,48 @@ export function BlockEditor({
           }
           onSelectionChange={(event) => {
             at.current = event.nativeEvent.selection.start;
+            setCaretNow(at.current);
             // The native applied the place, so it owns the caret again.
             setPlaced((current) => (current == null ? current : null));
           }}
           onFocus={onFocus}
-          onBlur={onBlur}
+          onBlur={() => {
+            // A press on the list blurs the field a moment before the
+            // pick lands. The pick focuses it again, so this blur is not
+            // the operator leaving the page.
+            if (Date.now() - pressedAt.current < PICK_BLUR_MS) {
+              return;
+            }
+            onBlur?.();
+          }}
           selectionColor={colors.accent}
           cursorColor={colors.accent}
           accessibilityLabel={label}
           textAlignVertical="top"
           style={[styles.input, autoSizedInput, noFocusOutline]}
         />
+        {mention != null && rows.length > 0 ? (
+          <View ref={list} style={styles.suggestions}>
+            {rows.map((note) => (
+              <Pressable
+                key={note.name}
+                testID={`journal-reference:${note.name}`}
+                style={({ pressed }) => [
+                  styles.suggestion,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`insert reference ${note.name}`}
+                onPressIn={() => {
+                  pressedAt.current = Date.now();
+                }}
+                onPress={() => pick(note.name)}
+              >
+                <Text style={styles.suggestionName}>{note.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -170,6 +337,7 @@ const makeStyles = (colors: Palette) => ({
     },
     line: {
       flex: 1,
+      gap: spacing.xs,
     },
     // The field sits on the rules with no padding, so a wrapped line
     // lands on the next rule as the drawn text does.
@@ -179,6 +347,28 @@ const makeStyles = (colors: Palette) => ({
       minHeight: journal.line,
       color: colors.ink,
       padding: 0,
+    },
+    // The list sits under the line being typed, in the text column, so
+    // the keyboard has room for it above itself.
+    suggestions: {
+      borderRadius: radius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.hairline,
+      backgroundColor: colors.surface,
+      overflow: "hidden",
+    },
+    suggestion: {
+      minHeight: 44,
+      justifyContent: "center",
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.xs,
+    },
+    pressed: {
+      backgroundColor: colors.pressed,
+    },
+    suggestionName: {
+      ...type.body,
+      color: colors.ink,
     },
   }),
 });

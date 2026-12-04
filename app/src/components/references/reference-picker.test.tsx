@@ -33,6 +33,7 @@ function note(
     ingredients,
     categories,
     types,
+    food: types.includes("recipes"),
   };
 }
 

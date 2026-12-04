@@ -21,6 +21,7 @@ function paper(overrides: Partial<React.ComponentProps<typeof JournalPaper>> = {
     session: 0,
     caret: null,
     clock: "09:00",
+    references: [],
     onStart: vi.fn(),
     onEdit,
     onText: vi.fn(),
@@ -79,6 +80,7 @@ describe("JournalPaper", () => {
         session={0}
         caret={null}
         clock="09:42"
+        references={[]}
         onStart={vi.fn()}
         onEdit={vi.fn()}
         onText={vi.fn()}
@@ -121,6 +123,7 @@ describe("JournalPaper", () => {
         session={0}
         caret={null}
         clock="09:00"
+        references={[]}
         onStart={vi.fn()}
         onEdit={vi.fn()}
         onText={vi.fn()}
