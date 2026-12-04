@@ -22,14 +22,36 @@ export function listTab(page: Page, name: string): Locator {
   return page.getByRole("tab", { name, exact: true });
 }
 
+/** The live page's offset from its pager, in px. The track moves through
+    page space now, so it stands at `-page * width` at rest. The live
+    page carries its own share of that offset, and the sum is 0. */
+async function liveOffset(page: Page): Promise<number> {
+  const host = await page.getByTestId("list-pager").boundingBox();
+  const live = await page.getByTestId("list-pager").getByTestId("pager-live").boundingBox();
+  if (host == null || live == null) {
+    throw new Error("the pager or its live page has no box");
+  }
+  return Math.round(live.x - host.x);
+}
+
 /**
  * Open the Lists screen on Main. A fresh start lands on Today now, so a
  * spec about Main's rows asks for Main first (ADR 20261125-today-list).
+ *
+ * The tab's commit sets the track's plain offset at once and the
+ * animated transform lands a render later, so a press on a row in
+ * between lands on a page a frame over. This waits for the two to agree,
+ * as the pager's own rest reads do (ticket 20261126-pager-specs-flake-on-ci).
  */
 export async function openMain(page: Page): Promise<void> {
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
   await press(page, listTab(page, "Main"));
   await expect(listTab(page, "Main")).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(() => liveOffset(page), {
+      message: "the live page rests at the pager's origin",
+    })
+    .toBe(0);
 }
 
 /** The bar's Add button, whatever the tab calls it. A tab that left
