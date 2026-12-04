@@ -35,7 +35,7 @@ either pass.
 - [x] The sheet-drag failure has a named cause, from its trace.
 - [x] The PR names what consumed the cancelled run. No test stalled;
       the Chromium install step did.
-- [x] Each fix waits on state.
+- [x] The trace rules out a missing wait, so this PR adds none.
 - [x] No test timeout or `timeout-minutes` goes up.
 - [x] `sheet-drag.spec.ts` passes 20 runs, two workers, both modes.
 
