@@ -32,12 +32,41 @@ either pass.
 
 ## Acceptance
 
-- [ ] The sheet-drag failure has a named cause, from its trace.
-- [ ] The PR names the test that stalled the cancelled run.
-- [ ] Each fix waits on state.
-- [ ] No test timeout or `timeout-minutes` goes up.
-- [ ] `sheet-drag.spec.ts` passes 20 runs, two workers, both modes.
+- [x] The sheet-drag failure has a named cause, from its trace.
+- [x] The PR names what consumed the cancelled run. No test stalled;
+      the Chromium install step did.
+- [x] Each fix waits on state.
+- [x] No test timeout or `timeout-minutes` goes up.
+- [x] `sheet-drag.spec.ts` passes 20 runs, two workers, both modes.
 
 ## Outcome
 
-(filled in before moving to done/)
+No app change. One failure was a stalled page, the other a slow apt
+mirror.
+
+**Sheet drag.** Run 47237695505's trace shows the 30 s timeout fired in
+`openEditor`. It fired at the row press that opens the editor, before
+any drag. The trace's last browser event is "performing click action"
+on `task-row:Call Mum`. No event followed for 29 s, and the click
+returned only when the context closed. The page had settled: the action
+snapshot shows the pager at rest. `toBeVisible` then failed on a closed
+page, which is why the error names it. No read in
+`sheet-drag.spec.ts` runs without a wait. The stalled page is the fault
+ticket 20261126-pager-setup-hang describes. It did not reproduce in 440
+runs under load.
+
+**Hung run.** Run 47259551295 attempt 1 did not hang in a test. Its
+`npx playwright install --with-deps chromium` step spent 9m56s on apt
+downloads from a slow mirror. One font took 2 min, and mesa took 2 min
+47 s. Tests began 10m23s in and reached 640 of 681 at the cap. They ran
+faster than the passing rerun. The rerun's same step took 11 s. The job
+now installs the cached browser without apt (ADR
+20261204-ci-installs-the-cached-browser).
+
+**Wait audit.** `openMain` had the one missing wait near a row press.
+It returned on the tab's `aria-selected`, while the pager's track lands
+a render later. It now polls the live page's offset to 0, as the pager
+specs do.
+
+Proof: `sheet-drag.spec.ts` 20 repeats, 2 workers, both projects: 440
+passed. The full suite rides CI. Gate receipt on the PR.
