@@ -69,6 +69,26 @@ describe("useJournalWriting", () => {
     });
   });
 
+  it("keeps two lines typed in one minute in the order typed", async () => {
+    const { result, read } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("first"));
+    await act(async () => {
+      result.current.save("first");
+    });
+    act(() => result.current.close());
+
+    act(() => result.current.start());
+    act(() => result.current.setText("second"));
+    await act(async () => {
+      result.current.save("second");
+    });
+
+    expect(read()).toBe(
+      `${note}\n${now()}\n- first\n\n${now()}\n- second\n`,
+    );
+  });
+
   it("opens Add with @, keeps the clock live and writes nothing", async () => {
     const { result, read } = setup();
     act(() => result.current.startMention());

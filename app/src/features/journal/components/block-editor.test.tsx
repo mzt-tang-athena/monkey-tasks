@@ -84,6 +84,38 @@ describe("BlockEditor", () => {
     expect(lastPlaced()).toEqual({ start: 9, end: 9 });
   });
 
+  it("does not save when a tap shows a longer block before a letter", () => {
+    const onReturn = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"solo"} onReturn={onReturn} />,
+    );
+    // A tap moves the mounted field to a three-line block.
+    rerender(
+      <BlockEditor {...props} text={"a\nb\nc"} session={1} onReturn={onReturn} />,
+    );
+    // One letter makes no new line in the block that is showing, so it
+    // must not read as Return against the block that was showing before.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\nb\ncX" },
+    });
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("saves a Return on a block shorter than the one before", () => {
+    const onReturn = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a\nb\nc"} onReturn={onReturn} />,
+    );
+    // A tap moves the mounted field to a one-line block.
+    rerender(
+      <BlockEditor {...props} text={"solo"} session={1} onReturn={onReturn} />,
+    );
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "solo\n" },
+    });
+    expect(onReturn).toHaveBeenCalledWith("solo\n");
+  });
+
   it("lists references for @ and writes a pick in place", () => {
     const onChangeText = vi.fn();
     const notes: ReferenceNote[] = [
@@ -274,6 +306,79 @@ describe("BlockEditor", () => {
     );
     // The link and the key both stay, and the caret sits after them.
     expect(spy.selections.at(-1)).toBeUndefined();
+  });
+
+  it("keeps a pick through a second key before the input takes it", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    render(
+      <BlockEditor
+        {...props}
+        text="@oat"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    // Two keys land on the input's older text before the pick's text
+    // reaches it, so the first change's rewrite cannot be the last word.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "@oat " },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]] ");
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "@oat x" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]] x");
+  });
+
+  it("keeps a mid-line pick when a key lands before the input takes it", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    render(
+      <BlockEditor
+        {...props}
+        text="ate @oat today"
+        caret={8}
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    expect(onChangeText).toHaveBeenLastCalledWith("ate [[oatmeal]] today");
+    // The key lands at the caret inside the line, on the old text.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "ate @oatX today" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("ate [[oatmeal]]X today");
   });
 
   it("places no caret when a keystroke's echo lands late", () => {

@@ -285,6 +285,58 @@ test("a merge keeps the caret on the operator's own line", async ({ page }) => {
   expect(at).toBe(end);
 });
 
+test("a tap on another block while a line is open keeps Return saving", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await putNote(
+    page,
+    journalPath,
+    "8:05\n- solo\n\n19:52\n- alpha\n- bravo\n- charlie\n\n![[daily.base]]\n",
+  );
+  await returnToTab(page);
+  await expect(page.getByText("bravo", { exact: true })).toBeVisible();
+
+  // Open the three-line block, then the one-line block without closing.
+  // The field stays mounted, so it must count Return against the block
+  // it now shows, not the one it showed before.
+  await page.getByText("bravo", { exact: true }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toHaveValue("alpha\nbravo\ncharlie");
+  await page.getByText("solo", { exact: true }).click();
+  await expect(field).toHaveValue("solo");
+
+  await field.press("End");
+  await field.pressSequentially(" today");
+  await field.press("Enter");
+  // Return saves the line while the field stays open.
+  await expectNote(page, "- solo today");
+  await leave(page);
+});
+
+test("a pick in the middle of a line keeps the text around it", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const field = await tapPage(page);
+  await field.pressSequentially("ate @oat today");
+  // Move the caret back inside the line, onto the mention, so the list
+  // opens mid-line and the pick writes the link where the query sits.
+  await field.press("Home");
+  for (let step = 0; step < "ate @oat".length; step += 1) {
+    await field.press("ArrowRight");
+  }
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "insert reference oatmeal" }).click();
+  await expect(field).toHaveValue("ate [[oatmeal]] today");
+  await field.pressSequentially("!");
+  await leave(page);
+
+  await expectNote(page, "- ate [[oatmeal]]! today #food");
+});
+
 test("emptying a line deletes it and leaves the block's time", async ({
   page,
 }) => {
