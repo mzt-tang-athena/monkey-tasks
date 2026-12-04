@@ -104,7 +104,13 @@ export function useJournalWriting(
     (state: EditorState): Promise<boolean> | null => {
       const base = cachedNote(client, root, day) ?? "";
       const blocks = parseDailyNote(base);
-      const fixed = { ...state, target: nextTarget(blocks, state) };
+      // A new line always appends its own block, even when one with the
+      // same minute already sits at the end. Adopting that block turns
+      // the line into a merge, which puts the newer line on top.
+      const fixed =
+        state.target.kind === "new"
+          ? state
+          : { ...state, target: nextTarget(blocks, state) };
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         return null;
