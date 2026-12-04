@@ -169,8 +169,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
+      # The runner image carries Chromium's system libraries, as it
+      # carries Chrome's. `--with-deps` runs apt on every job, and a slow
+      # mirror spent 9 of the 20 minutes here (ticket
+      # 20261204-e2e-web-sheet-drag-and-a-hung-run). The cache restores
+      # the browser, so this is a no-op on a hit.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
         working-directory: app
       # The script turns the memory vault's test hooks on (ADR 0037).
       - name: Export the web build
