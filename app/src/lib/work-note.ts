@@ -1,13 +1,15 @@
 import {
+  parseFrontmatter,
   taskWarnings,
   validateNote,
   workFrontmatter,
   workKinds,
   type WorkKind,
 } from "@monkey-tasks/schemas";
+import { updateProperty } from "@/lib/vault/frontmatter";
 import { WORK_RULES } from "@/lib/work-rules";
 import { formatIssues } from "@/utils/schema-errors";
-import type { WorkData } from "@/types/task";
+import type { TaskItem, WorkData } from "@/types/task";
 
 /** One work note after the schema and the kind have had their say. */
 export type ParsedWork = {
@@ -50,4 +52,31 @@ export function parseWorkNote(fileName: string, text: string): ParsedWork {
     errors: result.errors == null ? null : formatIssues(result.errors.issues),
     warnings: result.data == null ? [] : taskWarnings(result.note.values),
   };
+}
+
+/** Whether a note's frontmatter carries any status at all. */
+export function hasStatus(text: string): boolean {
+  return parseFrontmatter("", text).values.status != null;
+}
+
+/**
+ * The text of a note the 1.4 app rewrote into a task. That app wrote
+ * `kind: "[[tasks]]"` onto every deed it ticked or edited, and kept the
+ * status. A note in `Deeds/` with a status is still a deed, so its kind
+ * goes back and no other line moves. It retires with the last 1.4
+ * install (ADR `20261124-a-deed-shows-on-its-day`, amendment
+ * 2026-12-04).
+ */
+export function healDeedKind(
+  folder: TaskItem["folder"],
+  text: string,
+): string {
+  if (folder !== "deeds") {
+    return text;
+  }
+  const { values } = parseFrontmatter("", text);
+  if (kindOfValues(values) !== "tasks" || values.status == null) {
+    return text;
+  }
+  return updateProperty(text, "kind", "[[deeds]]");
 }

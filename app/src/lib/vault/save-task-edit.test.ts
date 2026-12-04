@@ -578,6 +578,25 @@ describe("saveTaskEdit on a deed", () => {
     expect(result.data?.kind).toBe("[[deeds]]");
   });
 
+  it("puts a 1.4 deed's kind back and changes no other line", async () => {
+    const legacy = DEED_TEXT.replace('kind: "[[deeds]]"', 'kind: "[[tasks]]"');
+    state.fileText = legacy;
+    const result = await saveTaskEdit(
+      safAdapter,
+      { ...deed(), text: legacy },
+      edit({
+        name: "Water the beds",
+        due: "2026-10-28",
+        list: null,
+        reminders: [],
+        body: "\nWater the beds.\n",
+      }),
+    );
+
+    expect(state.writes[0].text).toBe(DEED_TEXT);
+    expect(result.data?.kind).toBe("[[deeds]]");
+  });
+
   it("writes Done with a completed date, in one write", async () => {
     state.fileText = DEED_TEXT;
     const result = await saveTaskEdit(

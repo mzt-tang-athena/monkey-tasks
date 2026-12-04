@@ -20,6 +20,7 @@ import {
   inTurn,
   reconcileTask,
 } from "./reminder-sync";
+import { inDeedsFolder } from "./load-vault";
 import {
   completeTask,
   dropTask,
@@ -106,15 +107,20 @@ async function readTask(
   if (entry == null) {
     throw new Error("the note is gone");
   }
-  const task = taskFromText(
-    {
-      id: uri,
-      uri,
-      fileName: entry.name,
-      name: entry.name.replace(/\.md$/, ""),
-    },
-    await adapter.read(uri),
-  );
+  const base = {
+    id: uri,
+    uri,
+    fileName: entry.name,
+    name: entry.name.replace(/\.md$/, ""),
+  };
+  const text = await adapter.read(uri);
+  let task = taskFromText(base, text);
+  // A press knows the note's uri, not its folder, so a deed the 1.4 app
+  // rewrote reads again as a deed once the listing says it sits in
+  // `Deeds/`.
+  if (task?.data == null && (await inDeedsFolder(adapter, uri))) {
+    task = taskFromText({ ...base, folder: "deeds" }, text);
+  }
   if (task?.data == null) {
     throw new Error(`${entry.name} has no readable frontmatter`);
   }

@@ -16,6 +16,7 @@ import type { VaultAdapter } from "@/lib/vault/adapter";
 import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { SAMPLE_DAY, sampleSeed } from "@/lib/vault/sample/seed";
+import { showsOn } from "@/lib/work-rules";
 import { ensureTasksFolder, loadVault } from "./load-vault";
 
 type Vault = { adapter: VaultAdapter; root: string };
@@ -52,6 +53,14 @@ const deed =
   '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-20\nparent deed: "[[Garden]]"\n---\n';
 const reference =
   '---\nkind: "[[deeds]]"\nparent deed: "[[Garden]]"\n---\n';
+const legacyDeed =
+  '---\nkind: "[[tasks]]"\nstatus: "[[active]]"\ncreated: 2026-09-12\nparent deed: "[[Garden]]"\n---\n';
+const deedWithoutCreated =
+  '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\n---\n';
+const questWithoutDue =
+  '---\nkind: "[[quests]]"\ncreated: 2026-10-20\n---\n';
+const seriesWithDue =
+  '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\ndue: 2026-10-28\n---\n';
 
 /** Every file under the root, with its exact text: what the read sees
     and must leave alone. */
@@ -130,6 +139,51 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.tasks.map((row) => row.folder)).toEqual([undefined, "deeds"]);
     expect(read.tasks[1].data?.status).toBe("[[active]]");
     expect(await vault.adapter.findFolder(vault.root, "Deeds")).not.toBeNull();
+  });
+
+  it("reads a deed the 1.4 app rewrote to the task kind", async () => {
+    const vault = await subject.open({ "Deeds/Old shape.md": legacyDeed });
+    const before = await snapshot(vault);
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["Old shape"]);
+    expect(read.tasks[0].folder).toBe("deeds");
+    expect(read.tasks[0].data?.kind).toBe("[[deeds]]");
+    expect(read.tasks[0].data?.status).toBe("[[active]]");
+    expect(showsOn(read.tasks[0], "board")).toBe(true);
+    expect(await snapshot(vault)).toEqual(before);
+  });
+
+  it("keeps a deed with a status but no created date for repair", async () => {
+    const vault = await subject.open({
+      "Deeds/No date.md": deedWithoutCreated,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["No date"]);
+    expect(read.tasks[0].data).toBeNull();
+    expect(read.tasks[0].errors?.some((error) => error.startsWith("created:"))).toBe(
+      true,
+    );
+  });
+
+  it("keeps a quest with no due date and a series with one for repair", async () => {
+    const vault = await subject.open({
+      "Tasks/No due.md": questWithoutDue,
+      "Tasks/With due.md": seriesWithDue,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["No due", "With due"]);
+    expect(read.tasks[0].errors?.some((error) => error.startsWith("due:"))).toBe(
+      true,
+    );
+    expect(read.tasks[1].errors?.some((error) => error.startsWith("due:"))).toBe(
+      true,
+    );
   });
 
   it("parses a quest and a series, and keeps neither", async () => {

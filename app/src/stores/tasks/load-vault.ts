@@ -56,6 +56,22 @@ export async function loadVault(
   return { tasksDir, tasks: [...tasks, ...deedRows], lists, broken };
 }
 
+/**
+ * Whether a note sits in the vault's `Deeds/` folder. A notification
+ * press knows the note's uri and nothing else.
+ */
+export async function inDeedsFolder(
+  adapter: VaultAdapter,
+  uri: string,
+): Promise<boolean> {
+  const root = await adapter.savedRoot();
+  if (root == null) {
+    return false;
+  }
+  const deeds = await adapter.findFolder(root, DEEDS_FOLDER);
+  return deeds != null && adapter.parentOf(uri) === deeds;
+}
+
 /** The Tasks folder under the root. A write makes it when it is missing. */
 export async function ensureTasksFolder(
   adapter: VaultAdapter,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkNote } from "./work-note";
+import { healDeedKind, parseWorkNote } from "./work-note";
 
 const quest = [
   "---",
@@ -49,5 +49,44 @@ describe("parseWorkNote", () => {
 
     expect(parsed.kind).toBe("tasks");
     expect(parsed.data?.kind).toBe("[[tasks]]");
+  });
+});
+
+const legacy = [
+  "---",
+  'kind: "[[tasks]]"',
+  'status: "[[active]]"',
+  "created: 2026-09-12",
+  'parent deed: "[[Garden]]"',
+  "---",
+  "",
+  "Water the beds.",
+  "",
+].join("\n");
+
+describe("healDeedKind", () => {
+  it("puts the deed kind back and changes no other line", () => {
+    const healed = healDeedKind("deeds", legacy);
+
+    expect(healed).toBe(
+      legacy.replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"'),
+    );
+  });
+
+  it("reads the bare kind form too", () => {
+    const bare = legacy.replace('kind: "[[tasks]]"', "kind: tasks");
+
+    expect(healDeedKind("deeds", bare)).toBe(
+      legacy.replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"'),
+    );
+  });
+
+  it("leaves a note alone outside Deeds, in deed shape, or with no status", () => {
+    expect(healDeedKind(undefined, legacy)).toBe(legacy);
+    expect(healDeedKind("deeds", legacy.replace("tasks", "deeds"))).toBe(
+      legacy.replace("tasks", "deeds"),
+    );
+    const noStatus = legacy.replace('status: "[[active]]"\n', "");
+    expect(healDeedKind("deeds", noStatus)).toBe(noStatus);
   });
 });

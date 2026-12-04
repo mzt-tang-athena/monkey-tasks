@@ -9,7 +9,7 @@ import { monthEndRule } from "@/lib/recurrence";
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
 import { rulesOf } from "@/lib/work-rules";
-import { parseWorkNote } from "@/lib/work-note";
+import { healDeedKind, parseWorkNote } from "@/lib/work-note";
 import { nowStamp } from "@/utils/dates";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
@@ -87,6 +87,7 @@ export async function saveTaskEdit(
     edit.list == null || edit.list === "" ? null : `[[${edit.list}]]`,
   );
   text = replaceBody(text, edit.body);
+  text = healDeedKind(item.folder, text);
 
   // A titled note uses its file name as an address, so a rename edits
   // the title instead of creating a new file. An untitled note keeps

@@ -5,6 +5,7 @@ import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { nowStamp } from "@/utils/dates";
 import { rulesOf } from "@/lib/work-rules";
+import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
 import { applyPatch } from "./patch";
 import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
@@ -228,6 +229,7 @@ export async function rescheduleTask(
     );
   }
   text = setBlockList(text, "reminders", [target]);
+  text = healDeedKind(before.folder, text);
   await writeNoteIfUnchanged(adapter, before.uri, before.text, text);
   const after = taskFromText(before, text) ?? { ...before, text };
   return { before, after };
