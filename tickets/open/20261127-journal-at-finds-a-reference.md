@@ -23,10 +23,10 @@ Build the reference half of ADR `20261127-journal-tap-to-write`.
   holding only it writes nothing.
 - New lines get no `Ate:`. Old `Ate` lines still show and count.
 
-Ask the operator first which property marks a food reference. The
-vault has no `[[foods]]` type. Its 13 recipes carry `types` holding
-`[[recipes]]` and a `food types` field. Amend the ADR with the answer,
-and fix the sample vault's `kind: "[[foods]]"` to match.
+A reference is food when its `types` holds `[[recipes]]` or it has
+a `food types` field, even an empty one. The operator picked this on
+2026-12-03; see the ADR's amendment. Fix the sample vault's
+`kind: "[[foods]]"` to match.
 
 ## Acceptance
 
