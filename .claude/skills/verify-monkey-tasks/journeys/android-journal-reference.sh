@@ -36,7 +36,9 @@ typed() {
 
 fail=0
 day=$(adb shell date +%F | tr -d '\r')
-note="Journal/Daily/$day.md"
+# The page writes to the device's day, read at each close. A run that
+# crosses midnight writes the next day's note, so each read asks again.
+note_now() { echo "Journal/Daily/$(adb shell date +%F | tr -d '\r').md"; }
 stamp=$(date +%H%M%S)
 food="[[oatmeal]] with milk $stamp"
 plain="Walked to the river $stamp"
@@ -51,7 +53,7 @@ echo "day: $day"
 "$drive" tap "Journal" >/dev/null
 "$drive" wait "Tap to write" 20 >/dev/null || { echo "the page did not open" >&2; exit 1; }
 "$drive" shot "01-page" >/dev/null
-"$drive" note "$note" before >/dev/null
+"$drive" note "$(note_now)" before >/dev/null
 
 # Add opens a new line with @ typed. The frames catch the list and the
 # keyboard rising together, so the list sits above the keyboard.
@@ -123,7 +125,7 @@ fi
 "$drive" keyboard down 20 >/dev/null || { echo "the keyboard did not settle down" >&2; exit 1; }
 sleep 1
 "$drive" shot "06-closed" >/dev/null
-"$drive" note "$note" after-food >/dev/null
+"$drive" note "$(note_now)" after-food >/dev/null
 
 # A plain line has no food link, so it saves with no tag.
 "$drive" tap "Tap to write" >/dev/null
@@ -133,7 +135,7 @@ typed "$plain"
 "$drive" keyboard down 20 >/dev/null
 sleep 1
 "$drive" shot "07-plain" >/dev/null
-"$drive" note "$note" after-plain >/dev/null
+"$drive" note "$(note_now)" after-plain >/dev/null
 
 # A query that matches nothing closes the list, and the line keeps its
 # text: no link is written and no note is made.
@@ -149,7 +151,7 @@ typed " nothing $stamp"
 "$drive" keyboard down 20 >/dev/null
 sleep 1
 "$drive" shot "08-nomatch" >/dev/null
-"$drive" note "$note" after-nomatch >/dev/null
+"$drive" note "$(note_now)" after-nomatch >/dev/null
 refs_after=$(adb shell "ls '$VAULT_DIR/References' 2>/dev/null | wc -l" | tr -d '\r ')
 if [ "$refs_after" = "$refs_before" ]; then
   echo "after-nomatch: the References folder still holds $refs_after notes"
