@@ -111,6 +111,8 @@ export const sampleNotes: Record<string, Record<string, string>> = {
   "legacy": {
     "Deeds/Repair the gate latch.md":
       "---\nkind: \"[[tasks]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-12\norder: 1\n---\n\nThe 1.4 app wrote the task kind onto this deed.\n",
+    "Tasks/Plain task.md":
+      "---\nkind: \"[[tasks]]\"\ncreated: 2026-09-26T09:00\n---\n\nThe only plain task in this vault.\n",
   },
   "repair": {
     "Tasks/Broken note.md":
