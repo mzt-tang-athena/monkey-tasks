@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryVault, MEMORY_ROOT } from "@/lib/vault/adapters/memory";
 import { NoteChangedError } from "@/lib/vault/notes";
-import { appendEntry, readDailyNote } from "./daily-note";
+import { editNote, readDailyNote } from "./daily-note";
 import { readReference } from "./reference";
 
 const day = "2026-10-26";
 const path = "Journal/Daily/2026-10-26.md";
-const block = "09:05\n- one\n- two";
+const append = { kind: "append" as const, time: "09:05", lines: ["one", "two"] };
+
+const note = [
+  "---",
+  "banner: office.jpg",
+  "---",
+  "",
+  "8:05",
+  "- Woke up early",
+  "- Coffee",
+  "",
+  "12:40",
+  "- Ate: [[oatmeal]] with milk #food",
+  "",
+  "19:52",
+  "- Went out for dessert",
+  "- Plan the weekend hike",
+  "",
+  "![[daily.base]]",
+  "",
+].join("\n");
 
 describe("readDailyNote", () => {
   it("reads a missing note as empty and creates nothing", async () => {
@@ -21,17 +41,21 @@ describe("readDailyNote", () => {
   });
 });
 
-describe("appendEntry", () => {
-  it("creates the folders and the note on the first send", async () => {
+describe("editNote", () => {
+  it("creates the folders and the note on the first save", async () => {
     const vault = createMemoryVault({});
-    const result = await appendEntry(vault, MEMORY_ROOT, { day, block });
-    expect(result).toEqual({ text: "09:05\n- one\n- two\n", appended: true });
+    const result = await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: "",
+      edit: append,
+    });
+    expect(result).toEqual({ text: "09:05\n- one\n- two\n", outcome: "written" });
     expect(vault.hooks.files()).toEqual({ [path]: "09:05\n- one\n- two\n" });
   });
 
   it("appends to the existing note before its embed", async () => {
     const vault = createMemoryVault({ [path]: "8:00\n- up\n\n![[daily.base]]\n" });
-    await appendEntry(vault, MEMORY_ROOT, { day, block });
+    await editNote(vault, MEMORY_ROOT, { day, base: "8:00\n- up\n\n![[daily.base]]\n", edit: append });
     expect(vault.hooks.read(path)).toBe(
       "8:00\n- up\n\n09:05\n- one\n- two\n\n![[daily.base]]\n",
     );
@@ -51,36 +75,109 @@ describe("appendEntry", () => {
         },
       },
     );
-    await appendEntry(vault, MEMORY_ROOT, { day, block });
+    await editNote(vault, MEMORY_ROOT, { day, base: "", edit: append });
     expect(vault.hooks.files()).toEqual({
       [path]: "8:00\n- from obsidian\n\n09:05\n- one\n- two\n",
     });
   });
 
-  it("refuses to write over a change made between the read and the write", async () => {
-    let reads = 0;
-    const vault = createMemoryVault(
-      { [path]: "8:00\n- up\n" },
-      {
-        fail(op) {
-          if (op === "read" && ++reads === 2) {
-            vault.hooks.write(path, "8:00\n- up\n- edited\n");
-          }
-          return null;
-        },
-      },
-    );
-    await expect(appendEntry(vault, MEMORY_ROOT, { day, block })).rejects.toBeInstanceOf(
-      NoteChangedError,
-    );
-    expect(vault.hooks.read(path)).toBe("8:00\n- up\n- edited\n");
+  it("refuses to write over a change made since the page was read", async () => {
+    const vault = createMemoryVault({ [path]: "8:00\n- up\n" });
+    await expect(
+      editNote(vault, MEMORY_ROOT, {
+        day,
+        base: "8:00\n- up\n- older page\n",
+        edit: append,
+      }),
+    ).rejects.toBeInstanceOf(NoteChangedError);
+    expect(vault.hooks.read(path)).toBe("8:00\n- up\n");
+  });
+
+  it("stops a block edit whose block is gone", async () => {
+    const vault = createMemoryVault({ [path]: "12:40\n- ate\n" });
+    const result = await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: "12:40\n- ate\n",
+      edit: { kind: "block", ordinal: 0, time: "8:05", lines: ["up"] },
+    });
+    expect(result.outcome).toBe("stale");
+    expect(vault.hooks.read(path)).toBe("12:40\n- ate\n");
   });
 
   it("does not write a retry whose first try landed", async () => {
-    const vault = createMemoryVault({ [path]: "8:00\n- up\n\n09:05\n- one\n- two\n" });
-    const result = await appendEntry(vault, MEMORY_ROOT, { day, block, retry: true });
-    expect(result.appended).toBe(false);
-    expect(vault.hooks.read(path)).toBe("8:00\n- up\n\n09:05\n- one\n- two\n");
+    const landed = "8:00\n- up\n\n09:05\n- one\n- two\n";
+    const vault = createMemoryVault({ [path]: landed });
+    const result = await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: landed,
+      edit: { ...append, retry: true },
+    });
+    expect(result).toEqual({ text: landed, outcome: "unchanged" });
+    expect(vault.hooks.read(path)).toBe(landed);
+  });
+
+  it("rewrites one line of the note and no other", async () => {
+    const vault = createMemoryVault({ [path]: note });
+    await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: note,
+      edit: {
+        kind: "block",
+        ordinal: 2,
+        time: "19:52",
+        lines: ["Went out for dessert with friends", "Plan the weekend hike"],
+      },
+    });
+
+    const after = vault.hooks.read(path) as string;
+    expect(after).toBe(
+      note.replace("- Went out for dessert\n", "- Went out for dessert with friends\n"),
+    );
+    const beforeLines = note.split("\n");
+    const afterLines = after.split("\n");
+    expect(afterLines).toHaveLength(beforeLines.length);
+    expect(afterLines.filter((line, index) => line !== beforeLines[index])).toEqual([
+      "- Went out for dessert with friends",
+    ]);
+  });
+
+  it("deletes one line and keeps every other byte", async () => {
+    const vault = createMemoryVault({ [path]: note });
+    await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: note,
+      edit: { kind: "block", ordinal: 0, time: "8:05", lines: ["Woke up early"] },
+    });
+    expect(vault.hooks.read(path)).toBe(note.replace("- Coffee\n", ""));
+  });
+
+  it("deletes a block that lost its last bullet", async () => {
+    const vault = createMemoryVault({ [path]: note });
+    await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: note,
+      edit: { kind: "block", ordinal: 1, time: "12:40", lines: [] },
+    });
+    expect(vault.hooks.read(path)).toBe(
+      note.replace("12:40\n- Ate: [[oatmeal]] with milk #food\n\n", ""),
+    );
+  });
+
+  it("writes a line the operator added under an old block", async () => {
+    const vault = createMemoryVault({ [path]: note });
+    await editNote(vault, MEMORY_ROOT, {
+      day,
+      base: note,
+      edit: {
+        kind: "block",
+        ordinal: 0,
+        time: "8:05",
+        lines: ["Woke up early", "Coffee", "Read the news"],
+      },
+    });
+    expect(vault.hooks.read(path)).toBe(
+      note.replace("- Coffee\n", "- Coffee\n- Read the news\n"),
+    );
   });
 });
 

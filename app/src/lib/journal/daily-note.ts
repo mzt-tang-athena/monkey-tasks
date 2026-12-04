@@ -1,12 +1,16 @@
 import type { VaultAdapter } from "@/lib/vault/adapter";
-import { createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
-import { planAppend } from "./format";
+import {
+  NoteChangedError,
+  createNote,
+  writeNoteIfUnchanged,
+} from "@/lib/vault/notes";
+import { planEdit, type JournalEdit } from "./format";
 
 /**
- * Today's note on disk, the journal's only file I/O. The grammar lives
- * in `format.ts`.
+ * Today's note on disk, the journal's only file I/O. The grammar and
+ * the edit plan live in `format.ts`.
  *
- * A read never creates. Only an append makes the folders and the note,
+ * A read never creates. Only a save makes the folders and the note,
  * because creating on open races Obsidian's own daily-note creation
  * through sync.
  */
@@ -44,19 +48,19 @@ export async function readDailyNote(
 }
 
 /**
- * Append one block. The folders and the note are found or made, the
- * note is read whole, and the write lands only if the file still holds
- * the text it was read from (`NoteChangedError` otherwise).
+ * Save one edit. The folders and the note are found or made, the note
+ * is read whole, and the write lands only if the file still holds the
+ * text the edit was planned against (`NoteChangedError` otherwise).
  *
  * A retry is a fresh call, so it re-reads and never clobbers another
- * app's edit. Returns the note's text after the call and whether this
- * call wrote the block.
+ * app's edit. Returns the note's text after the call and what the save
+ * did, so a retry whose first try landed writes nothing.
  */
-export async function appendEntry(
+export async function editNote(
   adapter: VaultAdapter,
   root: string,
-  { day, block, retry = false }: { day: string; block: string; retry?: boolean },
-): Promise<{ text: string; appended: boolean }> {
+  { day, base, edit }: { day: string; base: string; edit: JournalEdit },
+): Promise<{ text: string; outcome: "written" | "unchanged" | "stale" }> {
   const journal =
     (await adapter.findFolder(root, JOURNAL_DIR)) ??
     (await adapter.makeFolder(root, JOURNAL_DIR));
@@ -70,26 +74,37 @@ export async function appendEntry(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const uri = await findNote(adapter, folder, fileName);
     if (uri == null) {
-      const created = await createNote(
-        adapter,
-        folder,
-        fileName,
-        planAppend("", block).text,
-      );
+      if (edit.kind !== "append" || base !== "") {
+        // The note this edit names is gone, so there is nothing to edit.
+        throw new NoteChangedError(dailyPath(day));
+      }
+      const plan = planEdit("", edit);
+      if (plan.outcome !== "written") {
+        return plan;
+      }
+      const created = await createNote(adapter, folder, fileName, plan.text);
       if (created.fileName === fileName) {
-        return { text: created.text, appended: true };
+        return { text: created.text, outcome: "written" };
       }
       // The provider renamed ours to "x (1).md", so the real note exists
-      // now. Drop ours and append to the one that won.
+      // now. Drop ours and save into the one that won.
       await adapter.remove(created.uri);
       continue;
     }
     const text = await adapter.read(uri);
-    const plan = planAppend(text, block, { retry });
-    if (plan.appended) {
-      await writeNoteIfUnchanged(adapter, uri, text, plan.text);
+    if (text !== base && !(base === "" && edit.kind === "append")) {
+      // The page this edit was planned on is not the page on disk. An
+      // append planned on a missing note still lands on the one another
+      // writer made in the meantime, as it did before the page had
+      // lines to edit.
+      throw new NoteChangedError(uri);
     }
-    return plan;
+    const plan = planEdit(text, edit);
+    if (plan.outcome !== "written") {
+      return plan;
+    }
+    await writeNoteIfUnchanged(adapter, uri, text, plan.text);
+    return { text: plan.text, outcome: "written" };
   }
   throw new Error(`${dailyPath(day)} could not be found or created`);
 }

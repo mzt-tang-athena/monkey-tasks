@@ -1,0 +1,176 @@
+import * as React from "react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseDailyNote, timeLine } from "@/lib/journal/format";
+import { journalKey } from "@/stores/journal/query";
+import { useJournalWriting } from "./use-journal-writing";
+
+const spy = vi.hoisted(() => ({
+  save: vi.fn<(vars: unknown) => Promise<void>>(),
+  root: "memory://vault",
+}));
+
+vi.mock("@/lib/vault/vault-provider", () => ({
+  useVault: () => ({ adapter: {}, root: spy.root, booted: true }),
+}));
+
+vi.mock("@/stores/journal/mutations/use-save-journal", () => ({
+  useSaveJournal: () => spy.save,
+}));
+
+const day = "2026-10-26";
+const now = () => timeLine(new Date());
+const note = "8:05\n- Woke up early\n- Coffee\n";
+
+function setup(text = note) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const key = journalKey(spy.root, day);
+  client.setQueryData(key, text);
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const view = renderHook(() => useJournalWriting(day), { wrapper });
+  const read = () => client.getQueryData<string>(key);
+  return { client, key, read, ...view };
+}
+
+beforeEach(() => {
+  spy.save.mockReset();
+  spy.save.mockResolvedValue(undefined);
+});
+
+describe("useJournalWriting", () => {
+  it("puts a new line in the cache and saves it", async () => {
+    const { result, read } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("one"));
+    expect(result.current.editor?.target).toEqual({ kind: "new", time: now() });
+    await act(async () => {
+      result.current.save("one");
+    });
+
+    expect(spy.save).toHaveBeenCalledTimes(1);
+    const vars = spy.save.mock.calls[0][0] as {
+      base: string;
+      next: string;
+      edit: { kind: string };
+    };
+    expect(vars.base).toBe(note);
+    expect(vars.next).toBe(`${note}\n${now()}\n- one\n`);
+    expect(vars.edit.kind).toBe("append");
+    expect(read()).toBe(`${note}\n${now()}\n- one\n`);
+    expect(result.current.editor?.target).toEqual({
+      kind: "block",
+      ordinal: 1,
+      time: now(),
+    });
+  });
+
+  it("writes nothing for a tap that typed nothing", async () => {
+    const { result } = setup();
+    act(() => result.current.start());
+    act(() => result.current.close());
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(result.current.editor).toBeNull();
+  });
+
+  it("saves an old block and retargets its own edit", async () => {
+    const { result, read } = setup();
+    const block = parseDailyNote(note)[0];
+    act(() => result.current.edit(block, 0, 1));
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
+    expect(result.current.caret).toBe("Woke up early\nCoffee".length);
+
+    act(() => result.current.setText("Woke up early\nCoffee\nRead"));
+    await act(async () => {
+      result.current.save("Woke up early\nCoffee\nRead");
+    });
+    expect(read()).toBe("8:05\n- Woke up early\n- Coffee\n- Read\n");
+  });
+
+  it("keeps the text and the field when a save fails", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    expect(result.current.toast?.message).toContain("Couldn't save the line.");
+    expect(result.current.editor?.text).toBe("kept");
+    // The cache holds the planned line until the write settles, and the
+    // write's own rollback lives in the save hook.
+    expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
+    client.setQueryData(key, note);
+
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+    expect(spy.save).toHaveBeenCalledTimes(2);
+    expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
+  });
+
+  it("keeps a line Obsidian wrote when the session saves twice", async () => {
+    const outside = "8:05\n- Woke up early\n- Wrote this in Obsidian\n";
+    const { result, read, client, key } = setup("8:05\n- Woke up early\n");
+    const block = parseDailyNote("8:05\n- Woke up early\n")[0];
+    act(() => result.current.edit(block, 0, 0));
+    act(() => result.current.setText("Woke up early\nCoffee"));
+
+    // The note gained a line before the save landed.
+    client.setQueryData(key, outside);
+    await act(async () => {
+      result.current.save("Woke up early\nCoffee");
+    });
+    expect(read()).toBe(
+      "8:05\n- Woke up early\n- Coffee\n- Wrote this in Obsidian\n",
+    );
+    // The field shows the line the note holds, so the next save of the
+    // same text cannot read it as deleted.
+    expect(result.current.editor?.text).toBe(
+      "Woke up early\nCoffee\nWrote this in Obsidian",
+    );
+
+    await act(async () => {
+      result.current.save(result.current.editor?.text ?? "");
+    });
+    expect(read()).toBe(
+      "8:05\n- Woke up early\n- Coffee\n- Wrote this in Obsidian\n",
+    );
+    expect(spy.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the failure once a later save lands", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+
+    // Return again: the retry lands, so the failure is no longer true.
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).toBeNull());
+  });
+
+  it("does not close a field whose save failed", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.close();
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    expect(result.current.editor?.text).toBe("kept");
+  });
+});
