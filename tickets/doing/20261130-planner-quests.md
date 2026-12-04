@@ -2,7 +2,7 @@
 title: Quests in the planner, Today and Settings
 created: 2026-11-30
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261130-app-reads-work-kinds, 20261130-vault-moves-to-dock]
 ---
