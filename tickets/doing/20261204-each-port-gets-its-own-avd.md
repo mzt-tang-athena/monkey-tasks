@@ -2,7 +2,7 @@
 title: Each emulator port gets its own AVD by default
 created: 2026-12-04
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: []
 ---
