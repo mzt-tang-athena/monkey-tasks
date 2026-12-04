@@ -30,6 +30,7 @@ const spec: VaultMutationSpec<DeletedTask, TaskItem, TaskItem | undefined> = {
           uri: made.uri,
           fileName: made.fileName,
           name: made.fileName.replace(/\.md$/, ""),
+          ...(row.folder == null ? {} : { folder: row.folder }),
         },
         text,
       ) ?? {
