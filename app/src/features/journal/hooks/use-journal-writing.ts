@@ -17,6 +17,7 @@ import {
   settled,
   typed,
   type EditorState,
+  type FoodCheck,
 } from "@/lib/journal/writing";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { deferRead } from "@/lib/vault/read-gate";
@@ -49,6 +50,8 @@ export type JournalWriting = {
   toast: JournalToast | null;
   /** A tap on the blank rules or the bar's Add. */
   start: () => void;
+  /** Add on this tab: a new session with `@` typed, so the list shows. */
+  startMention: () => void;
   /** A tap on an old line: its block opens in place. */
   edit: (block: JournalBlock, ordinal: number, line: number) => void;
   setText: (text: string) => void;
@@ -70,7 +73,10 @@ export type JournalWriting = {
  * again against the note as it is now, so an edit whose first try
  * landed writes nothing twice.
  */
-export function useJournalWriting(day: string): JournalWriting {
+export function useJournalWriting(
+  day: string,
+  isFood: FoodCheck = () => false,
+): JournalWriting {
   const client = useQueryClient();
   const { root } = useVault();
   const key = journalKey(root, day);
@@ -96,7 +102,7 @@ export function useJournalWriting(day: string): JournalWriting {
       const base = cachedNote(client, root, day) ?? "";
       const blocks = parseDailyNote(base);
       const fixed = { ...state, target: nextTarget(blocks, state) };
-      const edit = editOf(fixed, clock, blocks);
+      const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         return null;
       }
@@ -162,7 +168,7 @@ export function useJournalWriting(day: string): JournalWriting {
         },
       );
     },
-    [client, clock, day, key, root, save],
+    [client, clock, day, isFood, key, root, save],
   );
 
   // A retry saves the session as it stands now, not as it stood when
@@ -193,6 +199,20 @@ export function useJournalWriting(day: string): JournalWriting {
     }
     setEditor(openNew(null, nextId()));
     setCaret(null);
+    setSession((count) => count + 1);
+  }, []);
+
+  const startMention = React.useCallback(() => {
+    setToast(null);
+    closing.current = null;
+    // Add starts a new line even while another is open, so the session
+    // in the way saves first, as a tap on another line does.
+    const current = latest.current.editor;
+    if (current != null) {
+      latest.current.write(current);
+    }
+    setEditor({ ...openNew(null, nextId()), text: "@" });
+    setCaret(1);
     setSession((count) => count + 1);
   }, []);
 
@@ -272,6 +292,7 @@ export function useJournalWriting(day: string): JournalWriting {
     clock,
     toast,
     start,
+    startMention,
     edit,
     setText,
     save: saveText,

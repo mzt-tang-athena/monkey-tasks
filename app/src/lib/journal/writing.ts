@@ -1,11 +1,18 @@
 import {
   bulletsOf,
+  hasFoodTag,
+  linksIn,
   parseDailyNote,
   sameLines,
   type EditTarget,
   type JournalBlock,
   type JournalEdit,
 } from "./format";
+
+/** Whether a link's name points at a food reference. */
+export type FoodCheck = (name: string) => boolean;
+
+const NEVER_FOOD: FoodCheck = () => false;
 
 /**
  * One writing session on the page (ADR 20261127-journal-tap-to-write).
@@ -71,6 +78,16 @@ export function lineAt(text: string, caret: number): number {
   return text.slice(0, Math.max(0, caret)).split("\n").length - 1;
 }
 
+/**
+ * Whether the field holds typing, as opposed to nothing or the bare `@`
+ * that Add types. The `@` waits for a letter, so it never fixes the
+ * time and a session that holds only it writes nothing.
+ */
+export function hasTypedText(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed !== "" && trimmed !== "@";
+}
+
 /** The first keystroke fixes a new block's time. */
 export function typed(
   state: EditorState,
@@ -80,11 +97,36 @@ export function typed(
   if (
     state.target.kind === "new" &&
     state.target.time == null &&
-    text.trim() !== ""
+    hasTypedText(text)
   ) {
     return { ...state, text, target: { kind: "new", time: clock } };
   }
   return { ...state, text };
+}
+
+/**
+ * A line with `#food` when it links a food reference and lacks the tag.
+ * The tag goes on at save time, so a line the operator writes without
+ * it still counts in Obsidian's search. A line with no food link keeps
+ * its bytes, and a line that already carries the tag is left alone.
+ */
+export function withFoodTag(
+  line: string,
+  isFood: FoodCheck = NEVER_FOOD,
+): string {
+  const trimmed = line.replace(/\s+$/, "");
+  if (trimmed === "" || hasFoodTag(trimmed)) {
+    return line;
+  }
+  if (!linksIn(trimmed).some((link) => isFood(link.name))) {
+    return line;
+  }
+  return `${trimmed} #food${line.slice(trimmed.length)}`;
+}
+
+/** The bare `@` Add typed on a line of its own is no line at all. */
+function withoutIdleMention(line: string): string {
+  return line.trim() === "@" ? "" : line;
 }
 
 /**
@@ -97,8 +139,11 @@ export function editOf(
   state: EditorState,
   clock: string,
   blocks: JournalBlock[],
+  isFood: FoodCheck = NEVER_FOOD,
 ): JournalEdit | null {
-  const lines = state.text.split("\n");
+  const tagged = state.text.split("\n").map((line) => withFoodTag(line, isFood));
+  const lines =
+    state.target.kind === "new" ? tagged.map(withoutIdleMention) : tagged;
   const bullets = bulletsOf(lines);
   if (state.target.kind === "new") {
     if (bullets.length === 0) {

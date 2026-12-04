@@ -16,6 +16,7 @@ function note(
     ingredients,
     categories,
     types,
+    food: types.includes("recipes"),
   };
 }
 
@@ -61,8 +62,13 @@ describe("searchReferences", () => {
     );
   });
 
-  it("answers an empty query with nothing", () => {
-    expect(searchReferences(notes, "   ")).toEqual([]);
+  it("lists the folder in name order for an empty query", () => {
+    expect(searchReferences(notes, "   ").map((hit) => hit.name)).toEqual([
+      "chinese-steamed-eggs",
+      "Circe",
+      "miso-soup",
+      "oatmeal",
+    ]);
   });
 
   it("reads a run of letters in order", () => {

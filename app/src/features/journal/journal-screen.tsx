@@ -21,6 +21,7 @@ import { VaultPrompt } from "@/components/ui/vault-prompt";
 import { useToday } from "@/hooks/use-today";
 import { journalPage } from "@/lib/journal/format";
 import { useVault } from "@/lib/vault/vault-provider";
+import { useReferenceNotes } from "@/stores/references/use-references";
 import {
   useGrantFolder,
   useJournalNote,
@@ -62,7 +63,21 @@ export default function JournalScreen() {
   const refresh = useRefreshJournal(day);
   const grantFolder = useGrantFolder(day);
   const { root, booted } = useVault();
-  const writing = useJournalWriting(day);
+  const references = useReferenceNotes();
+  const foodNames = React.useMemo(
+    () =>
+      new Set(
+        (references.notes ?? [])
+          .filter((note) => note.food)
+          .map((note) => note.name.toLowerCase()),
+      ),
+    [references.notes],
+  );
+  const isFood = React.useCallback(
+    (name: string) => foodNames.has(name.trim().toLowerCase()),
+    [foodNames],
+  );
+  const writing = useJournalWriting(day, isFood);
   const bar = useBarSpace();
   const focused = useIsFocused();
   const keyboard = useKeyboardState((state) => state.height);
@@ -214,6 +229,7 @@ export default function JournalScreen() {
               session={writing.session}
               caret={writing.caret}
               clock={writing.clock}
+              references={references.notes}
               onStart={writing.start}
               onEdit={writing.edit}
               onText={writing.setText}
@@ -226,7 +242,7 @@ export default function JournalScreen() {
         </MotionScrollView>
       </View>
       <BottomBar
-        action={<AddButton label="add entry" onPress={writing.start} />}
+        action={<AddButton label="add entry" onPress={writing.startMention} />}
       />
       {writing.toast != null ? (
         <Toast

@@ -14,4 +14,10 @@ export type ReferenceNote = {
   categories: string[];
   /** Frontmatter types, with a wikilink's alias in words. */
   types: string[];
+  /**
+   * True when the note is a food: its `types` holds `[[recipes]]`, or it
+   * has a `food types` field, even an empty one (ADR 20261127, amended
+   * 2026-12-03).
+   */
+  food: boolean;
 };

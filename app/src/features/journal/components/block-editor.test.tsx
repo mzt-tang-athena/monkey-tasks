@@ -1,6 +1,7 @@
 import * as React from "react";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { ReferenceNote } from "@/types/reference";
 
 /**
  * The field is a native input, and the caret it is told to show is the
@@ -86,6 +87,86 @@ describe("BlockEditor", () => {
     );
     rerender(<BlockEditor {...props} text={"up\ncoffee\nwrote this"} />);
     expect(lastPlaced()).toEqual({ start: 9, end: 9 });
+  });
+
+  it("lists references for @ and writes a pick in place", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    render(
+      <BlockEditor
+        {...props}
+        text="@"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    expect(onChangeText).toHaveBeenCalledWith("[[oatmeal]]");
+  });
+
+  it("filters the list and hides it when nothing matches", () => {
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+      {
+        name: "chinese-steamed-eggs",
+        uri: "memory://vault/References/chinese-steamed-eggs.md",
+        text: "",
+        body: "",
+        ingredients: ["eggs"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text="@oat"
+        session={1}
+        references={notes}
+        onChangeText={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "insert reference oatmeal" })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "insert reference chinese-steamed-eggs",
+      }),
+    ).toBeNull();
+
+    rerender(
+      <BlockEditor
+        {...props}
+        text="@zzz"
+        session={1}
+        references={notes}
+        onChangeText={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^insert reference/ })).toBeNull();
   });
 
   it("leaves the caret to the input while the operator types", () => {

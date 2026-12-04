@@ -6,6 +6,7 @@ import type { EditorState } from "@/lib/journal/writing";
 import { blockAt } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import type { ReferenceNote } from "@/types/reference";
 import { BlockEditor } from "./block-editor";
 import { EntryRow } from "./entry-row";
 import { PaperRules } from "./paper-rules";
@@ -26,6 +27,7 @@ export function JournalPaper({
   session,
   caret,
   clock,
+  references,
   onStart,
   onEdit,
   onText,
@@ -42,6 +44,8 @@ export function JournalPaper({
   caret: number | null;
   /** The live clock, for a new block's rail. */
   clock: string;
+  /** The References folder's notes, for the `@` list. */
+  references: ReferenceNote[] | null;
   onStart: () => void;
   onEdit: (block: JournalBlock, ordinal: number, line: number) => void;
   onText: (text: string) => void;
@@ -66,6 +70,7 @@ export function JournalPaper({
         caret={caret}
         session={session}
         label="journal line"
+        references={references}
         onChangeText={onText}
         onReturn={onReturn}
         onBlur={onBlur}

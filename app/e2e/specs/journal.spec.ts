@@ -127,6 +127,80 @@ test("a tap with no typing writes nothing", async ({ page }) => {
   expect(await noteText(page, journalPath)).toBe(before);
 });
 
+test("@oat lists the reference, and a pick writes it with #food", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const before = (await noteText(page, journalPath)) as string;
+
+  await page.getByRole("button", { name: "add entry" }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toHaveValue("@");
+  // Add opens the bare list, so the operator sees the folder at once.
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+
+  await field.pressSequentially("oat");
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "insert reference chinese-steamed-eggs" }),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "insert reference oatmeal" }).click();
+  await expect(field).toHaveValue("[[oatmeal]]");
+  await expect(field).toBeFocused();
+  await field.pressSequentially(" with milk");
+  await field.press("Enter");
+  await leave(page);
+
+  const after = (await noteText(page, journalPath)) as string;
+  expect(after).toContain("- [[oatmeal]] with milk #food");
+  expect(changedLines(before, after).length).toBeGreaterThan(0);
+});
+
+test("a bare @ lists the references in name order", async ({ page }) => {
+  await openJournal(page);
+  await page.getByRole("button", { name: "add entry" }).click();
+  const rows = page.getByTestId(/^journal-reference:/);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("chinese-steamed-eggs");
+  await expect(rows.nth(1)).toContainText("oatmeal");
+  await leave(page);
+});
+
+test("a line with no food link saves with no tag", async ({ page }) => {
+  await openJournal(page);
+  const field = await tapPage(page);
+  await field.pressSequentially("Walked to the river");
+  await field.press("Enter");
+  await leave(page);
+
+  const after = (await noteText(page, journalPath)) as string;
+  const line = after
+    .split("\n")
+    .find((text) => text.includes("Walked to the river"));
+  expect(line).toBe("- Walked to the river");
+  expect(line).not.toContain("#food");
+});
+
+test("Add with nothing typed writes nothing", async ({ page }) => {
+  await openJournal(page);
+  const before = await noteText(page, journalPath);
+
+  await page.getByRole("button", { name: "add entry" }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toHaveValue("@");
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+  await leave(page);
+
+  expect(await noteText(page, journalPath)).toBe(before);
+});
+
 test("a tap on an old line edits it where it sits", async ({ page }) => {
   await openJournal(page);
   const before = (await noteText(page, journalPath)) as string;

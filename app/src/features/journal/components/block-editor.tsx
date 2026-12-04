@@ -7,9 +7,16 @@ import {
   View,
   type TextStyle,
 } from "react-native";
+import { Pressable } from "@/components/ui/pressable";
+import { mentionAt, insertMention } from "@/lib/journal/mention";
 import { caretAfter } from "@/lib/journal/writing";
-import { journal, spacing, type, type Palette } from "@/theme/tokens";
+import { searchReferences } from "@/lib/references/search";
+import { journal, radius, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import type { ReferenceNote } from "@/types/reference";
+
+/** The list shows five notes at most, as the ADR says. */
+const SUGGESTIONS = 5;
 
 // The browser's focus ring is suppressed on web so no UA ring appears
 // inside the page, as the capture input does it.
@@ -42,6 +49,7 @@ export function BlockEditor({
   caret,
   session,
   label,
+  references = null,
   onChangeText,
   onReturn,
   onFocus,
@@ -57,6 +65,8 @@ export function BlockEditor({
   /** Bumped when the session opens, so the field takes focus again. */
   session: number;
   label: string;
+  /** The References folder's notes, or null while the first read runs. */
+  references?: ReferenceNote[] | null;
   onChangeText: (text: string) => void;
   /** Return: the text just typed, so the save sees it in the same frame. */
   onReturn: (text: string) => void;
@@ -72,8 +82,10 @@ export function BlockEditor({
     () => caret ?? text.length,
   );
   // The caret the native input last reported. A ref, so tracking it
-  // never re-renders the field.
+  // never re-renders the field. `caretNow` is the same place in state,
+  // because the `@` list opens and filters on where the caret sits.
   const at = React.useRef(caret ?? text.length);
+  const [caretNow, setCaretNow] = React.useState(caret ?? text.length);
   const typed = React.useRef(text);
   // A save can replace the field's text, as when a merge shows a line
   // another app wrote. The next keystroke compares against that text,
@@ -83,7 +95,10 @@ export function BlockEditor({
     if (typed.current === text) {
       return;
     }
-    setPlaced(caretAfter(typed.current, text, at.current));
+    const next = caretAfter(typed.current, text, at.current);
+    setPlaced(next);
+    at.current = next;
+    setCaretNow(next);
     typed.current = text;
   }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
@@ -96,9 +111,36 @@ export function BlockEditor({
     }
     opened.current = session;
     at.current = caret ?? text.length;
+    setCaretNow(at.current);
     setPlaced(at.current);
     input.current?.focus();
   }, [session, caret, text]);
+
+  // A press on the list must not take focus from the field, or the
+  // session ends before the pick lands. On the web the list swallows
+  // the press's default focus move; on a phone the field takes focus
+  // back after the pick.
+  const pressedAt = React.useRef(0);
+  const list = React.useRef<React.ComponentRef<typeof View>>(null);
+  const mention = mentionAt(text, caretNow);
+  const open = mention != null;
+  React.useEffect(() => {
+    if (Platform.OS !== "web" || !open) {
+      return;
+    }
+    const node = list.current as unknown as HTMLElement | null;
+    if (node == null) {
+      return;
+    }
+    const stop = (event: MouseEvent) => event.preventDefault();
+    node.addEventListener("mousedown", stop);
+    return () => node.removeEventListener("mousedown", stop);
+  }, [open]);
+
+  const rows =
+    mention == null || references == null
+      ? []
+      : searchReferences(references, mention.query).slice(0, SUGGESTIONS);
 
   const change = (next: string) => {
     const before = typed.current;
@@ -107,6 +149,19 @@ export function BlockEditor({
     if (next.split("\n").length > before.split("\n").length) {
       onReturn(next);
     }
+  };
+
+  const pick = (name: string) => {
+    if (mention == null) {
+      return;
+    }
+    const next = insertMention(text, mention, name);
+    typed.current = next.text;
+    at.current = next.caret;
+    setCaretNow(next.caret);
+    setPlaced(next.caret);
+    onChangeText(next.text);
+    input.current?.focus();
   };
 
   return (
@@ -128,17 +183,48 @@ export function BlockEditor({
           }
           onSelectionChange={(event) => {
             at.current = event.nativeEvent.selection.start;
+            setCaretNow(at.current);
             // The native applied the place, so it owns the caret again.
             setPlaced((current) => (current == null ? current : null));
           }}
           onFocus={onFocus}
-          onBlur={onBlur}
+          onBlur={() => {
+            // A press on the list blurs the field a moment before the
+            // pick lands. The pick focuses it again, so this blur is not
+            // the operator leaving the page.
+            if (Date.now() - pressedAt.current < 750) {
+              return;
+            }
+            onBlur?.();
+          }}
           selectionColor={colors.accent}
           cursorColor={colors.accent}
           accessibilityLabel={label}
           textAlignVertical="top"
           style={[styles.input, autoSizedInput, noFocusOutline]}
         />
+        {mention != null && rows.length > 0 ? (
+          <View ref={list} style={styles.suggestions}>
+            {rows.map((note) => (
+              <Pressable
+                key={note.name}
+                testID={`journal-reference:${note.name}`}
+                style={({ pressed }) => [
+                  styles.suggestion,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`insert reference ${note.name}`}
+                onPressIn={() => {
+                  pressedAt.current = Date.now();
+                }}
+                onPress={() => pick(note.name)}
+              >
+                <Text style={styles.suggestionName}>{note.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -170,6 +256,7 @@ const makeStyles = (colors: Palette) => ({
     },
     line: {
       flex: 1,
+      gap: spacing.xs,
     },
     // The field sits on the rules with no padding, so a wrapped line
     // lands on the next rule as the drawn text does.
@@ -179,6 +266,28 @@ const makeStyles = (colors: Palette) => ({
       minHeight: journal.line,
       color: colors.ink,
       padding: 0,
+    },
+    // The list sits under the line being typed, in the text column, so
+    // the keyboard has room for it above itself.
+    suggestions: {
+      borderRadius: radius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.hairline,
+      backgroundColor: colors.surface,
+      overflow: "hidden",
+    },
+    suggestion: {
+      minHeight: 44,
+      justifyContent: "center",
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.xs,
+    },
+    pressed: {
+      backgroundColor: colors.pressed,
+    },
+    suggestionName: {
+      ...type.body,
+      color: colors.ink,
     },
   }),
 });

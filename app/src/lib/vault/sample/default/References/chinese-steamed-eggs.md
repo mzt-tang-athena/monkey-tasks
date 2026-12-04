@@ -1,5 +1,5 @@
 ---
-kind: "[[foods]]"
+kind: "[[references]]"
 ingredients:
   - eggs
   - soy-sauce

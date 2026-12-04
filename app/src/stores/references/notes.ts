@@ -1,5 +1,5 @@
 import { parseFrontmatter } from "@monkey-tasks/schemas";
-import { linkWords } from "@/lib/references/links";
+import { linkTarget, linkWords } from "@/lib/references/links";
 import type { VaultAdapter } from "@/lib/vault/adapter";
 import type { ReferenceNote } from "@/types/reference";
 
@@ -23,6 +23,20 @@ export function referenceOf(
   text: string,
 ): ReferenceNote {
   const note = parseFrontmatter(fileName, text);
+  const types = words(note.values.types);
+  // The parser keeps an empty property as null, so the key's presence is
+  // what marks a `food types` field, not its value (ADR 20261127,
+  // amended 2026-12-03).
+  const foodTypes = Object.prototype.hasOwnProperty.call(
+    note.values,
+    "food types",
+  );
+  const typeValues = note.values.types == null
+    ? []
+    : Array.isArray(note.values.types)
+      ? note.values.types
+      : [note.values.types];
+  const recipe = typeValues.some((type) => linkTarget(type) === "recipes");
   return {
     name: note.title,
     uri,
@@ -30,7 +44,8 @@ export function referenceOf(
     body: note.body,
     ingredients: words(note.values.ingredients),
     categories: words(note.values.categories),
-    types: words(note.values.types),
+    types,
+    food: foodTypes || recipe,
   };
 }
 

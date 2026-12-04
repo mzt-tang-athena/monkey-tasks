@@ -23,7 +23,7 @@ const day = "2026-10-26";
 const now = () => timeLine(new Date());
 const note = "8:05\n- Woke up early\n- Coffee\n";
 
-function setup(text = note) {
+function setup(text = note, isFood: (name: string) => boolean = () => false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -32,7 +32,7 @@ function setup(text = note) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const view = renderHook(() => useJournalWriting(day), { wrapper });
+  const view = renderHook(() => useJournalWriting(day, isFood), { wrapper });
   const read = () => client.getQueryData<string>(key);
   return { client, key, read, ...view };
 }
@@ -67,6 +67,40 @@ describe("useJournalWriting", () => {
       ordinal: 1,
       time: now(),
     });
+  });
+
+  it("opens Add with @, keeps the clock live and writes nothing", async () => {
+    const { result, read } = setup();
+    act(() => result.current.startMention());
+    expect(result.current.editor?.text).toBe("@");
+    expect(result.current.editor?.target).toEqual({ kind: "new", time: null });
+    expect(result.current.caret).toBe(1);
+
+    act(() => result.current.close());
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(read()).toBe(note);
+    expect(result.current.editor).toBeNull();
+  });
+
+  it("fixes the time on the first letter after Add's @", () => {
+    const { result } = setup();
+    act(() => result.current.startMention());
+    act(() => result.current.setText("@"));
+    expect(result.current.editor?.target).toEqual({ kind: "new", time: null });
+    act(() => result.current.setText("@o"));
+    expect(result.current.editor?.target).toEqual({ kind: "new", time: now() });
+  });
+
+  it("tags a line that links a food reference on save", async () => {
+    const isFood = (name: string) => name === "oatmeal";
+    const { result, read } = setup(note, isFood);
+    act(() => result.current.startMention());
+    act(() => result.current.setText("[[oatmeal]] with milk"));
+    await act(async () => {
+      result.current.save("[[oatmeal]] with milk");
+    });
+
+    expect(read()).toContain("- [[oatmeal]] with milk #food");
   });
 
   it("writes nothing for a tap that typed nothing", async () => {
