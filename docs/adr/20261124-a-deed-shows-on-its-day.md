@@ -63,3 +63,25 @@ and the app reads the kind instead of guessing from `status`.
 - "Didn't do" on a plain task still drops it. The note becomes a
   dropped deed, because only a deed may carry a status. It leaves the
   lists and shows under Dropped on the board, as before.
+
+## Amendment 2026-12-04: a 1.4 deed still reads as a deed
+
+The 1.4 app wrote `kind: "[[tasks]]"` onto every deed it ticked or
+edited, and kept the status. The new schema calls that note invalid, so
+the read dropped it and the deed left the Board. The operator's phone
+runs 1.4.1, so a deed touched before 1.5 can carry that shape.
+
+- A note in `Deeds/` with the task kind and a status is a deed. It
+  shows on the Board as before.
+- Its next app write puts `kind: "[[deeds]]"` back and changes no other
+  line. A reminder button writes it the same way.
+- A deed with a status but no `created` date keeps its row, and
+  shows in Needs repair.
+- A quest with no `due`, or a series with one, does the same.
+- Only a note in `Deeds/` with no status at all is a reference note.
+  The read still drops it before any surface.
+- The heal goes when no 1.4 install remains. A vault check that finds
+  no deed with the task kind and a status says when.
+- An untick returns a deed to Active, not Backlog. The Decision above
+  still says Backlog, and ADR `20261126-untick-returns-active` replaced
+  that line.

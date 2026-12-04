@@ -39,6 +39,9 @@ to ADR `20261124-a-deed-shows-on-its-day` if its rules change.
 
 The app reads every work note with `workFrontmatter` and one row in
 `app/src/lib/work-rules.ts` decides what to do with its kind. Tasks
-and deeds keep their rows. A quest or series parses, and the read
-drops it before it becomes a row. A deed keeps `kind: "[[deeds]]"` on write.
+and deeds keep their rows. A valid quest or series parses, and the read
+drops it before it becomes a row. A work note that fails its schema
+keeps a repair row. A deed keeps `kind: "[[deeds]]"` on write.
+One the 1.4 app rewrote to the task kind reads as a deed, and heals
+on its next write.
 The emulator before/after frames and the web suite are in the PR.
