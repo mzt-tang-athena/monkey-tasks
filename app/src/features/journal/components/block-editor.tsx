@@ -8,7 +8,7 @@ import {
   type TextStyle,
 } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
-import { mentionAt, insertMention } from "@/lib/journal/mention";
+import { insertMention, mentionAt } from "@/lib/journal/mention";
 import { caretAfter } from "@/lib/journal/writing";
 import { searchReferences } from "@/lib/references/search";
 import { journal, radius, spacing, type, type Palette } from "@/theme/tokens";
@@ -17,6 +17,8 @@ import type { ReferenceNote } from "@/types/reference";
 
 /** The list shows five notes at most, as the ADR says. */
 const SUGGESTIONS = 5;
+/** A press on the list blurs the field just before the pick lands. */
+const PICK_BLUR_MS = 750;
 
 // The browser's focus ring is suppressed on web so no UA ring appears
 // inside the page, as the capture input does it.
@@ -81,9 +83,9 @@ export function BlockEditor({
   const [placed, setPlaced] = React.useState<number | null>(
     () => caret ?? text.length,
   );
-  // The caret the native input last reported. A ref, so tracking it
-  // never re-renders the field. `caretNow` is the same place in state,
-  // because the `@` list opens and filters on where the caret sits.
+  // The caret the native input last reported, as a ref for the saves
+  // that need it and in state for the `@` list, which opens and filters
+  // on where the caret sits.
   const at = React.useRef(caret ?? text.length);
   const [caretNow, setCaretNow] = React.useState(caret ?? text.length);
   const typed = React.useRef(text);
@@ -192,7 +194,7 @@ export function BlockEditor({
             // A press on the list blurs the field a moment before the
             // pick lands. The pick focuses it again, so this blur is not
             // the operator leaving the page.
-            if (Date.now() - pressedAt.current < 750) {
+            if (Date.now() - pressedAt.current < PICK_BLUR_MS) {
               return;
             }
             onBlur?.();

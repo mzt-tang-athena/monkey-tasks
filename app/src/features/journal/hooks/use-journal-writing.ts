@@ -31,6 +31,9 @@ import { useClock } from "./use-clock";
     one waits this long, so one session is saved once. */
 const CLOSE_GUARD_MS = 400;
 
+/** A page with no reference list tags nothing. */
+const NO_FOOD: FoodCheck = () => false;
+
 export type JournalToast = {
   message: string;
   retry: () => void;
@@ -75,7 +78,7 @@ export type JournalWriting = {
  */
 export function useJournalWriting(
   day: string,
-  isFood: FoodCheck = () => false,
+  isFood: FoodCheck = NO_FOOD,
 ): JournalWriting {
   const client = useQueryClient();
   const { root } = useVault();
