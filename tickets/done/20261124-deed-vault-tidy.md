@@ -71,7 +71,11 @@ Every touched note got the tag `todo-check-deeds`, to check later.
   change, the checkpoint restores and the tag.
 - 38 notes carry `todo-check-deeds`. The template and base do not.
 - J3: `fix-cold-in-room` loses `do this after` like the other six
-  links. It does not become `blocked by`. The board holds its order.
+  links. It does not become `blocked by`. Its place on the board is
+  yours to set by a drag.
+- Review follow-up, 2026-12-04: the tag `art and drawing` became
+  `art-and-drawing`, since a tag can't hold spaces. Four deeds lost
+  a doubled blank line where the embed went.
 - J15: `#learning` on `complete-doodle-warriors-course` became the
   tag `learning`.
 - J9: no recurring checklist exists, so nothing moved. That
