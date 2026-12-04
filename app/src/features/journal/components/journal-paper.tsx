@@ -103,7 +103,7 @@ export function JournalPaper({
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
     >
       <PaperRules height={height} />
-      <View pointerEvents="none" style={styles.gutter} />
+      <View pointerEvents="none" style={styles.hairline} />
       {items}
       <Pressable
         style={styles.blank}
@@ -111,9 +111,13 @@ export function JournalPaper({
         accessibilityRole="button"
         accessibilityLabel="Tap to write"
       >
-        {editor == null ? (
-          <Text style={styles.hint}>Tap to write</Text>
-        ) : null}
+        <View style={styles.rail} />
+        <View style={styles.gutter} />
+        <View style={styles.line}>
+          {editor == null ? (
+            <Text style={styles.hint}>Tap to write</Text>
+          ) : null}
+        </View>
       </Pressable>
     </View>
   );
@@ -165,7 +169,7 @@ const makeStyles = (colors: Palette) => ({
       flexGrow: 1,
       gap: journal.line,
     },
-    gutter: {
+    hairline: {
       position: "absolute",
       top: 0,
       bottom: 0,
@@ -174,9 +178,24 @@ const makeStyles = (colors: Palette) => ({
       backgroundColor: colors.accentSoft,
     },
     // The blank rules under the last block are the page's tap target.
+    // The hint sits in the same three columns as a row, so it starts
+    // with the text and never crosses the margin's hairline.
     blank: {
       flexGrow: 1,
       minHeight: journal.line * 2,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.s,
+    },
+    // The margin's room in a row: the same hairline, in flow.
+    gutter: {
+      width: StyleSheet.hairlineWidth,
+    },
+    rail: {
+      width: journal.rail,
+    },
+    line: {
+      flex: 1,
     },
     hint: {
       ...type.body,

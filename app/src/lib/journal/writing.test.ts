@@ -167,6 +167,27 @@ describe("settled", () => {
     );
     expect(state.base).toEqual(["up", "coffee", "tea"]);
   });
+
+  it("shows a line another app wrote, so a second save keeps it", () => {
+    const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\ncoffee" },
+      outside,
+    );
+    expect(state.text).toBe("up\ncoffee\nwrote this in Obsidian");
+    expect(state.base).toEqual(["up", "coffee", "wrote this in Obsidian"]);
+  });
+
+  it("leaves the field alone when the operator typed on", () => {
+    const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\ncoffee\nmore" },
+      outside,
+      ["up", "coffee"],
+    );
+    expect(state.text).toBe("up\ncoffee\nmore");
+    expect(state.base).toEqual(["up", "coffee"]);
+  });
 });
 
 describe("blockAt", () => {

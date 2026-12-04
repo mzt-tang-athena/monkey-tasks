@@ -85,6 +85,38 @@ test("a tap, a line and Return write one block above the embed", async ({
   await expect(page.getByText("Made soup")).toBeVisible();
 });
 
+test("the page is the composer: no sheet, no Food chip, no bar clock", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const bar = page.getByTestId("journal-screen").getByTestId("bottom-bar");
+  const rest = await bar.boundingBox();
+  // The hint starts in the text column, as the bullets do, so it never
+  // crosses the margin's hairline.
+  const hint = await page.getByText("Tap to write").boundingBox();
+  const text = await page
+    .getByText("Woke up early, before the alarm")
+    .boundingBox();
+  expect(Math.abs(hint!.x - text!.x)).toBeLessThan(1);
+
+  // The bar's Add starts the page's own line, not a sheet.
+  await page.getByRole("button", { name: "add entry" }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toBeVisible();
+  await field.pressSequentially("typed");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "food entry: off" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "send entry" })).toHaveCount(0);
+  await expect(page.getByPlaceholder("What happened?")).toHaveCount(0);
+  // No sheet clock: the bar stays where it rests.
+  const writing = await bar.boundingBox();
+  expect(Math.abs(writing!.y - rest!.y)).toBeLessThan(1);
+  await expect(bar).toBeVisible();
+  await leave(page);
+});
+
 test("a tap with no typing writes nothing", async ({ page }) => {
   await openJournal(page);
   const before = await noteText(page, journalPath);
@@ -218,9 +250,19 @@ test("a note changed in another app stops the write and keeps the text", async (
   await expect.poll(() => noteText(page, journalPath)).toContain(
     "Plan the weekend hike today",
   );
-  expect(await noteText(page, journalPath)).toBe(
-    outside.replace("- Plan the weekend hike\n", "- Plan the weekend hike today\n"),
+  const landed = outside.replace(
+    "- Plan the weekend hike\n",
+    "- Plan the weekend hike today\n",
   );
+  expect(await noteText(page, journalPath)).toBe(landed);
+
+  // The merged line shows in the field, so the save the keyboard down
+  // makes next cannot read the line Obsidian wrote as deleted.
+  await expect(page.getByLabel("journal line")).toHaveValue(
+    "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian",
+  );
+  await leave(page);
+  expect(await noteText(page, journalPath)).toBe(landed);
 });
 
 test("a reference link opens its note, and a missing one says so", async ({

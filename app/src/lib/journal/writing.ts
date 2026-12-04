@@ -1,6 +1,7 @@
 import {
   bulletsOf,
   parseDailyNote,
+  sameLines,
   type EditTarget,
   type JournalBlock,
   type JournalEdit,
@@ -164,23 +165,65 @@ export function blockAt(
 
 /**
  * The session once the note holds its save: the text lands on the block
- * it went to, and that block's bullets become the base for the next
+ * it went to, and the block's bullets become the base for the next
  * save. Only a save that landed moves the base, because a failed one
  * leaves the note as the session found it.
+ *
+ * A merge can bring in a line another app wrote, and the field takes
+ * those bullets too, so the operator sees the line and the next save
+ * cannot read it as deleted. Text typed after the save stays as it is:
+ * the base is then the session's own bullets, and the next save still
+ * merges the note's lines back in.
  */
-export function settled(state: EditorState, text: string): EditorState {
+export function settled(
+  state: EditorState,
+  text: string,
+  saved: string[] = bulletsOf(state.text.split("\n")),
+): EditorState {
   const blocks = parseDailyNote(text);
   const target = nextTarget(blocks, state);
   const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
+  if (block == null) {
+    return { ...state, target, retry: false };
+  }
+  const bullets = block.entries.map((entry) => entry.text);
+  if (sameLines(bullets, saved)) {
+    return {
+      ...state,
+      target,
+      text: joinBullets(bullets, state.text),
+      base: bullets,
+      retry: false,
+    };
+  }
+  const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
   return {
     ...state,
     target,
-    base:
-      block == null
-        ? state.base
-        : block.entries.map((entry) => entry.text),
+    text: typedOn ? state.text : joinBullets(bullets, state.text),
+    base: typedOn ? saved : bullets,
     retry: false,
   };
 }
 
+/** The field's text for a block's bullets, keeping a blank last line. */
+function joinBullets(bullets: string[], text: string): string {
+  const joined = bullets.join("\n");
+  return text.endsWith("\n") ? `${joined}\n` : joined;
+}
 
+/**
+ * The session after a save failed: its text, and the base a retry plans
+ * from. That base is the block as the failed plan read it, so a merge
+ * that already showed in the field is not merged a second time.
+ */
+export function reverted(state: EditorState, note: string): EditorState {
+  const blocks = parseDailyNote(note);
+  const target = nextTarget(blocks, state);
+  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
+  return {
+    ...state,
+    base: block == null ? state.base : block.entries.map((entry) => entry.text),
+    retry: true,
+  };
+}

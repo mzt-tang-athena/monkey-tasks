@@ -325,6 +325,53 @@ describe("planEdit", () => {
     );
   });
 
+  it("writes nothing when the block already holds the session's lines", () => {
+    const applied =
+      "19:52\n- Went out for dessert with others\n- Plan the weekend hike today\n";
+    const plan = planEdit(applied, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: ["Went out for dessert with others", "Plan the weekend hike today"],
+      from: ["Went out for dessert with others", "Plan the weekend hike"],
+    });
+    expect(plan).toEqual({ text: applied, outcome: "unchanged" });
+  });
+
+  it("adds no duplicate when a retry lands on a write that already applied", () => {
+    const applied =
+      "19:52\n- Went out for dessert with others\n- Plan the weekend hike\n";
+    const plan = planEdit(applied, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: ["Went out for dessert with others", "Plan the weekend hike"],
+      from: ["Went out for dessert with others"],
+    });
+    expect(plan).toEqual({ text: applied, outcome: "unchanged" });
+  });
+
+  it("keeps a dash-prefixed bullet when the session changed nothing", () => {
+    expect(
+      planEdit("9:00\n- - x\n", {
+        kind: "block",
+        ordinal: 0,
+        time: "9:00",
+        lines: ["x"],
+        from: ["- x"],
+      }),
+    ).toEqual({ text: "9:00\n- - x\n", outcome: "unchanged" });
+  });
+
+  it("keeps each kept bullet's own ending in a mixed note", () => {
+    expect(
+      planEdit(
+        "9:00\r\n- one\r\n- two\n- three\r\n",
+        block(0, "9:00", ["one", "new", "two", "three"]),
+      ).text,
+    ).toBe("9:00\r\n- one\r\n- new\r\n- two\n- three\r\n");
+  });
+
   it("never touches the frontmatter or a to-do bullet", () => {
     const plan = planEdit(live, block(0, "8:05", ["Woke up early, before the alarm!"]));
     const before = live.split("\n");

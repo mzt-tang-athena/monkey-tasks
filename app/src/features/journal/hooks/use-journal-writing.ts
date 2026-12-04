@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  bulletsOf,
   parseDailyNote,
   planEdit,
   type JournalBlock,
@@ -12,6 +13,7 @@ import {
   nextTarget,
   openBlock,
   openNew,
+  reverted,
   settled,
   typed,
   type EditorState,
@@ -106,7 +108,7 @@ export function useJournalWriting(day: string): JournalWriting {
         setEditor((current) =>
           current == null || current.id !== fixed.id
             ? current
-            : { ...current, base: fixed.base, retry: true },
+            : reverted(current, base),
         );
         setToast({
           message: failureMessage(new NoteChangedError(day), true),
@@ -119,7 +121,7 @@ export function useJournalWriting(day: string): JournalWriting {
         setEditor((current) =>
           current == null || current.id !== fixed.id
             ? current
-            : settled(current, plan.text),
+            : settled(current, plan.text, bulletsOf(edit.lines)),
         );
         return null;
       }
@@ -129,17 +131,10 @@ export function useJournalWriting(day: string): JournalWriting {
       setEditor((current) =>
         current == null || current.id !== fixed.id
           ? current
-          : settled(current, plan.text),
+          : settled(current, plan.text, bulletsOf(edit.lines)),
       );
       return save({ base, next: plan.text, edit }).then(
-        () => {
-          setEditor((current) =>
-            current == null || current.id !== fixed.id
-              ? current
-              : settled(current, plan.text),
-          );
-          return true;
-        },
+        () => true,
         async (error: unknown) => {
           // The page reads the note again before the retry, so the text
           // lands on the version Obsidian wrote.
@@ -149,7 +144,7 @@ export function useJournalWriting(day: string): JournalWriting {
           setEditor((current) =>
             current == null || current.id !== fixed.id
               ? current
-              : { ...current, base: fixed.base, retry: true },
+              : reverted(current, base),
           );
           setToast({
             message: failureMessage(error, error instanceof NoteChangedError),

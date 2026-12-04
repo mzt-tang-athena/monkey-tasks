@@ -69,6 +69,12 @@ export function BlockEditor({
     return { start: at, end: at };
   });
   const typed = React.useRef(text);
+  // A save can replace the field's text, as when a merge shows a line
+  // another app wrote. The next keystroke compares against that text,
+  // not against what was typed before the save.
+  React.useEffect(() => {
+    typed.current = text;
+  }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
   // the effect below acts only when the session changes.
   const opened = React.useRef(-1);

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Native check on the emulator: the Journal page writes where it sits.
 # A tap opens a line under a live clock, typing fixes the time, Return
-# adds a bullet under it, and the keyboard going down saves the rest. A
-# tap on an old line edits it, and emptying that line deletes it.
+# adds a bullet under it and leaves the keyboard up, and the keyboard
+# going down saves the rest. A tap on an old line edits it, and emptying
+# that line deletes it.
 #
 # The daily note is read after every step, so each write is proved on
 # the device, not on the screen.
@@ -33,6 +34,7 @@ typed() {
   done"
 }
 
+fail=0
 day=$(adb shell date +%F | tr -d '\r')
 note="Journal/Daily/$day.md"
 # Each run writes its own lines, so a note that already holds an earlier
@@ -61,6 +63,23 @@ echo "day: $day"
 
 typed "$line1"
 "$drive" key ENTER >/dev/null
+
+# Return saves the line and the keyboard stays up: the IME is still
+# drawn and the page's field still holds focus, so the next bullet is
+# typed without a tap. Read from the input method and the screen tree,
+# not from a picture.
+"$drive" keyboard up 5 >/dev/null || {
+  echo "fail: the keyboard went down after Return" >&2
+  fail=1
+}
+"$drive" dump "03-return" >/dev/null
+if awk '/content-desc="journal line"/ && /focused="true"/ { found = 1 } END { exit !found }' "$run/03-return.xml"; then
+  echo "03-return: keyboard up, the field still focused"
+else
+  echo "fail: the field lost focus after Return" >&2
+  fail=1
+fi
+
 sleep 0.5
 typed "$line2"
 "$drive" shot "03-typed" >/dev/null
@@ -88,7 +107,9 @@ sleep 1
 # Emptying a line deletes it, and the block keeps its time.
 "$drive" tap "$line3" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the second edit did not raise the keyboard" >&2; exit 1; }
-for ((i = 0; i < 18; i++)); do
+# One DEL per character, so the field is empty when the keys stop and
+# the note is the proof that the whole line went.
+for ((i = 0; i < ${#line3}; i++)); do
   "$drive" key DEL >/dev/null
   sleep 0.1
 done
@@ -100,7 +121,6 @@ sleep 1
 "$drive" note "$note" after-empty >/dev/null
 "$drive" log >/dev/null 2>&1 || true
 
-fail=0
 check() {
   if grep -qF -- "$2" "$run/note-$1.md"; then
     echo "$1: $2"
@@ -123,7 +143,7 @@ check after-first "- $line2"
 check after-edit "- $line3"
 absent after-edit "- $line2"
 check after-empty "- $line1"
-absent after-empty "$line2"
+absent after-empty "- $line3"
 
 # The first block carries the time the session fixed, and the edit and
 # the deletion kept it.

@@ -331,7 +331,8 @@ export function journalPage(day: string, text: string): JournalPage {
   return { day, blocks, food };
 }
 
-function sameLines(a: string[], b: string[]): boolean {
+/** Whether two bullet lists read the same, in the same order. */
+export function sameLines(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((line, index) => line === b[index]);
 }
 
@@ -391,21 +392,30 @@ function diffLines(before: string[], after: string[]): LineOp[] {
   return ops;
 }
 
-/** The file lines a block writes: unchanged bullets keep their bytes. */
+/**
+ * The file lines a block writes, joined: an unchanged bullet keeps its
+ * bytes and its own line ending, and a new one takes the note's.
+ */
 function mergeBullets(
   raw: string[],
+  endings: string[],
   before: string[],
   after: string[],
-): string[] {
-  const merged: string[] = [];
+  eol: string,
+): string {
+  const merged: { line: string; ending: string }[] = [];
   for (const op of diffLines(before, after)) {
     if (op.kind === "keep") {
-      merged.push(raw[op.at]);
+      merged.push({ line: raw[op.at], ending: endings[op.at] });
     } else if (op.kind === "insert") {
-      merged.push(`- ${op.line}`);
+      merged.push({ line: `- ${op.line}`, ending: eol });
     }
   }
-  return merged;
+  return merged
+    .map((entry, index) =>
+      index < merged.length - 1 ? entry.line + entry.ending : entry.line,
+    )
+    .join("");
 }
 
 /**
@@ -507,6 +517,20 @@ export function planEdit(
   if (block == null || block.time !== edit.time) {
     return { text, outcome: "stale" };
   }
+  // The note already holds what this session would write: a retry whose
+  // first try landed, or a save of text the note gained meanwhile.
+  if (sameLines(block.bullets, lines)) {
+    return { text, outcome: "unchanged" };
+  }
+  // A session that changed nothing keeps the block's own bytes, even
+  // where a bullet's text normalizes differently, such as `- - x`.
+  if (
+    edit.from != null &&
+    sameLines(edit.from, block.bullets) &&
+    sameLines(bulletsOf(edit.from), lines)
+  ) {
+    return { text, outcome: "unchanged" };
+  }
   const next =
     edit.from != null && !sameLines(edit.from, block.bullets)
       ? mergeInto(block.bullets, edit.from, lines)
@@ -518,10 +542,15 @@ export function planEdit(
     return { text: removeBlock(text, scan, block), outcome: "written" };
   }
 
-  const raw = block.bullets.map(
-    (_line, index) => text.slice(scan.lines[block.first + 1 + index].start, scan.lines[block.first + 1 + index].end),
-  );
-  const merged = mergeBullets(raw, block.bullets, next);
+  const raw = block.bullets.map((_line, index) => {
+    const line = scan.lines[block.first + 1 + index];
+    return text.slice(line.start, line.end);
+  });
+  const endings = block.bullets.map((_line, index) => {
+    const line = scan.lines[block.first + 1 + index];
+    return text.slice(line.end, line.next);
+  });
+  const merged = mergeBullets(raw, endings, block.bullets, next, scan.eol);
   const timeLine = scan.lines[block.first];
   const startsEmpty = block.bullets.length === 0;
   const from = startsEmpty ? timeLine.next : scan.lines[block.first + 1].start;
@@ -531,8 +560,7 @@ export function planEdit(
   const atEnd = timeLine.next === timeLine.end;
   const lead = startsEmpty && atEnd ? scan.eol : "";
   const tail = startsEmpty && !atEnd ? scan.eol : "";
-  const written =
-    text.slice(0, from) + lead + merged.join(scan.eol) + tail + text.slice(to);
+  const written = text.slice(0, from) + lead + merged + tail + text.slice(to);
   return { text: written, outcome: "written" };
 }
 

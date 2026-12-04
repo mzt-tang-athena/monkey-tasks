@@ -17,6 +17,8 @@ fails a bullet that wraps or runs past 64 characters.
 - Emptying a line deletes it. An empty block loses its time.
 - The app rewrites only the lines you touched.
 - A note changed in Obsidian stops the save and keeps your text.
+- A line written in Obsidian shows and survives the next save.
+- A retry never writes the same line twice.
 - The Journal sheet, the Food chip and the Send button go.
 
 ## 1.4.1 - 2026-11-28

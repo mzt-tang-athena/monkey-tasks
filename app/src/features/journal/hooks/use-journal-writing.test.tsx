@@ -115,6 +115,36 @@ describe("useJournalWriting", () => {
     expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
   });
 
+  it("keeps a line Obsidian wrote when the session saves twice", async () => {
+    const outside = "8:05\n- Woke up early\n- Wrote this in Obsidian\n";
+    const { result, read, client, key } = setup("8:05\n- Woke up early\n");
+    const block = parseDailyNote("8:05\n- Woke up early\n")[0];
+    act(() => result.current.edit(block, 0, 0));
+    act(() => result.current.setText("Woke up early\nCoffee"));
+
+    // The note gained a line before the save landed.
+    client.setQueryData(key, outside);
+    await act(async () => {
+      result.current.save("Woke up early\nCoffee");
+    });
+    expect(read()).toBe(
+      "8:05\n- Woke up early\n- Coffee\n- Wrote this in Obsidian\n",
+    );
+    // The field shows the line the note holds, so the next save of the
+    // same text cannot read it as deleted.
+    expect(result.current.editor?.text).toBe(
+      "Woke up early\nCoffee\nWrote this in Obsidian",
+    );
+
+    await act(async () => {
+      result.current.save(result.current.editor?.text ?? "");
+    });
+    expect(read()).toBe(
+      "8:05\n- Woke up early\n- Coffee\n- Wrote this in Obsidian\n",
+    );
+    expect(spy.save).toHaveBeenCalledTimes(1);
+  });
+
   it("does not close a field whose save failed", async () => {
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     const { result } = setup();
