@@ -145,6 +145,23 @@ describe("useJournalWriting", () => {
     expect(spy.save).toHaveBeenCalledTimes(1);
   });
 
+  it("clears the failure once a later save lands", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+
+    // Return again: the retry lands, so the failure is no longer true.
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).toBeNull());
+  });
+
   it("does not close a field whose save failed", async () => {
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     const { result } = setup();

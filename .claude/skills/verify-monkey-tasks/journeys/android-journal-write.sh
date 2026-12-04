@@ -22,15 +22,16 @@ source "$here/../scripts/android-env.sh"
 # The emulator carries a host keyboard, so the soft IME stays hidden
 # unless it is asked to show beside a hardware one.
 adb shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null
-# The page's field does not expose its text to a UI dump, so the drive's
-# `type` step cannot read it back. These keys go in paced, one per
-# character, as that step sends them, and the note is the proof.
+# One key per character, on a slow pause. The controlled field can drop
+# or move a character when keys arrive faster than its own write-back:
+# at 0.1 s it did, at 0.4 s three lines in a row came through clean. The
+# note stays the proof of what landed.
 typed() {
   local text=${1//\'/\'\\\'\'}
   adb shell "printf %s '$text' | while IFS= read -r -n1 c; do
     [ \"\$c\" = ' ' ] && c=%s
     input text \"\$c\"
-    sleep 0.1
+    sleep 0.4
   done"
 }
 
@@ -76,26 +77,45 @@ settled() {
 # A merge keeps the caret on the operator's own line. Write a line in
 # Obsidian under the app, so the next Return stops; the Return after it
 # merges that line in, and the line typed after must land below it.
+tmp=$(mktemp)
+wait_note() {
+  local line=$1 i
+  for ((i = 0; i < 30; i++)); do
+    adb pull "$VAULT_DIR/$note" "$tmp" >/dev/null 2>&1 || true
+    grep -qxF -- "$line" "$tmp" && return 0
+    sleep 0.5
+  done
+  return 1
+}
 "$drive" tap "Tap to write" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the caret block did not open" >&2; exit 1; }
 typed "$caret1"
 "$drive" key ENTER >/dev/null
+wait_note "- $caret1" || { echo "the first caret line did not land" >&2; exit 1; }
+"$drive" dump "02a-caret" >/dev/null
+if ! awk '/content-desc="journal line"/ && /focused="true"/ { found = 1 } END { exit !found }' "$run/02a-caret.xml"; then
+  echo "fail: the field lost focus after the first line" >&2
+  exit 1
+fi
+sleep 2
 typed "$caret2"
-tmp=$(mktemp)
-adb pull "$VAULT_DIR/$note" "$tmp" >/dev/null
+# The note gains a line under the app, after the first bullet.
 sed -i "/^- $caret1\$/a - $outside" "$tmp"
 adb push "$tmp" "$VAULT_DIR/$note" >/dev/null
-rm -f "$tmp"
 "$drive" key ENTER >/dev/null
-sleep 1
+# The toast means the page read the note again, so the next Return
+# merges the line the other app wrote.
+"$drive" wait "~Your note changed" 15 >/dev/null || { echo "the save did not stop" >&2; exit 1; }
 "$drive" key ENTER >/dev/null
-sleep 1
+wait_note "- $caret2" || { echo "the merge did not land" >&2; exit 1; }
 typed "$tail"
 "$drive" shot "02b-merge" >/dev/null
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
 sleep 1
 "$drive" note "$note" after-caret >/dev/null
+rm -f "$tmp"
+settled "Tap to write" || { echo "the page never settled on the hint" >&2; exit 1; }
 
 # A tap raises the keyboard on a new bottom line. The frames catch the
 # page opening and the keyboard rising.
@@ -141,6 +161,7 @@ settled "$line1" || { echo "the page never settled on $line1" >&2; exit 1; }
 "$drive" tap "$line1" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the mid-block edit did not raise the keyboard" >&2; exit 1; }
 "$drive" key ENTER >/dev/null
+sleep 0.5
 typed "$mid"
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null

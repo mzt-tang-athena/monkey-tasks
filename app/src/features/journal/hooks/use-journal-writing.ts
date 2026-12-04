@@ -118,6 +118,9 @@ export function useJournalWriting(day: string): JournalWriting {
         return null;
       }
       if (plan.outcome === "unchanged") {
+        // The note already says what the field says, so any earlier
+        // failure is over.
+        setToast(null);
         setEditor((current) =>
           current == null || current.id !== fixed.id
             ? current
@@ -134,7 +137,11 @@ export function useJournalWriting(day: string): JournalWriting {
           : settled(current, plan.text, bulletsOf(edit.lines)),
       );
       return save({ base, next: plan.text, edit }).then(
-        () => true,
+        () => {
+          // The line landed, so the failure it was retried from is over.
+          setToast(null);
+          return true;
+        },
         async (error: unknown) => {
           // The page reads the note again before the retry, so the text
           // lands on the version Obsidian wrote.
