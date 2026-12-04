@@ -107,11 +107,17 @@ export function BlockEditor({
   // A pick's text can reach the page after a key's change event has
   // already left the input on the older text. The input drops a text
   // write that a key has outrun, so the pick would vanish and the key
-  // would stand in its place. The pick leaves the text it replaced, and
-  // the first change rewrites its keys onto the link.
-  const held = React.useRef<{ from: string; to: string; caret: number } | null>(
-    null,
-  );
+  // would stand in its place. The pick leaves the mention it replaced,
+  // and every change that still holds that mention rewrites its keys
+  // onto the link, however many land first.
+  const held = React.useRef<{
+    from: string;
+    to: string;
+    caret: number;
+    start: number;
+    end: number;
+    query: string;
+  } | null>(null);
   // The text the page last showed the field.
   const seen = React.useRef(text);
   // A save can replace the field's text, as when a merge shows a line
@@ -130,6 +136,11 @@ export function BlockEditor({
       sent.current.splice(0, echo + 1);
       return;
     }
+    // A real replacement, as a tap on another block makes, sets the
+    // text the next keystroke counts its lines against. The sends it
+    // outran can no longer echo, so drop them.
+    typed.current = text;
+    sent.current = [];
     const next = caretAfter(before, text, at.current);
     setPlaced(next);
     at.current = next;
@@ -186,13 +197,18 @@ export function BlockEditor({
     let next = raw;
     const write = held.current;
     if (write != null) {
-      held.current = null;
-      if (raw.startsWith(write.from) && !raw.startsWith(write.to)) {
-        next = write.to + raw.slice(write.from.length);
+      // The key landed on the input's older text, so the mention still
+      // sits at its place. Replace it with the link and keep the key,
+      // wherever in the line the mention was.
+      if (raw.slice(write.start, write.end) === write.query) {
+        const link = write.to.slice(write.start, write.caret);
+        next = raw.slice(0, write.start) + link + raw.slice(write.end);
         const caret = write.caret + (raw.length - write.from.length);
         at.current = caret;
         setCaretNow(caret);
         setPlaced(caret);
+      } else {
+        held.current = null;
       }
     }
     const before = typed.current;
@@ -212,7 +228,14 @@ export function BlockEditor({
       return;
     }
     const next = insertMention(text, mention, name);
-    held.current = { from: text, to: next.text, caret: next.caret };
+    held.current = {
+      from: text,
+      to: next.text,
+      caret: next.caret,
+      start: mention.start,
+      end: mention.end,
+      query: text.slice(mention.start, mention.end),
+    };
     typed.current = next.text;
     sent.current.push(next.text);
     at.current = next.caret;
