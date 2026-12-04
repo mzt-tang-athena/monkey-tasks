@@ -52,4 +52,38 @@ describe("restoring a deleted deed", () => {
     expect(restored.errors).toBeUndefined();
     expect(restored.data?.status).toBe("[[active]]");
   });
+
+  it("puts a Dock note back in Dock", async () => {
+    const vault = createMemoryVault({ "Dock/Other.md": "x\n" });
+    held.vault = vault;
+    const client = new QueryClient();
+    client.setQueryData<TaskListData>(tasksKey(MEMORY_ROOT), {
+      tasksDir: `${MEMORY_ROOT}/Dock`,
+      tasks: [],
+      lists: [],
+      broken: [],
+    });
+    const dockUri = `${MEMORY_ROOT}/Dock/Fix the bike.md`;
+    const text =
+      '---\nkind: "[[tasks]]"\ncreated: 2026-11-20\ntitle: Fix the bike\n---\nBody.\n';
+    const row = taskFromText(
+      {
+        id: dockUri,
+        uri: dockUri,
+        fileName: "Fix the bike.md",
+        name: "Fix the bike",
+      },
+      text,
+    )!;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const restore = renderHook(() => useRestoreTask(), { wrapper }).result;
+
+    const restored = await restore.current({ row, text });
+
+    // Restore puts the note back where it was, never in a new home.
+    expect(restored.uri).toBe(dockUri);
+    expect(vault.hooks.read("Dock/Fix the bike.md")).toBe(text);
+  });
 });

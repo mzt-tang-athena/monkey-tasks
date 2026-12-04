@@ -228,9 +228,9 @@ for (const input of inputs) {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(row(page, capture.name)).toBeVisible();
       expect(
-        await notePaths(page, "Tasks/"),
+        await notePaths(page, "Dock/"),
         "the sheet leaves before the write lands",
-      ).not.toContain(`Tasks/${capture.name}.md`);
+      ).not.toContain(capture.path);
 
       const frames = await stopSampling(page);
       await page.clock.resume();
@@ -292,8 +292,8 @@ for (const input of inputs) {
       expect(frames.at(-1)!.rows, "the row stays").toBe(1);
 
       await expect
-        .poll(() => notePaths(page, "Tasks/"), { timeout: 5000 })
-        .toContain(`Tasks/${capture.name}.md`);
+        .poll(() => notePaths(page, "Dock/"), { timeout: 5000 })
+        .toContain(capture.path);
     });
 
     test("a reopen during the exit keeps the sheet mounted and opens it", async ({

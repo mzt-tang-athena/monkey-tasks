@@ -122,6 +122,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "the stored crash report and the text it shares",
   },
+  "dock.spec.ts": {
+    runsIn: "both",
+    why: "reads a row from each home and the note its tick writes, under reduce too",
+  },
   "focus-ring.spec.ts": {
     runsIn: "once",
     why: "the focus mark's outline style, drawn at rest",

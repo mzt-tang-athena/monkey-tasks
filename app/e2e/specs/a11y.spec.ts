@@ -423,7 +423,7 @@ test.describe("non-drag paths", () => {
       .poll(() => noteText(page, `Tasks/${undated.first}.md`))
       .toContain("order: 2");
     await expect
-      .poll(() => noteText(page, `Tasks/${undated.second}.md`))
+      .poll(() => noteText(page, undated.secondPath))
       .toContain("order: 1");
     await expect(grip).toHaveAttribute("aria-valuenow", "2");
 
@@ -434,7 +434,7 @@ test.describe("non-drag paths", () => {
       .poll(() => noteText(page, `Tasks/${undated.first}.md`))
       .toContain("order: 1");
     await expect
-      .poll(() => noteText(page, `Tasks/${undated.second}.md`))
+      .poll(() => noteText(page, undated.secondPath))
       .toContain("order: 2");
   });
 

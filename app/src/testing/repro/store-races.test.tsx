@@ -42,6 +42,7 @@ import { parseCapture } from "@/features/capture/parse";
   true;
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
+const DOCK = `${MEMORY_ROOT}/Dock`;
 
 /** The vault the store runs on. */
 let vault: MemoryVault;
@@ -683,7 +684,7 @@ describe("preview and empty folder (ticket 0051)", () => {
     expect(await vault.findFolder(MEMORY_ROOT, "Tasks")).toBeNull();
   });
 
-  it("makes the Tasks folder with the first capture", async () => {
+  it("writes the first capture into Tasks when the vault has no Dock", async () => {
     vault = createMemoryVault({ "Inbox/Note.md": "a note" });
     await mount();
 
@@ -716,7 +717,7 @@ describe("preview and empty folder (ticket 0051)", () => {
     await flush();
 
     expect(hasRow("Pay bill: water")).toBe(true);
-    expect(disk.get(`${TASKS}/Pay bill water.md`)).toContain(
+    expect(disk.get(`${DOCK}/Pay bill water.md`)).toContain(
       'title: "Pay bill: water"',
     );
   });

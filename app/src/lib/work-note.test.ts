@@ -66,7 +66,7 @@ const legacy = [
 
 describe("healDeedKind", () => {
   it("puts the deed kind back and changes no other line", () => {
-    const healed = healDeedKind("deeds", legacy);
+    const healed = healDeedKind(legacy);
 
     expect(healed).toBe(
       legacy.replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"'),
@@ -76,17 +76,23 @@ describe("healDeedKind", () => {
   it("reads the bare kind form too", () => {
     const bare = legacy.replace('kind: "[[tasks]]"', "kind: tasks");
 
-    expect(healDeedKind("deeds", bare)).toBe(
+    expect(healDeedKind(bare)).toBe(
       legacy.replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"'),
     );
   });
 
-  it("leaves a note alone outside Deeds, in deed shape, or with no status", () => {
-    expect(healDeedKind(undefined, legacy)).toBe(legacy);
-    expect(healDeedKind("deeds", legacy.replace("tasks", "deeds"))).toBe(
-      legacy.replace("tasks", "deeds"),
-    );
+  it("heals by the shape, not the folder, so a moved deed still reads", () => {
+    // A deed the 1.4 app rewrote in Deeds/ and the move then carried
+    // into Dock/. The note says task kind and holds a status.
+    expect(healDeedKind(legacy)).toContain('kind: "[[deeds]]"');
+  });
+
+  it("leaves a deed, a task with no status, and a quest alone", () => {
+    const deed = legacy.replace("tasks", "deeds");
+    expect(healDeedKind(deed)).toBe(deed);
     const noStatus = legacy.replace('status: "[[active]]"\n', "");
-    expect(healDeedKind("deeds", noStatus)).toBe(noStatus);
+    expect(healDeedKind(noStatus)).toBe(noStatus);
+    const questText = '---\nkind: "[[quests]]"\ncreated: 2026-10-20\n---\n';
+    expect(healDeedKind(questText)).toBe(questText);
   });
 });

@@ -3,7 +3,7 @@ import { markLanded } from "@/lib/motion/entrances";
 import { createNote } from "@/lib/vault/notes";
 import type { CaptureTarget, ParsedCapture, TaskItem } from "@/types/task";
 import { captureDraft } from "../capture-draft";
-import { ensureTasksFolder } from "../load-vault";
+import { captureFolder } from "../load-vault";
 import { insertRow, pendingId, removeRow, settleRow } from "../rows";
 import { taskFromText } from "../task-notes";
 import {
@@ -39,9 +39,10 @@ const spec: VaultMutationSpec<CaptureVariables, TaskItem, undefined> = {
     if (io.root == null) {
       throw new Error("connect a vault folder first");
     }
-    // A vault with no Tasks folder gets one with its first note. Writes
-    // run one at a time, so two captures never make two folders.
-    const folder = await ensureTasksFolder(io.adapter, io.root);
+    // Dock when the move lane has made it, else Tasks where 1.4
+    // writes. The app never makes Dock itself: a 1.4 install must keep
+    // seeing every new note until the move.
+    const folder = await captureFolder(io.adapter, io.root);
     // The provider may add " (1)" to the name. The note then carries
     // the typed name as its title, and the row takes the text that
     // really landed, so the next write builds on the right text.

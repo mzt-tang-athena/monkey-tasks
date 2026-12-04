@@ -20,7 +20,6 @@ import {
   inTurn,
   reconcileTask,
 } from "./reminder-sync";
-import { inDeedsFolder } from "./load-vault";
 import {
   completeTask,
   dropTask,
@@ -114,11 +113,7 @@ async function readTask(
     name: entry.name.replace(/\.md$/, ""),
   };
   const text = await adapter.read(uri);
-  const folder = (await inDeedsFolder(adapter, uri)) ? "deeds" : undefined;
-  const task = taskFromText(
-    { ...base, ...(folder == null ? {} : { folder }) },
-    text,
-  );
+  const task = taskFromText(base, text);
   if (task?.data == null) {
     throw new Error(`${entry.name} has no readable frontmatter`);
   }

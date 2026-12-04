@@ -122,6 +122,7 @@ import { spawnContent } from "./spawn";
 import type { VaultFailure } from "./use-vault-failures";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
+const DOCK = `${MEMORY_ROOT}/Dock`;
 const CALL_TEXT = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nBody.\n';
 const FOCUS_TEXT = '---\nkind: "[[lists]]"\ncreated: 2026-10-20\n---\n';
 
@@ -501,7 +502,7 @@ describe("TasksProvider", () => {
     expect(loadCalls).toBe(1);
   });
 
-  it("captures a row before its file exists", async () => {
+  it("captures a row before its file exists, into Tasks when there is no Dock", async () => {
     await mount();
     const before = store().tasks.length;
 
@@ -522,6 +523,74 @@ describe("TasksProvider", () => {
     expect(vault.hooks.read("Tasks/Water plants.md")).toBe(captured.text);
     // A capture still reads no notes: only the boot load happened.
     expect(loadCalls).toBe(1);
+  });
+
+  it("captures into Dock when the vault has one", async () => {
+    await mount({
+      "Tasks/Call.md": CALL_TEXT,
+      "Dock/Focus.md": FOCUS_TEXT,
+    });
+
+    await act(async () => {
+      await store().capture({ name: "Milk" }, { kind: "main" });
+    });
+    await flush();
+
+    const captured = byName("Milk");
+    expect(captured.uri).toBe(`${DOCK}/Milk.md`);
+    expect(vault.hooks.read("Dock/Milk.md")).toBe(captured.text);
+  });
+
+  it("captures a board deed into Tasks when there is no Dock", async () => {
+    await mount();
+
+    await act(async () => {
+      await store().capture({ name: "Trim the hedge" }, { kind: "board" });
+    });
+    await flush();
+
+    // Board capture writes the same folder as any other: the note's
+    // kind and status decide where it shows, not where it sits.
+    const captured = byName("Trim the hedge");
+    expect(captured.uri).toBe(`${TASKS}/Trim the hedge.md`);
+    expect(captured.data?.kind).toBe("[[deeds]]");
+    expect(captured.data?.status).toBe("[[backlog]]");
+  });
+
+  it("captures a board deed into Dock when the vault has one", async () => {
+    await mount({
+      "Tasks/Call.md": CALL_TEXT,
+      "Dock/Focus.md": FOCUS_TEXT,
+    });
+
+    await act(async () => {
+      await store().capture({ name: "Trim the hedge" }, { kind: "board" });
+    });
+    await flush();
+
+    expect(byName("Trim the hedge").uri).toBe(`${DOCK}/Trim the hedge.md`);
+  });
+
+  it("shows both rows when a name sits in Dock and Tasks, and writes only one", async () => {
+    await mount({
+      "Dock/Call.md": CALL_TEXT.replace("2026-10-20", "2026-11-01"),
+      "Tasks/Call.md": CALL_TEXT,
+      "Tasks/Lists/Focus.md": FOCUS_TEXT,
+    });
+    const rows = store().tasks.filter((item) => item.name === "Call");
+
+    expect(rows.map((item) => item.uri)).toEqual([
+      `${DOCK}/Call.md`,
+      `${TASKS}/Call.md`,
+    ]);
+
+    await act(async () => {
+      await store().toggle(rows[0]);
+    });
+    await flush();
+
+    expect(vault.hooks.read("Dock/Call.md")).toContain("completed:");
+    expect(vault.hooks.read("Tasks/Call.md")).not.toContain("completed:");
   });
 
   it("keeps the typed name when the provider renames the file", async () => {
@@ -860,7 +929,7 @@ describe("vault writes are mutations (ADR 0037)", () => {
     expect(vault.hooks.read("Tasks/Milk.md")).toBe(landed.text);
   });
 
-  it("makes one Tasks folder for two captures in flight", async () => {
+  it("writes two captures into Tasks when the vault has no Dock", async () => {
     await mount({ "Inbox/Note.md": "a note" });
     await act(async () => {
       void store().capture({ name: "Milk" }, { kind: "main" });

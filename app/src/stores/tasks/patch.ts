@@ -34,7 +34,7 @@ export function applyPatch(task: TaskItem, patch: WorkPatch): TaskItem {
   }
   return {
     ...task,
-    text: healDeedKind(task.folder, text),
+    text: healDeedKind(text),
     data: data as WorkData,
   };
 }

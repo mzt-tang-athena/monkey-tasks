@@ -87,7 +87,7 @@ export async function saveTaskEdit(
     edit.list == null || edit.list === "" ? null : `[[${edit.list}]]`,
   );
   text = replaceBody(text, edit.body);
-  text = healDeedKind(item.folder, text);
+  text = healDeedKind(text);
 
   // A titled note uses its file name as an address, so a rename edits
   // the title instead of creating a new file. An untitled note keeps
