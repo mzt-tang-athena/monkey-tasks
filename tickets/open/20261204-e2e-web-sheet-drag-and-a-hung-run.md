@@ -14,8 +14,8 @@ under test.
 
 - **Sheet drag.** Main's run 47237695505, at `976f215`, failed one
   test: `[reduced-motion] sheet-drag.spec.ts:60`, "springs back from a
-  short drag". `toBeVisible()` failed on the first try and on the
-  retry, and 652 passed. That head changed only a ticket file.
+  short drag". `toBeVisible()` failed. The suite runs with no
+  retries, and 652 passed. That head changed only a ticket file.
 - **A hung run.** PR #275's run 47259551295 cancelled e2e-web at its
   20 minute cap, after 20m16s. The rerun passed in 14m37s, and a
   normal run takes 13 to 15 minutes.
@@ -34,7 +34,8 @@ either pass.
 
 - [ ] The sheet-drag failure has a named cause, from its trace.
 - [ ] The PR names the test that stalled the cancelled run.
-- [ ] Each fix waits on state, and no timeout goes up.
+- [ ] Each fix waits on state.
+- [ ] No test timeout or `timeout-minutes` goes up.
 - [ ] `sheet-drag.spec.ts` passes 20 runs, two workers, both modes.
 
 ## Outcome
