@@ -32,6 +32,13 @@ function deedNote(fields: Record<string, string>, list: string[] = []): string {
   );
 }
 
+function questNote(fields: Record<string, string>, list: string[] = []): string {
+  return note(fields, list).replace(
+    'kind: "[[tasks]]"',
+    'kind: "[[quests]]"',
+  );
+}
+
 function frontmatter(text: string): Record<string, unknown> {
   const match = /^---\n([\s\S]*?)\n---/.exec(text);
   if (!match) {
@@ -168,6 +175,41 @@ describe("completeTask", () => {
     expect(frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").completed).toBe(
       "2026-11-25T10:00:00",
     );
+  });
+
+  it("moves a skipped weekly quest to today, then spawns next week's quest", async () => {
+    const skipped = questNote({
+      title: "Figure drawing",
+      due: "2026-11-18T19:00",
+      recurrence: "FREQ=WEEKLY",
+    });
+    const vault = createMemoryVault({ "Dock/Figure drawing.md": skipped });
+    const uri = `${MEMORY_ROOT}/Dock/Figure drawing.md`;
+    const before = taskFromText(
+      { id: uri, uri, fileName: "Figure drawing.md", name: "Figure drawing" },
+      skipped,
+    ) as ReadTask;
+
+    const done = await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(["Figure drawing.md"]),
+    });
+
+    const own = frontmatter(
+      vault.hooks.read("Dock/Figure drawing.md") ?? "",
+    );
+    expect(own.due).toBe("2026-11-25T19:00");
+    expect(own.completed).toBe("2026-11-25T10:00:00");
+    expect(own.status).toBeUndefined();
+    expect(own.kind).toBe("[[quests]]");
+
+    expect(done.successor?.fileName).toBe("Figure drawing 2026-12-02.md");
+    const next = frontmatter(
+      vault.hooks.read("Dock/Figure drawing 2026-12-02.md") ?? "",
+    );
+    expect(next.kind).toBe("[[quests]]");
+    expect(next.due).toBe("2026-12-02T19:00");
+    expect(next.status).toBeUndefined();
   });
 
   it("makes the next occurrence in the note's own folder", async () => {

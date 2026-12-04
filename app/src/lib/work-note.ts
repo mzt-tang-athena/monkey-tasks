@@ -7,7 +7,7 @@ import {
   type WorkKind,
 } from "@monkey-tasks/schemas";
 import { updateProperty } from "@/lib/vault/frontmatter";
-import { WORK_RULES } from "@/lib/work-rules";
+import { keepsRow } from "@/lib/work-rules";
 import { formatIssues } from "@/utils/schema-errors";
 import type { WorkData } from "@/types/task";
 
@@ -17,7 +17,7 @@ export type ParsedWork = {
   kind: WorkKind | null;
   /** The note names the list kind, so it is not a work note at all. */
   list: boolean;
-  /** The owed work data: tasks and deeds only. */
+  /** The work data of a kind the app keeps a row for. */
   data: WorkData | null;
   body: string;
   errors: string[] | null;
@@ -43,18 +43,19 @@ export function kindOfValues(
 
 /**
  * Read one work note through `workFrontmatter`, which picks the schema
- * by `kind`. A quest or a series parses and carries no data, because
- * the app does not keep a row for it yet. A list note is marked, so the
- * work read can skip it: Dock holds the list notes beside the work.
+ * by `kind`. A kind the rules table shows nowhere parses and carries
+ * no data, because the app keeps no row for it. A list note is marked,
+ * so the work read can skip it: Dock holds the list notes beside the
+ * work.
  */
 export function parseWorkNote(fileName: string, text: string): ParsedWork {
   const result = validateNote(fileName, text, workFrontmatter);
   const kind = kindOfValues(result.note.values);
-  const owed = kind == null || WORK_RULES[kind].owed;
   return {
     kind,
     list: bareKind(result.note.values.kind) === "lists",
-    data: owed && result.data != null ? (result.data as WorkData) : null,
+    data:
+      keepsRow(kind) && result.data != null ? (result.data as WorkData) : null,
     body: result.note.body,
     errors: result.errors == null ? null : formatIssues(result.errors.issues),
     warnings: result.data == null ? [] : taskWarnings(result.note.values),

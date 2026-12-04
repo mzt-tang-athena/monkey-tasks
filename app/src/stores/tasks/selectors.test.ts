@@ -46,6 +46,25 @@ function task(name: string, fields: TaskFields = {}): TaskItem {
   };
 }
 
+function quest(name: string, fields: TaskFields = {}): TaskItem {
+  const uri = `content://vault/Dock/${name}.md`;
+  const data = {
+    kind: "[[quests]]",
+    created: "2026-10-20",
+    "alert weight": "harsh",
+    ...fields,
+  } as WorkData;
+  return {
+    id: uri,
+    uri,
+    fileName: `${name}.md`,
+    name,
+    text: "",
+    body: "",
+    data,
+  };
+}
+
 const names = (items: TaskItem[]): string[] => items.map((item) => item.name);
 
 describe("selectOpenTasks", () => {
@@ -255,6 +274,26 @@ describe("selectTabTasks on Today", () => {
       "Due early",
       "In a list",
     ]);
+  });
+
+  it("puts today's quest in Optional, never in Past", () => {
+    const withQuests = [
+      ...tasks,
+      quest("Draw today", { due: "2026-10-22T19:00" }),
+      quest("Draw late", { due: "2026-10-20T19:00" }),
+    ];
+    const sections = selectTodaySections(
+      selectTabTasks(withQuests, TODAY_LIST, NOW),
+      NOW,
+    );
+
+    expect(sections.map((section) => section.title)).toEqual([
+      "Past",
+      "Today",
+      "Optional",
+    ]);
+    expect(names(sections[0].items)).toEqual(["Yesterday"]);
+    expect(names(sections[2].items)).toEqual(["Draw today"]);
   });
 });
 

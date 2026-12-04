@@ -9,7 +9,7 @@ import {
 import { occursOn } from "@/lib/recurrence";
 import { listTabs, MAIN_LIST, TODAY_LIST, type BuiltinTabs } from "@/lib/list-tabs";
 import type { SortMode } from "@/lib/settings";
-import { showsOn } from "@/lib/work-rules";
+import { isOptional, showsOn } from "@/lib/work-rules";
 import { useStoreMeta, useTaskList } from "./task-state";
 
 /*
@@ -153,21 +153,30 @@ export function selectTabTasks(
 }
 
 /**
- * Today's rows, in two groups: the tasks the day rule puts on today,
- * and the overdue ones. An occurrence today wins over the stored due
- * day, so a daily task stored last week reads under Today. A done task
- * never shows, so a tick leaves the tab. A reminder alone does not
- * count; the due date decides.
+ * Today's rows, in three groups: the tasks the day rule puts on today,
+ * the overdue ones, and the optional quests that fall today. An
+ * occurrence today wins over the stored due day, so a daily task stored
+ * last week reads under Today. A quest is never overdue, so it only
+ * joins the Optional group when it occurs today. A done task never
+ * shows, so a tick leaves the tab. A reminder alone does not count; the
+ * due date decides.
  */
 export function selectTodayGroups(
   items: TaskItem[],
   now: Date,
-): { past: TaskItem[]; today: TaskItem[] } {
+): { past: TaskItem[]; today: TaskItem[]; optional: TaskItem[] } {
   const start = startOfDay(now).getTime();
   const past: TaskItem[] = [];
   const today: TaskItem[] = [];
+  const optional: TaskItem[] = [];
   for (const item of items) {
     if (item.data?.completed != null) {
+      continue;
+    }
+    if (isOptional(item)) {
+      if (occursOn(item, now)) {
+        optional.push(item);
+      }
       continue;
     }
     if (occursOn(item, now)) {
@@ -179,16 +188,20 @@ export function selectTodayGroups(
       past.push(item);
     }
   }
-  return { past: sortByDueTime(past), today: sortByDueTime(today) };
+  return {
+    past: sortByDueTime(past),
+    today: sortByDueTime(today),
+    optional: sortByDueTime(optional),
+  };
 }
 
-/** Today's rows in reading order: the past group, then today's. */
+/** Today's rows in reading order: past, today, then the optional ones. */
 export function selectTodayTasks(items: TaskItem[], now: Date): TaskItem[] {
   const groups = selectTodayGroups(items, now);
-  return [...groups.past, ...groups.today];
+  return [...groups.past, ...groups.today, ...groups.optional];
 }
 
-/** Today's sections: the past group above today's, empty ones dropped. */
+/** Today's sections: Past, Today, then Optional; empty ones dropped. */
 export function selectTodaySections(
   visible: TaskItem[],
   now: Date,
@@ -197,6 +210,7 @@ export function selectTodaySections(
   return [
     { title: "Past", items: groups.past, tone: "danger" as const },
     { title: "Today", items: groups.today, tone: "ink" as const },
+    { title: "Optional", items: groups.optional, tone: "muted" as const },
   ].filter((section) => section.items.length > 0);
 }
 

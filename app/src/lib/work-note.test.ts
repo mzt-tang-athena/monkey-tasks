@@ -25,12 +25,12 @@ const series = [
 ].join("\n");
 
 describe("parseWorkNote", () => {
-  it("parses a quest and keeps no row data for it", () => {
+  it("parses a quest and keeps its row data", () => {
     const parsed = parseWorkNote("Draw.md", quest);
 
     expect(parsed.kind).toBe("quests");
     expect(parsed.errors).toBeNull();
-    expect(parsed.data).toBeNull();
+    expect(parsed.data?.kind).toBe("[[quests]]");
   });
 
   it("parses a series and keeps no row data for it", () => {

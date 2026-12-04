@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import type { TaskItem } from "@/types/task";
 import { formatTime, parseStoredDate, startOfToday } from "@/utils/dates";
 import { parseReferences } from "@/lib/references/links";
+import { isOptional } from "@/lib/work-rules";
 import { fonts, radii, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { Icon } from "./ui/icon";
@@ -63,7 +64,12 @@ export function taskMeta(task: TaskItem, done: boolean) {
     time: due?.hasTime === true && !done ? formatTime(due.date) : null,
     badDate: due == null && Boolean(task.data?.due),
     recurring: task.data?.recurrence != null && task.data.recurrence !== "",
-    overdue: !done && due != null && due.date.getTime() < startOfToday(),
+    // An optional item never goes overdue, however late its date.
+    overdue:
+      !done &&
+      !isOptional(task) &&
+      due != null &&
+      due.date.getTime() < startOfToday(),
   };
 }
 

@@ -6,11 +6,11 @@ import { Pressable } from "@/components/ui/pressable";
 import { PlanDrag, type PlanTarget } from "@/features/planner/lib/plan-drag";
 import { hasTime, timeOf } from "@/features/planner/model";
 import { WEEKDAYS, WEEKDAYS_FULL } from "@/features/planner/lib/labels";
+import { isOptional } from "@/lib/work-rules";
 import {
   rowsLine,
   spreadBox,
   weekCells,
-  weekChipCount,
   weekDays,
   weekLayouts,
   weekRows,
@@ -176,7 +176,12 @@ function DayBox({
   );
 }
 
-/** One task, one line. A live chip lifts into a drag after its hold. */
+/**
+ * One task, one line. A live chip lifts into a drag after its hold. A
+ * quest draws as an outline: a dashed muted hairline, no fill, and a
+ * hollow mark where an owed task draws a bar (glyph ADR 20261116,
+ * amendment 2026-11-30).
+ */
 function Chip({
   task,
   interactive,
@@ -187,24 +192,33 @@ function Chip({
   style: StyleProp<ViewStyle>;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const optional = isOptional(task);
   const face = (
     <>
-      <View style={styles.bar} />
-      <Text style={styles.chipText} numberOfLines={1}>
+      {optional ? (
+        <View testID={`week-quest-mark:${task.name}`} style={styles.questMark} />
+      ) : (
+        <View style={styles.bar} />
+      )}
+      <Text
+        style={[styles.chipText, optional && styles.chipTextOptional]}
+        numberOfLines={1}
+      >
         {hasTime(task) ? `${timeOf(task)}  ` : ""}
         {task.name}
       </Text>
     </>
   );
+  const chip = [styles.chip, optional && styles.chipOptional, style];
   if (!interactive) {
-    return <View style={[styles.chip, style]}>{face}</View>;
+    return <View style={chip}>{face}</View>;
   }
   return (
     <PlanDrag.Source
       payload={task}
       hold="row"
       testID={`week-task:${task.name}`}
-      style={[styles.chip, style]}
+      style={chip}
     >
       {face}
     </PlanDrag.Source>
@@ -249,6 +263,18 @@ function DropRing({ day, cell, interactive }: { day: WeekDay; cell: number; inte
 }
 
 /**
+ * The hollow mark a quest leaves when it has no chip slot. It sits by
+ * the date, so the day still says it holds something optional.
+ */
+function QuestRing({ day }: { day: WeekDay }) {
+  const { styles } = useThemedStyles(makeStyles);
+  if (day.hiddenQuests === 0) {
+    return null;
+  }
+  return <View testID={`week-quest-ring:${day.iso}`} style={styles.questRing} />;
+}
+
+/**
  * A Spread box: the day's name and date over two chips. The "+N" count
  * sits at the header's right, and its 44pt press keeps the chips clear
  * of it. The name and the date carry non-breaking spaces, so the box's
@@ -256,8 +282,6 @@ function DropRing({ day, cell, interactive }: { day: WeekDay; cell: number; inte
  */
 function SpreadDay({ day, cell, span, interactive, onSelect, onOpenDay }: DayProps) {
   const { styles } = useThemedStyles(makeStyles);
-  const shown = weekChipCount(day.items.length);
-  const hidden = day.items.length - shown;
   return (
     <DayBox
       day={day}
@@ -271,10 +295,10 @@ function SpreadDay({ day, cell, span, interactive, onSelect, onOpenDay }: DayPro
       ]}
       content={styles.boxContent}
       more={
-        hidden > 0 ? (
+        day.hiddenOwed > 0 ? (
           <More
             day={day}
-            hidden={hidden}
+            hidden={day.hiddenOwed}
             interactive={interactive}
             onOpenDay={onOpenDay}
             style={styles.spreadMore}
@@ -287,12 +311,15 @@ function SpreadDay({ day, cell, span, interactive, onSelect, onOpenDay }: DayPro
         <Text style={[styles.caption, day.isToday && styles.captionToday]}>
           {day.isToday ? "Today" : WEEKDAYS[day.date.getDay()]}
         </Text>
-        <Text style={[styles.headDate, day.isToday && styles.dateToday]}>
-          {`\u00a0${day.date.getDate()}\u00a0`}
-        </Text>
+        <View style={styles.headDateRow}>
+          <Text style={[styles.headDate, day.isToday && styles.dateToday]}>
+            {`\u00a0${day.date.getDate()}\u00a0`}
+          </Text>
+          <QuestRing day={day} />
+        </View>
       </View>
-      <View style={[styles.spreadChips, hidden > 0 && styles.spreadChipsBesideMore]}>
-        {day.items.slice(0, shown).map((task) => (
+      <View style={[styles.spreadChips, day.hiddenOwed > 0 && styles.spreadChipsBesideMore]}>
+        {day.chips.map((task) => (
           <Chip key={task.id} task={task} interactive={interactive} style={styles.spreadChip} />
         ))}
       </View>
@@ -307,9 +334,6 @@ function SpreadDay({ day, cell, span, interactive, onSelect, onOpenDay }: DayPro
  */
 function RowsDay({ day, cell, interactive, onSelect, onOpenDay }: DayProps) {
   const { styles } = useThemedStyles(makeStyles);
-  const shown = weekChipCount(day.items.length);
-  const hidden = day.items.length - shown;
-  const chips = day.items.slice(0, shown);
   return (
     <DayBox
       day={day}
@@ -318,10 +342,10 @@ function RowsDay({ day, cell, interactive, onSelect, onOpenDay }: DayProps) {
       style={[styles.line, day.isToday && styles.lineToday]}
       content={styles.lineContent}
       more={
-        hidden > 0 ? (
+        day.hiddenOwed > 0 ? (
           <More
             day={day}
-            hidden={hidden}
+            hidden={day.hiddenOwed}
             interactive={interactive}
             onOpenDay={onOpenDay}
             style={styles.lineMore}
@@ -333,18 +357,21 @@ function RowsDay({ day, cell, interactive, onSelect, onOpenDay }: DayProps) {
       {cell > 0 ? <View style={styles.rule} /> : null}
       <View style={styles.dateBlock}>
         <Text style={styles.caption}>{WEEKDAYS[day.date.getDay()]}</Text>
-        <Text style={[styles.lineDate, day.isToday && styles.dateToday]}>
-          {`\u00a0${day.date.getDate()}\u00a0`}
-        </Text>
+        <View style={styles.lineDateRow}>
+          <Text style={[styles.lineDate, day.isToday && styles.dateToday]}>
+            {`\u00a0${day.date.getDate()}\u00a0`}
+          </Text>
+          <QuestRing day={day} />
+        </View>
       </View>
       <View style={styles.lineChips}>
         {[0, 1].map((slot) =>
-          chips[slot] === undefined ? (
+          day.chips[slot] === undefined ? (
             <View key={`empty-${slot}`} style={styles.lineSlot} />
           ) : (
             <Chip
-              key={chips[slot].id}
-              task={chips[slot]}
+              key={day.chips[slot].id}
+              task={day.chips[slot]}
               interactive={interactive}
               style={[styles.lineSlot, styles.lineChip]}
             />
@@ -414,10 +441,36 @@ const makeStyles = (colors: Palette) => ({
       borderRadius: 1.5,
       backgroundColor: colors.accent,
     },
+    // A quest chip draws an outline, never a fill (glyph ADR, amendment
+    // 2026-11-30).
+    chipOptional: {
+      backgroundColor: "transparent",
+      borderWidth: 1,
+      borderColor: colors.inkMuted,
+      borderStyle: "dashed",
+    },
+    questMark: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      borderWidth: 1.5,
+      borderColor: colors.inkMuted,
+      backgroundColor: "transparent",
+    },
+    questRing: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      borderWidth: 1.5,
+      borderColor: colors.inkMuted,
+    },
     chipText: {
       ...type.caption,
       flex: 1,
       color: colors.ink,
+    },
+    chipTextOptional: {
+      color: colors.inkMuted,
     },
     more: {
       width: touchTarget,
@@ -453,6 +506,11 @@ const makeStyles = (colors: Palette) => ({
       height: spreadBox.header,
       flexDirection: "row",
       alignItems: "baseline",
+    },
+    headDateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
     },
     headDate: {
       fontSize: 13,
@@ -520,6 +578,11 @@ const makeStyles = (colors: Palette) => ({
     dateBlock: {
       width: rowsLine.date,
       alignItems: "center",
+    },
+    lineDateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
     },
     lineDate: {
       fontSize: 15,

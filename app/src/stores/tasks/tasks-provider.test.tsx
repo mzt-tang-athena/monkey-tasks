@@ -343,6 +343,8 @@ function spawnOf(body = "\nWater.\n"): string {
     {
       title: "Water plants",
       previous: "Water plants",
+      kind: "[[tasks]]",
+      series: null,
       due: "2026-10-27",
       recurrence: "FREQ=WEEKLY",
       list: null,

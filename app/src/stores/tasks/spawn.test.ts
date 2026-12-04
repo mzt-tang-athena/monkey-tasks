@@ -30,6 +30,8 @@ function bodyOf(text: string): string {
 const sample: SpawnInput = {
   title: "Call Mum",
   previous: "Call Mum 2026-10-18",
+  kind: "[[tasks]]",
+  series: null,
   due: "2026-10-25",
   recurrence: "FREQ=WEEKLY",
   list: "[[Focus]]",

@@ -6,6 +6,7 @@ import { parseStoredDate } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import { alertRing, type AlertRing } from "@/lib/alerts/rings";
 import type { ButtonSet } from "@/lib/alerts/choices";
+import { isOptional } from "@/lib/work-rules";
 import {
   isAcked,
   loadAcked,
@@ -52,17 +53,24 @@ export function inTurn<T>(work: () => Promise<T>): Promise<T> {
  * The alarms an open task should ring, in order: its timed due, then
  * each reminder as an extra alert. A reminder in the due minute adds no
  * second ring. A date-only due has no time of day, so it stays silent.
+ * An optional item's due never rings, even with a time: only its
+ * reminders do (ADR `20261124-optional-quests-and-evergreens`).
  */
 function alarmTimes(task: TaskItem | null, now: number): AlarmTime[] {
   const data = task?.data;
   // A completed or dropped task keeps its due and reminders in the note
   // but rings no alarm; an unreadable note has nothing to trust either.
-  if (data == null || taskIsDone(data) || taskIsDropped(data)) {
+  if (task == null || data == null || taskIsDone(data) || taskIsDropped(data)) {
     return [];
   }
   const alarms: AlarmTime[] = [];
   const due = data.due == null ? null : parseStoredDate(data.due);
-  if (due != null && due.hasTime && due.date.getTime() > now) {
+  if (
+    !isOptional(task) &&
+    due != null &&
+    due.hasTime &&
+    due.date.getTime() > now
+  ) {
     alarms.push({ when: due.date.getTime(), due: true });
   }
   for (const value of data.reminders ?? []) {

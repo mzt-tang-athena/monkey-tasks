@@ -1,10 +1,19 @@
 import { parseFrontmatter } from "@monkey-tasks/schemas";
-import type { TaskEdit, TaskItem } from "@/types/task";
+import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
+
+/** The link form of a work note's kind, for the editor's draft. */
+export function kindLinkOf(task: TaskItem): WorkKindLink | null {
+  const kind: unknown = task.data?.kind;
+  return kind === "[[tasks]]" || kind === "[[deeds]]" || kind === "[[quests]]"
+    ? kind
+    : null;
+}
 
 /** The draft the editor holds: the vault fields, plain. */
 export function draftOf(task: TaskItem): TaskEdit {
   return {
     name: task.data?.title ?? task.name,
+    kind: kindLinkOf(task),
     status: task.data?.status ?? null,
     due: task.data?.due ?? null,
     recurrence: task.data?.recurrence ?? null,
@@ -54,13 +63,15 @@ export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
 }
 
 /**
- * The editor writes work frontmatter, so a task or a deed may open in
- * it. A quest or a series keeps its read-only screen until its planner
+ * The editor writes work frontmatter, so a task, a deed or a quest may
+ * open in it. A series keeps its read-only screen until the evergreen
  * ticket, because the editor has no fields for what makes it one.
  */
 export function isWorkNote(task: TaskItem): boolean {
   const kind: unknown = task.data?.kind;
-  return kind === "[[tasks]]" || kind === "[[deeds]]";
+  return (
+    kind === "[[tasks]]" || kind === "[[deeds]]" || kind === "[[quests]]"
+  );
 }
 
 /**

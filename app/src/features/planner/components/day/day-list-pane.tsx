@@ -17,6 +17,7 @@ import { OverdueGroup } from "./overdue-group";
 export const DayListPane = React.memo(function DayListPane({
   date,
   tasks,
+  optional,
   overdue,
   onScrollTop,
   restorePage,
@@ -24,6 +25,7 @@ export const DayListPane = React.memo(function DayListPane({
 }: {
   date: Date;
   tasks: TaskItem[];
+  optional: TaskItem[];
   overdue: TaskItem[];
   /** The list's scroll offset, for the surface's preview. */
   onScrollTop?: (y: number) => void;
@@ -46,6 +48,7 @@ export const DayListPane = React.memo(function DayListPane({
         mode="day"
         day={date}
         tasks={tasks}
+        optional={optional}
         header={header}
         onScrollTop={onScrollTop}
         restorePage={restorePage}

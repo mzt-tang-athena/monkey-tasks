@@ -4,7 +4,8 @@ import type { SortMode } from "@/lib/settings";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { useTabSections, useTabTasks } from "@/stores/tasks/selectors";
 import { TODAY_LIST } from "@/lib/list-tabs";
-import { showsOn } from "@/lib/work-rules";
+import { useSetting } from "@/lib/settings-store";
+import { isOptional, showsOn } from "@/lib/work-rules";
 import { buildSections, type ListsSection } from "../lib/list-sections";
 
 /**
@@ -28,13 +29,26 @@ export type Repair = {
 export function useListSections(tab: string, sortMode: SortMode) {
   const { status, brokenLists } = useStoreMeta();
   const rows = useTaskList();
-  const shown = useTabTasks(tab);
+  const tabTasks = useTabTasks(tab);
+  const [showQuests] = useSetting("showQuests");
+  // The Quests switch hides every quest row. A quest only ever reaches
+  // Today's Optional group, so this filter changes no other tab.
+  const shown = React.useMemo(
+    () => (showQuests ? tabTasks : tabTasks.filter((task) => !isOptional(task))),
+    [tabTasks, showQuests],
+  );
   // Needs repair reports what a list surface can show. A deed shows on
   // its day and on the board, and `vault:check` names its warnings. A
-  // note whose frontmatter failed has no kind, and stays here so it is
-  // reachable.
+  // quest shows on Today and in the planner. A note whose frontmatter
+  // failed has no kind, and stays here so it is reachable.
   const allTasks = React.useMemo(
-    () => rows.filter((task) => task.data == null || showsOn(task, "lists")),
+    () =>
+      rows.filter(
+        (task) =>
+          task.data == null ||
+          showsOn(task, "lists") ||
+          showsOn(task, "today"),
+      ),
     [rows],
   );
 
@@ -87,7 +101,8 @@ export function useListSections(tab: string, sortMode: SortMode) {
   const completed = React.useMemo(
     () =>
       visible
-        .filter((task) => task.data?.completed)
+        // A done quest stays in its note, not in a list tab.
+        .filter((task) => task.data?.completed && !isOptional(task))
         .sort((a, b) => a.name.localeCompare(b.name)),
     [visible],
   );

@@ -5,6 +5,7 @@ import type { TaskEdit } from "@/types/task";
 import { clockOf, clockWords, dayOf, whenWords } from "./lib/when";
 
 export type PropertyKey =
+  | "kind"
   | "status"
   | "due"
   | "repeat"
@@ -48,6 +49,17 @@ export function statusWords(status: string): string {
   return bare.charAt(0).toUpperCase() + bare.slice(1);
 }
 
+/** The kind in the words a person reads: "[[quests]]" -> "Quest". */
+export function kindWords(kind: TaskEdit["kind"]): string {
+  if (kind === "[[deeds]]") {
+    return "Deed";
+  }
+  if (kind === "[[quests]]") {
+    return "Quest";
+  }
+  return "Task";
+}
+
 /**
  * The alerts in words: "at due" for a timed due, then each reminder. A
  * reminder on the due's day says its time alone, since the Due tile
@@ -89,6 +101,20 @@ export function bodyOf(text: string): string {
 
 export const PROPERTIES: readonly Property[] = [
   {
+    key: "kind",
+    title: "Kind",
+    chip: "Kind",
+    icon: "rows",
+    // Every work note has a kind, so the tile always shows.
+    isSet: () => true,
+    many: false,
+    wide: false,
+    words: (draft) => kindWords(draft.kind),
+    // A kind changes through its picker, never a stray clear.
+    clear: () => null,
+    names: { open: "change kind", clear: "", add: "add kind" },
+  },
+  {
     key: "status",
     title: "Status",
     chip: "Status",
@@ -113,7 +139,8 @@ export const PROPERTIES: readonly Property[] = [
     many: false,
     wide: false,
     words: (draft, today) => (draft.due == null ? "" : whenWords(draft.due, today)),
-    clear: () => ({ due: null }),
+    // A quest needs a date, so its due tile has no clear.
+    clear: (draft) => (draft.kind === "[[quests]]" ? null : { due: null }),
     names: { open: "change due date", clear: "clear due date", add: "add due date" },
   },
   {

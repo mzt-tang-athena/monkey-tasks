@@ -86,6 +86,40 @@ describe("the lists order a phone starts with", () => {
   });
 });
 
+describe("the planner's quests", () => {
+  const QUESTS_KEY = "monkey-tasks.show-quests";
+
+  it("shows quests on a fresh install", () => {
+    expect(loadSettings().showQuests).toBe("on");
+  });
+
+  it("keeps the switch off once it turns off, and back on", () => {
+    saveSetting("showQuests", "off");
+    expect(loadSettings().showQuests).toBe("off");
+    expect(storage.getItem(QUESTS_KEY)).toBe("off");
+
+    saveSetting("showQuests", "on");
+    expect(loadSettings().showQuests).toBe("on");
+    expect(storage.getItem(QUESTS_KEY)).toBe("on");
+  });
+
+  it("falls back to on for a value it cannot read", () => {
+    storage.setItem(QUESTS_KEY, "maybe");
+
+    expect(loadSettings().showQuests).toBe("on");
+  });
+
+  it("reads the saved switch from the native file too", () => {
+    platform.os = "android";
+    sharedFakeAppFiles.files.set(
+      "file:///documents/monkey-tasks-settings.json",
+      JSON.stringify({ showQuests: "off" }),
+    );
+
+    expect(loadSettings().showQuests).toBe("off");
+  });
+});
+
 describe("the built-in lists", () => {
   const TODAY_KEY = "monkey-tasks.today-list";
 
