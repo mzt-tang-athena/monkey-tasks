@@ -49,7 +49,7 @@ const subjects: {
 const task = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n';
 const list = '---\nkind: "[[lists]]"\ncreated: 2026-10-20\n---\n';
 const deed =
-  '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\nparent deed: "[[Garden]]"\n---\n';
+  '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-20\nparent deed: "[[Garden]]"\n---\n';
 const reference =
   '---\nkind: "[[deeds]]"\nparent deed: "[[Garden]]"\n---\n';
 
@@ -130,6 +130,21 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.tasks.map((row) => row.folder)).toEqual([undefined, "deeds"]);
     expect(read.tasks[1].data?.status).toBe("[[active]]");
     expect(await vault.adapter.findFolder(vault.root, "Deeds")).not.toBeNull();
+  });
+
+  it("parses a quest and a series, and keeps neither", async () => {
+    const vault = await subject.open({
+      "Tasks/Call.md": task,
+      "Tasks/Draw.md":
+        '---\nkind: "[[quests]]"\ncreated: 2026-10-20\ndue: 2026-10-28\n---\n',
+      "Tasks/Read.md":
+        '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\n---\n',
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["Call"]);
+    expect(read.broken).toEqual([]);
   });
 
   it("reads without writing a byte, and makes no folder", async () => {

@@ -18,7 +18,7 @@ export const sampleNotes: Record<string, Record<string, string>> = {
     "Deeds/Water the beds.md":
       "---\nkind: \"[[deeds]]\"\nstatus: \"[[active]]\"\ncreated: 2026-09-12\norder: 1\ndue: 2026-10-28\n---\n\nWater the beds before the heat.\n",
     "Tasks/Move the budget.md":
-      "---\nkind: \"[[tasks]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-25T09:00\norder: 3\n---\n\nA deed filed anywhere with a status reads on the board.\n",
+      "---\nkind: \"[[deeds]]\"\nstatus: \"[[backlog]]\"\ncreated: 2026-09-25T09:00\norder: 3\n---\n\nA deed filed anywhere reads on the board by its kind.\n",
     "Tasks/Plain task.md":
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-09-26T09:00\n---\n\nThe only plain task in this vault.\n",
   },

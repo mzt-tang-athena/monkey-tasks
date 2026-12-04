@@ -143,7 +143,7 @@ async function arm(vault: ReturnType<typeof createMemoryVault>, name: string) {
   const task = taskFromText(
     { id: uri, uri, fileName: `${name}.md`, name },
     vault.hooks.read(`Tasks/${name}.md`) ?? "",
-  );
+  )!;
   await syncReminders([task]);
 }
 
@@ -281,7 +281,9 @@ describe("Didn't do", () => {
   });
 
   it("replaces the status of a deed, and keeps its body", async () => {
-    const deed = plain.replace("due:", 'status: "[[backlog]]"\ndue:');
+    const deed = plain
+      .replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"')
+      .replace("due:", 'status: "[[backlog]]"\ndue:');
     const vault = createMemoryVault({ "Tasks/Call Mum.md": deed });
     await arm(vault, "Call Mum");
 

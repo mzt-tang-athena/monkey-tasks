@@ -1,8 +1,8 @@
 import { nowStamp } from "@/utils/dates";
 import { serializeValue } from "@/utils/yaml";
-import { parseFrontmatter, type TaskFrontmatter } from "@monkey-tasks/schemas";
+import { parseFrontmatter, type TaskStatus } from "@monkey-tasks/schemas";
 import { attachReference } from "@/lib/references/links";
-import type { CaptureTarget, ParsedCapture } from "@/types/task";
+import type { CaptureTarget, ParsedCapture, WorkData } from "@/types/task";
 import { safeFileName } from "@/lib/vault/file-name";
 import { monthEndRule } from "@/lib/recurrence";
 
@@ -20,9 +20,10 @@ export function captureContent(
   created = nowStamp(),
   references: string[] = [],
   /** A deed's status. Capture on Board writes backlog. */
-  status?: string,
+  status?: TaskStatus,
 ): string {
-  const lines = ["---", 'kind: "[[tasks]]"', `created: ${created}`];
+  const kind = status ? "deeds" : "tasks";
+  const lines = ["---", `kind: "[[${kind}]]"`, `created: ${created}`];
   if (status) {
     lines.push(`status: ${serializeValue(status)}`);
   }
@@ -62,14 +63,15 @@ export function captureDraft(
   content: string;
   /** The body the note holds, so the optimistic row draws its links. */
   body: string;
-  data: TaskFrontmatter;
+  data: WorkData;
 } {
   const due = preselectedDue && !parsed.due ? preselectedDue : parsed.due;
   const listName = target.kind === "list" ? target.name : undefined;
   // Board capture makes a backlog deed, so the note lands in Backlog.
   // Without a status Main would show it instead (ADR
   // 20261125-deed-board-is-the-kanban-list).
-  const status = target.kind === "board" ? "[[backlog]]" : undefined;
+  const status: TaskStatus | undefined =
+    target.kind === "board" ? "[[backlog]]" : undefined;
   const created = nowStamp();
   const recurrence = ruleFor({ ...parsed, due });
   const fileName = `${safeFileName(parsed.name)}.md`;
@@ -86,7 +88,7 @@ export function captureDraft(
     content,
     body: parseFrontmatter(fileName, content).body,
     data: {
-      kind: "[[tasks]]",
+      kind: status ? "[[deeds]]" : "[[tasks]]",
       created,
       "alert weight": "quiet",
       ...(status ? { status } : {}),
@@ -94,6 +96,6 @@ export function captureDraft(
       ...(listName ? { list: `[[${listName}]]` } : {}),
       ...(parsed.reminders?.length ? { reminders: parsed.reminders } : {}),
       ...(recurrence ? { recurrence } : {}),
-    },
+    } as WorkData,
   };
 }

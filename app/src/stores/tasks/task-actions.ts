@@ -1,10 +1,11 @@
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
+import type { TaskStatus } from "@monkey-tasks/schemas";
 import { monthEndRule, nextAfter } from "@/lib/recurrence";
 import type { VaultAdapter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { nowStamp } from "@/utils/dates";
-import type { TaskItem } from "@/types/task";
+import { rulesOf } from "@/lib/work-rules";
+import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
 import { applyPatch } from "./patch";
 import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
 import { taskFromText } from "./task-notes";
@@ -17,7 +18,7 @@ import { taskFromText } from "./task-notes";
  */
 
 /** A task whose frontmatter read. */
-export type ReadTask = TaskItem & { data: TaskFrontmatter };
+export type ReadTask = TaskItem & { data: WorkData };
 
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -62,17 +63,17 @@ export function spawnInput(task: TaskItem, due: string): SpawnInput {
 }
 
 /**
- * The status a toggle writes beside `completed`. A deed is a task with
- * a status, and the contract keeps the two in step: a tick makes the
- * deed done, and a reopen returns it to Active, because the note does
- * not record which status it held before. A task with no status writes
- * none.
+ * The status a toggle writes beside `completed`. A deed ends with a
+ * status, and the contract keeps the two in step: a tick makes the deed
+ * done, and a reopen returns it to Active, because the note does not
+ * record which status it held before. A task ends with its tick alone,
+ * so it writes none.
  */
 export function statusFor(
   task: TaskItem,
   to: "done" | "open",
-): "[[done]]" | "[[active]]" | undefined {
-  if (task.data?.status == null) {
+): TaskStatus | undefined {
+  if (rulesOf(task)?.ends !== "status") {
     return undefined;
   }
   return to === "done" ? "[[done]]" : "[[active]]";
@@ -106,7 +107,7 @@ export type CompleteOptions = {
 };
 
 /** A task the operator gave up on: its status is dropped. */
-export function taskIsDropped(data: TaskFrontmatter): boolean {
+export function taskIsDropped(data: WorkData): boolean {
   return data.status === "[[dropped]]";
 }
 
@@ -133,22 +134,29 @@ export function completeTask(
 
 /**
  * Drop a task: it takes the dropped status and no `completed`, because
- * the contract keeps a completed date for done alone. A repeating
- * task makes its next occurrence first, as a tick does, so skipping
- * one occurrence never ends the series (ADR 20261125-reminder-actions).
+ * the contract keeps a completed date for done alone. Only a deed ends
+ * with a status, so a plain task becomes a dropped deed on this press:
+ * that is the shape the old status write left, and it keeps the task
+ * off the lists and on the board's Dropped group. A repeating task
+ * makes its next occurrence first, as a tick does, so skipping one
+ * occurrence never ends the series (ADR 20261125-reminder-actions).
  */
 export function dropTask(
   adapter: VaultAdapter,
   before: ReadTask,
   options: CompleteOptions,
 ): Promise<Completion> {
-  return settleTask(adapter, before, { status: "[[dropped]]" }, options);
+  const patch: WorkPatch =
+    rulesOf(before)?.ends === "status"
+      ? { status: "[[dropped]]" }
+      : { kind: "[[deeds]]", status: "[[dropped]]" };
+  return settleTask(adapter, before, patch, options);
 }
 
 async function settleTask(
   adapter: VaultAdapter,
   before: ReadTask,
-  patch: Partial<TaskFrontmatter>,
+  patch: WorkPatch,
   options: CompleteOptions,
 ): Promise<Completion> {
   const after = applyPatch(before, patch);
@@ -180,6 +188,9 @@ async function settleTask(
     },
     created.text,
   );
+  if (successor == null) {
+    throw new Error("the next occurrence did not read as a task");
+  }
   try {
     await writeCompletion();
   } catch (error) {
@@ -218,6 +229,6 @@ export async function rescheduleTask(
   }
   text = setBlockList(text, "reminders", [target]);
   await writeNoteIfUnchanged(adapter, before.uri, before.text, text);
-  const after = taskFromText(before, text);
+  const after = taskFromText(before, text) ?? { ...before, text };
   return { before, after };
 }

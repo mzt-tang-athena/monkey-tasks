@@ -24,6 +24,13 @@ function note(fields: Record<string, string>, list: string[] = []): string {
   return `---\nkind: "[[tasks]]"\ncreated: 2026-11-20\n${[...lines, ...reminders].join("\n")}\n---\nBody line.\n`;
 }
 
+function deedNote(fields: Record<string, string>, list: string[] = []): string {
+  return note(fields, list).replace(
+    'kind: "[[tasks]]"',
+    'kind: "[[deeds]]"',
+  );
+}
+
 function frontmatter(text: string): Record<string, unknown> {
   const match = /^---\n([\s\S]*?)\n---/.exec(text);
   if (!match) {
@@ -41,7 +48,7 @@ function read(
     { id: uri, uri, fileName: name, name: name.replace(/\.md$/, "") },
     vault.hooks.read(`Tasks/${name}`) ?? "",
   );
-  if (task.data == null) {
+  if (task == null || task.data == null) {
     throw new Error(`${name} did not read`);
   }
   return { ...task, data: task.data };
@@ -66,7 +73,9 @@ afterEach(() => {
 
 describe("statusFor", () => {
   function deed(status: string | undefined): ReadTask {
-    const text = note(status == null ? { title: "Bed" } : { title: "Bed", status });
+    const text = deedNote(
+      status == null ? { title: "Bed" } : { title: "Bed", status },
+    );
     const vault = createMemoryVault({ "Tasks/Bed.md": text });
     return read(vault, "Bed.md");
   }
@@ -83,8 +92,12 @@ describe("statusFor", () => {
   );
 
   it("writes no status for a plain task", () => {
-    expect(statusFor(deed(undefined), "done")).toBeUndefined();
-    expect(statusFor(deed(undefined), "open")).toBeUndefined();
+    const vault = createMemoryVault({
+      "Tasks/Bed.md": note({ title: "Bed" }),
+    });
+    const plain = read(vault, "Bed.md");
+    expect(statusFor(plain, "done")).toBeUndefined();
+    expect(statusFor(plain, "open")).toBeUndefined();
   });
 });
 
@@ -232,7 +245,7 @@ describe("completeTask", () => {
 });
 
 describe("dropTask", () => {
-  it("writes the dropped status and no completed date, and nothing else", async () => {
+  it("turns a task into a dropped deed, with no completed date", async () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
 
     const dropped = await dropTask(vault, read(vault, "Call Mum.md"), {
@@ -241,17 +254,18 @@ describe("dropTask", () => {
     });
 
     const written = vault.hooks.read("Tasks/Call Mum.md") ?? "";
+    expect(frontmatter(written).kind).toBe("[[deeds]]");
     expect(frontmatter(written).status).toBe("[[dropped]]");
     expect(frontmatter(written).completed).toBeUndefined();
     expect(written).toBe(dropped.after.text);
-    expect(written.replace(/status: .*\n/, "")).toBe(plain);
+    expect(written.replace(/status: .*\n/, "")).not.toBe(plain);
     expect(dropped.successor).toBeUndefined();
     expect(Object.keys(vault.hooks.files())).toEqual(["Tasks/Call Mum.md"]);
     expect(taskIsDropped(read(vault, "Call Mum.md").data)).toBe(true);
   });
 
   it("replaces a deed's status", async () => {
-    const deed = note({
+    const deed = deedNote({
       title: "Call Mum",
       status: '"[[active]]"',
       due: "2026-11-25T11:00",

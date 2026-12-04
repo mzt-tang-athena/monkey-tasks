@@ -1,4 +1,3 @@
-import { taskFrontmatter, taskWarnings, validateNote } from "@monkey-tasks/schemas";
 import type { VaultAdapter } from "@/lib/vault/adapter";
 import { keepTypedName, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import {
@@ -9,7 +8,8 @@ import {
 import { monthEndRule } from "@/lib/recurrence";
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
-import { takeTaskShape } from "@/lib/vault/task-kind";
+import { rulesOf } from "@/lib/work-rules";
+import { parseWorkNote } from "@/lib/work-note";
 import { nowStamp } from "@/utils/dates";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
@@ -44,18 +44,18 @@ export async function saveTaskEdit(
   // The draft was built from `expected`, so the property edits apply to
   // that text, not to whatever the store last read.
   let text = expected;
-  // A note from Deeds/ takes the task shape on this edit.
-  if (item.folder === "deeds") {
-    text = takeTaskShape(text, item.data?.created != null).text;
-  }
   text = updateProperty(text, "due", edit.due);
   text = updateProperty(text, "recurrence", recurrenceToWrite(item, edit));
   // A deed's status moves with `completed`, which is the one done flag:
-  // setting Done writes a date, and leaving Done removes it. A plain
-  // task keeps both lines alone. A caller that predates the field
-  // leaves the note's own status as it was.
-  const status =
-    edit.status === undefined ? (item.data?.status ?? null) : edit.status;
+  // setting Done writes a date, and leaving Done removes it. A task
+  // ends with its tick, so it never writes a status. A caller that
+  // predates the field leaves the note's own status as it was.
+  const endsWithStatus = rulesOf(item)?.ends === "status";
+  const status = !endsWithStatus
+    ? null
+    : edit.status === undefined
+      ? (item.data?.status ?? null)
+      : edit.status;
   text = updateProperty(text, "status", status);
   if (status === "[[done]]" && item.data?.completed == null) {
     text = updateProperty(text, "completed", nowStamp());
@@ -121,8 +121,7 @@ export async function saveTaskEdit(
     await writeNoteIfUnchanged(adapter, item.uri, expected, written);
   }
 
-  const note = validateNote(fileName, written, taskFrontmatter);
-  const warnings = note.data == null ? [] : taskWarnings(note.note.values);
+  const note = parseWorkNote(fileName, written);
   return {
     // The row keeps its identity: a rename changes the uri, not which
     // row the list is showing.
@@ -132,8 +131,8 @@ export async function saveTaskEdit(
     name: edit.name,
     text: written,
     data: note.data,
-    body: note.note.body,
+    body: note.body,
     ...(item.folder == null ? {} : { folder: item.folder }),
-    ...(warnings.length > 0 ? { warnings } : {}),
+    ...(note.warnings.length > 0 ? { warnings: note.warnings } : {}),
   };
 }

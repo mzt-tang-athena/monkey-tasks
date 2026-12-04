@@ -1413,7 +1413,7 @@ describe("deeds", () => {
     expect(reopened).not.toContain("completed:");
   });
 
-  it("writes the task kind on a deed edit and keeps every other property", async () => {
+  it("keeps the deed kind on an edit and every other property", async () => {
     await mountDeeds();
     const deed = byName("Water the beds");
 
@@ -1432,7 +1432,8 @@ describe("deeds", () => {
 
     const written = vault.hooks.read(DEED) as string;
     expect(failures()).toEqual([]);
-    expect(written).toContain('kind: "[[tasks]]"');
+    expect(written).toContain('kind: "[[deeds]]"');
+    expect(written).not.toContain('kind: "[[tasks]]"');
     expect(written).toContain('parent deed: "[[Garden]]"');
     expect(written).toContain('categories:\n  - "[[digital]]"');
     expect(written).toContain('types:\n  - "[[project]]"');

@@ -49,7 +49,7 @@ describe("block list indent (ticket 0053, finding 11)", () => {
     const item = taskFromText(
       { id: URI, uri: URI, fileName: "Call.md", name: "Call" },
       withList("    "),
-    );
+    )!;
     await saveTaskEdit(vault, item, {
       name: "Call",
       due: "2026-11-01",
@@ -72,7 +72,7 @@ describe("block list indent (ticket 0053, finding 11)", () => {
     const item = taskFromText(
       { id: URI, uri: URI, fileName: "Call.md", name: "Call" },
       withList(indent),
-    );
+    )!;
     await saveTaskEdit(vault, item, {
       name: "Call",
       due: "2026-11-01",
@@ -102,7 +102,7 @@ describe("one list field (ticket 20261111-one-list-field)", () => {
 
   it("drops the legacy lists field on an editor save", async () => {
     const vault = createMemoryVault({ "Tasks/Call.md": twoLinks });
-    const item = taskFromText(base, twoLinks);
+    const item = taskFromText(base, twoLinks)!;
 
     await saveTaskEdit(vault, item, {
       name: "Call",
@@ -157,13 +157,13 @@ describe("a hand-written kind (monkey-tasks ticket 20261111-kind-accepts-both-sh
   const link = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n';
 
   it("reads a bare kind and returns the link form", () => {
-    const row = taskFromText(base, bare);
+    const row = taskFromText(base, bare)!;
     expect(row.errors).toBeUndefined();
     expect(row.data?.kind).toBe("[[tasks]]");
   });
 
   it("reads the link form unchanged", () => {
-    const row = taskFromText(base, link);
+    const row = taskFromText(base, link)!;
     expect(row.data?.kind).toBe("[[tasks]]");
   });
 
@@ -183,7 +183,7 @@ describe("a completion takes a time (monkey-tasks ticket 20261111-completed-take
     const row = taskFromText(
       base,
       '---\nkind: "[[tasks]]"\ncreated: 2026-11-11\ncompleted: 2026-11-11T18:08\n---\n',
-    );
+    )!;
     expect(row.errors).toBeUndefined();
     expect(row.data?.completed).toBe("2026-11-11T18:08");
     expect(taskIsDone(row.data!)).toBe(true);
@@ -193,7 +193,7 @@ describe("a completion takes a time (monkey-tasks ticket 20261111-completed-take
     const row = taskFromText(
       base,
       '---\nkind: "[[tasks]]"\ncreated: 2026-11-11\ncompleted: 2026-11-11\n---\n',
-    );
+    )!;
     expect(row.errors).toBeUndefined();
     expect(row.data?.completed).toBe("2026-11-11");
     expect(taskIsDone(row.data!)).toBe(true);

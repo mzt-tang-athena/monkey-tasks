@@ -8,9 +8,9 @@ import { markOnce } from "@/lib/startup-marks";
 export const TASKS_FOLDER = "Tasks";
 
 /**
- * The folder that holds the deed notes. A deed is a task with a
- * status, so it reads with the same schema and lands in the same rows
- * (ADR `20261124-deeds-are-tasks-with-a-status`).
+ * The folder that holds the deed notes. A deed keeps its own kind and
+ * its status, so it reads through the work schema and lands in the same
+ * rows (contracts ADR `20261130-work-notes-name-their-kind`).
  */
 export const DEEDS_FOLDER = "Deeds";
 

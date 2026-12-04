@@ -9,6 +9,7 @@ import {
 import { occursOn } from "@/lib/recurrence";
 import { listTabs, MAIN_LIST, TODAY_LIST, type BuiltinTabs } from "@/lib/list-tabs";
 import type { SortMode } from "@/lib/settings";
+import { showsOn } from "@/lib/work-rules";
 import { useStoreMeta, useTaskList } from "./task-state";
 
 /*
@@ -129,8 +130,8 @@ export function selectOpenTasks(tasks: TaskItem[], now: Date): TaskItem[] {
  * rule puts on today, plus the overdue ones, and a tick leaves it. See
  * ADR 20261125-today-list.
  *
- * A task with a status is a deed, and a deed is never a list row. Main
- * would otherwise hold every deed, because none of them carries a
+ * The kind decides which surfaces list a row: a deed is never a list
+ * row, because Main would otherwise hold every deed, which carries no
  * list. The board shows deeds (ADR `20261124-deeds-are-tasks-with-a-status`).
  */
 export function selectTabTasks(
@@ -138,8 +139,9 @@ export function selectTabTasks(
   tab: ListTab,
   now: Date,
 ): TaskItem[] {
+  const surface = tab === TODAY_LIST ? "today" : "lists";
   const shown = tasks.filter(
-    (task) => task.data?.status == null && !isHiddenOccurrence(task, now),
+    (task) => showsOn(task, surface) && !isHiddenOccurrence(task, now),
   );
   if (tab === MAIN_LIST) {
     return shown.filter((task) => !task.data?.list);

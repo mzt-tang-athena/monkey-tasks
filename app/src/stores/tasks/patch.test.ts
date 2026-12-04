@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { validateNote, taskFrontmatter } from "@monkey-tasks/schemas";
+import {
+  taskFrontmatter,
+  validateNote,
+  workFrontmatter,
+} from "@monkey-tasks/schemas";
 import { applyPatch } from "./patch";
 import type { TaskItem } from "@/types/task";
 
@@ -97,6 +101,7 @@ describe("applyPatch on a deed", () => {
   const DEED_TEXT = `---
 kind: "[[deeds]]"
 status: "[[active]]"
+created: 2026-09-12
 parent deed: "[[Garden]]"
 categories:
   - "[[digital]]"
@@ -115,48 +120,37 @@ Water the beds.
       name: "Water the beds",
       folder: "deeds",
       data: {
-        kind: "[[tasks]]",
+        kind: "[[deeds]]",
         status: "[[active]]",
+        created: "2026-09-12",
         "alert weight": "harsh",
       },
     };
   }
 
-  it("writes the task kind, adds created, and keeps every other property", () => {
+  it("keeps the deed kind and every other property", () => {
     const after = applyPatch(deed(), { due: "2026-10-29" });
 
-    expect(after.text).toContain('kind: "[[tasks]]"');
-    expect(after.text).toMatch(/^created: /m);
+    expect(after.text).toContain('kind: "[[deeds]]"');
+    expect(after.text).not.toContain('kind: "[[tasks]]"');
     expect(after.text).toContain('status: "[[active]]"');
+    expect(after.text).toContain("created: 2026-09-12");
     expect(after.text).toContain('parent deed: "[[Garden]]"');
     expect(after.text).toContain('categories:\n  - "[[digital]]"');
     expect(after.text).toContain('after: "[[Order things]]"');
-    expect(after.text).not.toContain("[[deeds]]");
-    expect(after.data?.created).toBeDefined();
-    const note = validateNote("Water the beds.md", after.text, taskFrontmatter);
-    expect(note.data).not.toBeNull();
+    const note = validateNote("Water the beds.md", after.text, workFrontmatter);
+    expect(note.data?.kind).toBe("[[deeds]]");
     expect(note.data?.due).toBe("2026-10-29");
   });
 
-  it("leaves a note already in the task shape byte-identical", () => {
-    const shaped = DEED_TEXT.replace(
-      'kind: "[[deeds]]"',
-      'kind: "[[tasks]]"\ncreated: 2026-09-12',
-    );
-    const start: TaskItem = {
-      ...deed(shaped),
-      data: {
-        kind: "[[tasks]]",
-        status: "[[active]]",
-        "alert weight": "harsh",
-        created: "2026-09-12",
-      },
-    };
+  it("writes a status patch and its completed date", () => {
+    const after = applyPatch(deed(), {
+      status: "[[done]]",
+      completed: "2026-10-26T09:00",
+    });
 
-    const after = applyPatch(start, { due: "2026-10-29" });
-
-    expect(after.text).not.toContain("created: 2026-11");
-    expect(after.text.match(/^created:/gm)).toHaveLength(1);
-    expect(after.text).toContain("created: 2026-09-12");
+    expect(after.text).toContain('status: "[[done]]"');
+    expect(after.text).toContain("completed: 2026-10-26T09:00");
+    expect(after.data?.status).toBe("[[done]]");
   });
 });

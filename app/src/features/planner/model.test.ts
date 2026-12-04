@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
-import type { TaskItem } from "@/types/task";
+import type { TaskItem, WorkData } from "@/types/task";
 import type { WeekStart } from "@/lib/settings";
 import { isoOf } from "@/utils/dates";
 import {
@@ -20,7 +19,7 @@ import {
   withTime,
 } from "./model";
 
-function task(name: string, data: TaskFrontmatter | null): TaskItem {
+function task(name: string, data: WorkData | null): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
   return {
     id: uri,
@@ -33,7 +32,7 @@ function task(name: string, data: TaskFrontmatter | null): TaskItem {
   };
 }
 
-function due(value: string): TaskFrontmatter {
+function due(value: string): WorkData {
   return {
     kind: "[[tasks]]",
     created: "2026-10-20",
@@ -42,7 +41,7 @@ function due(value: string): TaskFrontmatter {
   };
 }
 
-function doneDue(value: string): TaskFrontmatter {
+function doneDue(value: string): WorkData {
   return {
     kind: "[[tasks]]",
     created: "2026-10-20",
@@ -52,7 +51,7 @@ function doneDue(value: string): TaskFrontmatter {
   };
 }
 
-function recurringDue(value: string, recurrence: string): TaskFrontmatter {
+function recurringDue(value: string, recurrence: string): WorkData {
   return {
     kind: "[[tasks]]",
     created: "2026-10-20",
@@ -206,7 +205,7 @@ describe("inSourceList", () => {
 
   it("keeps a deed off a named source, on its day or not", () => {
     const deed = task("Charlie", {
-      kind: "[[tasks]]",
+      kind: "[[deeds]]",
       created: "2026-10-20",
       "alert weight": "harsh",
       status: "[[active]]",

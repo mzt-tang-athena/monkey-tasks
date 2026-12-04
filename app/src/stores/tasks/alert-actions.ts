@@ -115,7 +115,7 @@ async function readTask(
     },
     await adapter.read(uri),
   );
-  if (task.data == null) {
+  if (task?.data == null) {
     throw new Error(`${entry.name} has no readable frontmatter`);
   }
   return {

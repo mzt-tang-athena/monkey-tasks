@@ -47,3 +47,19 @@ No deed in the vault recurs today. A ticked deed's next note is a
 plain task, so a series would lose the status. Copying the status
 forward would keep it. It would also put a status on every later
 note, before the board can change it. We wait for a deed that recurs.
+
+## Amendment 2026-12-04: a deed keeps its kind
+
+Contracts ADR `20261130-work-notes-name-their-kind` gives each work
+kind its own schema. A deed now parses as `[[deeds]]`, not as a task,
+and the app reads the kind instead of guessing from `status`.
+
+- A deed note keeps its kind on every app write. The old rule that the
+  first write turned it into a task no longer holds.
+- The editor opens a task or a deed. Saving a deed keeps
+  `kind: "[[deeds]]"` and writes its status.
+- A note in `Deeds/` with no status still shows nowhere. The new
+  schema calls it invalid, and the read drops it before any surface.
+- "Didn't do" on a plain task still drops it. The note becomes a
+  dropped deed, because only a deed may carry a status. It leaves the
+  lists and shows under Dropped on the board, as before.

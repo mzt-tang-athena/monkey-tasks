@@ -23,14 +23,22 @@ const spec: VaultMutationSpec<DeletedTask, TaskItem, TaskItem | undefined> = {
       row.fileName,
       text,
     );
-    return taskFromText(
-      {
-        id: row.id,
+    return (
+      taskFromText(
+        {
+          id: row.id,
+          uri: made.uri,
+          fileName: made.fileName,
+          name: made.fileName.replace(/\.md$/, ""),
+        },
+        text,
+      ) ?? {
+        ...row,
         uri: made.uri,
         fileName: made.fileName,
         name: made.fileName.replace(/\.md$/, ""),
-      },
-      text,
+        text,
+      }
     );
   },
   settle: (rows, { row, text }, restored) => settleRow(rows, row.id, text, restored),
