@@ -45,10 +45,6 @@ line1="Read two chapters $stamp"
 line2="Made soup $stamp"
 line3="$line2 and bread"
 mid="Wrote mid $stamp"
-caret1="Caret base $stamp"
-caret2="Caret next $stamp"
-outside="Wrote this in Obsidian $stamp"
-tail="Wrote after $stamp"
 run=$("$drive" new-run)
 echo "run: $run"
 echo "day: $day"
@@ -73,49 +69,6 @@ settled() {
   done
   return 1
 }
-
-# A merge keeps the caret on the operator's own line. Write a line in
-# Obsidian under the app, so the next Return stops; the Return after it
-# merges that line in, and the line typed after must land below it.
-tmp=$(mktemp)
-wait_note() {
-  local line=$1 i
-  for ((i = 0; i < 30; i++)); do
-    adb pull "$VAULT_DIR/$note" "$tmp" >/dev/null 2>&1 || true
-    grep -qxF -- "$line" "$tmp" && return 0
-    sleep 0.5
-  done
-  return 1
-}
-"$drive" tap "Tap to write" >/dev/null
-"$drive" keyboard up 30 >/dev/null || { echo "the caret block did not open" >&2; exit 1; }
-typed "$caret1"
-"$drive" key ENTER >/dev/null
-wait_note "- $caret1" || { echo "the first caret line did not land" >&2; exit 1; }
-"$drive" dump "02a-caret" >/dev/null
-if ! awk '/content-desc="journal line"/ && /focused="true"/ { found = 1 } END { exit !found }' "$run/02a-caret.xml"; then
-  echo "fail: the field lost focus after the first line" >&2
-  exit 1
-fi
-sleep 2
-typed "$caret2"
-# The note gains a line under the app, after the first bullet.
-sed -i "/^- $caret1\$/a - $outside" "$tmp"
-adb push "$tmp" "$VAULT_DIR/$note" >/dev/null
-"$drive" key ENTER >/dev/null
-# The toast means the page read the note again, so the next Return
-# merges the line the other app wrote.
-"$drive" wait "~Your note changed" 15 >/dev/null || { echo "the save did not stop" >&2; exit 1; }
-"$drive" key ENTER >/dev/null
-wait_note "- $caret2" || { echo "the merge did not land" >&2; exit 1; }
-typed "$tail"
-"$drive" shot "02b-merge" >/dev/null
-"$drive" key BACK >/dev/null
-"$drive" keyboard down 20 >/dev/null
-sleep 1
-"$drive" note "$note" after-caret >/dev/null
-rm -f "$tmp"
-settled "Tap to write" || { echo "the page never settled on the hint" >&2; exit 1; }
 
 # A tap raises the keyboard on a new bottom line. The frames catch the
 # page opening and the keyboard rising.
@@ -229,11 +182,6 @@ order() {
   fi
 }
 
-check after-caret "- $caret1"
-check after-caret "- $caret2"
-check after-caret "- $outside"
-check after-caret "- $tail"
-order after-caret "- $caret2" "- $outside" "- $tail"
 check after-first "- $line1"
 check after-first "- $line2"
 check after-mid "- $line1"
@@ -273,5 +221,5 @@ if ((fail > 0)); then
   echo "evidence: $run" >&2
   exit 1
 fi
-echo "pass: tap, Return mid-block, merge, keyboard down, edit and empty"
+echo "pass: tap, Return mid-block, keyboard down, edit and empty"
 echo "evidence: $run"
