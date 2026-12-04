@@ -147,8 +147,8 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     why: "a view switch remounts the list, and it must settle under reduce too",
   },
   "journal.spec.ts": {
-    runsIn: "once",
-    why: "the note a send writes, the composer and axe",
+    runsIn: "both",
+    why: "the page a tap opens and the line a Return writes, under reduce too",
   },
   "lists.spec.ts": {
     runsIn: "once",

@@ -6,6 +6,21 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.0 - unreleased
+
+### Journal
+
+- A tap on the Journal page opens a line to write on.
+- The time ticks until you type, then stays for the session.
+- Return saves the line, and the keyboard down saves the rest.
+- A tap on an old line edits it where it sits.
+- Emptying a line deletes it. An empty block loses its time.
+- The app rewrites only the lines you touched.
+- A note changed in Obsidian stops the save and keeps your text.
+- A line written in Obsidian shows and survives the next save.
+- A retry never writes the same line twice.
+- The Journal sheet, the Food chip and the Send button go.
+
 ## 1.4.1 - 2026-11-28
 
 ### Fixes

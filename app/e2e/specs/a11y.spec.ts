@@ -80,14 +80,25 @@ async function usePalette(page: Page, name: "budget" | "midnight") {
     .toBe(rgb(THEMES[name].paper));
 }
 
-/** The open entry composer, once its entrance has landed. */
-async function openEntryComposer(page: Page) {
+/** The open writing line on the Journal page. */
+async function openWritingLine(page: Page) {
   await press(page, page.getByRole("button", { name: "add entry" }));
-  await expect(page.getByRole("dialog", { name: "Write an entry" })).toBeVisible();
-  const send = page.getByRole("button", { name: "send entry" });
-  await expect
-    .poll(async () => (await send.boundingBox())?.height ?? 0)
-    .toBeGreaterThanOrEqual(43.9);
+  await expect(page.getByLabel("journal line")).toBeVisible();
+}
+
+/**
+ * The writing line is one ruled line tall. WCAG 2.5.8 exempts a target
+ * whose size the line height of the text constrains, and the field
+ * spans the page's measure. Every other target keeps the 44 floor.
+ */
+async function expectWritingLine(page: Page) {
+  await openWritingLine(page);
+  const box = await page.getByLabel("journal line").boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThanOrEqual(250);
+  expect(
+    (await smallTargets(page)).filter((target) => target.role !== "textbox"),
+  ).toEqual([]);
 }
 
 test.describe("row names and states", () => {
@@ -294,11 +305,10 @@ test.describe("touch targets", () => {
       await expectTargets(page);
     });
 
-    test(`the open entry composer in ${palette}`, async ({ page }) => {
+    test(`the open writing line in ${palette}`, async ({ page }) => {
       await openJournal(page);
       await usePalette(page, palette);
-      await openEntryComposer(page);
-      await expectTargets(page);
+      await expectWritingLine(page);
     });
   }
 
@@ -617,15 +627,11 @@ test.describe("axe", () => {
       await scan(page, `journal ${palette}`);
     });
 
-    test(`the open entry composer in ${palette} at 360`, async ({ page }) => {
+    test(`the open writing line in ${palette} at 360`, async ({ page }) => {
       await openJournal(page);
       await usePalette(page, palette);
-      await openEntryComposer(page);
-      await expect(page.getByRole("dialog", { name: "Write an entry" })).toHaveCSS(
-        "opacity",
-        "1",
-      );
-      await scan(page, `journal composer ${palette}`);
+      await openWritingLine(page);
+      await scan(page, `journal line ${palette}`);
     });
   }
 });

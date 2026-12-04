@@ -337,9 +337,9 @@ The app code in `app/src` follows the Bulletproof React layout
 | `components/motion` | The motion surfaces (ADR 0046): `Pager`, `createDragSurface`, `Split`, `Landing`, `MotionScrollView` and the tick's `Celebration`. `ScrollEdge` is the hairline where content scrolls under a header. `TabUnderline` tracks a `Pager` through the `PageFollow` its screen creates. They own every gesture, worklet and thread crossing, so a feature passes data and plain functions. `internal/` is private to the folder. |
 | `hooks` | Shared hooks. |
 | `stores/tasks` | The task query and one mutation hook per write in `mutations/` (ADR 0037). The failure list, pure row updaters, selectors and the reminder sync. |
-| `stores/journal` | The daily note query, the reference read and the append mutation. It shares the vault scope and reads no task state. |
+| `stores/journal` | The daily note query, the reference read and the edit mutation. It shares the vault scope and reads no task state. |
 | `stores/inbox-notes` | The Inbox query and its create and save mutations. It shares the vault scope and reads no task state. |
-| `lib` | App libraries with no feature knowledge. `vault` holds the adapter port, its SAF and memory adapters, and the sample notes. `journal` holds the note grammar and file I/O. `inbox-notes` holds the card model and the Inbox file I/O. `react-query`, `recurrence`, `notifications` and `alerts` hold their own setup. `lib/motion` holds the motion tokens, the pure worklet math with its tests, and the clocks (`timing`, `spring`, `useProgress`). |
+| `lib` | App libraries with no feature knowledge. `vault` holds the adapter port, its SAF and memory adapters, and the sample notes. `journal` holds the note grammar, the line edit plan and the file I/O. `inbox-notes` holds the card model and the Inbox file I/O. `react-query`, `recurrence`, `notifications` and `alerts` hold their own setup. `lib/motion` holds the motion tokens, the pure worklet math with its tests, and the clocks (`timing`, `spring`, `useProgress`). |
 | `types` | Shared types, such as `TaskItem`. |
 | `utils` | Pure helpers: dates, YAML, schema errors. |
 | `theme` | Design tokens. |
@@ -470,29 +470,43 @@ period label read it. A week day box shows two chips and a "+N" count
 
 ### Journal
 
-`features/journal` shows today's daily note as a ruled page. It reads
-`Journal/Daily/YYYY-MM-DD.md` and appends to it. It never rewrites a line.
+`features/journal` shows today's daily note as a ruled page you write
+on. It reads `Journal/Daily/YYYY-MM-DD.md`, and a tap on the blank rules
+opens a bottom line. It rewrites only the lines you touched (ADR
+`20261127-journal-tap-to-write`).
 
 | Piece | Holds |
 |---|---|
-| `journal-screen.tsx` | The day's query, the page, the header and the bottom bar's action slot. |
-| `components/journal-dock.tsx` | The Add button, the entry sheet and the failure toast. |
-| `components/entry-form.tsx` | The multiline field, the Food chip and the send control. |
+| `journal-screen.tsx` | The day's query, the page, the header, the Add button and the failure toast. |
+| `components/block-editor.tsx` | The session's field: one multiline input on the ruled line, with its time. |
 | `components/journal-header.tsx` | The month and today's food count. The seat for later stats. |
 | `components/journal-heading.tsx` | The day's serif title and its accent rule, at the top of the page. |
-| `components/journal-paper.tsx` | The ruled page, the blocks and the landing mark. |
+| `components/journal-paper.tsx` | The ruled page, the blocks, the session's place and the tap target. |
+| `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
-| `hooks/use-entry-draft.ts` | The draft, the send and the retry. |
-| `hooks/use-journal-sheet.ts` | The sheet's clock, the Food chip and the failure toast. |
+| `hooks/use-journal-writing.ts` | The session, its saves, the retarget and the failure toast. |
+| `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 
-`lib/journal/format.ts` holds the note grammar as pure functions. A block
-is a line that is only `HH:MM` and the `- ` bullets under it.
-`planAppend` builds the next text and keeps every existing byte.
-`lib/journal/daily-note.ts` is the only file that reads and writes the
-note. A read never creates. The first send makes the folders and the
-note, with no frontmatter and no embed. A retry re-reads, so an edit from
-Obsidian is never clobbered.
+`lib/journal/format.ts` holds the note grammar and the edit plan. Both
+are pure functions. A block is a time line with bullets under it.
+`planEdit` appends a block or rewrites one by place and time. It keeps
+every untouched line's bytes. A block that loses its last bullet loses
+its time line.
+
+`lib/journal/writing.ts` holds the session: where its text goes and the
+bullets it started from. `lib/journal/daily-note.ts` is the
+only file that reads and writes the note. A read never creates. The
+first line makes the folders and the note. The note gets no frontmatter
+and no embed. A save reads the note whole. It writes only when the file
+still matches the page. Otherwise the write stops. The text stays for a
+retry.
+
+The page takes one time per writing session. The rail shows the live
+clock until the first keystroke fixes it. Return saves a line, and the
+keyboard going down saves the rest. A tap on an old line edits its block
+in place. Emptying a line deletes it. A retry after a change in another
+app merges the session's own change into the note as it now reads.
 
 A food entry is `- Ate: ... #food` inside a block. The `#food` tag is the
 machine marker, and the `Ate:` prefix is for the eye. A fixed header
@@ -501,9 +515,9 @@ title. The labels stay on the page, and the header is the seat for
 calories and other numbers later. The marker is provisional (ADR
 20261112-journal-format).
 
-The journal does not use the task store. Its append shares `VAULT_SCOPE`
-with the task writes, so the vault takes one write at a time. The append
-stays out of the Lists failure banner.
+The journal does not use the task store. Its writes share `VAULT_SCOPE`
+with the task writes, so the vault takes one write at a time. They stay
+out of the Lists failure banner.
 
 ### Inbox Notes
 
@@ -662,7 +676,7 @@ due today. Settings switches it off, and Main leads again (ADR
 carries that name. My order makes each tab one flat list (ADR 0015 and
 its 2026-11-11 amendment, `20261111-one-list-and-tab-order`). Today is
 a date view, so it keeps its two groups in every sort order. The
-Journal tab shows today's note and appends to it.
+Journal tab shows today's note and writes on it.
 
 Each list tab folds its Completed group by default. The header keeps
 the count and opens or closes on a tap. It turns on the app's shared
@@ -677,7 +691,7 @@ comes back too, and the banner says how many stayed. The app keeps no
 trash and no undo, so the delete is final. Obsidian sync sees the
 removed files and syncs the deletion.
 
-The vault now serves more than `Tasks/`. The journal appends to
+The vault now serves more than `Tasks/`. The journal writes lines in
 `Journal/Daily/YYYY-MM-DD.md`, and the reference picker reads
 `References/`.
 
