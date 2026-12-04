@@ -11,7 +11,7 @@
 # lives in the AVD's data, so it survives a cold boot and a reinstall.
 # Launch walks the system picker only when the app asks for a folder.
 # Env: ANDROID_VERIFY_PORT (5580), ANDROID_VERIFY_AVD
-# (monkey-tasks-verify), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
+# (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
 # ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
 # clear the app data, then grant the folder and the notification
 # permission again.
