@@ -3,7 +3,7 @@ title: Work and list notes move to one Dock folder
 created: 2026-11-30
 priority: normal
 assignee: omp
-pr:
+pr: 280
 depends: [20261130-app-reads-work-kinds, 20261124-deed-vault-tidy]
 ---
 
@@ -24,8 +24,9 @@ would show empty lists on the phone.
 3. A later lane lists the moves and gets the operator's yes, as the
    deed tidy does. No property changes, so ticket 0094's rule against
    bulk rewrites holds. On 2026-11-30 that was 15 tasks, 61 deeds and 1
-   list note. The 11 status-less deeds leave first, through the deed
-   tidy.
+   list note. On 2026-12-04 the list holds 28 tasks, 61 deeds and 1
+   list note, as `worktrees/evidence-dock/move-list.md` shows. The 11
+   status-less deeds leave first, through the deed tidy.
 4. A later lane moves the files. Change no property: every note already
    carries its kind. Check that every link still resolves.
 5. A later release drops the old folder paths from the app.
