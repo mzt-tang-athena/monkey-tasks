@@ -16,6 +16,9 @@ The runner image already carries Chromium's system libraries, as it
 carries Chrome's. The step upgraded a few of them and installed fonts.
 The suite's sample notes use no non-Latin text.
 
+On this PR, run 47291429814 passed 673 tests in 11.5 minutes on
+`ubuntu-26.04`. It had no apt step and a browser cache hit.
+
 ## Decision
 
 The job runs `npx playwright install chromium`. The browser cache still

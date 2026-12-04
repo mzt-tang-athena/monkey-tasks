@@ -46,14 +46,15 @@ mirror.
 
 **Sheet drag.** Run 47237695505's trace shows the 30 s timeout fired in
 `openEditor`. It fired at the row press that opens the editor, before
-any drag. The trace's last browser event is "performing click action"
-on `task-row:Call Mum`. No event followed for 29 s, and the click
-returned only when the context closed. The page had settled: the action
-snapshot shows the pager at rest. `toBeVisible` then failed on a closed
-page, which is why the error names it. No read in
-`sheet-drag.spec.ts` runs without a wait. The stalled page is the fault
-ticket 20261126-pager-setup-hang describes. It did not reproduce in 440
-runs under load.
+any drag. The trace's last screencast frame is at 749190.563. The click
+log says "performing click action" on `task-row:Call Mum` at 749245.112,
+a 55 ms gap. No event followed for 29 s, and the click returned only
+when the context closed. The page had settled: the action snapshot
+shows the pager at rest. `toBeVisible` then failed on a closed page,
+which is why the error names it. No read in `sheet-drag.spec.ts` runs
+without a wait. The stalled page is the fault ticket
+20261126-pager-setup-hang describes. It did not reproduce in 440 runs
+under load.
 
 **Hung run.** Run 47259551295 attempt 1 did not hang in a test. Its
 `npx playwright install --with-deps chromium` step spent 9m56s on apt
@@ -63,10 +64,10 @@ faster than the passing rerun. The rerun's same step took 11 s. The job
 now installs the cached browser without apt (ADR
 20261204-ci-installs-the-cached-browser).
 
-**Wait audit.** `openMain` had the one missing wait near a row press.
-It returned on the tab's `aria-selected`, while the pager's track lands
-a render later. It now polls the live page's offset to 0, as the pager
-specs do.
+**Wait audit.** The trace rules out a missing wait. The pager rested
+and Playwright's actionability and hit-target checks covered the row
+press. The old pager race was a raw `boundingBox` read, a different
+shape. This PR adds no wait.
 
 Proof: `sheet-drag.spec.ts` 20 repeats, 2 workers, both projects: 440
 passed. The full suite rides CI. Gate receipt on the PR.
