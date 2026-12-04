@@ -77,44 +77,74 @@ export function BlockEditor({
 }) {
   const { styles, colors } = useThemedStyles(makeStyles);
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  // The caret the app places itself: on a session open, or on a save
-  // that replaced the text. Between those the native input owns the
-  // caret, so a keystroke never races a selection write.
+  // The caret the app places itself: on a session open, on a pick, or on
+  // a save that replaced the text. It rides one commit and is then gone,
+  // so no later render repeats it. A keystroke's render carries no
+  // selection, and the native input keeps the caret it already has.
   const [placed, setPlaced] = React.useState<number | null>(
     () => caret ?? text.length,
   );
+  React.useLayoutEffect(() => {
+    if (placed == null) {
+      return;
+    }
+    // The place is a one-shot: the commit that carries it clears it, so
+    // a later render never repeats the caret. That costs one render per
+    // caret move, and it is the point of the state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlaced(null);
+  }, [placed]);
   // The caret the native input last reported, as a ref for the saves
   // that need it and in state for the `@` list, which opens and filters
   // on where the caret sits.
   const at = React.useRef(caret ?? text.length);
   const [caretNow, setCaretNow] = React.useState(caret ?? text.length);
   const typed = React.useRef(text);
+  // The texts this field sent up that the page has not echoed yet. A
+  // keystroke's echo can land after the next key's change, so the newest
+  // sent text alone would read that older echo as another app's write.
+  const sent = React.useRef<string[]>([]);
+  // The text the page last showed the field.
+  const seen = React.useRef(text);
   // A save can replace the field's text, as when a merge shows a line
-  // another app wrote. The next keystroke compares against that text,
-  // not against what was typed before the save, and the caret stays on
-  // the operator's own line.
+  // another app wrote. The caret then follows the operator's own line.
+  // A keystroke's own echo is not a replacement: the native input
+  // already holds the caret for it, and moving it would reorder the
+  // keys typed after it.
   React.useEffect(() => {
-    if (typed.current === text) {
+    if (text === seen.current) {
       return;
     }
-    const next = caretAfter(typed.current, text, at.current);
+    const before = seen.current;
+    seen.current = text;
+    const echo = sent.current.indexOf(text);
+    if (echo >= 0) {
+      sent.current.splice(0, echo + 1);
+      return;
+    }
+    const next = caretAfter(before, text, at.current);
     setPlaced(next);
     at.current = next;
     setCaretNow(next);
-    typed.current = text;
   }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
-  // the effect below acts only when the session changes.
-  const opened = React.useRef(-1);
+  // the effect below acts only when the session changes. The mount's
+  // first render already placed the caret, so the ref starts at it.
+  const opened = React.useRef(session);
+
+  React.useEffect(() => {
+    input.current?.focus();
+  }, []);
 
   React.useEffect(() => {
     if (opened.current === session) {
       return;
     }
     opened.current = session;
-    at.current = caret ?? text.length;
-    setCaretNow(at.current);
-    setPlaced(at.current);
+    const next = caret ?? text.length;
+    at.current = next;
+    setCaretNow(next);
+    setPlaced(next);
     input.current?.focus();
   }, [session, caret, text]);
 
@@ -147,6 +177,10 @@ export function BlockEditor({
   const change = (next: string) => {
     const before = typed.current;
     typed.current = next;
+    sent.current.push(next);
+    if (sent.current.length > 8) {
+      sent.current.shift();
+    }
     onChangeText(next);
     if (next.split("\n").length > before.split("\n").length) {
       onReturn(next);
@@ -159,6 +193,7 @@ export function BlockEditor({
     }
     const next = insertMention(text, mention, name);
     typed.current = next.text;
+    sent.current.push(next.text);
     at.current = next.caret;
     setCaretNow(next.caret);
     setPlaced(next.caret);

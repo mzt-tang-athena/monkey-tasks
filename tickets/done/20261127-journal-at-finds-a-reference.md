@@ -51,3 +51,11 @@ Proof: `app/e2e/specs/journal.spec.ts` in both motion modes, and
 `journeys/android-journal-reference.sh` on the emulator, which reads the
 daily note after each close. Frames in
 `~/code/monkey-tasks/worktrees/evidence-journal-at/`.
+
+Fix round, 2026-12-04. Typing straight after a pick used to reorder
+the line. The field re-sent a caret that a keystroke had already
+outrun. The caret now goes to the input once per move, and a
+keystroke's render carries none. The journey types at 0.1 s per key
+with no sleep around the pick. Ten runs in a row read a clean line.
+A `[[Recipes]]` link counts as food, as Obsidian resolves it. A query
+with no match keeps its text and makes no note.
