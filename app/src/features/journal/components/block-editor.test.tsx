@@ -7,8 +7,10 @@ import type { ReferenceNote } from "@/types/reference";
  * The field is a native input, and the caret it is told to show is the
  * app's own state. The browser moves the caret itself on a value
  * change, which hides a stale selection, so this file swaps the input
- * for one that records the selection prop it was given and reports the
- * selection back, as the native input does.
+ * for one that records the selection prop it was given. It never
+ * reports the selection back by itself: a phone's selection event lands
+ * a frame or more after the place, so a test that echoes it at once
+ * hides a caret the app sends twice.
  */
 const spy = vi.hoisted(() => ({
   selections: [] as ({ start: number; end: number } | undefined)[],
@@ -35,13 +37,6 @@ vi.mock("react-native", async (importOriginal) => {
     ) {
       spy.selections.push(props.selection);
       ReactModule.useImperativeHandle(ref, () => ({ focus: () => {} }));
-      ReactModule.useEffect(() => {
-        if (props.selection != null) {
-          props.onSelectionChange?.({
-            nativeEvent: { selection: props.selection },
-          });
-        }
-      });
       return ReactModule.createElement("textarea", {
         value: props.value ?? "",
         "aria-label": props.accessibilityLabel,
@@ -183,5 +178,78 @@ describe("BlockEditor", () => {
 
     // No selection is pushed on the keystroke's render.
     expect(spy.selections.at(-1)).toBeUndefined();
+  });
+
+  it("sends a pick's caret once, and never on the keystroke after it", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text="@oat"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    spy.selections.length = 0;
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    // The pick writes the link and places the caret at its end, once.
+    expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]]");
+    expect(spy.selections.filter((entry) => entry != null)).toEqual([
+      { start: 11, end: 11 },
+    ]);
+
+    // A key lands before the phone has reported that caret back. Its
+    // render must carry no caret, or the input jumps to the pick's end.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "[[oatmeal]] w" },
+    });
+    rerender(
+      <BlockEditor
+        {...props}
+        text="[[oatmeal]] w"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    expect(spy.selections.at(-1)).toBeUndefined();
+  });
+
+  it("places no caret when a keystroke's echo lands late", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"up"} onChangeText={onChangeText} />,
+    );
+    // Two keys land before the page renders either, as they do when the
+    // phone is faster than the page.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "upc" },
+    });
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "upcd" },
+    });
+    spy.selections.length = 0;
+    // The page's renders arrive in order, and the first echo lands after
+    // the second key. It is the field's own text, not another app's.
+    rerender(<BlockEditor {...props} text={"upc"} onChangeText={onChangeText} />);
+    rerender(
+      <BlockEditor {...props} text={"upcd"} onChangeText={onChangeText} />,
+    );
+    expect(spy.selections.filter((entry) => entry != null)).toEqual([]);
   });
 });

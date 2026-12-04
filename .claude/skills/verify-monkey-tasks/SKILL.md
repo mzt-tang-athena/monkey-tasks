@@ -423,6 +423,7 @@ D=.claude/skills/verify-monkey-tasks/scripts/android-drive.sh
 $D tap "add task"                                # tap by label, testID or text
 $D tap "task-row:Call Mum>>mark done"            # a node inside another node
 $D wait "Nothing on this list yet." 10           # wait for a node
+$D settle "insert reference oatmeal" 10          # wait until its bounds hold still
 $D scroll-to "task-row:Fix bike light" [up]      # scroll until it is clear of the bars
 $D swipe "~TODAY" -600 0 300                     # swipe from a node's center
 $D hold-drag "task-row:Call Mum" 0 -300 600      # press, hold, then move in steps
@@ -431,6 +432,9 @@ $D keyboard up                                   # wait for the drawn, settled k
 $D motion off                                    # animation scales to 0, restart the app
 $D list                                          # every labelled node on screen
 ```
+
+`settle` dumps the tree until a node's bounds hold still. A tap then
+lands where the eye saw the row, even while a list scrolls.
 
 `keyboard up` and `keyboard down` read the window manager, not the
 app's request. `mInputShown` turns true before the input method's
@@ -450,19 +454,34 @@ text again. It tries three times at most, then fails with the text it
 wanted and the text it read. A field that already held text appends;
 both readings pass.
 
+### A journey types at human speed
+
+- Type at 0.1 s per key or faster, as a person does.
+- No `sleep` between a tap and the typing after it.
+- A sleep there hides a race the app must survive.
+- When a journey fails on input, fix the field.
+- A timing change that makes it pass is a bug to find.
+- Twice a lane slowed a journey and hid a real typing bug.
+- The second was the Journal's @ pick on 2026-12-04.
+- Waits for a UI state are fine: `wait`, `gone`, `keyboard up`.
+- A sleep after the keyboard is down waits for the write.
+
 A handle matches `content-desc` (the accessibility label), then
 `resource-id` (the `testID`), then text. A handle matches exactly, or as a
 substring with a leading `~`. `outer>>inner` finds inner within outer's bounds.
 Use it for `mark done` and `open task`, which every row has. `@x,y` is
 a known point. Read it with `bounds` first when a recording must start
-on the gesture. Handles in this app: the tab names, `add task`,
-`send task`, `open task`, `mark done`, `mark not done`, `save task`,
-`sort list`, `list menu`, `connect vault folder`, and the testIDs
-`task-row:<name>`, `list-pager`, `repair-notice`, `reorder-grip:<name>`.
+on the gesture. The handles are the tab names, `add task`, `send task`,
+`open task`, `mark done`, `mark not done` and `save task`.
 
-Proven on the emulator so far: `tap`, `wait`, `scroll-to`, `swipe`,
-`frames`, `record`, `note`, `type` and `log`. `hold-drag` and `drag`
-exist but have not yet run on an APK. Check them before you rely on them.
+The list and pane handles are `sort list`, `list menu` and `connect
+vault folder`. The testIDs are `task-row:<name>`, `list-pager`,
+`repair-notice` and `reorder-grip:<name>`.
+
+Proven on the emulator so far: `tap`, `wait`, `settle`, `scroll-to`
+and `swipe`. `frames`, `record`, `note`, `type` and `log` also work.
+`hold-drag` and `drag` exist but have not run on an APK. Test one
+before you use it.
 
 Make a journey safe to run again: `journeys/android-list-swipe.sh` is
 the model, since it undoes its own change.

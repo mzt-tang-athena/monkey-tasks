@@ -3,6 +3,7 @@
 # evidence in the run folder it made. One step per call:
 #
 #   android-drive.sh tap <handle>                 tap a node, waiting up to 20 s for it
+#   android-drive.sh settle <handle> [secs]       wait until a node's bounds hold still
 #   android-drive.sh wait <handle> [secs]         wait until a node shows
 #   android-drive.sh gone <handle> [secs]         wait until a node is gone
 #   android-drive.sh has <handle>                 exit 0 when a node shows now
@@ -168,6 +169,21 @@ cmd=${1:-}
 shift
 
 case "$cmd" in
+  settle)
+    handle=${1:?handle}
+    deadline=$((SECONDS + ${2:-20}))
+    last=""
+    while :; do
+      at=$(find_node "$handle" 2) || die "no node '$handle' on screen"
+      if [[ $at == "$last" ]]; then
+        echo "'$handle' holds still at $(center "$at")"
+        exit 0
+      fi
+      last=$at
+      ((SECONDS < deadline)) || die "'$handle' never held still in ${2:-20} s"
+      sleep 0.2
+    done
+    ;;
   tap)
     at=$(find_node "${1:?handle}" 20) || die "no node '$1' on screen"
     adb shell input tap $(center "$at")

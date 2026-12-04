@@ -40,6 +40,8 @@ note="Journal/Daily/$day.md"
 stamp=$(date +%H%M%S)
 food="[[oatmeal]] with milk $stamp"
 plain="Walked to the river $stamp"
+nomatch="@zzz nothing $stamp"
+refs_before=$(adb shell "ls '$VAULT_DIR/References' 2>/dev/null | wc -l" | tr -d '\r ')
 run=$("$drive" new-run)
 echo "run: $run"
 echo "day: $day"
@@ -84,7 +86,12 @@ typed "oat"
   echo "typing oat lost the list" >&2
   fail=1
 }
-sleep 0.5
+# The list shrank, and the page scrolled to its end. Wait for the row to
+# hold still, as a person waits for the scroll to stop before tapping.
+"$drive" settle "insert reference oatmeal" 10 >/dev/null || {
+  echo "fail: the list never held still" >&2
+  fail=1
+}
 "$drive" keyboard up 5 >/dev/null || {
   echo "fail: the keyboard went down while typing" >&2
   fail=1
@@ -93,7 +100,11 @@ sleep 0.5
 "$drive" dump "03-oat" >/dev/null
 
 # A pick writes [[oatmeal]] in place of @oat and keeps the field focused.
+# Typing starts at once, one key every tenth of a second, as a person does
+# after a tap. The pick's caret needs no pause, so the journey takes none:
+# no wait sits between the tap and the first key.
 "$drive" tap "insert reference oatmeal" >/dev/null
+typed " with milk $stamp"
 "$drive" keyboard up 10 >/dev/null || {
   echo "fail: the keyboard went down on the pick" >&2
   fail=1
@@ -107,12 +118,7 @@ else
   fail=1
 fi
 
-# Keep typing at the same pace, then put the keyboard down. The close
-# saves the line with #food. The pick's controlled text and caret settle
-# for a moment first, as a finger leaving the list does.
-sleep 1
-typed " with milk $stamp"
-"$drive" shot "05-typed" >/dev/null
+# Put the keyboard down. The close saves the line with #food.
 "$drive" frames "06-keyboard-down" 2 key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null || { echo "the keyboard did not settle down" >&2; exit 1; }
 sleep 1
@@ -129,6 +135,29 @@ sleep 1
 "$drive" shot "07-plain" >/dev/null
 "$drive" note "$note" after-plain >/dev/null
 
+# A query that matches nothing closes the list, and the line keeps its
+# text: no link is written and no note is made.
+"$drive" tap "Tap to write" >/dev/null
+"$drive" keyboard up 30 >/dev/null || { echo "the no-match line did not open" >&2; exit 1; }
+typed "@zzz"
+"$drive" gone "insert reference oatmeal" 10 >/dev/null || {
+  echo "fail: the list stayed open with no match" >&2
+  fail=1
+}
+typed " nothing $stamp"
+"$drive" key BACK >/dev/null
+"$drive" keyboard down 20 >/dev/null
+sleep 1
+"$drive" shot "08-nomatch" >/dev/null
+"$drive" note "$note" after-nomatch >/dev/null
+refs_after=$(adb shell "ls '$VAULT_DIR/References' 2>/dev/null | wc -l" | tr -d '\r ')
+if [ "$refs_after" = "$refs_before" ]; then
+  echo "after-nomatch: the References folder still holds $refs_after notes"
+else
+  echo "fail: the no-match line made a note ($refs_before -> $refs_after)" >&2
+  fail=1
+fi
+
 check() {
   if grep -qF -- "$2" "$run/note-$1.md"; then
     echo "$1: $2"
@@ -137,19 +166,37 @@ check() {
     fail=1
   fi
 }
-absent() {
-  if grep -qF -- "$2" "$run/note-$1.md"; then
-    echo "fail: note-$1.md still holds '$2'" >&2
+# The note holds every earlier run too, so a check on what this run
+# wrote reads only its own lines.
+run_lines() {
+  grep -F -- "$stamp" "$run/note-$1.md"
+}
+absent_run() {
+  if run_lines "$1" | grep -qF -- "$2"; then
+    echo "fail: this run's $1 lines hold '$2'" >&2
     fail=1
   else
-    echo "$1: no '$2'"
+    echo "$1: this run's lines hold no '$2'"
   fi
 }
 
 check after-food "- $food #food"
-absent after-food "@oat"
-absent after-food "[[oatmeal]]oat"
+absent_run after-food "@oat"
+absent_run after-food "[[oatmeal]]oat"
 check after-plain "- $plain"
+check after-nomatch "- $nomatch"
+if grep -qxF -- "- $nomatch #food" "$run/note-after-nomatch.md"; then
+  echo "fail: the no-match line got #food" >&2
+  fail=1
+else
+  echo "after-nomatch: the no-match line has no #food"
+fi
+if run_lines after-nomatch | grep -qF -- "[[zzz"; then
+  echo "fail: the no-match line wrote a link" >&2
+  fail=1
+else
+  echo "after-nomatch: the no-match line wrote no link"
+fi
 if grep -qxF -- "- $plain #food" "$run/note-after-plain.md"; then
   echo "fail: the plain line got #food" >&2
   fail=1
@@ -166,8 +213,10 @@ else
 fi
 
 # Each written block carries a time the session fixed.
-for file in after-food after-plain; do
-  time=$(grep -B1 -F -- "- $([ "$file" = after-food ] && echo "$food" || echo "$plain")" "$run/note-$file.md" | head -1 | tr -d '\r')
+for pair in "after-food:$food" "after-plain:$plain"; do
+  file=${pair%%:*}
+  text=${pair#*:}
+  time=$(grep -B1 -F -- "- $text" "$run/note-$file.md" | head -1 | tr -d '\r')
   if [[ $time =~ ^[0-9]{1,2}:[0-9]{2}$ ]]; then
     echo "$file block time: $time"
   else
@@ -180,5 +229,5 @@ if ((fail > 0)); then
   echo "evidence: $run" >&2
   exit 1
 fi
-echo "pass: @oat lists, the pick writes [[oatmeal]], #food lands, a plain line stays plain"
+echo "pass: @oat lists, the pick writes [[oatmeal]], #food lands, a plain line stays plain, a no-match line keeps its text"
 echo "evidence: $run"
