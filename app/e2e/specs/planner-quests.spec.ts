@@ -270,10 +270,7 @@ test.describe("the Kind chip", () => {
 
   async function pickKind(page: Page, name: "Task" | "Deed" | "Quest") {
     await press(page, page.getByRole("button", { name: /^change kind/ }));
-    await press(
-      page,
-      page.getByRole("button", { name: new RegExp(`^${name},`) }),
-    );
+    await press(page, page.getByRole("button", { name, exact: true }));
   }
 
   test("turns a task into a quest and back, then a deed, and every note passes vault-check", async ({
