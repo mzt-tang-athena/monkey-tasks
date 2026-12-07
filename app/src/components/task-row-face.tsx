@@ -204,7 +204,7 @@ export function taskFaceHeight(
 ): number {
   const done = task.data?.completed != null;
   const due = task.data?.due ? parseStoredDate(task.data.due) : null;
-  const overdue = !done && due != null && due.date.getTime() < startOfToday();
+  const { overdue } = taskMeta(task, done);
   const recurring = task.data?.recurrence != null && task.data.recurrence !== "";
   const timeUnder = timeAlign === "under" && !done && due?.hasTime === true;
   const badDate = due == null && Boolean(task.data?.due);
