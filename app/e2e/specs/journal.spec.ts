@@ -128,6 +128,55 @@ test("a date-only tick sits in Done today under the day's title", async ({
   expect(firstTime!.y - (box!.y + box!.height)).toBe(rule);
 });
 
+function tickedNote(completed: string): string {
+  return `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ncompleted: ${completed}\n---\n`;
+}
+
+test("done rows in the group sit on adjacent rules, and each opens its own task", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await putNote(page, "Dock/Mail the card.md", tickedNote("2026-10-26"));
+  await putNote(page, "Dock/Pay the rates.md", tickedNote("2026-10-26"));
+  await returnToTab(page);
+  const names = [completedNotes.dated, "Mail the card", "Pay the rates"];
+  const ids = names.map((name) => `journal-done:${name}`);
+  await expect(page.getByTestId(ids[2])).toBeVisible();
+
+  const boxes = [];
+  for (const id of ids) {
+    boxes.push((await page.getByTestId(id).boundingBox())!);
+  }
+  const rule = 28;
+  expect(boxes[1].y - boxes[0].y).toBe(rule);
+  expect(boxes[2].y - boxes[1].y).toBe(rule);
+
+  const middle = boxes[1];
+  await page.mouse.click(middle.x + 40, middle.y + 1);
+  await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Task name", exact: true }),
+  ).toHaveValue("Mail the card");
+});
+
+test("a line under a tick leaves one blank rule", async ({ page }) => {
+  await openJournal(page);
+  await putNote(page, "Dock/Post the parcel.md", tickedNote("2026-10-26T21:30"));
+  await returnToTab(page);
+  const tick = page.getByTestId("journal-done:Post the parcel");
+  await expect(tick).toBeVisible();
+  const last = (await tick.boundingBox())!;
+  const rule = 28;
+  const blank = await page
+    .getByRole("button", { name: "Tap to write" })
+    .boundingBox();
+  expect(blank!.y - (last.y + last.height)).toBe(rule);
+
+  const field = await tapPage(page);
+  const open = (await field.boundingBox())!;
+  expect(open.y - (last.y + last.height)).toBe(rule);
+});
+
 test("a tap on a tick opens the task editor, and an untick removes it", async ({
   page,
 }) => {

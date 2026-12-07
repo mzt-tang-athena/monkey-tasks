@@ -19,13 +19,16 @@ import { useThemedStyles } from "@/theme/theme-provider";
 export function DoneRow({
   row,
   onPress,
-  packed = false,
+  reach = { above: true, below: true },
 }: {
   row: DoneTask;
   /** Opens the task editor for this row. */
   onPress: () => void;
-  /** Rows on adjacent rules, so no touch area may reach into the next. */
-  packed?: boolean;
+  /**
+   * The edges that may reach past the row. A row beside another on the
+   * next rule keeps that edge flush, so no two touch areas overlap.
+   */
+  reach?: { above: boolean; below: boolean };
 }) {
   const { styles } = useThemedStyles(makeStyles);
   return (
@@ -38,10 +41,12 @@ export function DoneRow({
         row.time == null ? `${row.name}, done today` : `${row.time} ${row.name}, done`
       }
       style={styles.row}
-      // The row is one ruled line, so the touch area reaches 44 outside
-      // its box. The gap to the next row is one line, so no two rows
-      // share a touch area. A packed row has no such gap.
-      hitSlop={packed ? undefined : { top: spacing.s, bottom: spacing.s }}
+      // The row is one ruled line. Its touch area reaches 44 into a
+      // blank rule, and stops at the edge it shares with the next row.
+      hitSlop={{
+        top: reach.above ? spacing.s : 0,
+        bottom: reach.below ? spacing.s : 0,
+      }}
       testID={`journal-done:${row.name}`}
     >
       <View style={styles.rail}>

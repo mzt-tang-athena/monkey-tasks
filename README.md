@@ -529,7 +529,8 @@ The page logs today's ticks. The blocks stay in the note's order. A tick
 with a time sits after the last block at or before that time. A tick
 with a date alone sits in a "Done today" group under the day's title.
 The group's label and rows sit on adjacent rules, as a block's time and
-lines do. The `completed` value places a row, never the note name. A recurring note can carry another
+lines do. A tick that ends the page leaves one blank rule before the
+line to write, as blocks sit apart. The `completed` value places a row, never the note name. A recurring note can carry another
 day in its name. A tap on a row opens the task editor, and an untick
 removes the row. The daily note holds no copy.
 

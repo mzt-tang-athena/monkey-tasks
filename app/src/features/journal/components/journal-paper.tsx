@@ -83,6 +83,15 @@ export function JournalPaper({
     [timeline, editing],
   );
 
+  // A line below the log starts a new block, so a tick that ends the
+  // page gets the one blank rule that sits between blocks. Without it
+  // the new line reads as part of the tick.
+  const endsOnTick =
+    timeline.length > 0
+      ? timeline[timeline.length - 1].kind === "done"
+      : log.dateOnly.length > 0;
+  const gapBelowLog = endsOnTick ? <View style={styles.blankRule} /> : null;
+
   const field = (time: string, live: boolean) => (
     <View
       key="editor"
@@ -140,10 +149,12 @@ export function JournalPaper({
         )}
         {above.map(row)}
       </View>
+      {editing == null ? gapBelowLog : null}
       {editor == null
         ? null
         : field(editor.target.time ?? clock, editor.target.time == null)}
       <View style={styles.slot}>{below.map(row)}</View>
+      {editing == null ? null : gapBelowLog}
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -194,11 +205,11 @@ function DoneToday({
           Done today
         </Text>
       </View>
-      {rows.map((row) => (
+      {rows.map((row, index) => (
         <DoneRow
           key={row.id}
           row={row}
-          packed
+          reach={{ above: index === 0, below: index === rows.length - 1 }}
           onPress={() => onOpenTask(row.id)}
         />
       ))}
@@ -256,6 +267,9 @@ const makeStyles = (colors: Palette) => ({
     // children between the rules, so each one owns its own gaps.
     slot: {
       gap: journal.line,
+    },
+    blankRule: {
+      height: journal.line,
     },
     groupRow: {
       flexDirection: "row",

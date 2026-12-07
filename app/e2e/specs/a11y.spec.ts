@@ -56,10 +56,13 @@ async function expectTargets(page: Page) {
 
 /**
  * A done row is one ruled line of the page's text, so the line height
- * bounds its size and WCAG 2.5.8 exempts it, as it exempts the writing
- * line. Its touch area reaches 44 outside the box. Every other target on
- * the page keeps the floor. The exemption holds only while the row is
- * one ruled line tall: `journal.line` in `src/theme/tokens.ts`.
+ * bounds its box and WCAG 2.5.8 exempts it, as it exempts the writing
+ * line. The exemption holds only while the box is one ruled line tall:
+ * `journal.line` in `src/theme/tokens.ts`.
+ *
+ * The row's `hitSlop` adds reach on the phone, and react-native-web
+ * ignores it. So the web reach is the box, and this gate cannot see
+ * the slop. `android-journal-done.sh` taps outside the box to prove it.
  */
 const journalLine = 28;
 

@@ -202,3 +202,30 @@ then join the page above an open line and push it down the screen.
 While a line is open, the page holds the log it had. The new log joins
 when the session ends. The alternative was to wait for the store before
 showing the page. That blocks writing behind a scan of every note.
+
+## Amendment, 2026-12-07: a done row's reach, and the line under a tick
+
+A done row is one ruled line, 28 pt tall. The app's floor for a press
+is 44 pt. A row reaches 44 by 8 pt of `hitSlop` above and below its
+box, but only into a blank rule. A tick in the timeline has a blank rule
+on both sides, so it reaches 44.
+
+The rows of the "Done today" group sit on adjacent rules, 28 pt apart.
+No layout gives each of them 44 pt without overlapping a neighbour.
+A shared edge stays flush, and each row keeps its own 28 pt. The group's
+first row reaches 8 pt up into the label. Its last row reaches 8 pt
+down into the blank rule. A lone row in the group reaches 44. A middle
+row reaches 28. That clears the 24 pt floor in WCAG 2.5.8.
+
+The alternatives were a blank rule between the group's rows, and one
+tall row of 44. The first undoes the packed group. The second breaks the
+page's rule grid.
+
+React Native Web ignores `hitSlop`, so the web gate checks the box. The
+device journey proves the reach with taps. A tap just inside the reach
+opens the task, and a tap just outside opens nothing.
+
+A line written under the page starts a new block, whatever sits above
+it. When a tick ends the page, the line sits one blank rule below it,
+as blocks sit apart. Without that rule the new line read as part of the
+tick. A day with only "Done today" gets the same rule.

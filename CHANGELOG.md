@@ -67,6 +67,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A tick with a date alone sits in Done today.
 - A tap on a tick opens its task. An untick removes it.
 - An open line stays put while the day's ticks load.
+- A new line under a tick leaves one blank rule.
 
 ### Deeds
 
