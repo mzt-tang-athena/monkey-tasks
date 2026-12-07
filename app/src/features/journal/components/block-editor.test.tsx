@@ -507,7 +507,7 @@ describe("BlockEditor", () => {
       />,
     );
     // The field took the link and put its caret at 2, and says so.
-    act(() => spy.select(2, "[[oatmeal]]"));
+    act(() => spy.select(2));
     // The app's caret is the one meant, so it goes on again.
     expect(lastPlaced()).toEqual({ start: 11, end: 11 });
     // The key lands where the field's own caret was. It belongs after
