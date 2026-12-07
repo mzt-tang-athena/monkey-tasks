@@ -24,8 +24,7 @@
 #   android-drive.sh log [name]                   app log to <run>/<name>.log
 #   android-drive.sh motion on|off                set the three animation scales, restart the app
 #   android-drive.sh restart                      stop and start the app, wait for a task row
-#   android-drive.sh cold-tap <x> <y> <secs>      stop and start the app, then tap a point every 0.3 s, no waits
-#   android-drive.sh cold-field <x> <y> <secs>    cold-tap until the Journal page shows, tap its blank rule, keep that screen as cold-field-tap.xml, then wait
+#   android-drive.sh cold-field <secs>            stop and start the app, open the Journal tab by its node as soon as it shows, tap the blank rule, keep that screen as cold-field-tap.xml, then wait
 #   android-drive.sh list                         print every labelled node on screen
 #   android-drive.sh run                          print the run folder
 #   android-drive.sh new-run                      start a new run folder, shade shut
@@ -366,28 +365,18 @@ case "$cmd" in
     wait_first_row 180
     echo "app restarted"
     ;;
-  cold-tap)
-    x=${1:?x} y=${2:?y} secs=${3:?secs}
-    adb shell am force-stop "$PKG"
-    start_app
-    end=$((SECONDS + secs))
-    while ((SECONDS < end)); do
-      adb shell input tap "$x" "$y"
-      sleep 0.3
-    done
-    echo "tapped $x $y for $secs s after a cold start"
-    ;;
   cold-field)
-    x=${1:?x} y=${2:?y} secs=${3:?secs}
+    secs=${1:?secs}
     adb shell am force-stop "$PKG"
     start_app
     deadline=$((SECONDS + 90))
     while :; do
-      adb shell input tap "$x" "$y"
-      sleep 0.3
       dump_ui
       if at=$(node "$UI" "$UIXML" find "Tap to write"); then
         break
+      fi
+      if tab=$(node "$UI" "$UIXML" find "Journal"); then
+        adb shell input tap $(center "$tab")
       fi
       ((SECONDS < deadline)) || die "the Journal page did not show in 90 s"
     done

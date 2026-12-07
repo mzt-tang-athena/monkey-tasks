@@ -133,15 +133,37 @@ fi
 # does: the page holds the log until the session ends. The day is a
 # short one, because a long page sticks to its end and hides a move.
 work=$(mktemp -d)
-cleanup_bulk() {
-  adb shell "rm -f $VAULT_DIR/Dock/Bulk-*" >/dev/null 2>&1 || true
+mkdir -p "$work/Dock"
+# The part rewrites the day's note and adds notes of its own. It keeps
+# the note first, and the trap puts everything back, so the next run
+# starts from the same vault.
+if adb shell test -f "$VAULT_DIR/$note"; then
+  adb exec-out cat "$VAULT_DIR/$note" >"$work/original.md"
+  had_note=1
+else
+  had_note=0
+fi
+restore_vault() {
+  adb shell "rm -f $VAULT_DIR/Dock/Bulk-* '$VAULT_DIR/Dock/Mail the card.md' '$VAULT_DIR/Dock/Pay the rates.md' '$VAULT_DIR/Dock/Post the parcel.md'" >/dev/null 2>&1 || true
+  if ((had_note == 1)); then
+    adb push "$work/original.md" "$VAULT_DIR/$note" >/dev/null 2>&1 || true
+  else
+    adb shell "rm -f '$VAULT_DIR/$note'" >/dev/null 2>&1 || true
+  fi
   rm -rf "$work"
 }
-trap cleanup_bulk EXIT
-mkdir -p "$work/Dock"
+trap restore_vault EXIT
 for i in $(seq 1 3000); do
   printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-01\n---\n\nBulk %s\n' "$i" >"$work/Dock/Bulk-$i.md"
 done
+# Two more ticks with a date alone make a group of three rows. A tick at
+# 21:30 ends the page, so the line under it can be checked.
+tick_note() {
+  printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-01\ncompleted: %s\n---\n' "$2" >"$work/Dock/$1.md"
+}
+tick_note "Mail the card" "$day"
+tick_note "Pay the rates" "$day"
+tick_note "Post the parcel" "${day}T21:30"
 adb push "$work/Dock" "$VAULT_DIR/" >/dev/null
 # A short day, so the page has no scroll to hide a move: a log that
 # joins above the field would push it down the screen.
@@ -161,7 +183,7 @@ field_y() {
 }
 shows_group() { grep -q 'text="DONE TODAY"' "$1"; }
 
-"$drive" frames "late-log" 3 cold-field 468 2253 12 >/dev/null
+"$drive" frames "late-log" 3 cold-field 12 >/dev/null
 "$drive" dump "late-open" >/dev/null
 if shows_group "$run/cold-field-tap.xml"; then
   echo "fail: the task read landed before the tap, so nothing was proved" >&2
@@ -208,6 +230,90 @@ if [[ -n $group_y && -n $dated_y ]]; then
     echo "done today: its first row sits on the next rule ($gap px below)"
   fi
 fi
+post_y=$(top_y "21:30 Post the parcel, done" "$run/late-closed.xml")
+blank_y=$(top_y "Tap to write" "$run/late-closed.xml")
+if [[ -n $post_y && -n $blank_y ]]; then
+  under=$((blank_y - post_y))
+  if ((under >= 140 && under <= 156)); then
+    echo "tap to write: one blank rule under the last tick ($under px from its top)"
+  else
+    echo "fail: Tap to write sits $under px under the last tick, not one blank rule" >&2
+    fail=1
+  fi
+else
+  echo "fail: no last tick or no Tap to write on the page" >&2
+  fail=1
+fi
+
+# A done row on a phone reaches 8 dp past its box where the page has a
+# blank rule, and stops at the edge it shares with the next row. The
+# web build ignores the slop, so the device proves it with taps just
+# inside and just outside the reach.
+density=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+$' | tail -1)
+slop=$((density * 8 / 160))
+inside=$((slop * 7 / 10))
+outside=$((slop * 16 / 10))
+width_x=540
+
+# Tap `y` and report which task the sheet opened, or empty for none.
+opened_by() {
+  adb shell input tap "$width_x" "$1"
+  sleep 1.5
+  local got=""
+  if "$drive" has "Task name" >/dev/null 2>&1; then
+    got=$("$drive" text "Task name" 5 2>/dev/null || true)
+    "$drive" key BACK >/dev/null
+    sleep 1
+  fi
+  echo "$got"
+}
+expect_opened() {
+  local what=$1 y=$2 want=$3 got
+  got=$(opened_by "$y")
+  if [[ $got == "$want" ]]; then
+    echo "reach: $what opens '${want:-nothing}'"
+  else
+    echo "fail: $what opened '$got', not '${want:-nothing}'" >&2
+    fail=1
+  fi
+}
+edges() {
+  local handle=$1 top bottom
+  read -r _ _ _ top _ bottom < <("$drive" bounds "$handle")
+  echo "$top $bottom"
+}
+read -r buy_top buy_bottom < <(edges "~Buy stamps, done today")
+read -r _ pay_bottom < <(edges "~Pay the rates, done today")
+read -r water_top _ < <(edges "~18:08 Water the fern, done")
+read -r _ post_bottom < <(edges "~21:30 Post the parcel, done")
+expect_opened "inside the group's top edge" $((buy_top - inside)) "Buy stamps"
+expect_opened "outside the group's top edge" $((buy_top - outside)) ""
+expect_opened "the first row's lower edge" $((buy_bottom - 3)) "Buy stamps"
+expect_opened "the next row's upper edge" $((buy_bottom + 3)) "Mail the card"
+expect_opened "inside the group's bottom edge" $((pay_bottom + inside)) "Pay the rates"
+expect_opened "outside the group's bottom edge" $((pay_bottom + outside)) ""
+expect_opened "inside a timed row's top edge" $((water_top - inside)) "Water the fern"
+expect_opened "inside the last row's bottom edge" $((post_bottom + inside)) "Post the parcel"
+expect_opened "outside the last row's bottom edge" $((post_bottom + outside)) ""
+"$drive" shot "reach-after" >/dev/null
+
+# The line that opens under the last tick starts a new block, so it sits
+# one blank rule down too, and does not read as part of the tick.
+"$drive" tap "Tap to write" >/dev/null
+"$drive" wait "journal line" 20 >/dev/null || { echo "no line opened under the last tick" >&2; fail=1; }
+"$drive" dump "new-line" >/dev/null
+"$drive" shot "new-line" >/dev/null
+line_y=$(field_y "$run/new-line.xml")
+post_now=$(top_y "21:30 Post the parcel, done" "$run/new-line.xml")
+if [[ -n $line_y && -n $post_now ]] && ((line_y - post_now >= 140 && line_y - post_now <= 156)); then
+  echo "new line: one blank rule under the last tick ($((line_y - post_now)) px from its top)"
+else
+  echo "fail: the new line sits at '$line_y' under a tick at '$post_now'" >&2
+  fail=1
+fi
+"$drive" key BACK >/dev/null
+sleep 1
+
 "$drive" note "$note" late-after >/dev/null
 if cmp -s "$run/note-late-before.md" "$run/note-late-after.md"; then
   echo "note: unchanged by the open and the close"

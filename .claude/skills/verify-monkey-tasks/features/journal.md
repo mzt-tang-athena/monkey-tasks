@@ -90,8 +90,14 @@ lands after the page. It cold starts into the Journal and opens a line. It
 proves the line does not move while the log arrives. The log joins once
 the line closes, and its first row sits on the rule under its label.
 Without the hold the line jumps down the screen. `LATE_WAIT` sets how
-long the part waits for the store. Both parts compare the daily note
-before and after, so the run writes nothing.
+long the part waits for the store. It then taps just inside and just
+outside each row's reach. A row opens its task from 8 pt past its box
+where a blank rule lies. It stops at the edge it shares with the next
+row. The web build ignores `hitSlop`, so only the device proves that. A
+line opened under the last tick sits one blank rule below it. The part
+saves the day's note first, and the trap restores it, so runs repeat.
+Both parts compare the daily note before and after, so the run writes
+nothing.
 
 `journeys/android-journal-reference.sh` runs the same way. Add opens
 the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
