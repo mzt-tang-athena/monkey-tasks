@@ -213,6 +213,17 @@ settled "$tapB" || { echo "the page never settled on $tapB" >&2; exit 1; }
 "$drive" keyboard up 30 >/dev/null || { echo "the two-line edit did not open" >&2; exit 1; }
 settled "$nomatch" || { echo "the page never settled on $nomatch" >&2; exit 1; }
 "$drive" tap "$nomatch" >/dev/null
+"$drive" keyboard up 10 >/dev/null || {
+  echo "fail: the keyboard went down on the tap-switch" >&2
+  fail=1
+}
+"$drive" dump "after-switch-tap" >/dev/null
+if awk '/content-desc="journal line"/ && /focused="true"/ { found = 1 } END { exit !found }' "$run/after-switch-tap.xml"; then
+  echo "tap-switch: the field still focused"
+else
+  echo "fail: the field lost focus on the tap-switch" >&2
+  fail=1
+fi
 typed "$switch"
 "$drive" key ENTER >/dev/null
 wait_note "$(note_now)" "- $nomatch$switch" || {
