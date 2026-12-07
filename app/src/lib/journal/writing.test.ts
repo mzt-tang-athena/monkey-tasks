@@ -9,6 +9,7 @@ import {
   failed,
   locate,
   settled,
+  landing,
   blockText,
   caretAtLine,
   editOf,
@@ -237,7 +238,6 @@ describe("nextTarget", () => {
 });
 
 describe("settled", () => {
-  const first = parseDailyNote("8:05\n- up\n- coffee\n");
   const append = (lines: string[]): JournalEdit => ({
     kind: "append",
     time: "09:12",
@@ -252,9 +252,16 @@ describe("settled", () => {
 
   it("moves a new session onto the block it wrote", () => {
     const text = `${note}\n09:12\n- one\n`;
+    const target = landing(
+      { kind: "new", time: "09:12" },
+      append(["one"]),
+      text,
+      blocks.length,
+      true,
+    );
     const state = settled(
       { ...openNew("09:12"), text: "one" },
-      blocks,
+      target,
       append(["one"]),
       text,
     );
@@ -262,21 +269,30 @@ describe("settled", () => {
     expect(state.base).toEqual(["one"]);
   });
 
-  it("takes the block it wrote, not an older one in the same minute", () => {
-    const before = parseDailyNote("09:12\n- one\n");
-    const state = settled(
-      { ...openNew("09:12"), text: "one" },
-      before,
-      append(["one"]),
-      "09:12\n- one\n\n09:12\n- one\n",
+  it("keeps the block it was placed on when the note already held it", () => {
+    const text = "09:12\n- one\n\n09:12\n- other\n";
+    const target = landing(
+      { kind: "block", ordinal: 0, time: "09:12" },
+      onFirst(["one"]),
+      text,
+      parseDailyNote("09:12\n- one\n\n09:12\n- other\n").length,
+      false,
     );
-    expect(state.target).toEqual({ kind: "block", ordinal: 1, time: "09:12" });
+    expect(target).toEqual({ kind: "block", ordinal: 0, time: "09:12" });
   });
 
   it("waits on a new line once its edit took the block's last bullet", () => {
+    const target = landing(
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst([""]),
+      "12:40\n- ate\n",
+      blocks.length,
+      true,
+    );
+    expect(target).toEqual({ kind: "new", time: "8:05" });
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "" },
-      blocks,
+      target,
       onFirst([""]),
       "12:40\n- ate\n",
     );
@@ -286,7 +302,7 @@ describe("settled", () => {
   it("makes the block's bullets the base for the next save", () => {
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee\ntea" },
-      first,
+      { kind: "block", ordinal: 0, time: "8:05" },
       onFirst(["up", "coffee", "tea"]),
       "8:05\n- up\n- coffee\n- tea\n",
     );
@@ -297,7 +313,7 @@ describe("settled", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee" },
-      first,
+      { kind: "block", ordinal: 0, time: "8:05" },
       onFirst(["up", "coffee"]),
       outside,
     );
@@ -308,7 +324,7 @@ describe("settled", () => {
   it("keeps the blank line Return made in the middle of a block", () => {
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
-      first,
+      { kind: "block", ordinal: 0, time: "8:05" },
       onFirst(["up", "", "coffee"]),
       note,
     );
@@ -320,7 +336,7 @@ describe("settled", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee\nmore" },
-      first,
+      { kind: "block", ordinal: 0, time: "8:05" },
       onFirst(["up", "coffee"]),
       outside,
     );
@@ -336,6 +352,7 @@ describe("a failed new line", () => {
   it("waits on the bottom line and keeps what it tried", () => {
     const state = failed(
       { ...typedLine, target: { kind: "block", ordinal: 2, time: "09:12" } },
+      { kind: "block", ordinal: 2, time: "09:12" },
       note,
       append,
     );
@@ -344,7 +361,12 @@ describe("a failed new line", () => {
   });
 
   it("takes the block it made once the note shows it, under another", () => {
-    const state = failed(typedLine, note, append);
+    const state = failed(
+      typedLine,
+      { kind: "new", time: "09:12" },
+      note,
+      append,
+    );
     const landed = parseDailyNote(
       `${note}\n09:12\n- kept\n\n09:12\n- other\n`,
     );
@@ -357,7 +379,12 @@ describe("a failed new line", () => {
 
   it("stays a new line while the note holds only older copies", () => {
     const older = `${note}\n09:12\n- kept\n`;
-    const state = failed(typedLine, older, append);
+    const state = failed(
+      typedLine,
+      { kind: "new", time: "09:12" },
+      older,
+      append,
+    );
     expect(state.attempt?.prior).toBe(1);
     expect(locate(state, parseDailyNote(older))).toEqual(state);
     expect(

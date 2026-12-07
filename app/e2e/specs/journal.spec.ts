@@ -436,6 +436,10 @@ test("a retry that landed writes one copy under another line", async ({
   await returnToTab(page);
 
   await page.getByRole("button", { name: "retry the line" }).click();
+  // The press blurs the field, and the close after the retry saves the
+  // rest. The session moved onto the block the line landed in, so that
+  // close writes nothing new.
+  await expect(page.getByLabel("journal line")).toHaveCount(0);
   await expect
     .poll(
       async () =>
@@ -443,6 +447,7 @@ test("a retry that landed writes one copy under another line", async ({
     )
     .toBe(1);
   expect(await noteText(page, journalPath)).toContain("19:52\n- other");
+  await leave(page);
 });
 
 test("a note changed in another app stops the write and keeps the text", async ({

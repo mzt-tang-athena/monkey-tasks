@@ -10,6 +10,7 @@ import {
   caretAtLine,
   editOf,
   failed,
+  landing,
   locate,
   openBlock,
   openNew,
@@ -132,7 +133,7 @@ export function useJournalWriting(
         // The note moved under the page: read it again and keep the
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
-        update(fixed.id, (now) => failed(now, base, edit));
+        update(fixed.id, (now) => failed(now, fixed.target, base, edit));
         setToast({
           message: failureMessage(new NoteChangedError(day), true),
           retry: () => retryRef.current(),
@@ -140,17 +141,27 @@ export function useJournalWriting(
         });
         return null;
       }
+      // The block the edit landed on: an append makes the note's last
+      // one, and a retry that found its line stays on that block.
+      const landed = landing(
+        fixed.target,
+        edit,
+        plan.text,
+        blocks.length,
+        plan.outcome === "written",
+      );
       if (plan.outcome === "unchanged") {
         // The note already says what the field says, so any earlier
-        // failure is over. The session keeps the block it names.
+        // failure is over. The session moves onto the block the save
+        // went to, so the next one cannot write the line again.
         setToast(null);
-        update(fixed.id, (now) => ({ ...now, attempt: null }));
+        update(fixed.id, (now) => settled(now, landed, edit, plan.text));
         return null;
       }
 
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
-      update(fixed.id, (now) => settled(now, blocks, edit, plan.text));
+      update(fixed.id, (now) => settled(now, landed, edit, plan.text));
       return save({ base, next: plan.text, edit }).then(
         () => {
           // The line landed, so the failure it was retried from is over.
@@ -163,7 +174,7 @@ export function useJournalWriting(
           if (error instanceof NoteChangedError) {
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
-          update(fixed.id, (now) => failed(now, base, edit));
+          update(fixed.id, (now) => failed(now, now.target, base, edit));
           setToast({
             message: failureMessage(error, error instanceof NoteChangedError),
             retry: () => retryRef.current(),

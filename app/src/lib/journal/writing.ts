@@ -181,18 +181,42 @@ export function editOf(
 
 /**
  * Where a block the session edits sits in the note now. A block that
- * moved is found by its time, and a block that is gone leaves the text
- * waiting on a new line with the same time. A new line keeps its own
- * target: it only ever takes the block it wrote.
+ * moved is found by its time, and by its bullets when two blocks share
+ * one minute. A block that is gone leaves the text waiting on a new line
+ * with the same time. A new line keeps its own target: it only ever
+ * takes the block it wrote.
  */
 export function nextTarget(
   blocks: JournalBlock[],
   target: EditTarget,
+  base: string[] = [],
 ): EditTarget {
-  if (target.kind === "new" || blocks[target.ordinal]?.time === target.time) {
+  if (target.kind === "new") {
     return target;
   }
-  const found = blocks.findIndex((block) => block.time === target.time);
+  const sameMinute = (block: JournalBlock) => block.time === target.time;
+  const ownBullets = (block: JournalBlock) =>
+    sameLines(
+      block.entries.map((entry) => entry.text),
+      base,
+    );
+  const here = blocks[target.ordinal];
+  const still = here != null && sameMinute(here);
+  // The block where it was, unless another block in the same minute has
+  // taken its place. Its own bullets say which one it is.
+  if (still && (base.length === 0 || ownBullets(here))) {
+    return target;
+  }
+  const own = blocks.findIndex(
+    (block) => sameMinute(block) && ownBullets(block),
+  );
+  if (own >= 0) {
+    return { kind: "block", ordinal: own, time: target.time };
+  }
+  if (still) {
+    return target;
+  }
+  const found = blocks.findIndex(sameMinute);
   return found < 0
     ? { kind: "new", time: target.time }
     : { kind: "block", ordinal: found, time: target.time };
@@ -224,7 +248,10 @@ export function locate(
   blocks: JournalBlock[],
 ): EditorState {
   if (state.target.kind === "block") {
-    return { ...state, target: nextTarget(blocks, state.target) };
+    return {
+      ...state,
+      target: nextTarget(blocks, state.target, state.base),
+    };
   }
   const { attempt } = state;
   if (attempt == null) {
@@ -254,14 +281,35 @@ export function blockAt(
 }
 
 /**
+ * Where an edit landed: an append that wrote made the note's last block,
+ * a block edit kept its place, and one that took the block's last bullet
+ * leaves the text on a new line with the same time. An edit the note
+ * already held stays on the target the session was placed on, so a
+ * retry that found its block never moves to another one.
+ */
+export function landing(
+  target: EditTarget,
+  edit: JournalEdit,
+  text: string,
+  blocksBefore: number,
+  written: boolean,
+): EditTarget {
+  const after = parseDailyNote(text).length;
+  if (edit.kind === "append") {
+    return written
+      ? { kind: "block", ordinal: after - 1, time: edit.time }
+      : target;
+  }
+  return written && after < blocksBefore
+    ? { kind: "new", time: edit.time }
+    : target;
+}
+
+/**
  * The session once the note holds its save: the text lands on the block
  * it went to, and the block's bullets become the base for the next
  * save. Only a save that landed moves the base, because a failed one
  * leaves the note as the session found it.
- *
- * An append made the note's last block. A block edit keeps its place,
- * unless it took the block's last bullet, and then the text waits on a
- * new line with the same time.
  *
  * A merge can bring in a line another app wrote, and the field takes
  * those bullets too, so the operator sees the line and the next save
@@ -271,18 +319,12 @@ export function blockAt(
  */
 export function settled(
   state: EditorState,
-  before: JournalBlock[],
+  target: EditTarget,
   edit: JournalEdit,
   text: string,
 ): EditorState {
   const blocks = parseDailyNote(text);
   const saved = bulletsOf(edit.lines);
-  const target: EditTarget =
-    edit.kind === "append"
-      ? { kind: "block", ordinal: blocks.length - 1, time: edit.time }
-      : blocks.length < before.length
-        ? { kind: "new", time: edit.time }
-        : { kind: "block", ordinal: edit.ordinal, time: edit.time };
   const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
   if (block == null) {
     return { ...state, target, attempt: null };
@@ -381,11 +423,13 @@ export function applyEdit(
  * The session after a save failed, planned against `note`. A new line
  * goes back to waiting on the bottom line, and keeps what it tried to
  * write, so the next save can find it landed after all. A block edit
- * keeps the block as that plan read it for its base, so a merge that
- * already showed in the field is not merged a second time.
+ * keeps the block it was placed on, with that block's bullets as the
+ * base, so a merge that already showed in the field is not merged a
+ * second time.
  */
 export function failed(
   state: EditorState,
+  target: EditTarget,
   note: string,
   edit: JournalEdit,
 ): EditorState {
@@ -403,9 +447,10 @@ export function failed(
       },
     };
   }
-  const block = blocks[edit.ordinal];
+  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
   return {
     ...state,
+    target,
     base: block == null ? state.base : block.entries.map((entry) => entry.text),
   };
 }
