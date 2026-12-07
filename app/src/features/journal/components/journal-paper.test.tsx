@@ -276,4 +276,46 @@ describe("JournalPaper", () => {
     fireEvent.click(screen.getByText("Coffee"));
     expect(onEdit.mock.calls[0][1]).toBe(0);
   });
+
+  it("holds the log still while a field is open, then takes it", () => {
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      text: "Ate: [[oatmeal]] #food",
+      base: ["Ate: [[oatmeal]] #food"],
+      attempt: null,
+    };
+    const late = {
+      timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+      dateOnly: [{ id: "row-2", name: "Buy stamps", time: null }],
+    };
+    const { rerender } = paper({ editor });
+    rerender(<JournalPaper {...paperProps(editor)} done={late} />);
+    expect(screen.queryByTestId("journal-done:Water the fern")).toBeNull();
+    expect(screen.queryByTestId("journal-done-today")).toBeNull();
+
+    rerender(<JournalPaper {...paperProps(null)} done={late} />);
+    expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
+    expect(screen.getByTestId("journal-done-today")).toBeTruthy();
+  });
+
+  it("keeps a row that was on the page when the field opened", () => {
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      text: "Ate: [[oatmeal]] #food",
+      base: ["Ate: [[oatmeal]] #food"],
+      attempt: null,
+    };
+    const one = {
+      timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+      dateOnly: [],
+    };
+    const { rerender } = paper({ done: one });
+    rerender(<JournalPaper {...paperProps(editor)} done={one} />);
+    rerender(
+      <JournalPaper {...paperProps(editor)} done={{ timed: [], dateOnly: [] }} />,
+    );
+    expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
+  });
 });

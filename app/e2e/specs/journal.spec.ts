@@ -112,6 +112,15 @@ test("a date-only tick sits in Done today under the day's title", async ({
     .getByText("Woke up early, before the alarm")
     .boundingBox();
   expect(box!.y).toBeLessThan(first!.y);
+
+  const label = await group.getByText("Done today").boundingBox();
+  const dated = await group
+    .getByTestId(`journal-done:${completedNotes.dated}`)
+    .boundingBox();
+  const rule = 28;
+  expect(dated!.y - label!.y).toBe(rule);
+  const firstTime = await page.getByText("8:05", { exact: true }).boundingBox();
+  expect(firstTime!.y - (box!.y + box!.height)).toBe(rule);
 });
 
 test("a tap on a tick opens the task editor, and an untick removes it", async ({

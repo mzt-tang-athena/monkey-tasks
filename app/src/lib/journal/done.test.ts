@@ -189,6 +189,77 @@ describe("timelineOf", () => {
   });
 });
 
+describe("timelineOf with a block out of order", () => {
+  const late = parseDailyNote(
+    [
+      "8:05",
+      "- Woke up early",
+      "",
+      "12:40",
+      "- Ate oatmeal",
+      "",
+      "7:30",
+      "- Added late in Obsidian",
+      "",
+      "16:20",
+      "- Paid the water bill",
+    ].join("\n"),
+  );
+
+  it("keeps the blocks in file order", () => {
+    const items = timelineOf(late, []);
+    expect(
+      items.map((item) => (item.kind === "block" ? item.block.time : "tick")),
+    ).toEqual(["8:05", "12:40", "7:30", "16:20"]);
+  });
+
+  it("puts a tick after the last block at or before its time", () => {
+    const log = doneLog(
+      [task("Water the fern", { completed: "2026-11-28T09:00" })],
+      DAY,
+    );
+    const items = timelineOf(late, log.timed);
+    expect(
+      items.map((item) => (item.kind === "block" ? item.block.time : "tick")),
+    ).toEqual(["8:05", "12:40", "7:30", "tick", "16:20"]);
+  });
+
+  it("leads the page with a tick before every block", () => {
+    const log = doneLog(
+      [task("Early", { completed: "2026-11-28T07:00" })],
+      DAY,
+    );
+    const items = timelineOf(late, log.timed);
+    expect(items[0].kind).toBe("done");
+    expect(items[1]).toMatchObject({ kind: "block", ordinal: 0 });
+  });
+
+  it("keeps each block's ordinal as the note has it", () => {
+    const log = doneLog(
+      [task("Water the fern", { completed: "2026-11-28T09:00" })],
+      DAY,
+    );
+    const ordinals = timelineOf(late, log.timed).flatMap((item) =>
+      item.kind === "block" ? [item.ordinal] : [],
+    );
+    expect(ordinals).toEqual([0, 1, 2, 3]);
+  });
+
+  it("reads two ticks at one place in time order", () => {
+    const log = doneLog(
+      [
+        task("Later", { completed: "2026-11-28T09:30" }),
+        task("Sooner", { completed: "2026-11-28T09:00" }),
+      ],
+      DAY,
+    );
+    const names = timelineOf(late, log.timed).flatMap((item) =>
+      item.kind === "done" ? [item.row.name] : [],
+    );
+    expect(names).toEqual(["Sooner", "Later"]);
+  });
+});
+
 describe("splitTimeline", () => {
   const log = doneLog(
     [

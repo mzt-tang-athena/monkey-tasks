@@ -49,9 +49,10 @@ fails a bullet that wraps or runs past 64 characters.
 - Add on the Journal opens the reference list.
 - The Journal sheet, the Food chip and the Send button go.
 - Today's ticks show on the Journal page.
-- A tick with a time sits in the page at that time.
+- A tick with a time sits after the last block before it.
 - A tick with a date alone sits in Done today.
 - A tap on a tick opens its task. An untick removes it.
+- An open line stays put while the day's ticks load.
 
 ### Deeds
 

@@ -99,47 +99,37 @@ function minuteOf(time: string): number {
 }
 
 /**
- * The page's timeline: the note's blocks and today's timed ticks, by
- * the clock. A tick at the same minute as a block reads after it, so
- * the writing stays above the log. A block's `ordinal` stays its place
- * in the note, so a tick between two blocks moves neither target.
+ * The page's timeline: the note's blocks in file order, with each timed
+ * tick after the last block whose time is at or before it. A tick before
+ * every block leads the page. The note's order is the page's order, so a
+ * block written late in Obsidian stays where the note has it. A block's
+ * `ordinal` stays its place in the note, so a tick between two blocks
+ * moves neither target.
  */
 export function timelineOf(
   blocks: JournalBlock[],
   timed: DoneTask[],
 ): TimelineItem[] {
-  type Placed = {
-    at: number;
-    /** A block reads before a tick at the same minute. */
-    rank: number;
-    /** The block's place in the note, or 0 for a tick. */
-    tie: number;
-    name: string;
-    item: TimelineItem;
-  };
-  const placed: Placed[] = [
-    ...blocks.map((block, ordinal) => ({
-      at: minuteOf(block.time),
-      rank: 0,
-      tie: ordinal,
-      name: "",
-      item: { kind: "block", ordinal, block } as TimelineItem,
-    })),
-    ...timed.map((row) => ({
-      at: minuteOf(row.time ?? "00:00"),
-      rank: 1,
-      tie: 0,
-      name: row.name,
-      item: { kind: "done", row } as TimelineItem,
-    })),
+  const after: DoneTask[][] = blocks.map(() => []);
+  const lead: DoneTask[] = [];
+  for (const row of timed) {
+    const at = minuteOf(row.time ?? "00:00");
+    let slot = -1;
+    blocks.forEach((block, ordinal) => {
+      if (minuteOf(block.time) <= at) {
+        slot = ordinal;
+      }
+    });
+    (slot < 0 ? lead : after[slot]).push(row);
+  }
+  const done = (row: DoneTask): TimelineItem => ({ kind: "done", row });
+  return [
+    ...lead.map(done),
+    ...blocks.flatMap((block, ordinal): TimelineItem[] => [
+      { kind: "block", ordinal, block },
+      ...after[ordinal].map(done),
+    ]),
   ];
-  placed.sort(
-    (a, b) =>
-      a.at - b.at ||
-      a.rank - b.rank ||
-      (a.rank === 1 ? a.name.localeCompare(b.name) : a.tie - b.tie),
-  );
-  return placed.map((entry) => entry.item);
 }
 
 /**

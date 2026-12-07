@@ -524,10 +524,11 @@ title. The labels stay on the page, and the header is the seat for
 calories and other numbers later. The marker is provisional (ADR
 20261112-journal-format).
 
-The page logs today's ticks. A tick with a time sits in the timeline at
-that time, between the blocks around it. A tick with a date alone sits
-in a "Done today" group under the day's title. The `completed` value
-places a row, never the note name. A recurring note can carry another
+The page logs today's ticks. The blocks stay in the note's order. A tick
+with a time sits after the last block at or before that time. A tick
+with a date alone sits in a "Done today" group under the day's title.
+The group's label and rows sit on adjacent rules, as a block's time and
+lines do. The `completed` value places a row, never the note name. A recurring note can carry another
 day in its name. A tap on a row opens the task editor, and an untick
 removes the row. The daily note holds no copy.
 
@@ -538,7 +539,9 @@ One row per name and tick hides a note that a half-done folder move left
 in two places.
 
 The page reads the task store, not a query of its own. An untick clears
-the row in the same frame. Its note read stays its own query. Its writes
+the row in the same frame. A big vault can land the store after the
+note. The page holds the log still while a line is open, and takes the
+new log when the session ends. Its note read stays its own query. Its writes
 share `VAULT_SCOPE` with the task writes, so the vault takes one write
 at a time. They stay out of the Lists failure banner.
 

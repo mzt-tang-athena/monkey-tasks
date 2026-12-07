@@ -50,13 +50,22 @@ async function expectTargets(page: Page) {
  * A done row is one ruled line of the page's text, so the line height
  * bounds its size and WCAG 2.5.8 exempts it, as it exempts the writing
  * line. Its touch area reaches 44 outside the box. Every other target on
- * the page keeps the floor.
+ * the page keeps the floor. The exemption holds only while the row is
+ * one ruled line tall: `journal.line` in `src/theme/tokens.ts`.
  */
+const journalLine = 28;
+
 const notADoneRow = (target: SmallTarget) =>
   target.testId?.startsWith("journal-done:") !== true;
 
 async function expectJournalTargets(page: Page) {
-  expect((await smallTargets(page)).filter(notADoneRow)).toEqual([]);
+  const small = await smallTargets(page);
+  expect(small.filter(notADoneRow)).toEqual([]);
+  const rows = small.filter((target) => !notADoneRow(target));
+  expect(rows.length).toBeGreaterThan(0);
+  for (const target of rows) {
+    expect(target.height).toBe(journalLine);
+  }
 }
 
 /** The board seed, with the Board switched on through Settings. */

@@ -180,3 +180,25 @@ Board owns it. A series never carries `completed`.
 A half-done folder move can leave two rows for one note. The log keeps
 one row per name and tick. Each row sits by its `completed` time, never
 by the note's name. A recurring note can carry another day in its name.
+
+## Amendment, 2026-12-07: the note's order, and a log held still
+
+The page keeps the blocks in the note's order. It no longer sorts them
+by time. A block added late in Obsidian stays where the note has it, as
+it does on main. A tick sits after the last block whose time is at or
+before the tick. A tick before every block leads the page. Block
+ordinals and write targets do not change.
+
+The alternative was a full sort by time. It moved a late `7:30` block to
+the top of the page, away from the file. A page that disagrees with its
+note is the worse surprise.
+
+The "Done today" group has no blank rule under its label or between its
+rows. Its label and rows sit on adjacent rules, as a block's time and
+lines do. One blank rule separates it from the blocks.
+
+The task store can land after the note on a big vault. The log would
+then join the page above an open line and push it down the screen.
+While a line is open, the page holds the log it had. The new log joins
+when the session ends. The alternative was to wait for the store before
+showing the page. That blocks writing behind a scan of every note.

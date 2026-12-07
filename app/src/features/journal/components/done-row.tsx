@@ -19,10 +19,13 @@ import { useThemedStyles } from "@/theme/theme-provider";
 export function DoneRow({
   row,
   onPress,
+  packed = false,
 }: {
   row: DoneTask;
   /** Opens the task editor for this row. */
   onPress: () => void;
+  /** Rows on adjacent rules, so no touch area may reach into the next. */
+  packed?: boolean;
 }) {
   const { styles } = useThemedStyles(makeStyles);
   return (
@@ -37,8 +40,8 @@ export function DoneRow({
       style={styles.row}
       // The row is one ruled line, so the touch area reaches 44 outside
       // its box. The gap to the next row is one line, so no two rows
-      // share a touch area.
-      hitSlop={{ top: spacing.s, bottom: spacing.s }}
+      // share a touch area. A packed row has no such gap.
+      hitSlop={packed ? undefined : { top: spacing.s, bottom: spacing.s }}
       testID={`journal-done:${row.name}`}
     >
       <View style={styles.rail}>

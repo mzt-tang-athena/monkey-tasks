@@ -73,9 +73,10 @@ export function JournalPaper({
   const [height, setHeight] = React.useState(0);
   const editing = editor == null ? null : blockAt(page.blocks, editor.target);
 
+  const log = useHeldWhile(done, editor != null);
   const timeline = React.useMemo(
-    () => timelineOf(page.blocks, done.timed),
-    [page.blocks, done.timed],
+    () => timelineOf(page.blocks, log.timed),
+    [page.blocks, log.timed],
   );
   const { above, below } = React.useMemo(
     () => splitTimeline(timeline, editing),
@@ -134,8 +135,8 @@ export function JournalPaper({
       <PaperRules height={height} />
       <View pointerEvents="none" style={styles.hairline} />
       <View style={styles.slot}>
-        {done.dateOnly.length === 0 ? null : (
-          <DoneToday rows={done.dateOnly} onOpenTask={onOpenTask} />
+        {log.dateOnly.length === 0 ? null : (
+          <DoneToday rows={log.dateOnly} onOpenTask={onOpenTask} />
         )}
         {above.map(row)}
       </View>
@@ -161,6 +162,20 @@ export function JournalPaper({
   );
 }
 
+/**
+ * The value, except that it stays as it was while `hold` is true. The
+ * log reads the task store, which can land after the note, so a row
+ * joining the page would push the open field and its caret down under
+ * the thumb. The page takes the new log when the session ends.
+ */
+function useHeldWhile<T>(value: T, hold: boolean): T {
+  const [held, setHeld] = React.useState(value);
+  if (!hold && held !== value) {
+    setHeld(value);
+  }
+  return hold ? held : value;
+}
+
 /** Today's ticks that hold a date alone, under the day's title. */
 function DoneToday({
   rows,
@@ -171,7 +186,7 @@ function DoneToday({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   return (
-    <View style={styles.group} testID="journal-done-today">
+    <View testID="journal-done-today">
       <View style={styles.groupRow}>
         <View style={styles.rail} />
         <View style={styles.gutter} />
@@ -180,7 +195,12 @@ function DoneToday({
         </Text>
       </View>
       {rows.map((row) => (
-        <DoneRow key={row.id} row={row} onPress={() => onOpenTask(row.id)} />
+        <DoneRow
+          key={row.id}
+          row={row}
+          packed
+          onPress={() => onOpenTask(row.id)}
+        />
       ))}
     </View>
   );
@@ -235,11 +255,6 @@ const makeStyles = (colors: Palette) => ({
     // rows above the field, the field and the rows below it are the only
     // children between the rules, so each one owns its own gaps.
     slot: {
-      gap: journal.line,
-    },
-    // The group of date-only ticks: one line between its rows too, so
-    // the whole group lands on the rules.
-    group: {
       gap: journal.line,
     },
     groupRow: {
