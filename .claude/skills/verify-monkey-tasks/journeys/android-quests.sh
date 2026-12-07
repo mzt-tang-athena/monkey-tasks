@@ -38,6 +38,13 @@ has_attr() {
   ' "$1"
 }
 
+open_today() {
+  "$drive" tap Lists >/dev/null
+  "$drive" wait "~task-row:" 20 >/dev/null
+  "$drive" tap Today >/dev/null
+  "$drive" wait "task-row:Figure drawing" 20 >/dev/null
+}
+
 today=$(adb shell date +%F | tr -d '\r')
 today_label=$(date -d "$today" +"%a %-d")
 
@@ -58,7 +65,7 @@ adb shell wm density 480 >/dev/null
 
 "$drive" tap Week >/dev/null
 "$drive" wait "week-view:spread" 20 >/dev/null
-"$drive" frames week-quests 1.2 true >/dev/null
+"$drive" frames week-quests 1.2 peek >/dev/null
 "$drive" shot week-360 >/dev/null
 "$drive" has "week-quest-ring:$today" ||
   fail "today leaves no quest ring"
@@ -81,12 +88,11 @@ adb shell wm density reset >/dev/null
 "$drive" tap "$today_label" >/dev/null
 "$drive" wait "optional-group" 20 >/dev/null
 "$drive" has "task-row:Figure drawing" || fail "the day shows no quest"
-"$drive" frames day-optional 1.2 true >/dev/null
+"$drive" frames day-optional 1.2 peek >/dev/null
 "$drive" shot day-optional >/dev/null
 
-"$drive" tap Today >/dev/null
-"$drive" wait "task-row:Figure drawing" 20 >/dev/null
-"$drive" frames today-optional 1.2 true >/dev/null
+open_today
+"$drive" frames today-optional 1.2 peek >/dev/null
 "$drive" shot today-optional >/dev/null
 
 # The Kind chip: a task with a due becomes a quest, then a task, then
@@ -105,15 +111,15 @@ check_note() {
 
 open_task_sheet() {
   local name=$1
-  "$drive" tap Today >/dev/null
+  open_today
   "$drive" wait "task-row:$name" 20 >/dev/null
   set -- $("$drive" bounds "task-row:$name")
   "$drive" tap "@600,$2" >/dev/null
-  "$drive" wait "change kind" 20 >/dev/null
+  "$drive" wait "~change kind" 20 >/dev/null
 }
 
 open_task_sheet "Supplements"
-"$drive" tap "change kind" >/dev/null
+"$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:quest" >/dev/null
 sleep 2
 "$drive" note "Tasks/Supplements.md" supplements-quest >/dev/null
@@ -123,7 +129,7 @@ grep -q 'status:' "$run/note-supplements-quest.md" &&
   fail "a quest kept a status"
 check_note "Supplements.md" supplements-quest
 
-"$drive" tap "change kind" >/dev/null
+"$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:task" >/dev/null
 sleep 2
 "$drive" note "Tasks/Supplements.md" supplements-task >/dev/null
@@ -131,7 +137,7 @@ grep -q 'kind: "\[\[tasks\]\]"' "$run/note-supplements-task.md" ||
   fail "the Kind chip did not write a task"
 check_note "Supplements.md" supplements-task
 
-"$drive" tap "change kind" >/dev/null
+"$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:deed" >/dev/null
 sleep 2
 "$drive" note "Tasks/Supplements.md" supplements-deed >/dev/null
@@ -142,10 +148,10 @@ grep -q 'status: "\[\[backlog\]\]"' "$run/note-supplements-deed.md" ||
 check_note "Supplements.md" supplements-deed
 
 # Back to a task, so the rest of the run reads a plain note.
-"$drive" tap "change kind" >/dev/null
+"$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:task" >/dev/null
 sleep 2
-"$drive" tap back >/dev/null
+"$drive" key BACK >/dev/null
 
 # The Quests switch: off hides every mark, and a restart keeps it off.
 "$drive" tap Lists >/dev/null
@@ -153,6 +159,7 @@ sleep 2
 "$drive" tap "list menu" >/dev/null
 "$drive" tap Settings >/dev/null
 "$drive" wait "settings-screen" 20 >/dev/null
+"$drive" scroll-to "planner-switch:quests" down >/dev/null
 "$drive" dump settings-quests-on >/dev/null
 has_attr "$run/settings-quests-on.xml" "planner-switch:quests" "true" ||
   fail "TalkBack does not read the Quests switch as on"
@@ -184,6 +191,7 @@ has_attr "$run/settings-quests-off.xml" "planner-switch:quests" "false" ||
 "$drive" tap "list menu" >/dev/null
 "$drive" tap Settings >/dev/null
 "$drive" wait "settings-screen" 20 >/dev/null
+"$drive" scroll-to "planner-switch:quests" down >/dev/null
 "$drive" tap "planner-switch:quests" >/dev/null
 sleep 1
 "$drive" tap back >/dev/null
