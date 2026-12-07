@@ -7,6 +7,7 @@ import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { spacing } from "@/theme/tokens";
 import { usePlannerList } from "./planner-list-context";
 import { RowSeparator } from "./row-separator";
+import { TaskPills } from "./task-pills";
 
 /**
  * The optional rows under a day's owed rows: a quiet header, then the
@@ -14,23 +15,31 @@ import { RowSeparator } from "./row-separator";
  * Day, the picked month day and Today all read the same rule.
  */
 export function OptionalGroup({ tasks }: { tasks: TaskItem[] }) {
-  const { toggle, open } = usePlannerList();
+  const { toggle, open, taskForm } = usePlannerList();
   if (tasks.length === 0) {
     return null;
   }
   return (
     <View testID="optional-group" style={styles.group}>
       <SectionHeader label="Optional" count={tasks.length} tone="muted" />
-      <View>
-        {tasks.map((task, index) => (
-          <React.Fragment key={task.id}>
-            {index > 0 ? <RowSeparator /> : null}
-            <PlanDrag.Source payload={task} hold="row" testID={`task-source:${task.name}`}>
-              <TaskRow task={task} onToggle={toggle} onOpen={open} />
-            </PlanDrag.Source>
-          </React.Fragment>
-        ))}
-      </View>
+      {taskForm === "pills" ? (
+        <TaskPills tasks={tasks} />
+      ) : (
+        <View>
+          {tasks.map((task, index) => (
+            <React.Fragment key={task.id}>
+              {index > 0 ? <RowSeparator /> : null}
+              <PlanDrag.Source
+                payload={task}
+                hold="row"
+                testID={`task-source:${task.name}`}
+              >
+                <TaskRow task={task} onToggle={toggle} onOpen={open} />
+              </PlanDrag.Source>
+            </React.Fragment>
+          ))}
+        </View>
+      )}
     </View>
   );
 }

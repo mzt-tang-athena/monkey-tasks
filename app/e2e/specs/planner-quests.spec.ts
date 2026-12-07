@@ -103,6 +103,44 @@ test.describe("the week", () => {
     ).toHaveCount(0);
     await expect(page.getByTestId("week-quest-ring:2026-10-27")).toBeVisible();
   });
+
+  test("names a hidden quest in its box", async ({ page }) => {
+    await openWeek(page);
+
+    await expect(
+      page
+        .getByTestId("week-day:2026-10-27")
+        .getByTestId("week-quest-ring:2026-10-27"),
+    ).toHaveAttribute("aria-label", "1 quest");
+    await expect(
+      page.getByRole("button", { name: /Tue.*27.*1 quest/ }),
+    ).toBeVisible();
+  });
+});
+
+test.describe("the Optional group in the chips form", () => {
+  test("draws dashed pills, not rows", async ({ page }) => {
+    await page.goto(planner("mode=day&day=2026-10-26"));
+    await expect(page.getByTestId("day-heading")).toContainText("Monday 26");
+    await press(page, page.getByRole("tab", { name: "pill form" }));
+
+    const group = page.getByTestId("optional-group");
+    await expect(group).toBeVisible();
+    const pill = group.getByTestId("pill:Figure drawing");
+    await expect(pill).toBeVisible();
+    await expect(group.getByRole("checkbox")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        pill.locator("> div").first().evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            borderStyle: style.borderStyle,
+            background: style.backgroundColor,
+          };
+        }),
+      )
+      .toEqual({ borderStyle: "dashed", background: "rgba(0, 0, 0, 0)" });
+  });
 });
 
 test.describe("the month", () => {

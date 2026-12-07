@@ -2,6 +2,7 @@ import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Landing } from "@/components/motion/landing";
 import type { TaskItem } from "@/types/task";
+import { isOptional } from "@/lib/work-rules";
 import { pillDateLabel } from "@/features/planner/lib/labels";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { fonts, radii, spacing, type Palette } from "@/theme/tokens";
@@ -31,7 +32,11 @@ export function TaskPills({ tasks, copy = false }: { tasks: TaskItem[]; copy?: b
             </Text>
           </>
         );
-        const chip = <View style={styles.chip}>{face}</View>;
+        const chip = (
+          <View style={[styles.chip, isOptional(task) && styles.chipOptional]}>
+            {face}
+          </View>
+        );
         return copy ? (
           <React.Fragment key={task.id}>{chip}</React.Fragment>
         ) : (
@@ -63,6 +68,13 @@ const makeStyles = (colors: Palette) => ({
       paddingRight: spacing.m,
       paddingVertical: spacing.s,
       maxWidth: "100%",
+    },
+    // A quest pill draws an outline, never a fill (glyph ADR, amendment
+    // 2026-11-30).
+    chipOptional: {
+      backgroundColor: "transparent",
+      borderColor: colors.inkMuted,
+      borderStyle: "dashed",
     },
     grip: {
       alignItems: "center",

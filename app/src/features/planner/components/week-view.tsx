@@ -271,7 +271,15 @@ function QuestRing({ day }: { day: WeekDay }) {
   if (day.hiddenQuests === 0) {
     return null;
   }
-  return <View testID={`week-quest-ring:${day.iso}`} style={styles.questRing} />;
+  return (
+    <View
+      testID={`week-quest-ring:${day.iso}`}
+      accessibilityLabel={
+        day.hiddenQuests === 1 ? "1 quest" : `${day.hiddenQuests} quests`
+      }
+      style={styles.questRing}
+    />
+  );
 }
 
 /**
@@ -445,7 +453,7 @@ const makeStyles = (colors: Palette) => ({
     // 2026-11-30).
     chipOptional: {
       backgroundColor: "transparent",
-      borderWidth: 1,
+      borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.inkMuted,
       borderStyle: "dashed",
     },

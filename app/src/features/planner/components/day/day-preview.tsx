@@ -10,10 +10,7 @@ import { isSameDay } from "@/utils/dates";
 import { spacing } from "@/theme/tokens";
 import { layout } from "../../planner-layout";
 import { FormToggle } from "../form-toggle";
-import {
-  PlannerListProvider,
-  useInertList,
-} from "../planner-list-context";
+import { PlannerListProvider, useInertList } from "../planner-list-context";
 import { RowSeparator } from "../row-separator";
 import { SourceToggle } from "../source-toggle";
 import { TaskPills } from "../task-pills";
@@ -146,15 +143,19 @@ export function DayPreview({
                         count={rows.optional.length}
                         tone="muted"
                       />
-                      {rows.optional.map((task, index) => (
-                        <React.Fragment key={task.id}>
-                          {index > 0 ? <RowSeparator /> : null}
-                          <PreviewRow
-                            task={task}
-                            done={task.data?.completed != null}
-                          />
-                        </React.Fragment>
-                      ))}
+                      {taskForm === "pills" ? (
+                        <TaskPills tasks={rows.optional} copy />
+                      ) : (
+                        rows.optional.map((task, index) => (
+                          <React.Fragment key={task.id}>
+                            {index > 0 ? <RowSeparator /> : null}
+                            <PreviewRow
+                              task={task}
+                              done={task.data?.completed != null}
+                            />
+                          </React.Fragment>
+                        ))
+                      )}
                     </View>
                   ) : null}
                 </View>
