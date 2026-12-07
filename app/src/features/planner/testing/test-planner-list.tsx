@@ -26,6 +26,8 @@ export function plannerListValue(
     open: noop,
     tasksHidden: false,
     toggleTasks: noop,
+    evergreens: null,
+    addEvergreen: noop,
     ...overrides,
   };
 }

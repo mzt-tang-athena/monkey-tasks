@@ -182,3 +182,21 @@ describe("frontmatterEntries", () => {
     expect(frontmatterEntries("Just text\n")).toEqual([]);
   });
 });
+
+describe("an evergreen in the editor", () => {
+  const evergreen: TaskItem = {
+    id: "vault:Read",
+    uri: "vault:Read",
+    fileName: "Read.md",
+    name: "Read",
+    text: "",
+    data: { kind: "[[series]]", created: "2026-10-01", makes: "[[tasks]]" },
+    body: "",
+  };
+
+  it("opens in the editor and drafts as an evergreen", () => {
+    expect(isWorkNote(evergreen)).toBe(true);
+    expect(draftOf(evergreen).kind).toBe("[[series]]");
+    expect(draftOf(evergreen).due).toBeNull();
+  });
+});

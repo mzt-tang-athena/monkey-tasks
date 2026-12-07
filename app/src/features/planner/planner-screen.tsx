@@ -15,11 +15,17 @@ import { usePatchTask } from "@/stores/tasks/mutations/use-patch-task";
 import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
-import { isOptional, showsOn } from "@/lib/work-rules";
+import { isEvergreen, isOptional, showsOn } from "@/lib/work-rules";
 import { useRefreshTasks } from "@/stores/tasks/use-vault-read";
+import {
+  useAddEvergreen,
+  usePlaceEvergreen,
+} from "@/stores/tasks/mutations/use-evergreen";
 import { useOpenTasks } from "@/stores/tasks/selectors";
+import { isDone } from "./model";
 import { layout } from "./planner-layout";
 import { GhostPill } from "./components/ghost-pill";
+import { NewEvergreenSheet } from "./components/new-evergreen-sheet";
 import { DaySpread } from "./components/day/day-spread";
 import { MonthPane } from "./components/month-pane";
 import { usePlannerMonth } from "./hooks/use-planner-month";
@@ -68,6 +74,29 @@ function useValid(tasks: TaskItem[], showQuests: boolean): TaskItem[] {
 }
 
 /**
+ * The open evergreens the strip draws, by name, or null while the
+ * Evergreens switch is off. A completed one is retired, and a note
+ * that fails validation never offers itself to drag.
+ */
+function useEvergreens(tasks: TaskItem[], shown: boolean): TaskItem[] | null {
+  return React.useMemo(
+    () =>
+      shown
+        ? tasks
+            .filter(
+              (task) =>
+                (task.errors?.length ?? 0) === 0 &&
+                showsOn(task, "strip") &&
+                isEvergreen(task) &&
+                !isDone(task),
+            )
+            .sort((a, b) => a.name.localeCompare(b.name))
+        : null,
+    [tasks, shown],
+  );
+}
+
+/**
  * The consolidated Planner tab, as a composition root. It reads the
  * route and the store, mounts the list context and the overlays, and
  * lays out the panes. Day, week and month share one drag surface:
@@ -79,11 +108,17 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
   // screen, or a remount all read the same route state back.
   const { mode, day, today, setMode, setDay, openDay } = usePlannerRoute();
   const [showQuests] = useSetting("showQuests");
-  const tasks = useValid(useTaskList(), showQuests === "on");
+  const [showEvergreens] = useSetting("showEvergreens");
+  const allTasks = useTaskList();
+  const tasks = useValid(allTasks, showQuests === "on");
+  const evergreens = useEvergreens(allTasks, showEvergreens === "on");
   const openTasks = useValid(useOpenTasks(), showQuests === "on");
   const { status, stale } = useStoreMeta();
   const toggleTask = useToggleTask();
   const patchTask = usePatchTask();
+  const placeEvergreen = usePlaceEvergreen();
+  const addEvergreen = useAddEvergreen();
+  const [adding, setAdding] = React.useState(false);
   const refresh = useRefreshTasks();
   const insets = useSafeAreaInsets();
   const editor = useTaskEditor();
@@ -135,9 +170,17 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
   // One drop handler for every mode.
   const drop = React.useCallback(
     (task: TaskItem, target: PlanTarget) => {
-      void patchTask(task, patchForDrop(task, target, day));
+      const patch = patchForDrop(task, target, day);
+      // An evergreen stays as it is: the drop writes a task on the day.
+      if (isEvergreen(task)) {
+        if (typeof patch.due === "string") {
+          void placeEvergreen(task, patch.due);
+        }
+        return;
+      }
+      void patchTask(task, patch);
     },
-    [patchTask, day],
+    [patchTask, placeEvergreen, day],
   );
 
   // What every task list in the planner shares, whatever the mode.
@@ -154,6 +197,8 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
       open: openTask,
       tasksHidden,
       toggleTasks,
+      evergreens,
+      addEvergreen: () => setAdding(true),
     }),
     [
       today,
@@ -167,6 +212,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
       openTask,
       tasksHidden,
       toggleTasks,
+      evergreens,
     ],
   );
 
@@ -184,7 +230,10 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
         },
       ]}
     >
-      <PlanDrag.Root onDrop={drop} renderGhost={(task) => <GhostPill task={task} />}>
+      <PlanDrag.Root
+        onDrop={drop}
+        renderGhost={(task) => <GhostPill task={task} />}
+      >
         <PlannerListProvider value={list}>
           {status === "ready" && !stale && mode === "day" ? (
             <DaySpread
@@ -258,6 +307,15 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
           )}
         </PlannerListProvider>
       </PlanDrag.Root>
+
+      <NewEvergreenSheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdd={(name) => {
+          setAdding(false);
+          void addEvergreen(name).catch(() => undefined);
+        }}
+      />
 
       <SourceMenu
         anchor={anchor}

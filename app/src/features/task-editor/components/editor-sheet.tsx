@@ -49,7 +49,7 @@ import {
 } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { useClampedHeight } from "@/hooks/use-clamped-height";
-import { bodyOf, noteText, PROPERTIES, type Property } from "../model";
+import { bodyOf, noteText, propertiesFor, type Property } from "../model";
 import type { WriteFailure, WriteState } from "../lib/session";
 import { AlertsPicker } from "./alerts-picker";
 import { DuePicker } from "./due-picker";
@@ -69,14 +69,7 @@ const autoSizedTitle = Platform.select({
 
 /** The sheet's open pickers: one at a time, over the editor. */
 export type Picker =
-  | "kind"
-  | "status"
-  | "due"
-  | "repeat"
-  | "list"
-  | "alerts"
-  | "reference"
-  | null;
+  "kind" | "status" | "due" | "repeat" | "list" | "alerts" | "reference" | null;
 
 /**
  * The task editor's sheet: the list, the menu, the title, then the
@@ -180,10 +173,22 @@ export function EditorSheet({
 
   // A kind switch drops the fields the new kind cannot hold. A deed
   // takes the lowest status when it has none; a task or a quest keeps
-  // no status.
+  // no status. An evergreen has no date, repeat, alerts or list.
   const applyKind = (kind: WorkKindLink) => {
     if (kind === "[[deeds]]") {
       onChange({ kind, status: draft.status ?? "[[backlog]]" });
+      return;
+    }
+    if (kind === "[[series]]") {
+      onChange({
+        kind,
+        status: null,
+        due: null,
+        recurrence: null,
+        reminders: [],
+        alertWeight: "quiet",
+        list: null,
+      });
       return;
     }
     onChange({ kind, status: null });
@@ -204,11 +209,12 @@ export function EditorSheet({
     onClose();
   };
 
-  const showing = PROPERTIES.filter((property) => property.isSet(draft));
-  const missing = PROPERTIES.filter(
+  const evergreen = draft.kind === "[[series]]";
+  const properties = propertiesFor(draft);
+  const showing = properties.filter((property) => property.isSet(draft));
+  const missing = properties.filter(
     (property) =>
-      !property.onlyWhenSet &&
-      (property.many || !property.isSet(draft)),
+      !property.onlyWhenSet && (property.many || !property.isSet(draft)),
   );
 
   return (
@@ -243,24 +249,37 @@ export function EditorSheet({
             its own drags. */}
         <SheetGrab>
           <View style={styles.header}>
-            <Pressable
-              style={({ pressed }) => [styles.listButton, pressed && styles.pressed]}
-              onPress={() => {
-                commitTitle();
-                setPicker("list");
-              }}
-              accessibilityRole="button"
-              // The visible name is the list's, so the control's name
-              // carries it (WCAG 2.5.3).
-              accessibilityLabel={`change list, ${draft.list ?? "Main"}`}
+            {evergreen ? (
+              // An evergreen sits on no list, so the menu keeps the
+              // far edge by itself.
+              <View style={styles.listButton} />
+            ) : (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.listButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  commitTitle();
+                  setPicker("list");
+                }}
+                accessibilityRole="button"
+                // The visible name is the list's, so the control's name
+                // carries it (WCAG 2.5.3).
+                accessibilityLabel={`change list, ${draft.list ?? "Main"}`}
+              >
+                <Icon name="list" size={22} color="inkMuted" />
+                <Text style={styles.listName} numberOfLines={1}>
+                  {draft.list ?? "Main"}
+                </Text>
+                <Icon name="chevron-down" />
+              </Pressable>
+            )}
+            <View
+              ref={menuAnchor}
+              collapsable={false}
+              testID="task-menu-anchor"
             >
-              <Icon name="list" size={22} color="inkMuted" />
-              <Text style={styles.listName} numberOfLines={1}>
-                {draft.list ?? "Main"}
-              </Text>
-              <Icon name="chevron-down" />
-            </Pressable>
-            <View ref={menuAnchor} collapsable={false} testID="task-menu-anchor">
               <IconButton
                 label="task menu"
                 expanded={menu}
@@ -660,7 +679,9 @@ function PropertyTile({
         </View>
         <Text style={styles.tileWords} numberOfLines={2}>
           {property.words(draft, today)}
-          {aside == null ? null : <Text style={styles.tileAside}>{` · ${aside}`}</Text>}
+          {aside == null ? null : (
+            <Text style={styles.tileAside}>{` · ${aside}`}</Text>
+          )}
         </Text>
       </Pressable>
       {/* The clear control sits in the corner, so the value keeps the

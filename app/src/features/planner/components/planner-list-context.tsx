@@ -25,6 +25,10 @@ export type PlannerListValue = {
   /** The task half is hidden: the calendar takes the screen. */
   tasksHidden: boolean;
   toggleTasks: () => void;
+  /** The open evergreens the strip draws, or null while the switch is off. */
+  evergreens: TaskItem[] | null;
+  /** Ask for a new evergreen. */
+  addEvergreen: () => void;
 };
 
 const PlannerListContext = React.createContext<PlannerListValue | null>(null);
@@ -48,7 +52,7 @@ const noop = () => undefined;
  */
 export function useInertList(): PlannerListValue {
   const live = usePlannerList();
-  const { today, source, taskForm, tasksHidden } = live;
+  const { today, source, taskForm, tasksHidden, evergreens } = live;
   return React.useMemo(
     () => ({
       today,
@@ -62,7 +66,9 @@ export function useInertList(): PlannerListValue {
       open: noop,
       tasksHidden,
       toggleTasks: noop,
+      evergreens,
+      addEvergreen: noop,
     }),
-    [today, source, taskForm, tasksHidden],
+    [today, source, taskForm, tasksHidden, evergreens],
   );
 }

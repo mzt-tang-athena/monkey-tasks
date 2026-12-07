@@ -98,7 +98,7 @@ describe("sampleSeed", () => {
 
   it("names the seeds it has when asked for one it does not", () => {
     expect(() => sampleSeed(["nope"], SAMPLE_DAY)).toThrow(
-      'no sample vault "nope": pick from board, deeds, default, inbox, legacy, quests, repair',
+      'no sample vault "nope": pick from board, deeds, default, evergreens, inbox, legacy, quests, repair',
     );
   });
 });

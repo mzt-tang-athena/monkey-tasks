@@ -466,6 +466,7 @@ Sort mode open Settings rather than repeat its pickers.
 | `components/week-view.tsx` | The week body in both layouts, Spread and Rows. A static twin draws the pager's neighbour page. |
 | `lib/week-body.ts` | The seven days, the chip count, and the table of each layout's grid cells. |
 | `lib/plan-drag.ts` | The planner's one drag surface: the targets, the ghost payload and the pure drop patch. |
+| `components/evergreen-strip.tsx` | The evergreens under the list's head row. A tap opens one; a drop on a day writes a task that links it (ADR `20261124-optional-quests-and-evergreens`). |
 | `hooks/use-planner-gestures.ts` | The day and month shifts, until 0059 moves the pagers. |
 | `hooks/use-planner-source.ts` | The source and its chooser. |
 | `lib/day-rows.ts` | The rows of a day, as pure functions. The live day, the swipe preview and the month's picked day read them. |
@@ -644,8 +645,8 @@ The feature queue:
 - 0092 optional quests and evergreen tasks, decided. Quests and
   evergreens become kinds of note, and work notes move to `Dock/`.
   The build waits on `20261124-deed-vault-tidy` and contracts ticket
-  `20261130-work-kinds`. Then it runs `20261130-app-reads-work-kinds`,
-  `20261130-vault-moves-to-dock`, `20261130-planner-quests` and
+  `20261130-work-kinds`. Then it ran `20261130-app-reads-work-kinds`,
+  `20261130-vault-moves-to-dock`, `20261130-planner-quests` (#282) and
   `20261130-planner-evergreens`. Contracts ticket
   `20261130-repeats-move-to-series` gates
   `20261130-app-repeats-on-series`

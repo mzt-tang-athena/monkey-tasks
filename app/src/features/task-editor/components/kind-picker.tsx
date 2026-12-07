@@ -12,6 +12,7 @@ export const KIND_CHOICES: readonly WorkKindLink[] = [
   "[[tasks]]",
   "[[deeds]]",
   "[[quests]]",
+  "[[series]]",
 ];
 
 /** One line of help under each kind's name. */
@@ -19,10 +20,11 @@ const HINTS: Record<WorkKindLink, string> = {
   "[[tasks]]": "A commitment you owe.",
   "[[deeds]]": "A project with a status.",
   "[[quests]]": "An optional plan with a date.",
+  "[[series]]": "Something you always want to do. No date.",
 };
 
 /**
- * The Kind picker: Task, Deed and Quest. A switch drops the fields the
+ * The Kind picker: Task, Deed, Quest and Evergreen. A switch drops the fields the
  * new kind cannot hold and writes what it needs; the sheet owns that
  * write, so a quest with no date can open the Due picker first.
  */
@@ -63,7 +65,8 @@ export function KindPicker({
         })}
       </View>
       <Text style={styles.footnote}>
-        A quest needs a date. A deed carries a status.
+        A quest needs a date. A deed carries a status. An evergreen has no
+        date or repeat.
       </Text>
     </View>
   );

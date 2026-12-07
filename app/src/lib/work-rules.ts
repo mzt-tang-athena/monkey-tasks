@@ -13,7 +13,7 @@ import type { TaskItem } from "@/types/task";
  * - `shows` says which surfaces list the kind. A kind that shows
  *   nowhere still parses, but the app keeps no row for it.
  */
-export type WorkSurface = "lists" | "today" | "board" | "planner";
+export type WorkSurface = "lists" | "today" | "board" | "planner" | "strip";
 
 export type WorkEnds = "tick" | "status" | "never";
 
@@ -27,22 +27,46 @@ export const WORK_RULES: Record<WorkKind, WorkRules> = {
   tasks: {
     owed: true,
     ends: "tick",
-    shows: { lists: true, today: true, board: false, planner: true },
+    shows: {
+      lists: true,
+      today: true,
+      board: false,
+      planner: true,
+      strip: false,
+    },
   },
   deeds: {
     owed: true,
     ends: "status",
-    shows: { lists: false, today: false, board: true, planner: true },
+    shows: {
+      lists: false,
+      today: false,
+      board: true,
+      planner: true,
+      strip: false,
+    },
   },
   quests: {
     owed: false,
     ends: "never",
-    shows: { lists: false, today: true, board: false, planner: true },
+    shows: {
+      lists: false,
+      today: true,
+      board: false,
+      planner: true,
+      strip: false,
+    },
   },
   series: {
     owed: false,
     ends: "never",
-    shows: { lists: false, today: false, board: false, planner: false },
+    shows: {
+      lists: false,
+      today: false,
+      board: false,
+      planner: false,
+      strip: true,
+    },
   },
 };
 
@@ -56,9 +80,26 @@ export function kindOf(item: TaskItem): WorkKind | null {
       return "deeds";
     case "[[quests]]":
       return "quests";
+    case "[[series]]":
+      return "series";
     default:
       return null;
   }
+}
+
+/**
+ * An evergreen: a series that makes tasks and has no rule. A series
+ * with a rule, or one that makes quests, is a later phase's, so the
+ * strip leaves it out.
+ */
+export function isEvergreen(item: TaskItem): boolean {
+  const data = item.data;
+  return (
+    data != null &&
+    data.kind === "[[series]]" &&
+    data.makes === "[[tasks]]" &&
+    (data.recurrence == null || data.recurrence === "")
+  );
 }
 
 export function rulesOf(item: TaskItem): WorkRules | null {

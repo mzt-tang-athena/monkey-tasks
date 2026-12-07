@@ -92,6 +92,14 @@ export const sampleNotes: Record<string, Record<string, string>> = {
     "Tasks/Water the plants.md":
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n",
   },
+  "evergreens": {
+    "Dock/Play a Steam game.md":
+      "---\nkind: \"[[series]]\"\ncreated: 2026-10-01\nmakes: \"[[tasks]]\"\n---\n",
+    "Dock/Read a novel.md":
+      "---\nkind: \"[[series]]\"\ncreated: 2026-10-01\nmakes: \"[[tasks]]\"\n---\n\nRead before bed, a chapter or two.\n",
+    "Dock/Study an artist.md":
+      "---\nkind: \"[[series]]\"\ncreated: 2026-10-01\nmakes: \"[[tasks]]\"\n---\n",
+  },
   "inbox": {
     "Inbox/20261022-indented-paste.md":
       " - ## Slide 1\n     - behalf, trio to duo, completed sign\n     - challenge, UK onboarding had a large drop-off\n - ## Slide 2\n     - reorder the onboarding screens\n",

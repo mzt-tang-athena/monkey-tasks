@@ -106,3 +106,24 @@ a dated note gets written, so a skipped quest can leave none.
 
 The build waits for the contracts schema. The child tickets of 0092
 list the order.
+
+## Amendment 2026-12-07: what the strip shows, and what the switch drops
+
+`20261130-planner-evergreens` built the evergreen half. Two details
+needed a call the decision above leaves open.
+
+- **Who the strip shows.** A series the operator may drag has no rule
+  and makes tasks. A series with a rule, or one that makes quests,
+  belongs to the repeats-on-series work. The strip leaves it out.
+  A completed evergreen leaves the strip, and an untick brings it
+  back. The row it draws comes from the same rules table as every
+  other kind. It shows on a new `strip` surface that only a series
+  reaches. Main, Today and the list tabs never see one.
+- **What the switch drops.** An evergreen drops its date and its
+  rule. It also drops `reminders`, alerts and `list`.
+  The alternative kept a list or a reminder on a note with no date.
+  A list would put an evergreen on a list tab it must stay off. A
+  reminder on a dateless note reads as a promise the kind cannot keep.
+  The drop is one way. A switch back to Task leaves those fields
+  empty. The operator sets a date, a rule, a list or a reminder again
+  if the note needs one.
