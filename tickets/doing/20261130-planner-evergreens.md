@@ -2,7 +2,7 @@
 title: Evergreens in a planner strip, with a drop that writes a task
 created: 2026-11-30
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261130-planner-quests]
 ---
