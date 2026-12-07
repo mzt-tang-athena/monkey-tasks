@@ -650,11 +650,13 @@ function PropertyTile({
         style={({ pressed }) => [styles.tileMain, pressed && styles.pressed]}
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={property.names.open}
+        accessibilityLabel={property.openLabel?.(draft) ?? property.names.open}
       >
         <View style={styles.tileHead}>
           <Icon name={property.icon} size={glyph} />
-          <Text style={styles.tileTitle}>{property.title}</Text>
+          {/* The trailing space keeps the title and the value apart in
+              the element's text, which axe reads as one run. */}
+          <Text style={styles.tileTitle}>{`${property.title} `}</Text>
         </View>
         <Text style={styles.tileWords} numberOfLines={2}>
           {property.words(draft, today)}

@@ -263,15 +263,17 @@ test.describe("the Kind chip", () => {
         name: /^Pay water bill/,
       }),
     );
-    await expect(page.getByRole("button", { name: "change kind" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^change kind/ }),
+    ).toBeVisible();
   }
 
-  async function pickKind(
-    page: Page,
-    name: "Task" | "Deed" | "Quest",
-  ) {
-    await press(page, page.getByRole("button", { name: "change kind" }));
-    await press(page, page.getByRole("button", { name, exact: true }));
+  async function pickKind(page: Page, name: "Task" | "Deed" | "Quest") {
+    await press(page, page.getByRole("button", { name: /^change kind/ }));
+    await press(
+      page,
+      page.getByRole("button", { name: new RegExp(`^${name},`) }),
+    );
   }
 
   test("turns a task into a quest and back, then a deed, and every note passes vault-check", async ({

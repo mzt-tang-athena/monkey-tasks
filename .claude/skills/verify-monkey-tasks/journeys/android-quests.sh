@@ -114,7 +114,7 @@ open_task_sheet() {
 
 open_task_sheet "Supplements"
 "$drive" tap "change kind" >/dev/null
-"$drive" tap Quest >/dev/null
+"$drive" tap "kind-picker:quest" >/dev/null
 sleep 2
 "$drive" note "Tasks/Supplements.md" supplements-quest >/dev/null
 grep -q 'kind: "\[\[quests\]\]"' "$run/note-supplements-quest.md" ||
@@ -124,7 +124,7 @@ grep -q 'status:' "$run/note-supplements-quest.md" &&
 check_note "Supplements.md" supplements-quest
 
 "$drive" tap "change kind" >/dev/null
-"$drive" tap Task >/dev/null
+"$drive" tap "kind-picker:task" >/dev/null
 sleep 2
 "$drive" note "Tasks/Supplements.md" supplements-task >/dev/null
 grep -q 'kind: "\[\[tasks\]\]"' "$run/note-supplements-task.md" ||
@@ -132,7 +132,7 @@ grep -q 'kind: "\[\[tasks\]\]"' "$run/note-supplements-task.md" ||
 check_note "Supplements.md" supplements-task
 
 "$drive" tap "change kind" >/dev/null
-"$drive" tap Deed >/dev/null
+"$drive" tap "kind-picker:deed" >/dev/null
 sleep 2
 "$drive" note "Tasks/Supplements.md" supplements-deed >/dev/null
 grep -q 'kind: "\[\[deeds\]\]"' "$run/note-supplements-deed.md" ||
@@ -143,7 +143,7 @@ check_note "Supplements.md" supplements-deed
 
 # Back to a task, so the rest of the run reads a plain note.
 "$drive" tap "change kind" >/dev/null
-"$drive" tap Task >/dev/null
+"$drive" tap "kind-picker:task" >/dev/null
 sleep 2
 "$drive" tap back >/dev/null
 

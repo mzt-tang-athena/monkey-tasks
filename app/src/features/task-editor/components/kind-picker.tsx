@@ -42,6 +42,7 @@ export function KindPicker({
           return (
             <Pressable
               key={kind}
+              testID={`kind-picker:${kindWords(kind).toLowerCase()}`}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               onPress={() => onPick(kind)}
               accessibilityRole="button"
@@ -52,7 +53,9 @@ export function KindPicker({
                 <Text style={[styles.name, chosen && styles.nameChosen]}>
                   {kindWords(kind)}
                 </Text>
-                <Text style={styles.hint}>{HINTS[kind]}</Text>
+                <Text aria-hidden style={styles.hint}>
+                  {HINTS[kind]}
+                </Text>
               </View>
               {chosen ? <Icon name="check" color="accent" /> : null}
             </Pressable>

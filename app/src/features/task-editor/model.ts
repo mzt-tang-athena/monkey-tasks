@@ -41,6 +41,8 @@ export type Property = {
   onlyWhenSet?: boolean;
   /** Accessible names: the tile, its clear button, the chip. */
   names: { open: string; clear: string; add: string };
+  /** A name that carries the value, when the tile's text shows one. */
+  openLabel?: (draft: TaskEdit) => string;
 };
 
 /** A status in the words a person reads: "[[backlog]]" -> "Backlog". */
@@ -113,6 +115,9 @@ export const PROPERTIES: readonly Property[] = [
     // A kind changes through its picker, never a stray clear.
     clear: () => null,
     names: { open: "change kind", clear: "", add: "add kind" },
+    // The tile shows "Kind" and the value, so the name carries both in
+    // that order. Axe reads the visible text as one run.
+    openLabel: (draft) => `change kind: Kind ${kindWords(draft.kind)}`,
   },
   {
     key: "status",
