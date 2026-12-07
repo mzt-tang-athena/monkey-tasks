@@ -62,7 +62,8 @@ Preconditions: a fresh page on `/`, then
   ticks that carry a date alone, under the heading.
 - **A tick.** `getByTestId("journal-done:Water the fern")` is a row. Its
   name reads `18:08 Water the fern, done`. A tick with a time sits
-  between the blocks around it by its `completed` clock.
+  after the last block at or before its `completed` clock. The blocks
+  keep the note's order.
 - **Open a tick.** Click the row. The task sheet opens
   (`getByRole("dialog", { name: "Task" })`) and no `journal line`
   appears. An untick in the sheet removes the row, and the daily note
@@ -81,8 +82,16 @@ step, and the frames show the keyboard rising and falling.
 The sample vault holds one tick with a time and one with a date alone.
 It reads the screen tree and checks the order. "Done today" sits under
 the title. The 18:08 tick sits between the 16:20 and 19:52 blocks. The
-run then taps a tick open and closes the sheet. It compares the daily
-note before and after, so the run writes nothing.
+run then taps a tick open and closes the sheet.
+
+A second part loads
+3000 notes into the vault. It shortens the day too. The task read then
+lands after the page. It cold starts into the Journal and opens a line. It
+proves the line does not move while the log arrives. The log joins once
+the line closes, and its first row sits on the rule under its label.
+Without the hold the line jumps down the screen. `LATE_WAIT` sets how
+long the part waits for the store. Both parts compare the daily note
+before and after, so the run writes nothing.
 
 `journeys/android-journal-reference.sh` runs the same way. Add opens
 the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the

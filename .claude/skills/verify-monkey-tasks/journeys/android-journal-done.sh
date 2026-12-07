@@ -8,8 +8,14 @@
 # proved on the device: the 18:08 tick sits between the 16:20 and 19:52
 # blocks, and "Done today" sits under the day's title.
 #
-# The journey writes nothing. It taps a tick open and closes the sheet,
-# and it reads the daily note before and after to prove that.
+# A second part loads the vault with thousands of notes, so the task
+# read lands after the page shows. It opens a line on that early page and
+# proves the open field does not move when the log arrives, and that the
+# log joins once the field closes, with no blank rule under its header.
+#
+# The journey writes nothing. It taps a tick open, closes the sheet, and
+# opens and closes an empty line. It reads the daily note before and
+# after each to prove that.
 #
 # Run it on an instance from android-launch.sh with the vault granted:
 #
@@ -121,9 +127,98 @@ else
   fail=1
 fi
 
+# The log reads the task store, which can land after the note. A vault
+# of thousands of notes slows the store, so the page shows and takes a
+# tap before the log arrives. The open field must not move when the log
+# does: the page holds the log until the session ends. The day is a
+# short one, because a long page sticks to its end and hides a move.
+work=$(mktemp -d)
+cleanup_bulk() {
+  adb shell "rm -f $VAULT_DIR/Dock/Bulk-*" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup_bulk EXIT
+mkdir -p "$work/Dock"
+for i in $(seq 1 3000); do
+  printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-01\n---\n\nBulk %s\n' "$i" >"$work/Dock/Bulk-$i.md"
+done
+adb push "$work/Dock" "$VAULT_DIR/" >/dev/null
+# A short day, so the page has no scroll to hide a move: a log that
+# joins above the field would push it down the screen.
+printf '9:00\n- One line\n' >"$work/short.md"
+adb push "$work/short.md" "$VAULT_DIR/$note" >/dev/null
+"$drive" note "$note" late-before >/dev/null
+
+# The journal line's top, from a dump, or empty.
+field_y() {
+  sed 's/>/>\n/g' "$1" | awk '
+    index($0, "content-desc=\"journal line\"") {
+      if (match($0, /bounds="\[[0-9]+,[0-9]+\]/)) {
+        print substr($0, RSTART + 8, RLENGTH - 8)
+        exit
+      }
+    }' | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
+}
+shows_group() { grep -q 'text="DONE TODAY"' "$1"; }
+
+"$drive" frames "late-log" 3 cold-field 468 2253 12 >/dev/null
+"$drive" dump "late-open" >/dev/null
+if shows_group "$run/cold-field-tap.xml"; then
+  echo "fail: the task read landed before the tap, so nothing was proved" >&2
+  fail=1
+fi
+open_y=$(field_y "$run/late-open.xml")
+if [[ -z $open_y ]]; then
+  echo "fail: no open field after the tap" >&2
+  fail=1
+fi
+if shows_group "$run/late-open.xml"; then
+  echo "fail: the log joined the page under an open field" >&2
+  fail=1
+fi
+# The store of this many notes lands well after the page, so a log that
+# joined under the field would show by now.
+sleep "${LATE_WAIT:-45}"
+"$drive" dump "late-open-later" >/dev/null
+"$drive" shot "late-open" >/dev/null
+later_y=$(field_y "$run/late-open-later.xml")
+if shows_group "$run/late-open-later.xml"; then
+  echo "fail: the log joined the page under an open field, later" >&2
+  fail=1
+fi
+if [[ $open_y == "$later_y" ]]; then
+  echo "open field: held at $open_y while the task read landed"
+else
+  echo "fail: the open field moved from $open_y to $later_y" >&2
+  fail=1
+fi
+
+"$drive" key BACK >/dev/null
+"$drive" wait "DONE TODAY" 30 >/dev/null || { echo "the log never joined after the field closed" >&2; fail=1; }
+"$drive" shot "late-closed" >/dev/null
+"$drive" dump "late-closed" >/dev/null
+group_y=$(top_y "DONE TODAY" "$run/late-closed.xml")
+dated_y=$(top_y "Buy stamps, done today" "$run/late-closed.xml")
+if [[ -n $group_y && -n $dated_y ]]; then
+  gap=$((dated_y - group_y))
+  if ((gap > 100)); then
+    echo "fail: a blank rule sits under Done today: its row is $gap px below" >&2
+    fail=1
+  else
+    echo "done today: its first row sits on the next rule ($gap px below)"
+  fi
+fi
+"$drive" note "$note" late-after >/dev/null
+if cmp -s "$run/note-late-before.md" "$run/note-late-after.md"; then
+  echo "note: unchanged by the open and the close"
+else
+  echo "fail: the daily note changed" >&2
+  fail=1
+fi
+
 if ((fail > 0)); then
   echo "evidence: $run" >&2
   exit 1
 fi
-echo "pass: both kinds of tick, in place, and a tap opens the task"
+echo "pass: both kinds of tick, in place, a tap opens the task, and a late log holds still under an open field"
 echo "evidence: $run"
