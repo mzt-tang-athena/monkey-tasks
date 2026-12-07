@@ -15,6 +15,7 @@ import { usePatchTask } from "@/stores/tasks/mutations/use-patch-task";
 import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
+import { isOptional, showsOn } from "@/lib/work-rules";
 import { useRefreshTasks } from "@/stores/tasks/use-vault-read";
 import { useOpenTasks } from "@/stores/tasks/selectors";
 import { layout } from "./planner-layout";
@@ -50,12 +51,19 @@ const DAY_SPLIT = 0.51;
  * The tasks the planner may show. A note that fails validation never
  * renders as a task row: the Lists screen shows it in its repair
  * block, and the planner leaves it out, so it never offers a broken
- * note to tick or drag.
+ * note to tick or drag. The kind's rule decides whether the planner
+ * lists it.
  */
-function useValid(tasks: TaskItem[]): TaskItem[] {
+function useValid(tasks: TaskItem[], showQuests: boolean): TaskItem[] {
   return React.useMemo(
-    () => tasks.filter((task) => (task.errors?.length ?? 0) === 0),
-    [tasks],
+    () =>
+      tasks.filter(
+        (task) =>
+          (task.errors?.length ?? 0) === 0 &&
+          showsOn(task, "planner") &&
+          (showQuests || !isOptional(task)),
+      ),
+    [tasks, showQuests],
   );
 }
 
@@ -70,8 +78,9 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
   // The mode and the day live in the URL: a link, a tap on another
   // screen, or a remount all read the same route state back.
   const { mode, day, today, setMode, setDay, openDay } = usePlannerRoute();
-  const tasks = useValid(useTaskList());
-  const openTasks = useValid(useOpenTasks());
+  const [showQuests] = useSetting("showQuests");
+  const tasks = useValid(useTaskList(), showQuests === "on");
+  const openTasks = useValid(useOpenTasks(), showQuests === "on");
   const { status, stale } = useStoreMeta();
   const toggleTask = useToggleTask();
   const patchTask = usePatchTask();

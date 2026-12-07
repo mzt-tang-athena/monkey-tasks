@@ -53,3 +53,23 @@ The path list needs care when the app gains a new visible folder. A
 change under a missing path passes the check with no note. We accept
 that over a list that guesses. A miss costs a line in the release
 notes. A false fail costs every lane.
+
+## Amendment 2026-12-07: a later commit can supply the line
+
+The release check reads only each PR's own squash commit. `pr-land`
+writes the squash body as the gate line alone, so a `Changelog: none`
+written in a PR never reaches main. PR 275 merged with no line and no
+escape, and no later PR could clear it. 1.5.0 could not ship.
+
+- A later commit covers an earlier PR. It changes `CHANGELOG.md` and
+  carries the line `Changelog-for: #<number>`. One commit may carry
+  one line per PR.
+- It must follow the PR's merge and the last tag. A trailer on a
+  commit that leaves the changelog alone covers nothing.
+- `scripts/check-release-notes.sh` reads the trailer. The PR check
+  `scripts/check-changelog-entry.sh` does not change.
+
+We rejected a list of waived PR numbers in the repo. It lets a PR skip
+its note with no record in the history. We rejected a force-edit of
+the merged commit. It rewrites main. The trailer costs a squash body
+that keeps it, so the landing tool must not drop it.

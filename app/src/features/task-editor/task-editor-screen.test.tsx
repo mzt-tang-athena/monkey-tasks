@@ -104,12 +104,12 @@ describe("TaskEditorScreen", () => {
     expect(screen.getByRole("button", { name: "close note" })).toBeTruthy();
   });
 
-  it("stays read-only when the parsed data is not a task", () => {
+  it("stays read-only for a series note", () => {
     state.tasks = [
       note(deed().text, {
-        kind: "[[deeds]]",
-        status: "[[active]]",
+        kind: "[[series]]",
         created: "2026-10-20",
+        makes: "[[tasks]]",
       } as unknown as TaskItem["data"]),
     ];
     render(<TaskEditorScreen />);

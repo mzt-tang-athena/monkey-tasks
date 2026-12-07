@@ -52,10 +52,23 @@ describe("the sample notes", () => {
     });
   });
 
-  it("pass vault:check in the deeds seed", () => {
+  it("flags the reference note in the deeds seed", () => {
     expect(checkVault(join(sampleDir, "deeds"))).toEqual({
       notes: 3,
-      findings: [],
+      findings: [
+        {
+          file: "Deeds/Brainstorm.md",
+          line: 2,
+          kind: "invalid",
+          reason: "created: a deed note needs a created date",
+        },
+        {
+          file: "Deeds/Brainstorm.md",
+          line: 2,
+          kind: "invalid",
+          reason: "status: a deed needs a status",
+        },
+      ],
     });
   });
 });

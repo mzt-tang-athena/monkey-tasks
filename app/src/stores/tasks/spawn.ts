@@ -1,13 +1,17 @@
 import type { AlertWeight } from "@monkey-tasks/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
-import type { TaskItem } from "@/types/task";
+import type { TaskItem, WorkKindLink } from "@/types/task";
 
 /** Everything the next occurrence of a recurring task keeps. */
 export type SpawnInput = {
   title: string;
   /** The completed note's file name without ".md". */
   previous: string;
+  /** The kind the next note carries. A quest keeps its kind. */
+  kind: WorkKindLink;
+  /** The series link the next note carries, when the note has one. */
+  series: string | null;
   /** Stored date or datetime of the next occurrence. */
   due: string;
   recurrence: string;
@@ -48,7 +52,7 @@ export function spawnFileName(
  */
 export function spawnContent(input: SpawnInput, created: string): string {
   const properties: [string, string | string[] | null][] = [
-    ["kind", link("tasks")],
+    ["kind", input.kind],
     ["created", created],
     ["title", input.title],
     ["due", input.due],
@@ -57,6 +61,7 @@ export function spawnContent(input: SpawnInput, created: string): string {
     ["reminders", input.reminders],
     // Only an alarm carries the key, so a normal reminder's note stays clean.
     ["alert weight", input.alertWeight === "harsh" ? "harsh" : null],
+    ["series", input.series],
     ["recurrence previous", link(input.previous)],
   ];
   let text = "---\n\n---\n";
@@ -92,6 +97,8 @@ export function isUntouchedSpawn(
   }
   return (
     data.title === expected.title &&
+    data.kind === expected.kind &&
+    (data.series ?? null) === (expected.series ?? null) &&
     data.due === expected.due &&
     data.recurrence === expected.recurrence &&
     (data.list ?? null) === (expected.list ?? null) &&

@@ -14,10 +14,10 @@ import * as yaml from "js-yaml";
 import {
   listFrontmatter,
   parseFrontmatter,
-  taskFrontmatter,
   taskWarnings,
   validateNote,
-  type TaskFrontmatter,
+  workFrontmatter,
+  type WorkFrontmatter,
 } from "@monkey-tasks/schemas";
 
 export type FindingKind =
@@ -47,13 +47,13 @@ const BARE_SCALAR = /^[^:#\s][^:]*:\s*\[\[[^\]]+\]\]\s*$/;
 
 /**
  * The schema for a note, by its folder. `null` means the app does not
- * read this note; only the wikilink check applies to it. A deed note
- * gets the task schema, because a deed is a task with a status.
+ * read this note; only the wikilink check applies to it. A work note
+ * reads through `workFrontmatter`, which picks its schema by `kind`.
  */
 function schemaFor(file: string) {
   if (/^Tasks\/Lists\/[^/]+\.md$/.test(file)) return listFrontmatter;
-  if (/^Tasks\/[^/]+\.md$/.test(file)) return taskFrontmatter;
-  if (/^Deeds\/[^/]+\.md$/.test(file)) return taskFrontmatter;
+  if (/^Tasks\/[^/]+\.md$/.test(file)) return workFrontmatter;
+  if (/^Deeds\/[^/]+\.md$/.test(file)) return workFrontmatter;
   return null;
 }
 
@@ -182,7 +182,8 @@ function checkNote(
       reason: `${key === "" ? "note" : key}: ${issue.message}`,
     });
   }
-  if (checked.data != null && schema === taskFrontmatter) {
+  if (checked.data != null && schema !== listFrontmatter) {
+    const data = checked.data as WorkFrontmatter;
     for (const warning of taskWarnings(note.values)) {
       findings.push({
         file,
@@ -193,9 +194,9 @@ function checkNote(
     }
     // A `blocked by` link that reaches no note does not block, and the
     // board would read the deed as ready. The checker names the link,
-    // so a typo does not hide a wait.
-    const deed = checked.data as TaskFrontmatter;
-    for (const link of deed["blocked by"] ?? []) {
+    // so a typo does not hide a wait. A series has no blocked by.
+    const blocked = data.kind === "[[series]]" ? [] : (data["blocked by"] ?? []);
+    for (const link of blocked) {
       const name = linkTarget(link);
       if (!names.has(name.toLowerCase())) {
         findings.push({

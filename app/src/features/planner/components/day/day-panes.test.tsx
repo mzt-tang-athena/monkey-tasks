@@ -53,7 +53,12 @@ function DayBody({
       <PlanDrag.Root onDrop={onDrop} renderGhost={() => null}>
         <Watch onRender={onBodyRender} />
         <TimelinePane tasks={tasks} isToday now={now} />
-        <DayListPane date={date} tasks={[]} overdue={noOverdue} />
+        <DayListPane
+          date={date}
+          tasks={[]}
+          optional={[]}
+          overdue={noOverdue}
+        />
       </PlanDrag.Root>
     </TestPlannerList>
   );

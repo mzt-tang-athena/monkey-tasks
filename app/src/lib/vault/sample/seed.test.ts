@@ -62,6 +62,8 @@ describe("sampleSeed", () => {
     expect(seed["Tasks/Buy stamps.md"]).toContain("completed: 2026-10-26");
     expect(seed["Tasks/Broken note.md"]).toBeDefined();
     expect(seed["Tasks/Descale the kettle.md"]).toContain("alert weight: loud");
+    expect(seed["Dock/Call Mum.md"]).toBeDefined();
+    expect(seed["Dock/Focus.md"]).toBeDefined();
     expect(seed["Tasks/Lists/Garden.md"]).toBeDefined();
     expect(seed["Journal/Daily/2026-10-26.md"]).toBeDefined();
     expect(seed["References/oatmeal.md"]).toBeDefined();
@@ -96,7 +98,7 @@ describe("sampleSeed", () => {
 
   it("names the seeds it has when asked for one it does not", () => {
     expect(() => sampleSeed(["nope"], SAMPLE_DAY)).toThrow(
-      'no sample vault "nope": pick from board, deeds, default, inbox, repair',
+      'no sample vault "nope": pick from board, deeds, default, inbox, legacy, quests, repair',
     );
   });
 });

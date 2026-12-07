@@ -65,6 +65,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "both",
     why: "reads the mark's live position mid-swipe, frame by frame",
   },
+  "planner-quests.spec.ts": {
+    runsIn: "both",
+    why: "the quest mark and the Kind sheet must land under reduce too",
+  },
   "planner-split-first-frame.spec.ts": {
     runsIn: "both",
     why: "checks the first painted frame of the split",
@@ -121,6 +125,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
   "crash-log.spec.ts": {
     runsIn: "once",
     why: "the stored crash report and the text it shares",
+  },
+  "dock.spec.ts": {
+    runsIn: "both",
+    why: "reads a row from each home and the note its tick writes, under reduce too",
   },
   "focus-ring.spec.ts": {
     runsIn: "once",

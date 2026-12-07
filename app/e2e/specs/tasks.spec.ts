@@ -50,7 +50,7 @@ test("a tick writes the minute it landed", async ({ page }) => {
   await press(page, target.getByRole("checkbox"));
 
   await expect
-    .poll(() => noteText(page, `Tasks/${undated.second}.md`))
+    .poll(() => noteText(page, undated.secondPath))
     .toMatch(/^completed: 2026-10-26T\d{2}:\d{2}/m);
 });
 
@@ -144,7 +144,7 @@ test("the editor writes a new name when the sheet closes", async ({ page }) => {
   // The rename writes a new file named for the title, so the note
   // carries no separate title key.
   await expect
-    .poll(() => noteText(page, `Tasks/${rename.to}.md`))
+    .poll(() => noteText(page, rename.renamedPath))
     .toContain('kind: "[[tasks]]"');
-  expect(await noteText(page, `Tasks/${rename.from}.md`)).toBeNull();
+  expect(await noteText(page, rename.path)).toBeNull();
 });

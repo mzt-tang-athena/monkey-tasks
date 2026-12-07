@@ -1,4 +1,26 @@
-import type { AlertWeight, TaskFrontmatter, TaskStatus } from "@monkey-tasks/schemas";
+import type {
+  AlertWeight,
+  DeedFrontmatter,
+  QuestFrontmatter,
+  TaskFrontmatter,
+  TaskStatus,
+} from "@monkey-tasks/schemas";
+
+/**
+ * The frontmatter of a work note the app keeps a row for. A task, a
+ * deed and a quest share every field but `status`, which only a deed
+ * carries. The kind decides which schema read it.
+ */
+export type WorkData = TaskFrontmatter | DeedFrontmatter | QuestFrontmatter;
+
+/** The link form a work note's `kind` holds. */
+export type WorkKindLink = "[[tasks]]" | "[[deeds]]" | "[[quests]]";
+
+/** A frontmatter change the app may write to a work note. */
+export type WorkPatch = Partial<Omit<TaskFrontmatter, "kind" | "status">> & {
+  kind?: WorkKindLink;
+  status?: TaskStatus | null;
+};
 
 export type TaskItem = {
   /**
@@ -15,13 +37,15 @@ export type TaskItem = {
   name: string;
   /** Full file text; the source for surgical edits. */
   text: string;
-  data: TaskFrontmatter | null;
+  /** The note's frontmatter, when it parses as owed work. */
+  data: WorkData | null;
   /** Body below the frontmatter. */
   body: string;
   /**
-   * Set for a note read from `Deeds/`. Absent means `Tasks/`. The app
-   * keeps the folder here because a note's kind no longer says where it
-   * lives: a deed reads as a task.
+   * Set for a note read from the old `Deeds/` folder. Absent for a note
+   * from Dock or the old `Tasks/`. The app keeps the folder here only
+   * to spot a reference note: a `Deeds/` note with no status is one.
+   * The kind decides what a note is, never the folder.
    */
   folder?: "deeds";
   /** Why the frontmatter failed, when it did. Absent on a valid note. */
@@ -72,6 +96,8 @@ export type ParsedCapture = {
 /** The fields the task editor can change on a note. */
 export type TaskEdit = {
   name: string;
+  /** The kind the editor writes: a task, a deed or a quest. */
+  kind?: WorkKindLink | null;
   /** A deed's status. A plain task holds null, or leaves it out. */
   status?: TaskStatus | null;
   due: string | null;

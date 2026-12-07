@@ -1,5 +1,6 @@
 import type { TaskItem } from "@/types/task";
 import type { WeekLayout, WeekStart } from "@/lib/settings";
+import { isOptional } from "@/lib/work-rules";
 import { addDays, isoOf, isSameDay } from "@/utils/dates";
 import { spacing, touchTarget } from "@/theme/tokens";
 import { startOfWeek, tasksForDay } from "@/features/planner/model";
@@ -12,14 +13,45 @@ import { sortDay } from "./day-rows";
  */
 
 /** One day of the week body, with its open tasks in the order the day
-    runs. */
+    runs and the slots they take. */
 export type WeekDay = {
   date: Date;
   iso: string;
   isToday: boolean;
   isSelected: boolean;
-  items: TaskItem[];
+  /** The day's owed tasks, in time order. */
+  owed: TaskItem[];
+  /** The day's quests, in time order. */
+  quests: TaskItem[];
+  /** The chips the box draws: owed first, then quests. */
+  chips: TaskItem[];
+  /** Owed tasks with no slot: the "+N" count. */
+  hiddenOwed: number;
+  /** Quests with no slot: the box leaves a hollow ring. */
+  hiddenQuests: number;
 };
+
+/** How many chips a day box draws. Every chip has one fixed height, so
+    a box holds a known number of them (ADR 0041). */
+export const weekChips = 2;
+
+/**
+ * The slots a day's chips take. Owed tasks take the slots first, then
+ * quests. A quest left without a slot leaves a hollow ring by the
+ * date, and the "+N" count names the hidden owed tasks only.
+ */
+export function weekSlots(
+  owed: TaskItem[],
+  quests: TaskItem[],
+): Pick<WeekDay, "chips" | "hiddenOwed" | "hiddenQuests"> {
+  const owedShown = owed.slice(0, weekChips);
+  const questsShown = quests.slice(0, weekChips - owedShown.length);
+  return {
+    chips: [...owedShown, ...questsShown],
+    hiddenOwed: owed.length - owedShown.length,
+    hiddenQuests: quests.length - questsShown.length,
+  };
+}
 
 /** The seven days of the selected day's week, in the week's order. */
 export function weekDays({
@@ -36,23 +68,19 @@ export function weekDays({
   const start = startOfWeek(selected, weekStart);
   return Array.from({ length: 7 }, (_, offset) => {
     const date = addDays(start, offset);
+    const items = sortDay(tasksForDay(tasks, date));
+    const owed = items.filter((task) => !isOptional(task));
+    const quests = items.filter(isOptional);
     return {
       date,
       iso: isoOf(date),
       isToday: isSameDay(date, today),
       isSelected: isSameDay(date, selected),
-      items: sortDay(tasksForDay(tasks, date)),
+      owed,
+      quests,
+      ...weekSlots(owed, quests),
     };
   });
-}
-
-/**
- * How many chips of `count` a day draws. Every chip has one fixed
- * height, so a box holds a known number of them (ADR 0041). The "+N"
- * count sits beside the chips, not under them, so it takes no chip.
- */
-export function weekChipCount(count: number): number {
-  return Math.min(count, 2);
 }
 
 /** What differs between the layouts: the drop grid's shape, which day

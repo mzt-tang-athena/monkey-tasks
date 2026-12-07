@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { TaskItem } from "@/types/task";
 import { occurrencesBetween } from "@/lib/recurrence";
+import { isOptional } from "@/lib/work-rules";
 import { sortDay } from "@/features/planner/lib/day-rows";
 import {
   inSourceList,
@@ -39,7 +40,8 @@ export function usePlannerMonth({ tasks, source, day }: PlannerMonthOptions) {
   // lists that day's tasks, with the day as its header and the
   // day-view link as its footer. A task belongs to the month when it
   // has an occurrence there, so a recurring task stored in an earlier
-  // month lists here as well as dotting the grid.
+  // month lists here as well as dotting the grid. The unpicked list
+  // leaves quests out; they show in the grid and under a picked day.
   const monthYear = viewMonth.getFullYear();
   const monthIndex = viewMonth.getMonth();
   const monthRows = React.useMemo(() => {
@@ -48,14 +50,23 @@ export function usePlannerMonth({ tasks, source, day }: PlannerMonthOptions) {
     return sortOpenFirst(
       tasks.filter(
         (task) =>
+          !isOptional(task) &&
           (source === "due-period" || inSourceList(task, source)) &&
           occurrencesBetween(task, first, last).length > 0,
       ),
     );
   }, [tasks, source, monthYear, monthIndex]);
-  const pickedTasks = React.useMemo(
+  const dayTasks = React.useMemo(
     () => (pickedDay == null ? [] : sortDay(tasksForDay(tasks, pickedDay))),
     [tasks, pickedDay],
+  );
+  const pickedTasks = React.useMemo(
+    () => dayTasks.filter((task) => !isOptional(task)),
+    [dayTasks],
+  );
+  const pickedOptional = React.useMemo(
+    () => dayTasks.filter(isOptional),
+    [dayTasks],
   );
 
   return {
@@ -66,6 +77,7 @@ export function usePlannerMonth({ tasks, source, day }: PlannerMonthOptions) {
     pickedDay,
     monthRows,
     pickedTasks,
+    pickedOptional,
   };
 }
 

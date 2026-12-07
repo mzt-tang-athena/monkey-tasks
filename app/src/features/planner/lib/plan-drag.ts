@@ -1,6 +1,5 @@
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
 import { createDragSurface } from "@/components/motion/drag-surface";
-import type { TaskItem } from "@/types/task";
+import type { TaskItem, WorkPatch } from "@/types/task";
 import { parseStoredDate } from "@/utils/dates";
 import { minuteOf, withKeptTime, withTime } from "../model";
 
@@ -11,7 +10,7 @@ import { minuteOf, withKeptTime, withTime } from "../model";
  */
 export type PlanTarget = { kind: "hour"; hour: number } | { kind: "day"; iso: string };
 
-export type DragPatch = Partial<TaskFrontmatter>;
+export type DragPatch = WorkPatch;
 
 /** The planner's one drag surface: rows, pills and hour tasks to hour
     rows, week columns and month cells. */

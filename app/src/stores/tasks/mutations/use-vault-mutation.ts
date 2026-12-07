@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
 import type { VaultAdapter } from "@/lib/vault/adapter";
 import { useVault } from "@/lib/vault/vault-provider";
-import type { TaskItem } from "@/types/task";
+import type { TaskItem, WorkData } from "@/types/task";
 import { cachedRows, tasksKey, type TaskListData } from "../query";
 import { VAULT_SCOPE, deferRead, runDeferredReads } from "@/lib/vault/read-gate";
 import { clearDropFailure } from "../alert-actions";
@@ -185,9 +184,9 @@ export function requireRow(rows: readonly TaskItem[], id: string): TaskItem {
 export async function readRow(
   adapter: VaultAdapter,
   row: TaskItem,
-): Promise<TaskItem & { data: TaskFrontmatter }> {
+): Promise<TaskItem & { data: WorkData }> {
   const fresh = taskFromText(row, await adapter.read(row.uri));
-  if (fresh.data == null) {
+  if (fresh?.data == null) {
     throw new Error(`${row.fileName} has no readable frontmatter`);
   }
   return { ...fresh, data: fresh.data };

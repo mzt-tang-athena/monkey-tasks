@@ -16,6 +16,7 @@ import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { fonts, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { FormToggle } from "./form-toggle";
+import { OptionalGroup } from "./optional-group";
 import { usePlannerList } from "./planner-list-context";
 import { RowSeparator } from "./row-separator";
 import { SourceToggle } from "./source-toggle";
@@ -43,6 +44,7 @@ export const TaskListSection = React.memo(function TaskListSection({
   mode,
   day,
   tasks,
+  optional,
   emptyLabel,
   header,
   footer,
@@ -55,6 +57,8 @@ export const TaskListSection = React.memo(function TaskListSection({
   mode: Mode;
   day: Date;
   tasks: TaskItem[];
+  /** Optional rows under the owed rows, in their own group. */
+  optional?: TaskItem[];
   emptyLabel: string;
   header?: React.ReactNode;
   footer?: React.ReactNode;
@@ -68,6 +72,7 @@ export const TaskListSection = React.memo(function TaskListSection({
   const { styles } = useThemedStyles(makeStyles);
   const { taskForm, toggle, open } = usePlannerList();
   const pills = taskForm === "pills" && tasks.length > 0;
+  const optionalRows = optional ?? noTasks;
   const list = React.useRef<FlatList<TaskItem>>(null);
 
   // A page change swaps the rows and restores that page's offset
@@ -132,12 +137,22 @@ export const TaskListSection = React.memo(function TaskListSection({
         </View>
       }
       ListEmptyComponent={
-        tasks.length === 0 ? <Text style={styles.empty}>{emptyLabel}</Text> : undefined
+        tasks.length === 0 && optionalRows.length === 0 ? (
+          <Text style={styles.empty}>{emptyLabel}</Text>
+        ) : undefined
       }
       // The footer sits one step under the rows. Like the header slot,
-      // the list sets that gap on the slot (ADR 0012).
+      // the list sets that gap on the slot (ADR 0012). The Optional
+      // group is the first thing in it, under the owed rows.
       ListFooterComponentStyle={styles.footer}
-      ListFooterComponent={footer == null ? undefined : <View>{footer}</View>}
+      ListFooterComponent={
+        optionalRows.length === 0 && footer == null ? undefined : (
+          <View>
+            <OptionalGroup tasks={optionalRows} />
+            {footer == null ? null : <View>{footer}</View>}
+          </View>
+        )
+      }
       initialNumToRender={12}
       windowSize={7}
       maxToRenderPerBatch={12}

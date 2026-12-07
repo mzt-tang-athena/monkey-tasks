@@ -12,6 +12,7 @@ import {
   type ReadTask,
 } from "./task-actions";
 import { taskFromText } from "./task-notes";
+import type { TaskItem } from "@/types/task";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 
@@ -22,6 +23,20 @@ function note(fields: Record<string, string>, list: string[] = []): string {
   const reminders =
     list.length === 0 ? [] : ["reminders:", ...list.map((v) => `  - ${v}`)];
   return `---\nkind: "[[tasks]]"\ncreated: 2026-11-20\n${[...lines, ...reminders].join("\n")}\n---\nBody line.\n`;
+}
+
+function deedNote(fields: Record<string, string>, list: string[] = []): string {
+  return note(fields, list).replace(
+    'kind: "[[tasks]]"',
+    'kind: "[[deeds]]"',
+  );
+}
+
+function questNote(fields: Record<string, string>, list: string[] = []): string {
+  return note(fields, list).replace(
+    'kind: "[[tasks]]"',
+    'kind: "[[quests]]"',
+  );
 }
 
 function frontmatter(text: string): Record<string, unknown> {
@@ -35,13 +50,20 @@ function frontmatter(text: string): Record<string, unknown> {
 function read(
   vault: ReturnType<typeof createMemoryVault>,
   name: string,
+  folder?: TaskItem["folder"],
 ): ReadTask {
   const uri = `${TASKS}/${name}`;
   const task = taskFromText(
-    { id: uri, uri, fileName: name, name: name.replace(/\.md$/, "") },
+    {
+      id: uri,
+      uri,
+      fileName: name,
+      name: name.replace(/\.md$/, ""),
+      ...(folder == null ? {} : { folder }),
+    },
     vault.hooks.read(`Tasks/${name}`) ?? "",
   );
-  if (task.data == null) {
+  if (task == null || task.data == null) {
     throw new Error(`${name} did not read`);
   }
   return { ...task, data: task.data };
@@ -66,7 +88,9 @@ afterEach(() => {
 
 describe("statusFor", () => {
   function deed(status: string | undefined): ReadTask {
-    const text = note(status == null ? { title: "Bed" } : { title: "Bed", status });
+    const text = deedNote(
+      status == null ? { title: "Bed" } : { title: "Bed", status },
+    );
     const vault = createMemoryVault({ "Tasks/Bed.md": text });
     return read(vault, "Bed.md");
   }
@@ -83,8 +107,12 @@ describe("statusFor", () => {
   );
 
   it("writes no status for a plain task", () => {
-    expect(statusFor(deed(undefined), "done")).toBeUndefined();
-    expect(statusFor(deed(undefined), "open")).toBeUndefined();
+    const vault = createMemoryVault({
+      "Tasks/Bed.md": note({ title: "Bed" }),
+    });
+    const plain = read(vault, "Bed.md");
+    expect(statusFor(plain, "done")).toBeUndefined();
+    expect(statusFor(plain, "open")).toBeUndefined();
   });
 });
 
@@ -103,6 +131,29 @@ describe("completeTask", () => {
     expect(written.replace(/completed: .*\n/, "")).toBe(plain);
     expect(done.successor).toBeUndefined();
     expect(Object.keys(vault.hooks.files())).toEqual(["Tasks/Call Mum.md"]);
+  });
+
+  it("ticks a deed the 1.4 app rewrote, and puts its kind back", async () => {
+    const legacy = deedNote({ title: "Water", status: '"[[active]]"' }).replace(
+      'kind: "[[deeds]]"',
+      'kind: "[[tasks]]"',
+    );
+    const vault = createMemoryVault({ "Tasks/Water.md": legacy });
+
+    const done = await completeTask(vault, read(vault, "Water.md", "deeds"), {
+      spawn: false,
+      taken: new Set(),
+    });
+
+    const written = vault.hooks.read("Tasks/Water.md") ?? "";
+    expect(written).toBe(
+      legacy
+        .replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"')
+        .replace('status: "[[active]]"', 'status: "[[done]]"')
+        .replace("\n---\n", "\ncompleted: 2026-11-25T10:00:00\n---\n"),
+    );
+    expect(written).toBe(done.after.text);
+    expect(done.after.data?.kind).toBe("[[deeds]]");
   });
 
   it("makes the next occurrence of a repeating task, due on the rule's next date", async () => {
@@ -124,6 +175,88 @@ describe("completeTask", () => {
     expect(frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").completed).toBe(
       "2026-11-25T10:00:00",
     );
+  });
+
+  it("moves a skipped weekly quest to today, then spawns next week's quest", async () => {
+    const skipped = questNote({
+      title: "Figure drawing",
+      due: "2026-11-18T19:00",
+      recurrence: "FREQ=WEEKLY",
+    });
+    const vault = createMemoryVault({ "Dock/Figure drawing.md": skipped });
+    const uri = `${MEMORY_ROOT}/Dock/Figure drawing.md`;
+    const before = taskFromText(
+      { id: uri, uri, fileName: "Figure drawing.md", name: "Figure drawing" },
+      skipped,
+    ) as ReadTask;
+
+    const done = await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(["Figure drawing.md"]),
+    });
+
+    const own = frontmatter(
+      vault.hooks.read("Dock/Figure drawing.md") ?? "",
+    );
+    expect(own.due).toBe("2026-11-25T19:00");
+    expect(own.completed).toBe("2026-11-25T10:00:00");
+    expect(own.status).toBeUndefined();
+    expect(own.kind).toBe("[[quests]]");
+
+    expect(done.successor?.fileName).toBe("Figure drawing 2026-12-02.md");
+    const next = frontmatter(
+      vault.hooks.read("Dock/Figure drawing 2026-12-02.md") ?? "",
+    );
+    expect(next.kind).toBe("[[quests]]");
+    expect(next.due).toBe("2026-12-02T19:00");
+    expect(next.status).toBeUndefined();
+    expect(next.reminders ?? []).toEqual([]);
+  });
+
+  it("shifts a quest's own reminders with its due and adds none", async () => {
+    const quest = questNote(
+      {
+        title: "Figure drawing",
+        due: "2026-11-18T19:00",
+        recurrence: "FREQ=WEEKLY",
+      },
+      ["2026-11-18T18:30"],
+    );
+    const vault = createMemoryVault({ "Dock/Figure drawing.md": quest });
+    const uri = `${MEMORY_ROOT}/Dock/Figure drawing.md`;
+    const before = taskFromText(
+      { id: uri, uri, fileName: "Figure drawing.md", name: "Figure drawing" },
+      quest,
+    ) as ReadTask;
+
+    await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(["Figure drawing.md"]),
+    });
+
+    const next = frontmatter(
+      vault.hooks.read("Dock/Figure drawing 2026-12-02.md") ?? "",
+    );
+    expect(next.reminders).toEqual(["2026-12-02T18:30"]);
+  });
+
+  it("makes the next occurrence in the note's own folder", async () => {
+    const vault = createMemoryVault({ "Dock/Stretch.md": daily });
+    const uri = `${MEMORY_ROOT}/Dock/Stretch.md`;
+    const before = taskFromText(
+      { id: uri, uri, fileName: "Stretch.md", name: "Stretch" },
+      daily,
+    ) as ReadTask;
+
+    const done = await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(["Stretch.md"]),
+    });
+
+    // A Dock note spawns into Dock. The old folder is never written.
+    expect(done.successor?.uri).toBe(`${MEMORY_ROOT}/Dock/Stretch 2026-11-26.md`);
+    expect(vault.hooks.read("Dock/Stretch 2026-11-26.md")).not.toBeNull();
+    expect(vault.hooks.read("Tasks/Stretch 2026-11-26.md")).toBeNull();
   });
 
   it("makes no next occurrence when asked not to", async () => {
@@ -232,7 +365,7 @@ describe("completeTask", () => {
 });
 
 describe("dropTask", () => {
-  it("writes the dropped status and no completed date, and nothing else", async () => {
+  it("turns a task into a dropped deed, with no completed date", async () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
 
     const dropped = await dropTask(vault, read(vault, "Call Mum.md"), {
@@ -241,17 +374,18 @@ describe("dropTask", () => {
     });
 
     const written = vault.hooks.read("Tasks/Call Mum.md") ?? "";
+    expect(frontmatter(written).kind).toBe("[[deeds]]");
     expect(frontmatter(written).status).toBe("[[dropped]]");
     expect(frontmatter(written).completed).toBeUndefined();
     expect(written).toBe(dropped.after.text);
-    expect(written.replace(/status: .*\n/, "")).toBe(plain);
+    expect(written.replace(/status: .*\n/, "")).not.toBe(plain);
     expect(dropped.successor).toBeUndefined();
     expect(Object.keys(vault.hooks.files())).toEqual(["Tasks/Call Mum.md"]);
     expect(taskIsDropped(read(vault, "Call Mum.md").data)).toBe(true);
   });
 
   it("replaces a deed's status", async () => {
-    const deed = note({
+    const deed = deedNote({
       title: "Call Mum",
       status: '"[[active]]"',
       due: "2026-11-25T11:00",

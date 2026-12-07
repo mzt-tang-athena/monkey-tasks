@@ -5,7 +5,7 @@ import {
   draftOf,
   findTask,
   frontmatterEntries,
-  isTaskNote,
+  isWorkNote,
 } from "./draft";
 
 function item(overrides: Partial<TaskItem> = {}): TaskItem {
@@ -57,20 +57,37 @@ describe("findTask", () => {
   });
 });
 
-describe("isTaskNote", () => {
-  it("accepts a note whose kind is the tasks wikilink", () => {
-    expect(isTaskNote(item())).toBe(true);
+describe("isWorkNote", () => {
+  it("accepts a task", () => {
+    expect(isWorkNote(item())).toBe(true);
   });
 
-  it("rejects a deed", () => {
+  it("accepts a deed", () => {
     const deed = item({
-      data: { kind: "[[deeds]]" } as unknown as TaskItem["data"],
+      data: {
+        kind: "[[deeds]]",
+        status: "[[active]]",
+        created: "2026-10-20",
+        "alert weight": "harsh",
+      },
     });
-    expect(isTaskNote(deed)).toBe(false);
+    expect(isWorkNote(deed)).toBe(true);
+  });
+
+  it("accepts a quest", () => {
+    const quest = item({
+      data: {
+        kind: "[[quests]]",
+        created: "2026-10-20",
+        due: "2026-10-28",
+        "alert weight": "harsh",
+      },
+    });
+    expect(isWorkNote(quest)).toBe(true);
   });
 
   it("rejects a note with no parsed data", () => {
-    expect(isTaskNote(item({ data: null }))).toBe(false);
+    expect(isWorkNote(item({ data: null }))).toBe(false);
   });
 });
 
@@ -91,6 +108,7 @@ describe("draftOf", () => {
 
     expect(draftOf(task)).toEqual({
       name: "Call Mum: Sunday",
+      kind: "[[tasks]]",
       status: null,
       due: "2026-10-26",
       recurrence: "FREQ=WEEKLY",
@@ -104,7 +122,7 @@ describe("draftOf", () => {
   it("seeds a deed's status", () => {
     const task = item({
       data: {
-        kind: "[[tasks]]",
+        kind: "[[deeds]]",
         status: "[[backlog]]",
         created: "2026-10-20",
         "alert weight": "harsh",
@@ -117,6 +135,7 @@ describe("draftOf", () => {
   it("falls back to the file name and empty fields", () => {
     expect(draftOf(item())).toEqual({
       name: "Call",
+      kind: "[[tasks]]",
       status: null,
       due: null,
       recurrence: null,

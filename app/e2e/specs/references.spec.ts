@@ -103,7 +103,10 @@ test("a reference attaches, previews, survives a re-read and detaches", async ({
     .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
     .toBe(`open reference ${references.eggs}`);
 
-  await press(page, page.getByRole("button", { name: "close the task" }));
+  // A tall sheet covers the scrim's centre, so tap the scrim above it.
+  await page
+    .getByRole("button", { name: "close the task" })
+    .click({ position: { x: 10, y: 10 } });
   await expect(page.getByRole("dialog", { name: "Task" })).toHaveCount(0);
 
   // A fresh vault read keeps both links on the row.

@@ -9,7 +9,7 @@ import { fonts, pageGutter, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { EditorHeader } from "./components/editor-header";
 import { NoteViewer } from "./components/note-viewer";
-import { findTask, isTaskNote } from "./lib/draft";
+import { findTask, isWorkNote } from "./lib/draft";
 
 /**
  * The note route. A note that is not a task opens read-only. A task
@@ -29,7 +29,7 @@ export default function TaskEditorScreen() {
   const editor = useTaskEditor();
 
   const task = React.useMemo(() => findTask(tasks, id), [tasks, id]);
-  const editorId = task != null && isTaskNote(task) ? task.id : null;
+  const editorId = task != null && isWorkNote(task) ? task.id : null;
 
   const handOff = useStableCallback((taskId: string) => {
     editor.open(taskId, { picker });

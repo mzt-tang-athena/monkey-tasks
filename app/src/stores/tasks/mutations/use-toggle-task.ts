@@ -25,7 +25,9 @@ import {
   nextDue,
   spawnInput,
   statusFor,
+  tickedDue,
 } from "../task-actions";
+import { isOptional } from "@/lib/work-rules";
 import { taskFromText } from "../task-notes";
 import {
   readRow,
@@ -108,6 +110,10 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
     const updated = applyPatch(previous, {
       completed: to === "done" ? nowStamp() : null,
       status: statusFor(previous, to),
+      // A quest tick writes the day it was ticked, before its next note.
+      ...(to === "done" && isOptional(previous)
+        ? { due: tickedDue(previous) }
+        : {}),
     });
     let next = patchRow(rows, id, () => updated);
     const due = nextDue(previous);
@@ -130,6 +136,9 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
         },
         spawnContent(input, nowStamp()),
       );
+      if (successor == null) {
+        return { rows: next, context: { previous, text: updated.text } };
+      }
       successorText = successor.text;
       next = insertRow(next, successor);
     }
@@ -250,7 +259,7 @@ async function reopen(
   }
   try {
     const fresh = taskFromText(spawn, await io.adapter.read(spawn.uri));
-    if (!isUntouchedSpawn(fresh, spawnInput(before, due))) {
+    if (fresh == null || !isUntouchedSpawn(fresh, spawnInput(before, due))) {
       return {
         before,
         after,

@@ -128,9 +128,10 @@ function press(
   name: string,
   action: AlertPress["action"],
   key = `${name}|${action.kind}`,
+  folder = "Tasks",
 ): AlertPress {
   return {
-    uri: `${TASKS}/${name}.md`,
+    uri: `${MEMORY_ROOT}/${folder}/${name}.md`,
     base: when(DUE),
     action,
     name,
@@ -138,12 +139,16 @@ function press(
   };
 }
 
-async function arm(vault: ReturnType<typeof createMemoryVault>, name: string) {
-  const uri = `${TASKS}/${name}.md`;
+async function arm(
+  vault: ReturnType<typeof createMemoryVault>,
+  name: string,
+  folder = "Tasks",
+) {
+  const uri = `${MEMORY_ROOT}/${folder}/${name}.md`;
   const task = taskFromText(
     { id: uri, uri, fileName: `${name}.md`, name },
-    vault.hooks.read(`Tasks/${name}.md`) ?? "",
-  );
+    vault.hooks.read(`${folder}/${name}.md`) ?? "",
+  )!;
   await syncReminders([task]);
 }
 
@@ -192,6 +197,28 @@ describe("Done", () => {
 
     expect(world.dismissed).toContain(first.id);
     expect(world.delivered.size).toBe(0);
+  });
+
+  it("acts on a deed the 1.4 app rewrote, and puts its kind back", async () => {
+    const deed = plain
+      .replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"')
+      .replace("due:", 'status: "[[active]]"\ndue:');
+    const vault = createMemoryVault({ "Deeds/Call Mum.md": deed });
+    await arm(vault, "Call Mum", "Deeds");
+    vault.hooks.write(
+      "Deeds/Call Mum.md",
+      deed.replace('kind: "[[deeds]]"', 'kind: "[[tasks]]"'),
+    );
+
+    await performAlertPress(
+      vault,
+      press("Call Mum", { kind: "done" }, "deed|done", "Deeds"),
+    );
+
+    const fields = frontmatter(vault.hooks.read("Deeds/Call Mum.md") ?? "");
+    expect(fields.kind).toBe("[[deeds]]");
+    expect(fields.status).toBe("[[done]]");
+    expect(fields.completed).toBe("2026-11-25T10:00:00");
   });
 
   it("makes the next occurrence of a repeating task and arms its alarm", async () => {
@@ -281,7 +308,9 @@ describe("Didn't do", () => {
   });
 
   it("replaces the status of a deed, and keeps its body", async () => {
-    const deed = plain.replace("due:", 'status: "[[backlog]]"\ndue:');
+    const deed = plain
+      .replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"')
+      .replace("due:", 'status: "[[backlog]]"\ndue:');
     const vault = createMemoryVault({ "Tasks/Call Mum.md": deed });
     await arm(vault, "Call Mum");
 

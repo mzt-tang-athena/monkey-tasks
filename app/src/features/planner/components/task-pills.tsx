@@ -2,13 +2,20 @@ import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Landing } from "@/components/motion/landing";
 import type { TaskItem } from "@/types/task";
+import { isOptional } from "@/lib/work-rules";
 import { pillDateLabel } from "@/features/planner/lib/labels";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { fonts, radii, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 
 /** Round-1 tray pills, back as draggable chips: drag-first, no tick. */
-export function TaskPills({ tasks, copy = false }: { tasks: TaskItem[]; copy?: boolean }) {
+export function TaskPills({
+  tasks,
+  copy = false,
+}: {
+  tasks: TaskItem[];
+  copy?: boolean;
+}) {
   const { styles } = useThemedStyles(makeStyles);
   if (tasks.length === 0) {
     return null;
@@ -16,6 +23,7 @@ export function TaskPills({ tasks, copy = false }: { tasks: TaskItem[]; copy?: b
   return (
     <View style={styles.wrap}>
       {tasks.map((task) => {
+        const optional = isOptional(task);
         const face = (
           <>
             <View style={styles.grip}>
@@ -26,17 +34,32 @@ export function TaskPills({ tasks, copy = false }: { tasks: TaskItem[]; copy?: b
             {task.data?.due != null ? (
               <Text style={styles.date}>{pillDateLabel(task)}</Text>
             ) : null}
-            <Text style={styles.text} numberOfLines={1}>
+            <Text
+              style={[styles.text, optional && styles.textOptional]}
+              numberOfLines={1}
+            >
               {task.name}
             </Text>
           </>
         );
-        const chip = <View style={styles.chip}>{face}</View>;
+        const chip = (testID?: string) => (
+          <View
+            testID={testID}
+            style={[styles.chip, optional && styles.chipOptional]}
+          >
+            {face}
+          </View>
+        );
         return copy ? (
-          <React.Fragment key={task.id}>{chip}</React.Fragment>
+          <React.Fragment key={task.id}>{chip()}</React.Fragment>
         ) : (
-          <PlanDrag.Source key={task.id} payload={task} hold="pill" testID={`pill:${task.name}`}>
-            <Landing id={task.id}>{chip}</Landing>
+          <PlanDrag.Source
+            key={task.id}
+            payload={task}
+            hold="pill"
+            testID={`pill:${task.name}`}
+          >
+            <Landing id={task.id}>{chip(`pill-chip:${task.name}`)}</Landing>
           </PlanDrag.Source>
         );
       })}
@@ -64,6 +87,13 @@ const makeStyles = (colors: Palette) => ({
       paddingVertical: spacing.s,
       maxWidth: "100%",
     },
+    // A quest pill draws an outline, never a fill (glyph ADR, amendment
+    // 2026-11-30).
+    chipOptional: {
+      backgroundColor: "transparent",
+      borderColor: colors.inkMuted,
+      borderStyle: "dashed",
+    },
     grip: {
       alignItems: "center",
       gap: 2,
@@ -79,6 +109,9 @@ const makeStyles = (colors: Palette) => ({
       lineHeight: 18,
       fontFamily: fonts.body,
       color: colors.ink,
+    },
+    textOptional: {
+      color: colors.inkMuted,
     },
     date: {
       fontSize: 11,

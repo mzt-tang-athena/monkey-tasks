@@ -48,8 +48,8 @@ async function openMyOrder(page: Page) {
 }
 
 /** The `order` a note carries, read back from the vault. */
-async function writtenOrder(page: Page, name: string): Promise<number | null> {
-  const text = await noteText(page, `Tasks/${name}.md`);
+async function writtenOrder(page: Page, path: string): Promise<number | null> {
+  const text = await noteText(page, path);
   const match = /^order: (\d+)$/m.exec(text ?? "");
   return match == null ? null : Number(match[1]);
 }
@@ -319,10 +319,10 @@ test.describe("the drop", () => {
 
     await expectAbove(row(page, undated.second), row(page, undated.first));
     await expect
-      .poll(() => noteText(page, `Tasks/${undated.second}.md`))
+      .poll(() => noteText(page, undated.secondPath))
       .toContain("order: 1");
     await expect
-      .poll(() => noteText(page, `Tasks/${undated.first}.md`))
+      .poll(() => noteText(page, undated.firstPath))
       .toContain("order: 2");
   });
 
@@ -343,12 +343,12 @@ test.describe("the drop", () => {
     await expectAbove(row(page, tomorrow.task), row(page, undated.first));
     await expectAbove(row(page, undated.first), row(page, undated.second));
 
-    await expect.poll(() => writtenOrder(page, tomorrow.task)).toBe(1);
-    await expect.poll(() => writtenOrder(page, undated.first)).toBe(2);
-    await expect.poll(() => writtenOrder(page, undated.second)).toBe(3);
+    await expect.poll(() => writtenOrder(page, `Tasks/${tomorrow.task}.md`)).toBe(1);
+    await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(2);
+    await expect.poll(() => writtenOrder(page, undated.secondPath)).toBe(3);
     await expect
       .poll(
-        () => writtenOrder(page, "Water the plants"),
+        () => writtenOrder(page, "Tasks/Water the plants.md"),
         "the last open row closes the tab at n",
       )
       .toBe(12);
@@ -399,8 +399,8 @@ test.describe("the drop", () => {
     await pointer.up();
 
     await expectAbove(row(page, tomorrow.task), row(page, undated.first));
-    await expect.poll(() => writtenOrder(page, tomorrow.task)).toBe(1);
-    await expect.poll(() => writtenOrder(page, undated.first)).toBe(2);
+    await expect.poll(() => writtenOrder(page, `Tasks/${tomorrow.task}.md`)).toBe(1);
+    await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(2);
   });
 
   test("a row moves from the top of the tab to the bottom and back", async ({
@@ -418,14 +418,14 @@ test.describe("the drop", () => {
       await expect(grip).toHaveAttribute("aria-valuenow", String(place));
     }
     await expectAbove(row(page, "Water the plants"), row(page, undated.first));
-    await expect.poll(() => writtenOrder(page, undated.first)).toBe(12);
+    await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(12);
 
     for (let place = 11; place >= 1; place -= 1) {
       await page.keyboard.press("ArrowUp");
       await expect(grip).toHaveAttribute("aria-valuenow", String(place));
     }
     await expectAbove(row(page, undated.first), row(page, tomorrow.task));
-    await expect.poll(() => writtenOrder(page, undated.first)).toBe(1);
+    await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(1);
   });
 });
 

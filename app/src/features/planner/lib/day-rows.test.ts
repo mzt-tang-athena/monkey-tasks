@@ -21,6 +21,24 @@ function task(name: string, data: Partial<TaskFrontmatter> = {}): TaskItem {
   };
 }
 
+function quest(name: string, due: string): TaskItem {
+  const uri = `content://vault/Dock/${name}.md`;
+  return {
+    id: uri,
+    uri,
+    fileName: `${name}.md`,
+    name,
+    text: "",
+    body: "",
+    data: {
+      kind: "[[quests]]",
+      created: "2026-10-01",
+      "alert weight": "harsh",
+      due,
+    },
+  };
+}
+
 const names = (tasks: TaskItem[]) => tasks.map((item) => item.name);
 
 // Monday 26 October 2026.
@@ -142,5 +160,36 @@ describe("dayRows", () => {
     const rows = dayRows({ ...base, source: "Focus", taskForm: "rows" });
 
     expect(names(rows.sectionTasks)).toEqual(["On focus"]);
+  });
+
+  it("puts a quest in the Optional group, never the overdue group or the ruler", () => {
+    const lateQuest = quest("Draw", "2026-10-20T19:00");
+    const todayQuest = quest("Pottery", "2026-10-26T17:00");
+    const rows = dayRows({
+      tasks: [...all, lateQuest, todayQuest],
+      day: today,
+      today,
+      source: "due-period",
+      taskForm: "rows",
+    });
+
+    expect(names(rows.overdue)).toEqual(["Late"]);
+    expect(names(rows.timed)).toEqual(["Due today"]);
+    expect(names(rows.sectionTasks)).toEqual(["Due today"]);
+    expect(names(rows.optional)).toEqual(["Pottery"]);
+  });
+
+  it("leaves quests out of a named list's rows", () => {
+    const draw = quest("Draw", "2026-10-26T19:00");
+    const rows = dayRows({
+      tasks: [...all, draw],
+      day: today,
+      today,
+      source: "Focus",
+      taskForm: "rows",
+    });
+
+    expect(names(rows.sectionTasks)).toEqual(["On focus"]);
+    expect(rows.optional).toEqual([]);
   });
 });

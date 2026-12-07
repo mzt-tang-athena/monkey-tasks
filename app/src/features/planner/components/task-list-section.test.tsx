@@ -19,6 +19,18 @@ function task(name: string): TaskItem {
   };
 }
 
+function quest(name: string): TaskItem {
+  const base = task(name);
+  return {
+    ...base,
+    data: {
+      ...base.data,
+      kind: "[[quests]]",
+      due: "2026-10-26T19:00",
+    } as TaskItem["data"],
+  };
+}
+
 function mount(
   tasks: TaskItem[],
   toggle: (task: TaskItem) => void = () => undefined,
@@ -66,5 +78,50 @@ describe("TaskListSection", () => {
     fireEvent.click(second);
     expect(onToggle).toHaveBeenLastCalledWith(tasks[1]);
     expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws the Optional group as dashed pills in the chips form", () => {
+    render(
+      <PlanDrag.Root onDrop={() => undefined} renderGhost={() => null}>
+        <TestPlannerList value={{ taskForm: "pills" }}>
+          <TaskListSection
+            mode="day"
+            day={new Date(2026, 9, 26)}
+            tasks={[task("Buy milk")]}
+            optional={[quest("Open studio")]}
+            emptyLabel="Nothing due today"
+          />
+        </TestPlannerList>
+      </PlanDrag.Root>,
+    );
+
+    const group = screen.getByTestId("optional-group");
+    expect(group.querySelector('[role="checkbox"]')).toBeNull();
+    expect(screen.getByTestId("pill:Open studio")).toBeTruthy();
+    const chip = getComputedStyle(screen.getByTestId("pill-chip:Open studio"));
+    expect(chip.borderStyle).toBe("dashed");
+    expect(chip.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    const name = getComputedStyle(screen.getByText("Open studio"));
+    expect(name.color).toBe(chip.borderTopColor);
+    expect(name.color).not.toBe(getComputedStyle(screen.getByText("Buy milk")).color);
+  });
+
+  it("keeps the Optional group as rows in the list form", () => {
+    render(
+      <PlanDrag.Root onDrop={() => undefined} renderGhost={() => null}>
+        <TestPlannerList>
+          <TaskListSection
+            mode="day"
+            day={new Date(2026, 9, 26)}
+            tasks={[task("Buy milk")]}
+            optional={[quest("Open studio")]}
+            emptyLabel="Nothing due today"
+          />
+        </TestPlannerList>
+      </PlanDrag.Root>,
+    );
+
+    expect(screen.getByRole("checkbox", { name: /Open studio/ })).toBeTruthy();
+    expect(screen.queryByTestId("pill:Open studio")).toBeNull();
   });
 });

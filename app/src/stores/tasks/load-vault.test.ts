@@ -16,7 +16,8 @@ import type { VaultAdapter } from "@/lib/vault/adapter";
 import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { SAMPLE_DAY, sampleSeed } from "@/lib/vault/sample/seed";
-import { ensureTasksFolder, loadVault } from "./load-vault";
+import { showsOn } from "@/lib/work-rules";
+import { captureFolder, loadVault } from "./load-vault";
 
 type Vault = { adapter: VaultAdapter; root: string };
 
@@ -49,9 +50,17 @@ const subjects: {
 const task = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n';
 const list = '---\nkind: "[[lists]]"\ncreated: 2026-10-20\n---\n';
 const deed =
-  '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\nparent deed: "[[Garden]]"\n---\n';
+  '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-20\nparent deed: "[[Garden]]"\n---\n';
 const reference =
   '---\nkind: "[[deeds]]"\nparent deed: "[[Garden]]"\n---\n';
+const legacyDeed =
+  '---\nkind: "[[tasks]]"\nstatus: "[[active]]"\ncreated: 2026-09-12\nparent deed: "[[Garden]]"\n---\n';
+const deedWithoutCreated =
+  '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\n---\n';
+const questWithoutDue =
+  '---\nkind: "[[quests]]"\ncreated: 2026-10-20\n---\n';
+const seriesWithDue =
+  '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\ndue: 2026-10-28\n---\n';
 
 /** Every file under the root, with its exact text: what the read sees
     and must leave alone. */
@@ -78,13 +87,14 @@ beforeEach(() => {
 describe.each(subjects)("loadVault on the $name adapter", (subject) => {
   // Ticket 0051: the read made the folder when its listing missed it,
   // so a slow listing left a second Tasks folder and an empty list.
-  it("creates nothing when the root has no Tasks folder", async () => {
+  it("creates nothing when the root has no work folder", async () => {
     const vault = await subject.open({ "Inbox/Note.md": "a note" });
 
     const read = await loadVault(vault.adapter, vault.root);
 
     expect(read).toEqual({ tasksDir: null, tasks: [], lists: [], broken: [] });
     expect(await vault.adapter.findFolder(vault.root, "Tasks")).toBeNull();
+    expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
     expect((await vault.adapter.list(vault.root)).map((entry) => entry.name)).toEqual([
       "Inbox",
     ]);
@@ -105,16 +115,102 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.broken.map((item) => item.name)).toEqual(["Garden"]);
   });
 
-  it("makes the Tasks folder once for a write, and finds it after", async () => {
-    const vault = await subject.open({});
+  it("reads Dock and both old folders as one set of rows", async () => {
+    const vault = await subject.open({
+      "Dock/Call.md": task,
+      "Tasks/Milk.md": task,
+      "Deeds/Water the beds.md": deed,
+      "Dock/Focus.md": list,
+      "Tasks/Lists/Garden.md": list,
+    });
 
-    const made = await ensureTasksFolder(vault.adapter, vault.root);
-    const found = await ensureTasksFolder(vault.adapter, vault.root);
+    const read = await loadVault(vault.adapter, vault.root);
 
-    expect(found).toBe(made);
-    expect((await vault.adapter.list(vault.root)).map((entry) => entry.name)).toEqual([
-      "Tasks",
+    expect(read.tasks.map((row) => row.name)).toEqual([
+      "Call",
+      "Milk",
+      "Water the beds",
     ]);
+    expect(read.lists.map((item) => item.name)).toEqual(["Focus", "Garden"]);
+    expect(read.broken).toEqual([]);
+    // The row cache dates the rows by the folder they came from, and
+    // Dock is where they live now.
+    expect(read.tasksDir).toBe(await vault.adapter.findFolder(vault.root, "Dock"));
+  });
+
+  it("shows both rows when a name sits in Dock and an old folder", async () => {
+    const vault = await subject.open({
+      "Dock/Call.md": task.replace("2026-10-20", "2026-11-01"),
+      "Tasks/Call.md": task,
+      "Deeds/Call.md": deed,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    const dock = await vault.adapter.findFolder(vault.root, "Dock");
+    const tasks = await vault.adapter.findFolder(vault.root, "Tasks");
+    const deeds = await vault.adapter.findFolder(vault.root, "Deeds");
+    expect(read.tasks.map((row) => row.name)).toEqual(["Call", "Call", "Call"]);
+    // Each row keeps its own uri, so a write reaches one file.
+    const uris = read.tasks.map((row) => row.uri);
+    expect(new Set(uris).size).toBe(3);
+    expect(uris[0].startsWith(dock ?? "no dock")).toBe(true);
+    expect(uris[1].startsWith(tasks ?? "no tasks")).toBe(true);
+    expect(uris[2].startsWith(deeds ?? "no deeds")).toBe(true);
+    expect(read.tasks[0].data?.created).toBe("2026-11-01");
+  });
+
+  it("shows both list notes when a name sits in Dock and the old Lists folder", async () => {
+    const vault = await subject.open({
+      "Dock/Focus.md": list,
+      "Tasks/Lists/Focus.md": list,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.lists.map((item) => item.name)).toEqual(["Focus", "Focus"]);
+    expect(read.lists[0].uri).not.toBe(read.lists[1].uri);
+  });
+
+  it("keeps a broken Dock list and the old good copy", async () => {
+    const vault = await subject.open({
+      "Dock/Errands.md": '---\nkind: "[[lists]]"\ncreated:\n---\n',
+      "Tasks/Lists/Errands.md": list,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.lists.map((item) => item.name)).toEqual(["Errands"]);
+    expect(read.broken.map((item) => item.name)).toEqual(["Errands"]);
+  });
+
+  it("writes a capture into Tasks when the vault has no Dock", async () => {
+    const vault = await subject.open({ "Tasks/Call.md": task });
+
+    const folder = await captureFolder(vault.adapter, vault.root);
+
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Tasks"));
+    expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
+  });
+
+  it("writes a capture into Dock when the vault has one", async () => {
+    const vault = await subject.open({
+      "Dock/Call.md": task,
+      "Tasks/Old.md": task,
+    });
+
+    const folder = await captureFolder(vault.adapter, vault.root);
+
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Dock"));
+  });
+
+  it("makes Tasks for a capture when the vault has neither folder", async () => {
+    const vault = await subject.open({ "Inbox/Note.md": "a note" });
+
+    const folder = await captureFolder(vault.adapter, vault.root);
+
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Tasks"));
+    expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
   });
 
   it("reads deeds beside tasks and drops a deed with no status", async () => {
@@ -130,6 +226,78 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     expect(read.tasks.map((row) => row.folder)).toEqual([undefined, "deeds"]);
     expect(read.tasks[1].data?.status).toBe("[[active]]");
     expect(await vault.adapter.findFolder(vault.root, "Deeds")).not.toBeNull();
+  });
+
+  it("reads a deed the 1.4 app rewrote to the task kind", async () => {
+    const vault = await subject.open({ "Deeds/Old shape.md": legacyDeed });
+    const before = await snapshot(vault);
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["Old shape"]);
+    expect(read.tasks[0].folder).toBe("deeds");
+    expect(read.tasks[0].data?.kind).toBe("[[deeds]]");
+    expect(read.tasks[0].data?.status).toBe("[[active]]");
+    expect(showsOn(read.tasks[0], "board")).toBe(true);
+    expect(await snapshot(vault)).toEqual(before);
+  });
+
+  it("reads a deed the 1.4 app rewrote after the move carried it to Dock", async () => {
+    const vault = await subject.open({ "Dock/Old shape.md": legacyDeed });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["Old shape"]);
+    expect(read.tasks[0].folder).toBeUndefined();
+    expect(read.tasks[0].data?.kind).toBe("[[deeds]]");
+    expect(showsOn(read.tasks[0], "board")).toBe(true);
+  });
+
+  it("keeps a deed with a status but no created date for repair", async () => {
+    const vault = await subject.open({
+      "Deeds/No date.md": deedWithoutCreated,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["No date"]);
+    expect(read.tasks[0].data).toBeNull();
+    expect(read.tasks[0].errors?.some((error) => error.startsWith("created:"))).toBe(
+      true,
+    );
+  });
+
+  it("keeps a quest with no due date and a series with one for repair", async () => {
+    const vault = await subject.open({
+      "Tasks/No due.md": questWithoutDue,
+      "Tasks/With due.md": seriesWithDue,
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["No due", "With due"]);
+    expect(read.tasks[0].errors?.some((error) => error.startsWith("due:"))).toBe(
+      true,
+    );
+    expect(read.tasks[1].errors?.some((error) => error.startsWith("due:"))).toBe(
+      true,
+    );
+  });
+
+  it("keeps a quest's row and drops a series", async () => {
+    const vault = await subject.open({
+      "Tasks/Call.md": task,
+      "Tasks/Draw.md":
+        '---\nkind: "[[quests]]"\ncreated: 2026-10-20\ndue: 2026-10-28\n---\n',
+      "Tasks/Read.md":
+        '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\n---\n',
+    });
+
+    const read = await loadVault(vault.adapter, vault.root);
+
+    expect(read.tasks.map((row) => row.name)).toEqual(["Call", "Draw"]);
+    expect(read.tasks[1].data?.kind).toBe("[[quests]]");
+    expect(read.broken).toEqual([]);
   });
 
   it("reads without writing a byte, and makes no folder", async () => {

@@ -109,7 +109,7 @@ test("a Retry on a tick that landed since makes no second next occurrence", asyn
   // Writes run one at a time in call order, so once a later tick lands,
   // the retry has run too.
   await press(page, row(page, undated.second).getByRole("checkbox"));
-  await expect.poll(() => noteText(page, `Tasks/${undated.second}.md`)).toContain(
+  await expect.poll(() => noteText(page, undated.secondPath)).toContain(
     "completed:",
   );
 
@@ -123,7 +123,7 @@ test.describe("a slow vault and a failed write", () => {
   const latencyMs = 300;
   const name = undated.second;
   const fileName = `${name}.md`;
-  const note = `Tasks/${fileName}`;
+  const note = undated.secondPath;
 
   for (const from of ["the page query", "globalThis.__vault"] as const) {
     test(`tick at once and roll back, set from ${from}`, async ({

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, pauseClock, test } from "../fixtures";
-import { board } from "../data";
+import { board, legacyDeed } from "../data";
 import { holdDrag, holdDragTo, pointOn, press as pointerPress } from "../gestures";
 import { commitsThatWentBack, sampleCommits } from "../commits";
 import {
@@ -56,6 +56,30 @@ async function openBoard(page: Page) {
   await expect(header(page, "active")).toBeVisible();
   await expect(row(page, board.active.first)).toBeVisible();
 }
+
+test("a deed the 1.4 app rewrote shows on the Board, and a tick writes the deed kind back", async ({
+  page,
+}) => {
+  await page.goto(`/?vault=${legacyDeed.seed}`);
+  await expect(page.getByTestId("lists-toolbar")).toBeVisible();
+  await enableBoard(page);
+  await press(page, listTab(page, board.tab));
+
+  await expect(row(page, legacyDeed.name)).toBeVisible();
+  await press(
+    page,
+    row(page, legacyDeed.name).getByRole("checkbox", {
+      name: legacyDeed.name,
+    }),
+  );
+
+  await expect
+    .poll(async () => noteText(page, legacyDeed.note))
+    .toContain('kind: "[[deeds]]"');
+  const written = (await noteText(page, legacyDeed.note)) ?? "";
+  expect(written).toContain('status: "[[done]]"');
+  expect(written).not.toContain('kind: "[[tasks]]"');
+});
 
 test("Settings adds the Board after Main, and the choice survives a reload", async ({
   page,
@@ -342,9 +366,9 @@ test("a capture on Board writes a backlog deed", async ({ page }) => {
   await press(page, page.getByRole("button", { name: "send task" }));
 
   await expect
-    .poll(async () => noteText(page, `Tasks/${board.capture}.md`))
+    .poll(async () => noteText(page, board.capturePath))
     .toContain('status: "[[backlog]]"');
-  const written = (await noteText(page, `Tasks/${board.capture}.md`)) as string;
+  const written = (await noteText(page, board.capturePath)) as string;
   expect(written).not.toContain("list:");
   await expect(row(page, board.capture)).toBeVisible();
 });

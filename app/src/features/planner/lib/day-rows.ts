@@ -1,6 +1,7 @@
 import { groupByDue } from "@/stores/tasks/selectors";
 import type { TaskItem } from "@/types/task";
 import type { TaskForm } from "@/lib/settings";
+import { isOptional } from "@/lib/work-rules";
 import { isoOf, isSameDay } from "@/utils/dates";
 import {
   hasTime,
@@ -57,20 +58,24 @@ export function tasksOnDay(
 
 /** What a day page lists, from the tasks and the toggles. */
 export type DayRows = {
-  /** Tasks past due: today only. */
+  /** Owed tasks past due: today only. */
   overdue: TaskItem[];
-  /** The day's own tasks. */
+  /** The day's owed tasks. */
   dayTasks: TaskItem[];
-  /** The day's tasks that carry a time: the ruler's pins. */
+  /** The day's owed tasks that carry a time: the ruler's pins. */
   timed: TaskItem[];
-  /** The list pane's tasks, for the source and the form. */
+  /** The list pane's owed tasks, for the source and the form. */
   sectionTasks: TaskItem[];
+  /** The day's quests: an Optional group under the owed rows. */
+  optional: TaskItem[];
 };
 
 /**
  * The rows for one day. The list pane follows the source: the day's
  * tasks for the due period, or the named list. In the pills form the
  * overdue group folds into the pool, so both forms show the same set.
+ * A quest never joins the overdue group or the ruler; it sits in the
+ * Optional group under the owed rows, and only for the due period.
  */
 export function dayRows({
   tasks,
@@ -85,8 +90,11 @@ export function dayRows({
   source: Source;
   taskForm: TaskForm;
 }): DayRows {
-  const overdue = isSameDay(day, today) ? groupByDue(tasks, today).overdue : [];
-  const dayTasks = tasksOnDay(tasks, day, today);
+  const overdue = (isSameDay(day, today) ? groupByDue(tasks, today).overdue : [])
+    .filter((task) => !isOptional(task));
+  const onDay = tasksOnDay(tasks, day, today);
+  const dayTasks = onDay.filter((task) => !isOptional(task));
+  const optional = source === "due-period" ? onDay.filter(isOptional) : [];
   const timed = dayTasks.filter(hasTime);
   const listRows =
     source === "due-period"
@@ -96,5 +104,5 @@ export function dayRows({
     taskForm === "pills" && source === "due-period"
       ? [...sortOpenFirst(overdue), ...listRows]
       : listRows;
-  return { overdue, dayTasks, timed, sectionTasks };
+  return { overdue, dayTasks, timed, sectionTasks, optional };
 }

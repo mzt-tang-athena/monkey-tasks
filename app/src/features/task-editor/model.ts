@@ -5,6 +5,7 @@ import type { TaskEdit } from "@/types/task";
 import { clockOf, clockWords, dayOf, whenWords } from "./lib/when";
 
 export type PropertyKey =
+  | "kind"
   | "status"
   | "due"
   | "repeat"
@@ -40,12 +41,25 @@ export type Property = {
   onlyWhenSet?: boolean;
   /** Accessible names: the tile, its clear button, the chip. */
   names: { open: string; clear: string; add: string };
+  /** A name that carries the value, when the tile's text shows one. */
+  openLabel?: (draft: TaskEdit) => string;
 };
 
 /** A status in the words a person reads: "[[backlog]]" -> "Backlog". */
 export function statusWords(status: string): string {
   const bare = status.replace(/^\[\[|\]\]$/g, "");
   return bare.charAt(0).toUpperCase() + bare.slice(1);
+}
+
+/** The kind in the words a person reads: "[[quests]]" -> "Quest". */
+export function kindWords(kind: TaskEdit["kind"]): string {
+  if (kind === "[[deeds]]") {
+    return "Deed";
+  }
+  if (kind === "[[quests]]") {
+    return "Quest";
+  }
+  return "Task";
 }
 
 /**
@@ -89,6 +103,23 @@ export function bodyOf(text: string): string {
 
 export const PROPERTIES: readonly Property[] = [
   {
+    key: "kind",
+    title: "Kind",
+    chip: "Kind",
+    icon: "rows",
+    // Every work note has a kind, so the tile always shows.
+    isSet: () => true,
+    many: false,
+    wide: false,
+    words: (draft) => kindWords(draft.kind),
+    // A kind changes through its picker, never a stray clear.
+    clear: () => null,
+    names: { open: "change kind", clear: "", add: "add kind" },
+    // The tile shows "Kind" and the value, so the name carries both in
+    // that order. Axe reads the visible text as one run.
+    openLabel: (draft) => `change kind: Kind ${kindWords(draft.kind)}`,
+  },
+  {
     key: "status",
     title: "Status",
     chip: "Status",
@@ -113,7 +144,8 @@ export const PROPERTIES: readonly Property[] = [
     many: false,
     wide: false,
     words: (draft, today) => (draft.due == null ? "" : whenWords(draft.due, today)),
-    clear: () => ({ due: null }),
+    // A quest needs a date, so its due tile has no clear.
+    clear: (draft) => (draft.kind === "[[quests]]" ? null : { due: null }),
     names: { open: "change due date", clear: "clear due date", add: "add due date" },
   },
   {

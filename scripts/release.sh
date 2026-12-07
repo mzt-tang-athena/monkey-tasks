@@ -109,7 +109,7 @@ printf '  1/8 gate     the full gate receipt for %s\n' "$head"
 printf '  2/8 tag      git tag -a %s -m "monkey-tasks %s"\n' "$tag" "$version"
 printf '  3/8 build    CLEAN=1 ARCHS=%s .claude/skills/verify-monkey-tasks/scripts/android-build.sh %s\n' "$RELEASE_ARCHS" "$root"
 printf '  4/8 copy     %s and its .sha256 into %s\n' "$apk" "$archive"
-printf '  5/8 smoke    .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh %s\n' "$archive/$apk"
+printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh %s\n' "$archive/$apk"
 printf '  6/8 notes    cut ## %s from %s into %s\n' "$version" "$tag" "$archive/release-notes.md"
 if $publish; then
     printf '  7/8 publish  git push origin %s; gh release create %s --verify-tag\n' "$tag" "$tag"
@@ -237,7 +237,10 @@ printf '%s\n' "$(git rev-parse --short HEAD)" > "$archive/BUILT_FROM"
 
 say "5/8 smoke: the release pass on the emulator"
 smoke_rc=0
-.claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh "$archive/$apk" 2>&1 |
+# The release owns its AVD, so a lane's emulator never takes the port and
+# the AVD keeps the folder grant its first launch walked.
+ANDROID_VERIFY_AVD=monkey-tasks-verify \
+    .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh "$archive/$apk" 2>&1 |
     tee "$smoke_log" || smoke_rc=$?
 fail_lines="$(grep -c '^FAIL:' "$smoke_log" 2>/dev/null || true)"
 if [ "$smoke_rc" -ne 0 ] || [ "${fail_lines:-0}" -ne 0 ]; then

@@ -106,16 +106,15 @@ async function readTask(
   if (entry == null) {
     throw new Error("the note is gone");
   }
-  const task = taskFromText(
-    {
-      id: uri,
-      uri,
-      fileName: entry.name,
-      name: entry.name.replace(/\.md$/, ""),
-    },
-    await adapter.read(uri),
-  );
-  if (task.data == null) {
+  const base = {
+    id: uri,
+    uri,
+    fileName: entry.name,
+    name: entry.name.replace(/\.md$/, ""),
+  };
+  const text = await adapter.read(uri);
+  const task = taskFromText(base, text);
+  if (task?.data == null) {
     throw new Error(`${entry.name} has no readable frontmatter`);
   }
   return {

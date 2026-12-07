@@ -8,6 +8,30 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.0 - unreleased
 
+### Quests
+
+- A quest is an optional plan with a date.
+- A quest never goes overdue and never sits in Past.
+- Its due never rings, even with a time. Only reminders ring.
+- Week chips fill with owed tasks first, then quests.
+- A quest with no chip leaves a hollow ring by the date.
+- The week count names owed tasks only.
+- Month shows one dot and one ring per day, never a count.
+- The month list leaves quests out until you pick a day.
+- A picked day and Today group quests under Optional.
+- A Planner switch in Settings hides every quest mark.
+- The task editor's Kind chip picks Task, Deed or Quest.
+- A quest needs a date, so the Kind chip opens the Due picker.
+- Ticking a repeating quest records today and makes next week's.
+- The next quest note keeps its kind.
+- A repeat quest keeps only the reminders you set.
+
+### Notes
+
+- New notes land in `Dock/` once that folder exists.
+- Without it, new notes land in `Tasks/`, as 1.4 does.
+- The app still reads your old `Tasks/` and `Deeds/` notes.
+
 ### Journal
 
 - A tap on the Journal page opens a line to write on.
@@ -24,6 +48,17 @@ fails a bullet that wraps or runs past 64 characters.
 - A line that links a food note saves with #food.
 - Add on the Journal opens the reference list.
 - The Journal sheet, the Food chip and the Send button go.
+
+### Deeds
+
+- A deed the 1.4 app rewrote shows on the Board again.
+- Its next save puts it back as a deed, nothing else changes.
+- A broken deed, quest or series shows in Needs repair.
+- A deed with no created date keeps its row there too.
+- The editor opens a deed and keeps its kind on save.
+- Didn't do on a task makes it a dropped deed.
+- It still leaves the lists and shows under Dropped.
+- A quest or series note stays off every list for now.
 
 ## 1.4.1 - 2026-11-28
 

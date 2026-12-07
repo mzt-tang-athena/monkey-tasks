@@ -7,13 +7,15 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
-AVD="${ANDROID_VERIFY_AVD:-monkey-tasks-verify}"
 SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
 DEVICE_PROFILE="pixel_7"
 # pixel_7 is 1080 by 2400 px at 420 dpi. Swipes and scrolls assume it.
 SCREEN_W=1080
 SCREEN_H=2400
 EMU_PORT="${ANDROID_VERIFY_PORT:-5580}"
+# One AVD per port, so two lanes boot at once. The emulator refuses to
+# run one AVD twice, and the launch creates this one when it is missing.
+AVD="${ANDROID_VERIFY_AVD:-monkey-tasks-verify-$EMU_PORT}"
 SERIAL="emulator-$EMU_PORT"
 export ANDROID_SERIAL="$SERIAL"
 PKG="dev.monkey.monkeytasks"

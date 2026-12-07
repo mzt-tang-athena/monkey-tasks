@@ -1,13 +1,26 @@
 import * as React from "react";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
+import type { QuestFrontmatter, TaskFrontmatter } from "@monkey-tasks/schemas";
 import type { TaskItem } from "@/types/task";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { MonthView } from "./month-view";
 
 function task(name: string, data: TaskFrontmatter): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
+  return {
+    id: uri,
+    uri,
+    fileName: `${name}.md`,
+    name,
+    text: "",
+    body: "",
+    data,
+  };
+}
+
+function quest(name: string, data: QuestFrontmatter): TaskItem {
+  const uri = `content://vault/Dock/${name}.md`;
   return {
     id: uri,
     uri,
@@ -89,6 +102,48 @@ describe("MonthView grid", () => {
     ]);
 
     expect(dottedCells()).toEqual(["Monday 5, 1 task"]);
+  });
+
+  it("draws one dot for owed tasks and one ring for quests, and names them apart", () => {
+    mount([
+      task("renew passport", {
+        kind: "[[tasks]]",
+        created: "2026-10-01",
+        "alert weight": "harsh",
+        due: "2026-10-05",
+      }),
+      task("pay rent", {
+        kind: "[[tasks]]",
+        created: "2026-10-01",
+        "alert weight": "harsh",
+        due: "2026-10-05",
+      }),
+      quest("draw", {
+        kind: "[[quests]]",
+        created: "2026-10-01",
+        "alert weight": "harsh",
+        due: "2026-10-05",
+      }),
+    ]);
+
+    const cell = screen.getByRole("gridcell", { name: "Monday 5, 2 tasks, 1 quest" });
+    expect(within(cell).getAllByTestId("month-dot")).toHaveLength(1);
+    expect(within(cell).getAllByTestId("month-ring")).toHaveLength(1);
+  });
+
+  it("rings a quest on its own day with no dot", () => {
+    mount([
+      quest("draw", {
+        kind: "[[quests]]",
+        created: "2026-10-01",
+        "alert weight": "harsh",
+        due: "2026-10-05",
+      }),
+    ]);
+
+    const cell = screen.getByRole("gridcell", { name: "Monday 5, 1 quest" });
+    expect(within(cell).queryByTestId("month-dot")).toBeNull();
+    expect(within(cell).getAllByTestId("month-ring")).toHaveLength(1);
   });
 
   it("never dots a done recurring task", () => {

@@ -155,11 +155,11 @@ test("a capture on Today is due today", async ({ page }) => {
   await page.getByPlaceholder("Add a task").fill(name);
   await press(page, page.getByRole("button", { name: "send task" }));
 
-  await expect.poll(() => noteText(page, `Tasks/${name}.md`)).toContain(
+  await expect.poll(() => noteText(page, `Dock/${name}.md`)).toContain(
     "due: 2026-10-26",
   );
   // It writes no list, so the new task belongs to no list note.
-  expect(await noteText(page, `Tasks/${name}.md`)).not.toContain("list:");
+  expect(await noteText(page, `Dock/${name}.md`)).not.toContain("list:");
   await expect(row(page, name)).toBeVisible();
 });
 

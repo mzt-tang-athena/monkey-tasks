@@ -11,6 +11,7 @@ import {
 import type { TaskItem } from "@/types/task";
 import type { WeekStart } from "@/lib/settings";
 import { occursOn } from "@/lib/recurrence";
+import { isOptional, showsOn } from "@/lib/work-rules";
 import { MONTHS, MONTHS_SHORT, WEEKDAYS } from "@/features/planner/lib/labels";
 
 /*
@@ -107,8 +108,9 @@ function monthName(day: Date, today: Date): string {
 }
 
 /**
- * Week foot pills: every open task of the chosen source, dated or
- * not - dragging moves a date, it never removes membership.
+ * Week foot pills: every open owed task of the chosen source, dated or
+ * not - dragging moves a date, it never removes membership. A quest
+ * already has its day, so the placement pool leaves it to the boxes.
  */
 export function pillsForSource(
   tasks: TaskItem[],
@@ -117,7 +119,7 @@ export function pillsForSource(
 ): TaskItem[] {
   const startIso = isoOf(weekStart);
   const endIso = isoOf(addDays(weekStart, 6));
-  const open = tasks.filter((task) => !isDone(task));
+  const open = tasks.filter((task) => !isDone(task) && !isOptional(task));
   if (source === "due-period") {
     return sortOpenFirst(
       open.filter(
@@ -132,9 +134,9 @@ export function pillsForSource(
 }
 
 export function inSourceList(task: TaskItem, list: string): boolean {
-  // A named source is a plain task list, so a deed stays off it. The
+  // A named source is a list surface, so a deed stays off it. The
   // planner still shows a dated deed on its day.
-  if (task.data?.status != null) {
+  if (!showsOn(task, "lists")) {
     return false;
   }
   if (list === "Main") {

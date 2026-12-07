@@ -42,8 +42,16 @@ export function MonthPane({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const { source, tasksHidden, toggleTasks } = usePlannerList();
-  const { picked, setPicked, viewMonth, monthKey, pickedDay, monthRows, pickedTasks } =
-    month;
+  const {
+    picked,
+    setPicked,
+    viewMonth,
+    monthKey,
+    pickedDay,
+    monthRows,
+    pickedTasks,
+    pickedOptional,
+  } = month;
 
   const pick = React.useCallback(
     (next: Date) => {
@@ -96,6 +104,7 @@ export function MonthPane({
           mode="month"
           day={day}
           tasks={pickedDay == null ? monthRows : pickedTasks}
+          optional={pickedDay == null ? undefined : pickedOptional}
           header={header}
           footer={footer}
           emptyLabel={
