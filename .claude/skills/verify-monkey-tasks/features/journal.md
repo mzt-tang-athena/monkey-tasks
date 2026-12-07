@@ -80,6 +80,9 @@ above the keyboard.
 - The page's field does not expose its text to a UI dump, so
   `android-drive.sh type` cannot read it back. Type paced and prove the
   write with `note`.
-- The field must keep its place in the page's children across a save. A
-  remount hides the keyboard, and the session ends on the first Return.
+- The field keeps one slot in the page across a save and a tap on
+  another line. A remount drops the keyboard and the keys typed before
+  the new input takes focus.
+- A journey never waits for the keyboard between a tap and the typing
+  after it.
 - The web has no soft keyboard. A click outside the field is its close.

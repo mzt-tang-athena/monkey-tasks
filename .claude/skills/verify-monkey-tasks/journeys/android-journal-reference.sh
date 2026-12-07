@@ -207,14 +207,17 @@ sleep 1
 # A tap on another block while a line is open counts Return against the
 # block now showing. Open the two-line block, tap the one-line no-match
 # block just above it, type and send Return: the note holds the line
-# before the keyboard goes down.
+# before the keyboard goes down. The tap moves the one field, so typing
+# starts at once with no wait for the keyboard or for focus.
 settled "$tapB" || { echo "the page never settled on $tapB" >&2; exit 1; }
 "$drive" tap "$tapB" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the two-line edit did not open" >&2; exit 1; }
 settled "$nomatch" || { echo "the page never settled on $nomatch" >&2; exit 1; }
 "$drive" tap "$nomatch" >/dev/null
-"$drive" keyboard up 10 >/dev/null || {
-  echo "fail: the keyboard went down on the tap-switch" >&2
+typed "$switch"
+"$drive" key ENTER >/dev/null
+wait_note "$(note_now)" "- $switch" || {
+  echo "fail: Return did not save the line before the keyboard went down" >&2
   fail=1
 }
 "$drive" dump "after-switch-tap" >/dev/null
@@ -224,12 +227,6 @@ else
   echo "fail: the field lost focus on the tap-switch" >&2
   fail=1
 fi
-typed "$switch"
-"$drive" key ENTER >/dev/null
-wait_note "$(note_now)" "- $nomatch$switch" || {
-  echo "fail: Return did not save the line before the keyboard went down" >&2
-  fail=1
-}
 "$drive" note "$(note_now)" after-switch >/dev/null
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
@@ -295,7 +292,7 @@ check after-plain "- $plain"
 check after-nomatch "- $nomatch"
 # Lines typed in one minute keep the order they were typed.
 pair_order after-plain "- $food #food" "- $plain"
-check after-switch "- $nomatch$switch"
+check after-switch "- $switch"
 check after-midpick "- $midpick #food"
 if grep -qxF -- "- $nomatch #food" "$run/note-after-nomatch.md"; then
   echo "fail: the no-match line got #food" >&2
