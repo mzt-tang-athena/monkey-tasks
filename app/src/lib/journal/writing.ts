@@ -32,13 +32,26 @@ export type EditorState = {
    * same block survives a retry.
    */
   base: string[];
-  /** Set after a failed save, so a retry can find that it landed. */
-  retry: boolean;
+  /** A new line whose save failed, so a later save can find it landed. */
+  attempt: Attempt | null;
 };
+
+/**
+ * The block a failed append tried to write. `prior` counts the blocks
+ * with the same time and bullets that the note held before it, so the
+ * line is the one that makes another.
+ */
+export type Attempt = { time: string; lines: string[]; prior: number };
 
 /** The bottom line of a fresh session, its clock still live. */
 export function openNew(time: string | null = null, id = 0): EditorState {
-  return { id, target: { kind: "new", time }, text: "", base: [], retry: false };
+  return {
+    id,
+    target: { kind: "new", time },
+    text: "",
+    base: [],
+    attempt: null,
+  };
 }
 
 /** A block's bullets as the field shows them. */
@@ -58,7 +71,7 @@ export function openBlock(
     target: { kind: "block", ordinal, time: block.time },
     text: bullets.join("\n"),
     base: bullets,
-    retry: false,
+    attempt: null,
   };
 }
 
@@ -141,7 +154,9 @@ export function editOf(
   blocks: JournalBlock[],
   isFood: FoodCheck = NEVER_FOOD,
 ): JournalEdit | null {
-  const tagged = state.text.split("\n").map((line) => withFoodTag(line, isFood));
+  const tagged = state.text
+    .split("\n")
+    .map((line) => withFoodTag(line, isFood));
   const lines =
     state.target.kind === "new" ? tagged.map(withoutIdleMention) : tagged;
   const bullets = bulletsOf(lines);
@@ -149,12 +164,7 @@ export function editOf(
     if (bullets.length === 0) {
       return null;
     }
-    return {
-      kind: "append",
-      time: state.target.time ?? clock,
-      lines,
-      retry: state.retry,
-    };
+    return { kind: "append", time: state.target.time ?? clock, lines };
   }
   const block = blocks[state.target.ordinal];
   if (bullets.length === 0 && (block == null || block.entries.length === 0)) {
@@ -170,31 +180,66 @@ export function editOf(
 }
 
 /**
- * Where the session's text lands once the note holds it. A new block
- * is the last one with its time. A block that lost its last bullet is
- * gone, so the text waits on a new line with the same time.
+ * Where a block the session edits sits in the note now. A block that
+ * moved is found by its time, and a block that is gone leaves the text
+ * waiting on a new line with the same time. A new line keeps its own
+ * target: it only ever takes the block it wrote.
  */
 export function nextTarget(
   blocks: JournalBlock[],
-  state: EditorState,
+  target: EditTarget,
 ): EditTarget {
-  const time = state.target.time;
-  if (time == null) {
-    return state.target;
+  if (target.kind === "new" || blocks[target.ordinal]?.time === target.time) {
+    return target;
   }
-  if (state.target.kind === "block") {
-    const here = blocks[state.target.ordinal];
-    if (here != null && here.time === time) {
-      return state.target;
-    }
-  }
-  const found =
-    state.target.kind === "new"
-      ? blocks.map((block) => block.time).lastIndexOf(time)
-      : blocks.findIndex((block) => block.time === time);
+  const found = blocks.findIndex((block) => block.time === target.time);
   return found < 0
-    ? { kind: "new", time }
-    : { kind: "block", ordinal: found, time };
+    ? { kind: "new", time: target.time }
+    : { kind: "block", ordinal: found, time: target.time };
+}
+
+function copies(
+  blocks: JournalBlock[],
+  time: string,
+  lines: string[],
+): number[] {
+  return blocks.flatMap((block, ordinal) =>
+    block.time === time &&
+    sameLines(
+      block.entries.map((entry) => entry.text),
+      lines,
+    )
+      ? [ordinal]
+      : [],
+  );
+}
+
+/**
+ * The session placed on the note as it is now, before a save plans. A
+ * new line whose earlier save failed takes the block that save made, if
+ * the note shows one more copy of it than it held before.
+ */
+export function locate(
+  state: EditorState,
+  blocks: JournalBlock[],
+): EditorState {
+  if (state.target.kind === "block") {
+    return { ...state, target: nextTarget(blocks, state.target) };
+  }
+  const { attempt } = state;
+  if (attempt == null) {
+    return state;
+  }
+  const landed = copies(blocks, attempt.time, attempt.lines)[attempt.prior];
+  if (landed == null) {
+    return state;
+  }
+  return {
+    ...state,
+    target: { kind: "block", ordinal: landed, time: attempt.time },
+    base: attempt.lines,
+    attempt: null,
+  };
 }
 
 /** The block a session edits, when the page still holds it. */
@@ -214,6 +259,10 @@ export function blockAt(
  * save. Only a save that landed moves the base, because a failed one
  * leaves the note as the session found it.
  *
+ * An append made the note's last block. A block edit keeps its place,
+ * unless it took the block's last bullet, and then the text waits on a
+ * new line with the same time.
+ *
  * A merge can bring in a line another app wrote, and the field takes
  * those bullets too, so the operator sees the line and the next save
  * cannot read it as deleted. Text typed after the save stays as it is:
@@ -222,20 +271,27 @@ export function blockAt(
  */
 export function settled(
   state: EditorState,
+  before: JournalBlock[],
+  edit: JournalEdit,
   text: string,
-  saved: string[] = bulletsOf(state.text.split("\n")),
 ): EditorState {
   const blocks = parseDailyNote(text);
-  const target = nextTarget(blocks, state);
+  const saved = bulletsOf(edit.lines);
+  const target: EditTarget =
+    edit.kind === "append"
+      ? { kind: "block", ordinal: blocks.length - 1, time: edit.time }
+      : blocks.length < before.length
+        ? { kind: "new", time: edit.time }
+        : { kind: "block", ordinal: edit.ordinal, time: edit.time };
   const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
   if (block == null) {
-    return { ...state, target, retry: false };
+    return { ...state, target, attempt: null };
   }
   const bullets = block.entries.map((entry) => entry.text);
   if (sameLines(bullets, saved)) {
     // The note says what the field says. Leave the text as typed, so a
     // blank line Return made in the middle of the block stays put.
-    return { ...state, target, base: bullets, retry: false };
+    return { ...state, target, base: bullets, attempt: null };
   }
   const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
   return {
@@ -243,7 +299,7 @@ export function settled(
     target,
     text: typedOn ? state.text : joinBullets(bullets, state.text),
     base: typedOn ? saved : bullets,
-    retry: false,
+    attempt: null,
   };
 }
 
@@ -253,11 +309,7 @@ export function settled(
  * the merged lines, so the caret goes to the end with it; any other
  * place stays where it was.
  */
-export function caretAfter(
-  before: string,
-  after: string,
-  at: number,
-): number {
+export function caretAfter(before: string, after: string, at: number): number {
   if (before.endsWith("\n")) {
     return after.length;
   }
@@ -326,17 +378,34 @@ export function applyEdit(
 }
 
 /**
- * The session after a save failed: its text, and the base a retry plans
- * from. That base is the block as the failed plan read it, so a merge
- * that already showed in the field is not merged a second time.
+ * The session after a save failed, planned against `note`. A new line
+ * goes back to waiting on the bottom line, and keeps what it tried to
+ * write, so the next save can find it landed after all. A block edit
+ * keeps the block as that plan read it for its base, so a merge that
+ * already showed in the field is not merged a second time.
  */
-export function reverted(state: EditorState, note: string): EditorState {
+export function failed(
+  state: EditorState,
+  note: string,
+  edit: JournalEdit,
+): EditorState {
   const blocks = parseDailyNote(note);
-  const target = nextTarget(blocks, state);
-  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
+  if (edit.kind === "append") {
+    const lines = bulletsOf(edit.lines);
+    return {
+      ...state,
+      target: { kind: "new", time: edit.time },
+      base: [],
+      attempt: {
+        time: edit.time,
+        lines,
+        prior: copies(blocks, edit.time, lines).length,
+      },
+    };
+  }
+  const block = blocks[edit.ordinal];
   return {
     ...state,
     base: block == null ? state.base : block.entries.map((entry) => entry.text),
-    retry: true,
   };
 }

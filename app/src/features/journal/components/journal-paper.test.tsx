@@ -106,7 +106,7 @@ describe("JournalPaper", () => {
       target: { kind: "block" as const, ordinal: 0, time: "8:05" },
       text: "Woke up early\nCoffee\n",
       base: ["Woke up early", "Coffee"],
-      retry: false,
+      attempt: null,
     };
     const { rerender } = paper({ editor });
     const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
@@ -145,7 +145,7 @@ describe("JournalPaper", () => {
         target: { kind: "block", ordinal: 0, time: "8:05" },
         text: "Woke up early\nCoffee",
         base: ["Woke up early", "Coffee"],
-        retry: false,
+        attempt: null,
       },
     });
     const field = screen.getByLabelText("journal line");

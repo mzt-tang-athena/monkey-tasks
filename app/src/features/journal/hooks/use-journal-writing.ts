@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  bulletsOf,
   parseDailyNote,
   planEdit,
   type JournalBlock,
@@ -10,10 +9,10 @@ import {
   blockText,
   caretAtLine,
   editOf,
-  nextTarget,
+  failed,
+  locate,
   openBlock,
   openNew,
-  reverted,
   settled,
   typed,
   type EditorState,
@@ -86,7 +85,26 @@ export function useJournalWriting(
   const save = useSaveJournal(day);
   const clock = useClock();
 
+  // The open session lives in a ref that every handler reads and writes
+  // at once, and the state only draws it. A close or a tap in the same
+  // frame as a Return then sees the block that Return wrote, not the
+  // session as the last render left it.
+  const current = React.useRef<EditorState | null>(null);
   const [editor, setEditor] = React.useState<EditorState | null>(null);
+  const commit = React.useCallback((next: EditorState | null) => {
+    current.current = next;
+    setEditor(next);
+  }, []);
+  /** A change to one session, dropped when another has taken its place. */
+  const update = React.useCallback(
+    (id: number, change: (state: EditorState) => EditorState | null) => {
+      const now = current.current;
+      if (now != null && now.id === id) {
+        commit(change(now));
+      }
+    },
+    [commit],
+  );
   const [session, setSession] = React.useState(0);
   const [caret, setCaret] = React.useState<number | null>(null);
   const [toast, setToast] = React.useState<JournalToast | null>(null);
@@ -104,13 +122,7 @@ export function useJournalWriting(
     (state: EditorState): Promise<boolean> | null => {
       const base = cachedNote(client, root, day) ?? "";
       const blocks = parseDailyNote(base);
-      // A new line always appends its own block, even when one with the
-      // same minute already sits at the end. Adopting that block turns
-      // the line into a merge, which puts the newer line on top.
-      const fixed =
-        state.target.kind === "new"
-          ? state
-          : { ...state, target: nextTarget(blocks, state) };
+      const fixed = locate(state, blocks);
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         return null;
@@ -120,11 +132,7 @@ export function useJournalWriting(
         // The note moved under the page: read it again and keep the
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
-        setEditor((current) =>
-          current == null || current.id !== fixed.id
-            ? current
-            : reverted(current, base),
-        );
+        update(fixed.id, (now) => failed(now, base, edit));
         setToast({
           message: failureMessage(new NoteChangedError(day), true),
           retry: () => retryRef.current(),
@@ -134,23 +142,15 @@ export function useJournalWriting(
       }
       if (plan.outcome === "unchanged") {
         // The note already says what the field says, so any earlier
-        // failure is over.
+        // failure is over. The session keeps the block it names.
         setToast(null);
-        setEditor((current) =>
-          current == null || current.id !== fixed.id
-            ? current
-            : settled(current, plan.text, bulletsOf(edit.lines)),
-        );
+        update(fixed.id, (now) => ({ ...now, attempt: null }));
         return null;
       }
 
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
-      setEditor((current) =>
-        current == null || current.id !== fixed.id
-          ? current
-          : settled(current, plan.text, bulletsOf(edit.lines)),
-      );
+      update(fixed.id, (now) => settled(now, blocks, edit, plan.text));
       return save({ base, next: plan.text, edit }).then(
         () => {
           // The line landed, so the failure it was retried from is over.
@@ -163,11 +163,7 @@ export function useJournalWriting(
           if (error instanceof NoteChangedError) {
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
-          setEditor((current) =>
-            current == null || current.id !== fixed.id
-              ? current
-              : reverted(current, base),
-          );
+          update(fixed.id, (now) => failed(now, base, edit));
           setToast({
             message: failureMessage(error, error instanceof NoteChangedError),
             retry: () => retryRef.current(),
@@ -177,53 +173,50 @@ export function useJournalWriting(
         },
       );
     },
-    [client, clock, day, isFood, key, root, save],
+    [client, clock, day, isFood, key, root, save, update],
   );
 
   // A retry saves the session as it stands now, not as it stood when
   // the write failed.
-  const latest = React.useRef({ editor, write });
+  const latest = React.useRef(write);
   React.useEffect(() => {
-    latest.current = { editor, write };
+    latest.current = write;
   });
   const retryRef = React.useRef(() => {
-    const { editor: current, write: again } = latest.current;
-    if (current == null) {
+    if (current.current == null) {
       return;
     }
     setToast(null);
-    again({ ...current, retry: true });
+    latest.current(current.current);
   });
 
   const start = React.useCallback(() => {
     setToast(null);
     closing.current = null;
-    const current = latest.current.editor;
-    if (current != null) {
+    if (current.current != null) {
       // Writing already: a tap on the blank rules puts the caret on the
       // bottom line.
-      setCaret(current.text.length);
+      setCaret(current.current.text.length);
       setSession((count) => count + 1);
       return;
     }
-    setEditor(openNew(null, nextId()));
+    commit(openNew(null, nextId()));
     setCaret(null);
     setSession((count) => count + 1);
-  }, []);
+  }, [commit]);
 
   const startMention = React.useCallback(() => {
     setToast(null);
     closing.current = null;
     // Add starts a new line even while another is open, so the session
     // in the way saves first, as a tap on another line does.
-    const current = latest.current.editor;
-    if (current != null) {
-      latest.current.write(current);
+    if (current.current != null) {
+      latest.current(current.current);
     }
-    setEditor({ ...openNew(null, nextId()), text: "@" });
+    commit({ ...openNew(null, nextId()), text: "@" });
     setCaret(1);
     setSession((count) => count + 1);
-  }, []);
+  }, [commit]);
 
   const edit = React.useCallback(
     (block: JournalBlock, ordinal: number, line: number) => {
@@ -231,68 +224,65 @@ export function useJournalWriting(
       closing.current = null;
       // The session that was open saves before another line takes its
       // place, so a tap never drops what was typed.
-      const current = latest.current.editor;
-      if (current != null) {
-        latest.current.write(current);
+      if (current.current != null) {
+        latest.current(current.current);
       }
-      setEditor(openBlock(block, ordinal, nextId()));
+      commit(openBlock(block, ordinal, nextId()));
       setCaret(caretAtLine(blockText(block), line));
       setSession((count) => count + 1);
     },
-    [],
+    [commit],
   );
 
   const setText = React.useCallback(
     (text: string) => {
-      setEditor((current) =>
-        current == null ? current : typed(current, text, clock),
-      );
+      if (current.current != null) {
+        commit(typed(current.current, text, clock));
+      }
     },
-    [clock],
+    [clock, commit],
   );
 
-  const saveText = React.useCallback((text: string) => {
-    const current = latest.current.editor;
-    if (current == null) {
-      return;
-    }
-    const next = typed(current, text, clock);
-    // The close that a Return can cause in the same tick reads the
-    // session from the ref, so the ref takes the new text now.
-    latest.current = { ...latest.current, editor: next };
-    setEditor(next);
-    void latest.current.write(next);
-  }, [clock]);
+  const saveText = React.useCallback(
+    (text: string) => {
+      if (current.current == null) {
+        return;
+      }
+      commit(typed(current.current, text, clock));
+      void latest.current(current.current);
+    },
+    [clock, commit],
+  );
 
   // A close saves the rest. When that write fails the session stays
   // open with its text, so the line can be saved again after the page
   // reads the note anew.
   const close = React.useCallback(() => {
-    const current = latest.current.editor;
-    if (current == null) {
+    const open = current.current;
+    if (open == null) {
       return;
     }
     const at = Date.now();
     if (
       closing.current != null &&
-      closing.current.id === current.id &&
+      closing.current.id === open.id &&
       at - closing.current.at < CLOSE_GUARD_MS
     ) {
       return;
     }
-    closing.current = { id: current.id, at };
-    const pending = latest.current.write(current);
+    closing.current = { id: open.id, at };
+    const pending = latest.current(open);
     if (pending == null) {
       closing.current = null;
-      setEditor(null);
+      commit(null);
       return;
     }
     void pending.then((landed) => {
       if (landed) {
-        setEditor((now) => (now != null && now.id === current.id ? null : now));
+        update(open.id, () => null);
       }
     });
-  }, []);
+  }, [commit, update]);
 
   return {
     editor,

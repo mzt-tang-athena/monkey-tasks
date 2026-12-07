@@ -52,7 +52,9 @@ test("the bar opens today's note as a ruled page", async ({ page }) => {
 
   await expect(page.getByText("Monday 26")).toBeVisible();
   await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
-  await expect(page.getByText("Went out for dessert with others")).toBeVisible();
+  await expect(
+    page.getByText("Went out for dessert with others"),
+  ).toBeVisible();
   await expect(page.getByText("8:05", { exact: true })).toBeVisible();
   await expect(page.getByText("19:52", { exact: true })).toBeVisible();
 
@@ -221,7 +223,9 @@ test("a tap on an old line edits it where it sits", async ({ page }) => {
   ]);
 });
 
-test("Return in the middle of a block adds a bullet there", async ({ page }) => {
+test("Return in the middle of a block adds a bullet there", async ({
+  page,
+}) => {
   await openJournal(page);
   const before = (await noteText(page, journalPath)) as string;
 
@@ -264,24 +268,30 @@ test("a merge keeps the caret on the operator's own line", async ({ page }) => {
   // Return saves and leaves the blank line the next bullet goes on. The
   // note moved under the page, so this save stops.
   await field.press("Enter");
-  await expect(page.getByText(/Your note changed in another app\./)).toBeVisible();
+  await expect(
+    page.getByText(/Your note changed in another app\./),
+  ).toBeVisible();
   await expect(field).toHaveValue(
     "Went out for dessert with others\nPlan the weekend hike today\n",
   );
 
   // The page read the note again, so the next Return lands the merge.
   await field.press("Enter");
-  await expect.poll(() => noteText(page, journalPath)).toContain(
-    "Wrote this in Obsidian",
-  );
+  await expect
+    .poll(() => noteText(page, journalPath))
+    .toContain("Wrote this in Obsidian");
 
   // The merged line goes in above the operator's blank line, and the
   // caret follows it down, so the next keystroke starts a bullet.
   await expect(field).toHaveValue(
     "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian\n",
   );
-  const at = await field.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
-  const end = await field.evaluate((el) => (el as HTMLTextAreaElement).value.length);
+  const at = await field.evaluate(
+    (el) => (el as HTMLTextAreaElement).selectionStart,
+  );
+  const end = await field.evaluate(
+    (el) => (el as HTMLTextAreaElement).value.length,
+  );
   expect(at).toBe(end);
 });
 
@@ -344,12 +354,14 @@ test("emptying a line deletes it and leaves the block's time", async ({
   const before = (await noteText(page, journalPath)) as string;
 
   await page.getByText("Plan the weekend hike").click();
-  await page.getByLabel("journal line").fill("Went out for dessert with others");
+  await page
+    .getByLabel("journal line")
+    .fill("Went out for dessert with others");
   await leave(page);
 
-  await expect.poll(() => noteText(page, journalPath)).not.toContain(
-    "Plan the weekend hike",
-  );
+  await expect
+    .poll(() => noteText(page, journalPath))
+    .not.toContain("Plan the weekend hike");
   const after = (await noteText(page, journalPath)) as string;
   expect(after).toBe(before.replace("- Plan the weekend hike\n", ""));
 });
@@ -408,6 +420,60 @@ test("a failed write keeps the text and Retry lands it", async ({ page }) => {
     .toBe(1);
 });
 
+test("a tap after a save that replaced the text takes the next key", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const before = (await noteText(page, journalPath)) as string;
+  const outside = before.replace(
+    "Plan the weekend hike\n",
+    "Plan the weekend hike\n- Wrote this in Obsidian\n",
+  );
+  await putNote(page, journalPath, outside);
+
+  await page.getByText("Plan the weekend hike").click();
+  const field = page.getByLabel("journal line");
+  await field.press("End");
+  await field.pressSequentially(" today");
+  // The save shows the line Obsidian wrote, which keeps the caret
+  // where it was, so the field never reports it back.
+  await field.press("Enter");
+  await expectNote(page, "Wrote this in Obsidian");
+
+  // The operator taps after the first line and types there.
+  await field.click({ position: { x: 2, y: 8 } });
+  await field.pressSequentially("X");
+  await expect(field).toHaveValue(
+    "Went out for dessert with othersX\nPlan the weekend hike today\nWrote this in Obsidian\n",
+  );
+  await leave(page);
+});
+
+test("a retry that landed writes one copy under another line", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await failNextWrite(page, "2026-10-26.md");
+  const field = await tapPage(page);
+  await field.pressSequentially("kept for retry");
+  await field.press("Enter");
+  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+
+  // The write landed after all, and another line now ends the note.
+  const landed = `${(await noteText(page, journalPath)) as string}\n19:52\n- other\n`;
+  await putNote(page, journalPath, landed);
+  await returnToTab(page);
+
+  await page.getByRole("button", { name: "retry the line" }).click();
+  await expect
+    .poll(
+      async () =>
+        (await noteText(page, journalPath))?.match(/- kept for retry/g)?.length,
+    )
+    .toBe(1);
+  expect(await noteText(page, journalPath)).toContain("19:52\n- other");
+});
+
 test("a note changed in another app stops the write and keeps the text", async ({
   page,
 }) => {
@@ -428,7 +494,9 @@ test("a note changed in another app stops the write and keeps the text", async (
   // text, so it is not read as a closed session here.
   await page.getByText("October 2026").click();
 
-  await expect(page.getByText(/Your note changed in another app\./)).toBeVisible();
+  await expect(
+    page.getByText(/Your note changed in another app\./),
+  ).toBeVisible();
   // Nothing was written, and the text stays on the page for a retry.
   expect(await noteText(page, journalPath)).toBe(outside);
   await expect(page.getByLabel("journal line")).toHaveValue(
@@ -437,9 +505,9 @@ test("a note changed in another app stops the write and keeps the text", async (
 
   // The page read the note again, so the retry lands on the new version.
   await page.getByRole("button", { name: "retry the line" }).click();
-  await expect.poll(() => noteText(page, journalPath)).toContain(
-    "Plan the weekend hike today",
-  );
+  await expect
+    .poll(() => noteText(page, journalPath))
+    .toContain("Plan the weekend hike today");
   const landed = outside.replace(
     "- Plan the weekend hike\n",
     "- Plan the weekend hike today\n",
@@ -514,11 +582,14 @@ test("a reference link's press area covers its ruled line at 360", async ({
 test.describe("axe", () => {
   test("the journal page and its open line", async ({ page }) => {
     await openJournal(page);
-    await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
+    await expect(
+      page.getByText("Woke up early, before the alarm"),
+    ).toBeVisible();
     const pageScan = await new AxeBuilder({ page }).analyze();
     expect(
       pageScan.violations.filter(
-        (finding) => finding.impact === "serious" || finding.impact === "critical",
+        (finding) =>
+          finding.impact === "serious" || finding.impact === "critical",
       ),
     ).toEqual([]);
 
@@ -527,7 +598,8 @@ test.describe("axe", () => {
     const writeScan = await new AxeBuilder({ page }).analyze();
     expect(
       writeScan.violations.filter(
-        (finding) => finding.impact === "serious" || finding.impact === "critical",
+        (finding) =>
+          finding.impact === "serious" || finding.impact === "critical",
       ),
     ).toEqual([]);
   });
