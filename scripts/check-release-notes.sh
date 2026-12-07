@@ -76,7 +76,7 @@ covers="$(
 )"
 
 covered_by() {
-    local number="$1" sha="$2" commit
+    local number="$1" sha="$2" commit target
     while read -r commit target; do
         [ "$target" = "$number" ] || continue
         [ "$commit" != "$sha" ] || continue

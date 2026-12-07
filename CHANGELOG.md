@@ -31,7 +31,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 - A deed the 1.4 app rewrote shows on the Board again.
 - Its next save puts it back as a deed, nothing else changes.
-- A work note that fails its checks shows in Needs repair.
+- A broken deed, quest or series shows in Needs repair.
 - A deed with no created date keeps its row there too.
 - The editor opens a deed and keeps its kind on save.
 - Didn't do on a task makes it a dropped deed.
