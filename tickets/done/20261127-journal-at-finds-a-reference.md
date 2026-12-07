@@ -70,3 +70,16 @@ Two lines typed in one minute keep the order typed. A new line appends
 its own block, instead of merging into a same-minute one. The journey
 taps another block while a line is open, and picks mid-line. It types
 at 0.1 s, with no sleep around input. Ten runs in a row passed.
+
+Fourth fix round, 2026-12-07. A tap on another block remounted the
+field. The new field took focus late, and the keys typed before that
+went nowhere. A journey that waited for focus hid it. One field now
+stays mounted through the tap. A tap after a merge or a pick now takes
+the next key. A key on the app's own text goes where the field put it.
+The app's caret goes back on the field until the field reports it.
+A close or a tap right after Return no longer writes the line twice.
+The session lives in a ref that every handler reads at once. A retry
+finds its landed block by count. It never takes another line's block
+in the same minute. The journey types straight after the tap-switch
+with no wait. Ten runs in a row passed at 0.1 s per key. Evidence in
+`evidence-journal-at/round4/`.
