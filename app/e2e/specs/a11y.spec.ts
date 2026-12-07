@@ -1,9 +1,17 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { board, months, supplements, tabs, tomorrow, undated } from "../data";
+import {
+  board,
+  completedNotes,
+  months,
+  supplements,
+  tabs,
+  tomorrow,
+  undated,
+} from "../data";
 import { expectAbove, press, row, openMain } from "../locators";
-import { smallTargets } from "../targets";
+import { smallTargets, type SmallTarget } from "../targets";
 import { rgb, setTheme } from "../theme";
 import { THEMES } from "../../src/theme/palettes";
 import {
@@ -46,6 +54,31 @@ async function expectTargets(page: Page) {
   expect(await smallTargets(page)).toEqual([]);
 }
 
+/**
+ * A done row is one ruled line of the page's text, so the line height
+ * bounds its box and WCAG 2.5.8 exempts it, as it exempts the writing
+ * line. The exemption holds only while the box is one ruled line tall:
+ * `journal.line` in `src/theme/tokens.ts`.
+ *
+ * The row's `hitSlop` adds reach on the phone, and react-native-web
+ * ignores it. So the web reach is the box, and this gate cannot see
+ * the slop. `android-journal-done.sh` taps outside the box to prove it.
+ */
+const journalLine = 28;
+
+const notADoneRow = (target: SmallTarget) =>
+  target.testId?.startsWith("journal-done:") !== true;
+
+async function expectJournalTargets(page: Page) {
+  const small = await smallTargets(page);
+  expect(small.filter(notADoneRow)).toEqual([]);
+  const rows = small.filter((target) => !notADoneRow(target));
+  expect(rows.length).toBeGreaterThan(0);
+  for (const target of rows) {
+    expect(target.height).toBe(journalLine);
+  }
+}
+
 /** The board seed, with the Board switched on through Settings. */
 async function openBoard(page: Page) {
   await page.goto(`/?vault=${board.seed}`);
@@ -66,6 +99,9 @@ async function openJournal(page: Page) {
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   await expect(page.getByTestId("journal-screen")).toBeVisible();
   await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
+  await expect(
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ).toBeVisible();
 }
 
 /** Switch palette and wait for the page to repaint in it. */
@@ -97,7 +133,9 @@ async function expectWritingLine(page: Page) {
   expect(box).not.toBeNull();
   expect(box!.width).toBeGreaterThanOrEqual(250);
   expect(
-    (await smallTargets(page)).filter((target) => target.role !== "textbox"),
+    (await smallTargets(page)).filter(
+      (target) => target.role !== "textbox" && notADoneRow(target),
+    ),
   ).toEqual([]);
 }
 
@@ -302,7 +340,7 @@ test.describe("touch targets", () => {
     test(`Journal in ${palette}`, async ({ page }) => {
       await openJournal(page);
       await usePalette(page, palette);
-      await expectTargets(page);
+      await expectJournalTargets(page);
     });
 
     test(`the open writing line in ${palette}`, async ({ page }) => {

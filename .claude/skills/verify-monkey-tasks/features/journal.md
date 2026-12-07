@@ -5,7 +5,8 @@ A tap on the blank rules raises the keyboard on a new bottom line under
 a live clock. The first keystroke fixes the time. Return saves the line,
 and the keyboard going down saves the rest. A tap on an old line edits
 its block in place, and emptying a line deletes it. The page rewrites
-only the lines you touched (ADR `20261127-journal-tap-to-write`).
+only the lines you touched (ADR `20261127-journal-tap-to-write`). Today's
+ticked tasks show on the page too, read live from the task store.
 
 ## Sub-features
 
@@ -18,12 +19,15 @@ only the lines you touched (ADR `20261127-journal-tap-to-write`).
 - `journal-changed` stops a write when another app changed the note.
 - `journal-reference` opens the `@` list, filters it and links a pick.
 - `journal-food` tags a line that links a food reference with `#food`.
+- `journal-done` shows today's ticks in the timeline and in "Done today".
+- `journal-open-task` opens a tick's task from the page.
 
 ## How to get to it (user POV)
 
 - Tap `Journal` in the bottom bar.
 - Tap the blank rules, or `Add`, to write.
 - Tap a line of an old block to edit it.
+- Tap a ticked task to open its task.
 
 ## Driving it with Playwright
 
@@ -54,6 +58,16 @@ Preconditions: a fresh page on `/`, then
   shows. Type `oat`, then click `insert reference oatmeal`. The field
   holds `[[oatmeal]]` and keeps focus. A save tags the line `#food`.
 - **Plain line.** A line with no food link saves with no tag.
+- **Done today.** `getByTestId("journal-done-today")` holds the day's
+  ticks that carry a date alone, under the heading.
+- **A tick.** `getByTestId("journal-done:Water the fern")` is a row. Its
+  name reads `18:08 Water the fern, done`. A tick with a time sits
+  after the last block at or before its `completed` clock. The blocks
+  keep the note's order.
+- **Open a tick.** Click the row. The task sheet opens
+  (`getByRole("dialog", { name: "Task" })`) and no `journal line`
+  appears. An untick in the sheet removes the row, and the daily note
+  never held it.
 - **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
 
 ## Driving it on Android
@@ -63,6 +77,32 @@ Preconditions: a fresh page on `/`, then
 with the real keyboard up. It sends Return, then closes the keyboard. It
 edits an old line and empties it. It reads the daily note after every
 step, and the frames show the keyboard rising and falling.
+
+`journeys/android-journal-done.sh` proves the done log on the device.
+The sample vault holds one tick with a time and one with a date alone.
+It reads the screen tree and checks the order. "Done today" sits under
+the title. The 18:08 tick sits between the 16:20 and 19:52 blocks. The
+run then taps a tick open and closes the sheet.
+
+A second part loads
+3000 notes into the vault. It shortens the day too. The task read then
+lands after the page. It cold starts into the Journal and opens a line. It
+proves the line does not move while the log arrives. The log joins once
+the line closes, and its first row sits on the rule under its label.
+Without the hold the line jumps down the screen. `LATE_WAIT` sets how
+long the part waits for the store. It then taps just inside and just
+outside each row's reach. A row opens its task from 8 pt past its box
+where a blank rule lies. It stops at the edge it shares with the next
+row. The web build ignores `hitSlop`, so only the device proves that. A
+line opened under the last tick sits one blank rule below it. The part
+saves the day's note first, and the trap restores it, so runs repeat.
+
+A last step types at one key per 0.1 s in the line under the last tick.
+It presses Return twice. After each landed save the line and the ticks
+keep the same distances. An open line holds the page still. A
+tap on the line's top edge stays with the line, not the tick above. The
+step writes lines, so it runs after the note comparison. Without the
+kept order the line ends 346 to 420 px above the ticks.
 
 `journeys/android-journal-reference.sh` runs the same way. Add opens
 the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
@@ -86,3 +126,6 @@ above the keyboard.
 - A journey never waits for the keyboard between a tap and the typing
   after it.
 - The web has no soft keyboard. A click outside the field is its close.
+- The status bar can keep a stale offset, so it reads an hour behind
+  the app and the device's `date`. The app is right. `adb shell am
+  crash com.android.systemui` makes the bar read the zone again.

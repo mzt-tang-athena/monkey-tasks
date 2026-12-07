@@ -1,6 +1,18 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
+import type {
+  DoneLog,
+  DoneTask,
+  Layout,
+  TimelineItem,
+} from "@/lib/journal/done";
+import {
+  keptTimeline,
+  layoutOf,
+  splitTimeline,
+  timelineOf,
+} from "@/lib/journal/done";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
 import { blockAt } from "@/lib/journal/writing";
@@ -8,6 +20,7 @@ import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
 import { BlockEditor } from "./block-editor";
+import { DoneRow } from "./done-row";
 import { EntryRow } from "./entry-row";
 import { PaperRules } from "./paper-rules";
 
@@ -20,6 +33,12 @@ import { PaperRules } from "./paper-rules";
  * the bottom line for a new one, so the page never shows the same line
  * twice. The blank rules under the last block are the page's own tap
  * target: a tap starts writing, and the first empty rule says so.
+ *
+ * Today's ticks join the page without becoming part of the note. A
+ * tick with a time sits in the timeline by its clock, and one with a
+ * date alone sits in the "Done today" group under the day's title. A
+ * tick never owns a block target, so it moves no edit (ADR
+ * 20261127-journal-tap-to-write).
  */
 export function JournalPaper({
   page,
@@ -28,6 +47,7 @@ export function JournalPaper({
   caret,
   clock,
   references,
+  done,
   onStart,
   onEdit,
   onText,
@@ -35,6 +55,7 @@ export function JournalPaper({
   onBlur,
   onEditorLayout,
   onReference,
+  onOpenTask,
 }: {
   page: JournalPage;
   editor: EditorState | null;
@@ -46,6 +67,8 @@ export function JournalPaper({
   clock: string;
   /** The References folder's notes, for the `@` list. */
   references: ReferenceNote[] | null;
+  /** Today's ticked tasks, read from the task store. */
+  done: DoneLog;
   onStart: () => void;
   onEdit: (block: JournalBlock, ordinal: number, line: number) => void;
   onText: (text: string) => void;
@@ -53,12 +76,53 @@ export function JournalPaper({
   onBlur?: () => void;
   onEditorLayout?: (y: number) => void;
   onReference: (name: string) => void;
+  /** Opens the task editor for a ticked task. */
+  onOpenTask: (id: string) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
   const editing = editor == null ? null : blockAt(page.blocks, editor.target);
 
-  const field = (time: string, live: boolean) => (
+  const open = editor != null;
+  const log = useHeldWhile(done, open);
+  const live = React.useMemo(
+    () => timelineOf(page.blocks, log.timed),
+    [page.blocks, log.timed],
+  );
+  // A line that is open never has a row above it move. The order the
+  // page had when the line opened holds until it closes, so a save that
+  // lands a block cannot send the line past a tick. The page settles
+  // into the real order once no thumb is on a field.
+  const [layout, setLayout] = React.useState<Layout | null>(null);
+  if (open && layout == null) {
+    setLayout(layoutOf(live));
+  } else if (!open && layout != null) {
+    setLayout(null);
+  }
+  const timeline = React.useMemo(
+    () => (layout == null ? live : keptTimeline(layout, page.blocks)),
+    [layout, live, page.blocks],
+  );
+  const { above, below } = React.useMemo(
+    () => splitTimeline(timeline, editing),
+    [timeline, editing],
+  );
+
+  // A tick or the group never touches a field. A line below the log
+  // starts a new block, and a tick's reach runs 8 pt past its box, so
+  // the one blank rule that sits between blocks keeps the two apart.
+  const logAbove =
+    above.length > 0
+      ? above[above.length - 1].kind === "done"
+      : log.dateOnly.length > 0;
+  const logBelow = below.length > 0 && below[0].kind === "done";
+  const endsOnTick =
+    timeline.length > 0
+      ? timeline[timeline.length - 1].kind === "done"
+      : log.dateOnly.length > 0;
+  const gap = <View style={styles.blankRule} testID="journal-gap" />;
+
+  const field = (time: string, ticking: boolean) => (
     <View
       key="editor"
       onLayout={(event) => onEditorLayout?.(event.nativeEvent.layout.y)}
@@ -66,7 +130,7 @@ export function JournalPaper({
       <BlockEditor
         text={editor?.text ?? ""}
         time={time}
-        live={live}
+        live={ticking}
         caret={caret}
         session={session}
         label="journal line"
@@ -84,23 +148,23 @@ export function JournalPaper({
   // drops the native input and the keys typed before the new one takes
   // focus. A fixed index keeps the one field mounted, so the keyboard
   // never leaves it.
-  const rows = (from: number, to: number) =>
-    page.blocks.slice(from, to).map((block, step) => {
-      const ordinal = from + step;
-      return (
-        <View key={block.id}>
-          <BlockRows
-            block={block}
-            ordinal={ordinal}
-            onEdit={onEdit}
-            onReference={onReference}
-          />
-        </View>
-      );
-    });
-  const split = editing ?? page.blocks.length;
-  const rowsAbove = rows(0, split);
-  const rowsBelow = rows(split + (editing == null ? 0 : 1), page.blocks.length);
+  const row = (item: TimelineItem) =>
+    item.kind === "block" ? (
+      <View key={item.block.id}>
+        <BlockRows
+          block={item.block}
+          ordinal={item.ordinal}
+          onEdit={onEdit}
+          onReference={onReference}
+        />
+      </View>
+    ) : (
+      <DoneRow
+        key={item.row.id}
+        row={item.row}
+        onPress={() => onOpenTask(item.row.id)}
+      />
+    );
 
   return (
     <View
@@ -109,11 +173,18 @@ export function JournalPaper({
     >
       <PaperRules height={height} />
       <View pointerEvents="none" style={styles.hairline} />
-      <View style={styles.slot}>{rowsAbove}</View>
+      <View style={styles.slot}>
+        {log.dateOnly.length === 0 ? null : (
+          <DoneToday rows={log.dateOnly} onOpenTask={onOpenTask} />
+        )}
+        {above.map(row)}
+      </View>
+      {(open ? logAbove : endsOnTick) ? gap : null}
       {editor == null
         ? null
         : field(editor.target.time ?? clock, editor.target.time == null)}
-      <View style={styles.slot}>{rowsBelow}</View>
+      {open && logBelow ? gap : null}
+      <View style={styles.slot}>{below.map(row)}</View>
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -128,6 +199,50 @@ export function JournalPaper({
           ) : null}
         </View>
       </Pressable>
+    </View>
+  );
+}
+
+/**
+ * The value, except that it stays as it was while `hold` is true. The
+ * log reads the task store, which can land after the note, so a row
+ * joining the page would push the open field and its caret down under
+ * the thumb. The page takes the new log when the session ends.
+ */
+function useHeldWhile<T>(value: T, hold: boolean): T {
+  const [held, setHeld] = React.useState(value);
+  if (!hold && held !== value) {
+    setHeld(value);
+  }
+  return hold ? held : value;
+}
+
+/** Today's ticks that hold a date alone, under the day's title. */
+function DoneToday({
+  rows,
+  onOpenTask,
+}: {
+  rows: DoneTask[];
+  onOpenTask: (id: string) => void;
+}) {
+  const { styles } = useThemedStyles(makeStyles);
+  return (
+    <View testID="journal-done-today">
+      <View style={styles.groupRow}>
+        <View style={styles.rail} />
+        <View style={styles.gutter} />
+        <Text style={styles.groupLabel} accessibilityRole="header">
+          Done today
+        </Text>
+      </View>
+      {rows.map((row, index) => (
+        <DoneRow
+          key={row.id}
+          row={row}
+          reach={{ above: index === 0, below: index === rows.length - 1 }}
+          onPress={() => onOpenTask(row.id)}
+        />
+      ))}
     </View>
   );
 }
@@ -182,6 +297,20 @@ const makeStyles = (colors: Palette) => ({
     // children between the rules, so each one owns its own gaps.
     slot: {
       gap: journal.line,
+    },
+    blankRule: {
+      height: journal.line,
+    },
+    groupRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.s,
+      minHeight: journal.line,
+    },
+    groupLabel: {
+      ...type.eyebrow,
+      lineHeight: journal.line,
+      color: colors.inkMuted,
     },
     hairline: {
       position: "absolute",

@@ -21,12 +21,14 @@ function paperProps(editor: JournalPaperProps["editor"]) {
     caret: null,
     clock: "09:00",
     references: [],
+    done: { timed: [], dateOnly: [] },
     onStart: vi.fn(),
     onEdit: vi.fn(),
     onText: vi.fn(),
     onReturn: vi.fn(),
     onBlur: vi.fn(),
     onReference: vi.fn(),
+    onOpenTask: vi.fn(),
   };
 }
 
@@ -39,12 +41,14 @@ function paper(overrides: Partial<React.ComponentProps<typeof JournalPaper>> = {
     caret: null,
     clock: "09:00",
     references: [],
+    done: { timed: [], dateOnly: [] },
     onStart: vi.fn(),
     onEdit,
     onText: vi.fn(),
     onReturn: vi.fn(),
     onBlur: vi.fn(),
     onReference: vi.fn(),
+    onOpenTask: vi.fn(),
     ...overrides,
   };
   return { props: { ...props, onEdit }, onEdit, ...render(<JournalPaper {...props} />) };
@@ -98,12 +102,14 @@ describe("JournalPaper", () => {
         caret={null}
         clock="09:42"
         references={[]}
+        done={{ timed: [], dateOnly: [] }}
         onStart={vi.fn()}
         onEdit={vi.fn()}
         onText={vi.fn()}
         onReturn={vi.fn()}
         onBlur={vi.fn()}
         onReference={vi.fn()}
+        onOpenTask={vi.fn()}
       />,
     );
     expect(screen.getByText("09:42")).toBeTruthy();
@@ -141,12 +147,14 @@ describe("JournalPaper", () => {
         caret={null}
         clock="09:00"
         references={[]}
+        done={{ timed: [], dateOnly: [] }}
         onStart={vi.fn()}
         onEdit={vi.fn()}
         onText={vi.fn()}
         onReturn={vi.fn()}
         onBlur={vi.fn()}
         onReference={vi.fn()}
+        onOpenTask={vi.fn()}
       />,
     );
     const merged = screen.getByLabelText("journal line") as HTMLTextAreaElement;
@@ -201,5 +209,113 @@ describe("JournalPaper", () => {
     const moved = screen.getByLabelText("journal line") as HTMLTextAreaElement;
     expect(moved).toBe(field);
     expect(moved.value).toBe("Ate: [[oatmeal]] #food");
+  });
+
+  it("draws a tick between the blocks around its time", () => {
+    paper({
+      done: {
+        timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+        dateOnly: [],
+      },
+    });
+    const tick = screen.getByTestId("journal-done:Water the fern");
+    const later = screen.getByText("12:40");
+    expect(screen.getByText("09:00")).toBeTruthy();
+    expect(
+      tick.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("puts a date-only tick in the group under the day's title", () => {
+    paper({
+      done: {
+        timed: [],
+        dateOnly: [{ id: "row-2", name: "Buy stamps", time: null }],
+      },
+    });
+    const group = screen.getByTestId("journal-done-today");
+    expect(group.textContent).toContain("Done today");
+    expect(group.textContent).toContain("Buy stamps");
+    const first = screen.getByText("Coffee");
+    expect(
+      group.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("opens the task editor from a tick, and never edits the page", () => {
+    const onOpenTask = vi.fn();
+    const { onEdit } = paper({
+      done: {
+        timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+        dateOnly: [],
+      },
+      onOpenTask,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "09:00 Water the fern, done" }));
+    expect(onOpenTask).toHaveBeenCalledWith("row-1");
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the field on its block when a tick sits between blocks", () => {
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      text: "Ate: [[oatmeal]] #food",
+      base: ["Ate: [[oatmeal]] #food"],
+      attempt: null,
+    };
+    const { onEdit } = paper({
+      editor,
+      done: {
+        timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+        dateOnly: [],
+      },
+    });
+    const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+    expect(field.value).toBe("Ate: [[oatmeal]] #food");
+    fireEvent.click(screen.getByText("Coffee"));
+    expect(onEdit.mock.calls[0][1]).toBe(0);
+  });
+
+  it("holds the log still while a field is open, then takes it", () => {
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      text: "Ate: [[oatmeal]] #food",
+      base: ["Ate: [[oatmeal]] #food"],
+      attempt: null,
+    };
+    const late = {
+      timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+      dateOnly: [{ id: "row-2", name: "Buy stamps", time: null }],
+    };
+    const { rerender } = paper({ editor });
+    rerender(<JournalPaper {...paperProps(editor)} done={late} />);
+    expect(screen.queryByTestId("journal-done:Water the fern")).toBeNull();
+    expect(screen.queryByTestId("journal-done-today")).toBeNull();
+
+    rerender(<JournalPaper {...paperProps(null)} done={late} />);
+    expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
+    expect(screen.getByTestId("journal-done-today")).toBeTruthy();
+  });
+
+  it("keeps a row that was on the page when the field opened", () => {
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      text: "Ate: [[oatmeal]] #food",
+      base: ["Ate: [[oatmeal]] #food"],
+      attempt: null,
+    };
+    const one = {
+      timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }],
+      dateOnly: [],
+    };
+    const { rerender } = paper({ done: one });
+    rerender(<JournalPaper {...paperProps(editor)} done={one} />);
+    rerender(
+      <JournalPaper {...paperProps(editor)} done={{ timed: [], dateOnly: [] }} />,
+    );
+    expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
   });
 });

@@ -29,6 +29,8 @@ const slack = 0.5;
 export type SmallTarget = {
   role: string;
   name: string;
+  /** The row's `testID`, for a caller that exempts one known surface. */
+  testId: string | null;
   width: number;
   height: number;
 };
@@ -124,6 +126,7 @@ export async function smallTargets(
               name:
                 element.getAttribute("aria-label") ??
                 (element.textContent ?? "").trim().slice(0, 40),
+              testId: element.getAttribute("data-testid"),
               width: Math.round(width * 10) / 10,
               height: Math.round(height * 10) / 10,
             });

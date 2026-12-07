@@ -19,6 +19,8 @@ import { ErrorState, LoadingState } from "@/components/ui/list-states";
 import { Toast } from "@/components/ui/toast";
 import { VaultPrompt } from "@/components/ui/vault-prompt";
 import { useToday } from "@/hooks/use-today";
+import { useTaskEditor } from "@/hooks/use-task-editor";
+import { doneLog } from "@/lib/journal/done";
 import { journalPage } from "@/lib/journal/format";
 import { useVault } from "@/lib/vault/vault-provider";
 import { useReferenceNotes } from "@/stores/references/use-references";
@@ -27,6 +29,7 @@ import {
   useJournalNote,
   useRefreshJournal,
 } from "@/stores/journal/use-journal-note";
+import { useTaskList } from "@/stores/tasks/task-state";
 import { journal, measure, pageGutter, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { isoOf } from "@/utils/dates";
@@ -53,7 +56,9 @@ const HEADING = journal.line * 3;
  * follows a written line down, but a reader who scrolled up keeps their
  * place.
  *
- * It reads no task state. The note is its own query.
+ * It writes the note and reads the task store. Today's ticks come from
+ * the store, so an untick leaves the page at once and the daily note
+ * never holds a copy (ADR 20261127-journal-tap-to-write).
  */
 export default function JournalScreen() {
   const { styles, colors } = useThemedStyles(makeStyles);
@@ -63,6 +68,8 @@ export default function JournalScreen() {
   const refresh = useRefreshJournal(day);
   const grantFolder = useGrantFolder(day);
   const { root, booted } = useVault();
+  const tasks = useTaskList();
+  const taskEditor = useTaskEditor();
   const references = useReferenceNotes();
   const foodNames = React.useMemo(
     () =>
@@ -88,6 +95,9 @@ export default function JournalScreen() {
     () => journalPage(day, read.text),
     [day, read.text],
   );
+  // Today's ticks are derived from the store's rows, so a tick or an
+  // untick shows on the page without a write to the daily note.
+  const done = React.useMemo(() => doneLog(tasks, day), [tasks, day]);
 
   const [refreshing, setRefreshing] = React.useState(false);
   const [reference, setReference] = React.useState<string | null>(null);
@@ -230,6 +240,7 @@ export default function JournalScreen() {
               caret={writing.caret}
               clock={writing.clock}
               references={references.notes}
+              done={done}
               onStart={writing.start}
               onEdit={writing.edit}
               onText={writing.setText}
@@ -237,6 +248,7 @@ export default function JournalScreen() {
               onBlur={Platform.OS === "web" ? writing.close : undefined}
               onEditorLayout={setEditorY}
               onReference={setReference}
+              onOpenTask={taskEditor.open}
             />
           )}
         </MotionScrollView>

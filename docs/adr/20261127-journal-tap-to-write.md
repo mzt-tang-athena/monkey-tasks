@@ -160,3 +160,95 @@ the field only. Each alone would miss a case, so either one counts.
 
 A `types` link matches `[[recipes]]` whatever its case, as Obsidian
 resolves links. `[[Recipes]]` and `[[RECIPES]]` count.
+
+## Amendment, 2026-12-07: the page reads the task store
+
+The page reads today's ticks from the task store, not from a query of
+its own. The store already holds every work note. Its cache moves in
+the same frame as a tick or an untick. An untick then clears the row at
+once. No daily note write follows, and no second vault read runs.
+
+A query of its own would scan the same folders again. The two reads
+could then disagree. A row ticked in the app would leave the Lists tab
+before it left the page. The journal's note read keeps its own query,
+because the note is not task state. The done log is.
+
+The page shows the kinds a tick completes: a task and a quest. A deed
+ends with a status. Its `completed` is a sidecar to that status, so the
+Board owns it. A series never carries `completed`.
+
+A half-done folder move can leave two rows for one note. The log keeps
+one row per name and tick. Each row sits by its `completed` time, never
+by the note's name. A recurring note can carry another day in its name.
+
+## Amendment, 2026-12-07: the note's order, and a log held still
+
+The page keeps the blocks in the note's order. It no longer sorts them
+by time. A block added late in Obsidian stays where the note has it, as
+it does on main. A tick sits after the last block whose time is at or
+before the tick. A tick before every block leads the page. Block
+ordinals and write targets do not change.
+
+The alternative was a full sort by time. It moved a late `7:30` block to
+the top of the page, away from the file. A page that disagrees with its
+note is the worse surprise.
+
+The "Done today" group has no blank rule under its label or between its
+rows. Its label and rows sit on adjacent rules, as a block's time and
+lines do. One blank rule separates it from the blocks.
+
+The task store can land after the note on a big vault. The log would
+then join the page above an open line and push it down the screen.
+While a line is open, the page holds the log it had. The new log joins
+when the session ends. The alternative was to wait for the store before
+showing the page. That blocks writing behind a scan of every note.
+
+## Amendment, 2026-12-07: a done row's reach, and the line under a tick
+
+A done row is one ruled line, 28 pt tall. The app's floor for a press
+is 44 pt. A row reaches 44 by 8 pt of `hitSlop` above and below its
+box, but only into a blank rule. A tick in the timeline has a blank rule
+on both sides, so it reaches 44.
+
+The rows of the "Done today" group sit on adjacent rules, 28 pt apart.
+No layout gives each of them 44 pt without overlapping a neighbour.
+A shared edge stays flush, and each row keeps its own 28 pt. The group's
+first row reaches 8 pt up into the label. Its last row reaches 8 pt
+down into the blank rule. A lone row in the group reaches 44. A middle
+row reaches 28. That clears the 24 pt floor in WCAG 2.5.8.
+
+The alternatives were a blank rule between the group's rows, and one
+tall row of 44. The first undoes the packed group. The second breaks the
+page's rule grid.
+
+React Native Web ignores `hitSlop`, so the web gate checks the box. The
+device journey proves the reach with taps. A tap just inside the reach
+opens the task, and a tap just outside opens nothing.
+
+A line written under the page starts a new block, whatever sits above
+it. When a tick ends the page, the line sits one blank rule below it,
+as blocks sit apart. Without that rule the new line read as part of the
+tick. A day with only "Done today" gets the same rule.
+
+## Amendment, 2026-12-07: while a line is open, nothing above it moves
+
+The first Return of a new line lands a block at the end of the note.
+Placed by the note's order, that block can fall before the ticks above
+the line. The line then jumped up past them under the thumb. The blank
+rule under a tick that ended the page also went. The page no longer
+ended on a tick.
+
+The rule is now stronger. While a line is open, nothing above it moves.
+The page keeps the order it had when the line opened. A block the
+session writes joins at the end, where its line opened, whatever time
+it carries. The page takes the note's real order once the line closes.
+Rows may move then, because no thumb is on a field.
+
+A tick or the "Done today" group never touches the line. A blank rule
+sits between them, on both sides, for a new line and for an old block.
+That also keeps a tick's 8 pt reach off the line beside it.
+
+One alternative was to hold only the gap. It fixes one case and leaves
+the line jumping past the ticks. The other was to place the new block by
+its time while the line is open. That is the jump itself. The pick costs
+a page that shows the note's order a moment late.

@@ -1,6 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { completedNotes } from "../data";
 import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
 
 /**
@@ -8,6 +9,10 @@ import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
  * on. A tap opens a line, Return saves it, and the keyboard going down
  * saves the rest (ADR 20261127-journal-tap-to-write). The page now
  * rewrites lines, so every write is read back byte for byte.
+ *
+ * Today's ticks join the page from the task store, never from the
+ * note: a tick with a time sits in the timeline, and a tick with a
+ * date alone sits in "Done today".
  */
 
 const journalPath = "Journal/Daily/2026-10-26.md";
@@ -16,6 +21,11 @@ async function openJournal(page: Page) {
   await page.goto("/");
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   await expect(page.getByTestId("journal-screen")).toBeVisible();
+  // The log joins when the task store lands, and it moves the lines
+  // under it. A test that measures a line waits for it first.
+  await expect(
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ).toBeVisible();
 }
 
 async function tapPage(page: Page) {
@@ -62,6 +72,238 @@ test("the bar opens today's note as a ruled page", async ({ page }) => {
   await expect(page.getByText("oatmeal", { exact: true })).toBeVisible();
   await expect(page.getByText("#food", { exact: true })).toHaveCount(0);
   await expect(page.getByText("#protein", { exact: true })).toBeVisible();
+});
+
+test("a tick at 18:08 sits between the blocks around it", async ({ page }) => {
+  await openJournal(page);
+  const tick = page.getByTestId(`journal-done:${completedNotes.timed}`);
+  await expect(tick).toBeVisible();
+  await expect(tick).toContainText("18:08");
+  await expect(tick.getByTestId("icon:check")).toBeVisible();
+
+  const before = await page.getByText("16:20", { exact: true }).boundingBox();
+  const at = await tick.boundingBox();
+  const after = await page.getByText("19:52", { exact: true }).boundingBox();
+  expect(at!.y).toBeGreaterThan(before!.y);
+  expect(at!.y).toBeLessThan(after!.y);
+
+  // Muted, so it reads as a log line beside the writing.
+  const muted = await tick
+    .getByText(completedNotes.timed)
+    .evaluate((el) => getComputedStyle(el).color);
+  const ink = await page
+    .getByText("Woke up early, before the alarm")
+    .evaluate((el) => getComputedStyle(el).color);
+  expect(muted).not.toBe(ink);
+});
+
+test("a date-only tick sits in Done today under the day's title", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const group = page.getByTestId("journal-done-today");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("Done today");
+  await expect(
+    group.getByTestId(`journal-done:${completedNotes.dated}`),
+  ).toBeVisible();
+
+  const title = await page
+    .getByRole("heading", { name: "Monday 26" })
+    .boundingBox();
+  const box = await group.boundingBox();
+  expect(box!.y).toBeGreaterThan(title!.y);
+  const first = await page
+    .getByText("Woke up early, before the alarm")
+    .boundingBox();
+  expect(box!.y).toBeLessThan(first!.y);
+
+  const label = await group.getByText("Done today").boundingBox();
+  const dated = await group
+    .getByTestId(`journal-done:${completedNotes.dated}`)
+    .boundingBox();
+  const rule = 28;
+  expect(dated!.y - label!.y).toBe(rule);
+  const firstTime = await page.getByText("8:05", { exact: true }).boundingBox();
+  expect(firstTime!.y - (box!.y + box!.height)).toBe(rule);
+});
+
+function tickedNote(completed: string): string {
+  return `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ncompleted: ${completed}\n---\n`;
+}
+
+test("done rows in the group sit on adjacent rules, and each opens its own task", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await putNote(page, "Dock/Mail the card.md", tickedNote("2026-10-26"));
+  await putNote(page, "Dock/Pay the rates.md", tickedNote("2026-10-26"));
+  await returnToTab(page);
+  const names = [completedNotes.dated, "Mail the card", "Pay the rates"];
+  const ids = names.map((name) => `journal-done:${name}`);
+  await expect(page.getByTestId(ids[2])).toBeVisible();
+
+  const boxes = [];
+  for (const id of ids) {
+    boxes.push((await page.getByTestId(id).boundingBox())!);
+  }
+  const rule = 28;
+  expect(boxes[1].y - boxes[0].y).toBe(rule);
+  expect(boxes[2].y - boxes[1].y).toBe(rule);
+
+  const middle = boxes[1];
+  await page.mouse.click(middle.x + 40, middle.y + 1);
+  await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Task name", exact: true }),
+  ).toHaveValue("Mail the card");
+});
+
+test("a line under a tick leaves one blank rule", async ({ page }) => {
+  await openJournal(page);
+  await putNote(
+    page,
+    "Dock/Post the parcel.md",
+    tickedNote("2026-10-26T21:30"),
+  );
+  await returnToTab(page);
+  const tick = page.getByTestId("journal-done:Post the parcel");
+  await expect(tick).toBeVisible();
+  const last = (await tick.boundingBox())!;
+  const rule = 28;
+  const blank = await page
+    .getByRole("button", { name: "Tap to write" })
+    .boundingBox();
+  expect(blank!.y - (last.y + last.height)).toBe(rule);
+
+  const field = await tapPage(page);
+  const open = (await field.boundingBox())!;
+  expect(open.y - (last.y + last.height)).toBe(rule);
+});
+
+/** A box's top edge, in px. */
+async function topOf(locator: Locator): Promise<number> {
+  return (await locator.boundingBox())!.y;
+}
+
+/**
+ * Type, press Return twice, and read the open line and the rows around
+ * it after every step. The rule is that nothing above an open line
+ * moves, so each read must equal the first. The keys come at the speed
+ * of a thumb.
+ */
+async function expectHeldThroughReturns(
+  page: Page,
+  field: Locator,
+  rows: Locator[],
+) {
+  // The page follows its end as it grows, which scrolls every row by
+  // the same amount. Positions read from the day's heading are the
+  // layout alone. Every box is read in one frame, because a scroll
+  // between two reads would read as a move that never happened.
+  const heading = page.getByRole("heading", { name: "Monday 26" });
+  const marks = async () => {
+    const handles = await Promise.all(
+      [field, heading, ...rows].map((locator) => locator.elementHandle()),
+    );
+    return page.evaluate((elements: (Element | null)[]) => {
+      const [line, title, ...around] = elements;
+      const top = (element: Element | null) =>
+        element!.getBoundingClientRect().top;
+      const origin = top(title);
+      return [line, ...around].map((element) => top(element) - origin);
+    }, handles);
+  };
+  const opened = await marks();
+  await field.pressSequentially("Read", { delay: 100 });
+  expect(await marks()).toEqual(opened);
+  await field.press("Enter");
+  await expectNote(page, "- Read");
+  expect(await marks()).toEqual(opened);
+  await field.pressSequentially("Cook", { delay: 100 });
+  expect(await marks()).toEqual(opened);
+  await field.press("Enter");
+  await expectNote(page, "- Cook");
+  expect(await marks()).toEqual(opened);
+}
+
+test("an open line holds still through its Returns, and the ticks settle after", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const tick = page.getByTestId(`journal-done:${completedNotes.timed}`);
+  const field = await tapPage(page);
+  await expectHeldThroughReturns(page, field, [
+    tick,
+    page.getByText("16:20", { exact: true }),
+    page.getByText("19:52", { exact: true }),
+  ]);
+
+  await leave(page);
+  // The line wrote a 09:00 block at the end of the note. Once no field
+  // is open the tick follows it, as the note's order says.
+  expect(await topOf(tick)).toBeGreaterThan(
+    await topOf(page.getByText("Cook", { exact: true })),
+  );
+});
+
+test("an open line holds still when a tick ends the page", async ({ page }) => {
+  await openJournal(page);
+  await putNote(
+    page,
+    "Dock/Post the parcel.md",
+    tickedNote("2026-10-26T21:30"),
+  );
+  await returnToTab(page);
+  const tick = page.getByTestId("journal-done:Post the parcel");
+  await expect(tick).toBeVisible();
+  const field = await tapPage(page);
+  const rule = 28;
+  const end = (await tick.boundingBox())!;
+  expect(await topOf(field)).toBe(end.y + end.height + rule);
+  await expectHeldThroughReturns(page, field, [
+    tick,
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ]);
+});
+
+test("an open line holds still with no ticks at all", async ({ page }) => {
+  await page.goto("/journal?vault=");
+  await expect(page.getByTestId("journal-screen")).toBeVisible();
+  await putNote(
+    page,
+    journalPath,
+    "8:05\n- Woke up early\n\n12:40\n- Ate oatmeal\n",
+  );
+  await returnToTab(page);
+  await expect(page.getByText("Ate oatmeal")).toBeVisible();
+  const field = await tapPage(page);
+  await expectHeldThroughReturns(page, field, [
+    page.getByText("8:05", { exact: true }),
+    page.getByText("12:40", { exact: true }),
+  ]);
+});
+
+test("a tap on a tick opens the task editor, and an untick removes it", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const before = await noteText(page, journalPath);
+  const tick = page.getByTestId(`journal-done:${completedNotes.timed}`);
+  await tick.click();
+
+  const editor = page.getByRole("dialog", { name: "Task" });
+  await expect(editor).toBeVisible();
+  // A tick takes no edit on the page: no journal line opens.
+  await expect(page.getByLabel("journal line")).toHaveCount(0);
+
+  await editor.getByRole("button", { name: "mark not done" }).click();
+  // The toggle closes the sheet, and the row leaves the log.
+  await expect(editor).toHaveCount(0);
+  await expect(tick).toHaveCount(0);
+
+  // The row left the page, and the daily note never held it.
+  expect(await noteText(page, journalPath)).toBe(before);
 });
 
 test("a tap, a line and Return write one block above the embed", async ({

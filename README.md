@@ -480,17 +480,19 @@ period label read it. A week day box shows two chips and a "+N" count
 
 `features/journal` shows today's daily note as a ruled page you write
 on. It reads `Journal/Daily/YYYY-MM-DD.md`, and a tap on the blank rules
-opens a bottom line. It rewrites only the lines you touched (ADR
+opens a bottom line. It rewrites only the lines you touched. It also
+logs today's ticked tasks, read live from the task store (ADR
 `20261127-journal-tap-to-write`).
 
 | Piece | Holds |
 |---|---|
-| `journal-screen.tsx` | The day's query, the page, the header, the Add button and the failure toast. |
+| `journal-screen.tsx` | The day's query, today's ticks from the task store, the page, the header, the Add button and the failure toast. |
 | `components/block-editor.tsx` | The session's field: one multiline input on the ruled line, with its time. |
 | `components/journal-header.tsx` | The month and today's food count. The seat for later stats. |
 | `components/journal-heading.tsx` | The day's serif title and its accent rule, at the top of the page. |
-| `components/journal-paper.tsx` | The ruled page, the blocks, the session's place and the tap target. |
+| `components/journal-paper.tsx` | The ruled page, the blocks, today's ticks, the session's place and the tap target. |
 | `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
+| `components/done-row.tsx` | One task ticked today: muted, with a check. A tap opens the task editor. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
 | `hooks/use-journal-writing.ts` | The session, its saves, the retarget and the failure toast. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
@@ -502,8 +504,8 @@ are pure functions. A block is a time line with bullets under it.
 every untouched line's bytes. A block that loses its last bullet loses
 its time line.
 
-`lib/journal/writing.ts` holds the session: where its text goes and the
-bullets it started from. `lib/journal/daily-note.ts` is the
+`lib/journal/writing.ts` holds the session: where its text goes and
+the bullets it started from. `lib/journal/daily-note.ts` is the
 only file that reads and writes the note. A read never creates. The
 first line makes the folders and the note. The note gets no frontmatter
 and no embed. A save reads the note whole. It writes only when the file
@@ -523,9 +525,37 @@ title. The labels stay on the page, and the header is the seat for
 calories and other numbers later. The marker is provisional (ADR
 20261112-journal-format).
 
-The journal does not use the task store. Its writes share `VAULT_SCOPE`
-with the task writes, so the vault takes one write at a time. They stay
-out of the Lists failure banner.
+The page logs today's ticks. The blocks stay in the note's order. A tick
+with a time sits after the last block at or before that time. A tick
+with a date alone sits in a "Done today" group under the day's title.
+The group's label and rows sit on adjacent rules, as a block's time and
+lines do. The `completed` value places a row, never the note name. A
+recurring note can carry another day in its name. A tap on a row opens
+the task editor, and an untick removes the row. The daily note holds no
+copy.
+
+A tick or the group never touches the line to write. One blank rule
+sits between them, as blocks sit apart. A line below the log starts a
+new block, and a tick's touch area runs 8 pt past its box.
+
+While a line is open, nothing above it moves. The page keeps the order
+it had when the line opened. A block the session writes stays at the
+end, where its line opened. Its time may fall before a tick. The page
+takes the note's real order once the line closes, because no thumb is
+on a field then.
+
+`lib/journal/done.ts` holds the log, the timeline and the kept order as
+pure functions. A tick counts for a task or a quest. A deed ends with a
+status, so the Board owns it, and a series never carries `completed`.
+One row per name and tick hides a note that a half-done folder move left
+in two places.
+
+The page reads the task store, not a query of its own. An untick clears
+the row in the same frame. A big vault can land the store after the
+note. The page holds the log still while a line is open, and takes the
+new log when the session ends. Its note read stays its own query. Its
+writes share `VAULT_SCOPE` with the task writes, so the vault takes one
+write at a time. They stay out of the Lists failure banner.
 
 ### Inbox Notes
 
