@@ -47,6 +47,16 @@ export function captureContent(
   return references.reduce((text, name) => attachReference(text, name), content);
 }
 
+/** A new note before its file exists: what the row and the write share. */
+export type NoteDraft = {
+  name: string;
+  fileName: string;
+  content: string;
+  /** The body the note holds, so the optimistic row draws its links. */
+  body: string;
+  data: WorkData;
+};
+
 /**
  * The row a capture makes, before the file exists: the name, the file
  * name, the note text, and the frontmatter the row renders from. One
@@ -57,14 +67,7 @@ export function captureDraft(
   target: CaptureTarget,
   preselectedDue?: string,
   references: string[] = [],
-): {
-  name: string;
-  fileName: string;
-  content: string;
-  /** The body the note holds, so the optimistic row draws its links. */
-  body: string;
-  data: WorkData;
-} {
+): NoteDraft {
   const due = preselectedDue && !parsed.due ? preselectedDue : parsed.due;
   const listName = target.kind === "list" ? target.name : undefined;
   // Board capture makes a backlog deed, so the note lands in Backlog.

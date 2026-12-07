@@ -284,7 +284,7 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     );
   });
 
-  it("keeps a quest's row and drops a series", async () => {
+  it("keeps a quest's row and a series' row", async () => {
     const vault = await subject.open({
       "Tasks/Call.md": task,
       "Tasks/Draw.md":
@@ -295,8 +295,9 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
 
     const read = await loadVault(vault.adapter, vault.root);
 
-    expect(read.tasks.map((row) => row.name)).toEqual(["Call", "Draw"]);
+    expect(read.tasks.map((row) => row.name)).toEqual(["Call", "Draw", "Read"]);
     expect(read.tasks[1].data?.kind).toBe("[[quests]]");
+    expect(read.tasks[2].data?.kind).toBe("[[series]]");
     expect(read.broken).toEqual([]);
   });
 

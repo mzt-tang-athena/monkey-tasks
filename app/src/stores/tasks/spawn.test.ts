@@ -7,7 +7,7 @@ import {
   spawnFileName,
   type SpawnInput,
 } from "./spawn";
-import type { TaskItem } from "@/types/task";
+import type { TaskItem, WorkData } from "@/types/task";
 
 /** What a standard YAML parser makes of the note spawn wrote. */
 function frontmatter(text: string): Record<string, unknown> {
@@ -210,7 +210,10 @@ describe("isUntouchedSpawn", () => {
     const item = spawnItem(sample);
     expect(
       isUntouchedSpawn(
-        { ...item, data: { ...item.data!, due: "2026-11-01" } },
+        {
+          ...item,
+          data: { ...item.data!, due: "2026-11-01" } as WorkData,
+        },
         sample,
       ),
     ).toBe(false);

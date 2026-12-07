@@ -45,6 +45,7 @@ const GLYPHS = {
   search: { phosphor: "MagnifyingGlass", size: 24 },
   "view-one": { phosphor: "Rows", size: 24 },
   "view-two": { phosphor: "Columns", size: 24 },
+  plant: { phosphor: "Plant", size: 16 },
 } as const;
 
 type Weight = "regular" | "fill";

@@ -29,11 +29,9 @@ export function isReferenceNote(row: TaskItem): boolean {
  * here, so a re-read row is shaped like a loaded one. The row keeps
  * the text on disk, so a write still checks against it.
  *
- * A series returns null: it parsed, and the app keeps no row for a kind
- * that shows nowhere. A quest keeps its row, because the planner and
- * Today show it. A list note returns null too, since the list read owns
- * it. One that fails its schema keeps its row, so it lands in the
- * repair block instead of vanishing.
+ * A list note returns null, since the list read owns it. One that fails
+ * its schema keeps its row, so it lands in the repair block instead of
+ * vanishing.
  */
 export function taskFromText(base: TaskBase, text: string): TaskItem | null {
   const parsed = parseWorkNote(base.fileName, healDeedKind(text));

@@ -33,12 +33,12 @@ describe("parseWorkNote", () => {
     expect(parsed.data?.kind).toBe("[[quests]]");
   });
 
-  it("parses a series and keeps no row data for it", () => {
+  it("parses a series and keeps its row data", () => {
     const parsed = parseWorkNote("Reading.md", series);
 
     expect(parsed.kind).toBe("series");
     expect(parsed.errors).toBeNull();
-    expect(parsed.data).toBeNull();
+    expect(parsed.data?.kind).toBe("[[series]]");
   });
 
   it("keeps a task as owed work", () => {

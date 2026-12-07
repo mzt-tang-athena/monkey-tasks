@@ -4,7 +4,10 @@ import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 /** The link form of a work note's kind, for the editor's draft. */
 export function kindLinkOf(task: TaskItem): WorkKindLink | null {
   const kind: unknown = task.data?.kind;
-  return kind === "[[tasks]]" || kind === "[[deeds]]" || kind === "[[quests]]"
+  return kind === "[[tasks]]" ||
+    kind === "[[deeds]]" ||
+    kind === "[[quests]]" ||
+    kind === "[[series]]"
     ? kind
     : null;
 }
@@ -62,16 +65,9 @@ export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
   );
 }
 
-/**
- * The editor writes work frontmatter, so a task, a deed or a quest may
- * open in it. A series keeps its read-only screen until the evergreen
- * ticket, because the editor has no fields for what makes it one.
- */
+/** The editor writes work frontmatter, so any work note may open in it. */
 export function isWorkNote(task: TaskItem): boolean {
-  const kind: unknown = task.data?.kind;
-  return (
-    kind === "[[tasks]]" || kind === "[[deeds]]" || kind === "[[quests]]"
-  );
+  return kindLinkOf(task) != null;
 }
 
 /**

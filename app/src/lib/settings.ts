@@ -45,6 +45,8 @@ export type Settings = {
   plannerTasks: Toggle;
   /** Quests in the planner and Today. They start on. */
   showQuests: Toggle;
+  /** The planner's evergreen strip. It starts on. */
+  showEvergreens: Toggle;
 };
 
 const DEFAULTS: Settings = {
@@ -58,6 +60,7 @@ const DEFAULTS: Settings = {
   inboxColumns: "two",
   plannerTasks: "on",
   showQuests: "on",
+  showEvergreens: "on",
 };
 
 const LOCAL_KEYS: Record<keyof Settings, string> = {
@@ -71,6 +74,7 @@ const LOCAL_KEYS: Record<keyof Settings, string> = {
   inboxColumns: "monkey-tasks.inbox-columns",
   plannerTasks: "monkey-tasks.planner-tasks",
   showQuests: "monkey-tasks.show-quests",
+  showEvergreens: "monkey-tasks.show-evergreens",
 };
 
 const FILE_NAME = "monkey-tasks-settings.json";
@@ -114,6 +118,7 @@ function pick<K extends keyof Settings>(
     inboxColumns: ["one", "two"],
     plannerTasks: ["on", "off"],
     showQuests: ["on", "off"],
+    showEvergreens: ["on", "off"],
   };
   return typeof value === "string" && allowed[key].includes(value)
     ? (value as Settings[K])
