@@ -1,6 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
 import type { Page } from "@playwright/test";
+import { completedNotes } from "../data";
 import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
 
 /**
@@ -8,6 +9,10 @@ import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
  * on. A tap opens a line, Return saves it, and the keyboard going down
  * saves the rest (ADR 20261127-journal-tap-to-write). The page now
  * rewrites lines, so every write is read back byte for byte.
+ *
+ * Today's ticks join the page from the task store, never from the
+ * note: a tick with a time sits in the timeline, and a tick with a
+ * date alone sits in "Done today".
  */
 
 const journalPath = "Journal/Daily/2026-10-26.md";
@@ -62,6 +67,73 @@ test("the bar opens today's note as a ruled page", async ({ page }) => {
   await expect(page.getByText("oatmeal", { exact: true })).toBeVisible();
   await expect(page.getByText("#food", { exact: true })).toHaveCount(0);
   await expect(page.getByText("#protein", { exact: true })).toBeVisible();
+});
+
+test("a tick at 18:08 sits between the blocks around it", async ({ page }) => {
+  await openJournal(page);
+  const tick = page.getByTestId(`journal-done:${completedNotes.timed}`);
+  await expect(tick).toBeVisible();
+  await expect(tick).toContainText("18:08");
+  await expect(tick.getByTestId("icon:check")).toBeVisible();
+
+  const before = await page.getByText("16:20", { exact: true }).boundingBox();
+  const at = await tick.boundingBox();
+  const after = await page.getByText("19:52", { exact: true }).boundingBox();
+  expect(at!.y).toBeGreaterThan(before!.y);
+  expect(at!.y).toBeLessThan(after!.y);
+
+  // Muted, so it reads as a log line beside the writing.
+  const muted = await tick
+    .getByText(completedNotes.timed)
+    .evaluate((el) => getComputedStyle(el).color);
+  const ink = await page
+    .getByText("Woke up early, before the alarm")
+    .evaluate((el) => getComputedStyle(el).color);
+  expect(muted).not.toBe(ink);
+});
+
+test("a date-only tick sits in Done today under the day's title", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const group = page.getByTestId("journal-done-today");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("Done today");
+  await expect(
+    group.getByTestId(`journal-done:${completedNotes.dated}`),
+  ).toBeVisible();
+
+  const title = await page
+    .getByRole("heading", { name: "Monday 26" })
+    .boundingBox();
+  const box = await group.boundingBox();
+  expect(box!.y).toBeGreaterThan(title!.y);
+  const first = await page
+    .getByText("Woke up early, before the alarm")
+    .boundingBox();
+  expect(box!.y).toBeLessThan(first!.y);
+});
+
+test("a tap on a tick opens the task editor, and an untick removes it", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const before = await noteText(page, journalPath);
+  const tick = page.getByTestId(`journal-done:${completedNotes.timed}`);
+  await tick.click();
+
+  const editor = page.getByRole("dialog", { name: "Task" });
+  await expect(editor).toBeVisible();
+  // A tick takes no edit on the page: no journal line opens.
+  await expect(page.getByLabel("journal line")).toHaveCount(0);
+
+  await editor.getByRole("button", { name: "mark not done" }).click();
+  // The toggle closes the sheet, and the row leaves the log.
+  await expect(editor).toHaveCount(0);
+  await expect(tick).toHaveCount(0);
+
+  // The row left the page, and the daily note never held it.
+  expect(await noteText(page, journalPath)).toBe(before);
 });
 
 test("a tap, a line and Return write one block above the embed", async ({

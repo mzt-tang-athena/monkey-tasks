@@ -1,6 +1,8 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
+import type { DoneLog, DoneTask, TimelineItem } from "@/lib/journal/done";
+import { splitTimeline, timelineOf } from "@/lib/journal/done";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
 import { blockAt } from "@/lib/journal/writing";
@@ -8,6 +10,7 @@ import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
 import { BlockEditor } from "./block-editor";
+import { DoneRow } from "./done-row";
 import { EntryRow } from "./entry-row";
 import { PaperRules } from "./paper-rules";
 
@@ -20,6 +23,12 @@ import { PaperRules } from "./paper-rules";
  * the bottom line for a new one, so the page never shows the same line
  * twice. The blank rules under the last block are the page's own tap
  * target: a tap starts writing, and the first empty rule says so.
+ *
+ * Today's ticks join the page without becoming part of the note. A
+ * tick with a time sits in the timeline by its clock, and one with a
+ * date alone sits in the "Done today" group under the day's title. A
+ * tick never owns a block target, so it moves no edit (ADR
+ * 20261127-journal-tap-to-write).
  */
 export function JournalPaper({
   page,
@@ -28,6 +37,7 @@ export function JournalPaper({
   caret,
   clock,
   references,
+  done,
   onStart,
   onEdit,
   onText,
@@ -35,6 +45,7 @@ export function JournalPaper({
   onBlur,
   onEditorLayout,
   onReference,
+  onOpenTask,
 }: {
   page: JournalPage;
   editor: EditorState | null;
@@ -46,6 +57,8 @@ export function JournalPaper({
   clock: string;
   /** The References folder's notes, for the `@` list. */
   references: ReferenceNote[] | null;
+  /** Today's ticked tasks, read from the task store. */
+  done: DoneLog;
   onStart: () => void;
   onEdit: (block: JournalBlock, ordinal: number, line: number) => void;
   onText: (text: string) => void;
@@ -53,10 +66,21 @@ export function JournalPaper({
   onBlur?: () => void;
   onEditorLayout?: (y: number) => void;
   onReference: (name: string) => void;
+  /** Opens the task editor for a ticked task. */
+  onOpenTask: (id: string) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
   const editing = editor == null ? null : blockAt(page.blocks, editor.target);
+
+  const timeline = React.useMemo(
+    () => timelineOf(page.blocks, done.timed),
+    [page.blocks, done.timed],
+  );
+  const { above, below } = React.useMemo(
+    () => splitTimeline(timeline, editing),
+    [timeline, editing],
+  );
 
   const field = (time: string, live: boolean) => (
     <View
@@ -84,23 +108,23 @@ export function JournalPaper({
   // drops the native input and the keys typed before the new one takes
   // focus. A fixed index keeps the one field mounted, so the keyboard
   // never leaves it.
-  const rows = (from: number, to: number) =>
-    page.blocks.slice(from, to).map((block, step) => {
-      const ordinal = from + step;
-      return (
-        <View key={block.id}>
-          <BlockRows
-            block={block}
-            ordinal={ordinal}
-            onEdit={onEdit}
-            onReference={onReference}
-          />
-        </View>
-      );
-    });
-  const split = editing ?? page.blocks.length;
-  const rowsAbove = rows(0, split);
-  const rowsBelow = rows(split + (editing == null ? 0 : 1), page.blocks.length);
+  const row = (item: TimelineItem) =>
+    item.kind === "block" ? (
+      <View key={item.block.id}>
+        <BlockRows
+          block={item.block}
+          ordinal={item.ordinal}
+          onEdit={onEdit}
+          onReference={onReference}
+        />
+      </View>
+    ) : (
+      <DoneRow
+        key={item.row.id}
+        row={item.row}
+        onPress={() => onOpenTask(item.row.id)}
+      />
+    );
 
   return (
     <View
@@ -109,11 +133,16 @@ export function JournalPaper({
     >
       <PaperRules height={height} />
       <View pointerEvents="none" style={styles.hairline} />
-      <View style={styles.slot}>{rowsAbove}</View>
+      <View style={styles.slot}>
+        {done.dateOnly.length === 0 ? null : (
+          <DoneToday rows={done.dateOnly} onOpenTask={onOpenTask} />
+        )}
+        {above.map(row)}
+      </View>
       {editor == null
         ? null
         : field(editor.target.time ?? clock, editor.target.time == null)}
-      <View style={styles.slot}>{rowsBelow}</View>
+      <View style={styles.slot}>{below.map(row)}</View>
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -128,6 +157,31 @@ export function JournalPaper({
           ) : null}
         </View>
       </Pressable>
+    </View>
+  );
+}
+
+/** Today's ticks that hold a date alone, under the day's title. */
+function DoneToday({
+  rows,
+  onOpenTask,
+}: {
+  rows: DoneTask[];
+  onOpenTask: (id: string) => void;
+}) {
+  const { styles } = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.group} testID="journal-done-today">
+      <View style={styles.groupRow}>
+        <View style={styles.rail} />
+        <View style={styles.gutter} />
+        <Text style={styles.groupLabel} accessibilityRole="header">
+          Done today
+        </Text>
+      </View>
+      {rows.map((row) => (
+        <DoneRow key={row.id} row={row} onPress={() => onOpenTask(row.id)} />
+      ))}
     </View>
   );
 }
@@ -182,6 +236,22 @@ const makeStyles = (colors: Palette) => ({
     // children between the rules, so each one owns its own gaps.
     slot: {
       gap: journal.line,
+    },
+    // The group of date-only ticks: one line between its rows too, so
+    // the whole group lands on the rules.
+    group: {
+      gap: journal.line,
+    },
+    groupRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.s,
+      minHeight: journal.line,
+    },
+    groupLabel: {
+      ...type.eyebrow,
+      lineHeight: journal.line,
+      color: colors.inkMuted,
     },
     hairline: {
       position: "absolute",

@@ -160,3 +160,23 @@ the field only. Each alone would miss a case, so either one counts.
 
 A `types` link matches `[[recipes]]` whatever its case, as Obsidian
 resolves links. `[[Recipes]]` and `[[RECIPES]]` count.
+
+## Amendment, 2026-12-07: the page reads the task store
+
+The page reads today's ticks from the task store, not from a query of
+its own. The store already holds every work note. Its cache moves in
+the same frame as a tick or an untick. An untick then clears the row at
+once. No daily note write follows, and no second vault read runs.
+
+A query of its own would scan the same folders again. The two reads
+could then disagree. A row ticked in the app would leave the Lists tab
+before it left the page. The journal's note read keeps its own query,
+because the note is not task state. The done log is.
+
+The page shows the kinds a tick completes: a task and a quest. A deed
+ends with a status. Its `completed` is a sidecar to that status, so the
+Board owns it. A series never carries `completed`.
+
+A half-done folder move can leave two rows for one note. The log keeps
+one row per name and tick. Each row sits by its `completed` time, never
+by the note's name. A recurring note can carry another day in its name.
