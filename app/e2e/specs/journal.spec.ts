@@ -206,11 +206,13 @@ async function expectHeldThroughReturns(
     const handles = await Promise.all(
       [field, heading, ...rows].map((locator) => locator.elementHandle()),
     );
-    return page.evaluate(([line, title, ...around]) => {
-      const top = (element: Element) => element.getBoundingClientRect().top;
+    return page.evaluate((elements: (Element | null)[]) => {
+      const [line, title, ...around] = elements;
+      const top = (element: Element | null) =>
+        element!.getBoundingClientRect().top;
       const origin = top(title);
       return [line, ...around].map((element) => top(element) - origin);
-    }, handles as never);
+    }, handles);
   };
   const opened = await marks();
   await field.pressSequentially("Read", { delay: 100 });
