@@ -217,6 +217,17 @@ describe("nextTarget", () => {
     });
   });
 
+  it("finds the block it edits among two in the same minute", () => {
+    const before = parseDailyNote("8:05\n- a\n\n8:05\n- b\n");
+    const state = openBlock(before[1], 1);
+    const after = parseDailyNote("9:00\n- new\n\n8:05\n- a\n\n8:05\n- b\n");
+    expect(nextTarget(after, state.target, state.base)).toEqual({
+      kind: "block",
+      ordinal: 2,
+      time: "8:05",
+    });
+  });
+
   it("keeps a live clock live until the first keystroke", () => {
     expect(nextTarget(blocks, openNew().target)).toEqual({
       kind: "new",

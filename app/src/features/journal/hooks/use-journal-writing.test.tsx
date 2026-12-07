@@ -293,6 +293,32 @@ describe("useJournalWriting", () => {
     expect(read()).toBe(`${before}\n${now()}\n- kept\n`);
   });
 
+  it("closes a landed retry without writing the line again", async () => {
+    spy.save.mockRejectedValueOnce(new Error("timed out"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+
+    // The write landed, and another line now ends the note.
+    const landed = `${note}\n${now()}\n- kept\n\n${now()}\n- other\n`;
+    client.setQueryData(key, landed);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+    expect(read()).toBe(landed);
+
+    // The keyboard going down after the retry writes nothing new.
+    await act(async () => {
+      result.current.close();
+    });
+    expect(read()).toBe(landed);
+    expect(spy.save).toHaveBeenCalledTimes(1);
+  });
+
   it("does not close a field whose save failed", async () => {
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     const { result } = setup();
