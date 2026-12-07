@@ -3,7 +3,7 @@ title: A later PR can supply the changelog for a merged one
 created: 2026-12-07
 priority: high
 assignee: omp
-pr:
+pr: 284
 depends: []
 ---
 
@@ -36,7 +36,7 @@ One commit can carry many trailers. Then write the notes for #275.
 
 `check-release-notes.sh` reads a `Changelog-for: #<number>` line on a
 later commit that changes `CHANGELOG.md`. The commit must follow the
-PR's merge and the last tag. Six test cases cover it. The README and
+PR's merge and the last tag. Seven new test cases cover it. The README and
 the usage text name the trailer.
 
 The 1.5.0 notes for #275 sit in `CHANGELOG.md`. The commit that holds
