@@ -155,3 +155,8 @@ All 13 recipes count today, oatmeal included. A plain food, such as
 a banana, counts once its note has a `food types` line. A book has
 neither, so it never counts. The alternatives were recipes only, or
 the field only. Each alone would miss a case, so either one counts.
+
+## Amendment, 2026-12-04: a link's case
+
+A `types` link matches `[[recipes]]` whatever its case, as Obsidian
+resolves links. `[[Recipes]]` and `[[RECIPES]]` count.

@@ -134,11 +134,10 @@ describe("segmentsOf", () => {
 });
 
 describe("planEdit", () => {
-  const append = (time: string, lines: string[], retry = false): JournalEdit => ({
+  const append = (time: string, lines: string[]): JournalEdit => ({
     kind: "append",
     time,
     lines,
-    retry,
   });
   const block = (
     ordinal: number,
@@ -157,14 +156,6 @@ describe("planEdit", () => {
   it("writes nothing for an append with no bullet", () => {
     expect(planEdit(live, append("20:15", ["  ", ""]))).toEqual({
       text: live,
-      outcome: "unchanged",
-    });
-  });
-
-  it("does not repeat a retried block that ends the note", () => {
-    const once = planEdit(live, append("20:15", ["new line"])).text;
-    expect(planEdit(once, append("20:15", ["new line"], true))).toEqual({
-      text: once,
       outcome: "unchanged",
     });
   });
@@ -459,18 +450,6 @@ describe("planAppend", () => {
     const twice = planAppend(once, block);
     expect(twice.appended).toBe(true);
     expect(parseDailyNote(twice.text)).toHaveLength(2);
-  });
-
-  it("does not write a retried block that already ends the note", () => {
-    const once = planAppend(live, block).text;
-    expect(planAppend(once, block, { retry: true })).toEqual({
-      text: once,
-      appended: false,
-    });
-  });
-
-  it("writes a retried block that did not land", () => {
-    expect(planAppend(live, block, { retry: true }).appended).toBe(true);
   });
 
   it("writes nothing for an empty block", () => {

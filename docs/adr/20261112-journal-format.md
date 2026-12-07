@@ -176,3 +176,20 @@ decides whether it reads them through the task store or its own query. A
 tap on the page writes. The app may now rewrite a line. Food comes from
 a linked food reference, and the app still writes `#food`. The block
 format stays.
+
+## Amendment, 2026-12-07: how a retry finds its block
+
+The old rule let a retry skip a block only when that block ended the
+note. A line written after the failed one broke it, and the retry then
+wrote the entry twice. A retry could also land on another line's block
+in the same minute.
+
+Now a failed line remembers its block and how many copies of that block
+the note held before the save. A later save finds the line landed when
+the note holds one copy more, wherever it sits. It then edits that block
+instead of adding another. A new line only ever takes the block it wrote
+itself. Two equal entries in one minute still both land.
+
+The alternative was to keep looking at the last block only. That is
+simpler, but it doubles an entry whenever another write lands in
+between.

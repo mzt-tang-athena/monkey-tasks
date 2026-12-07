@@ -52,7 +52,9 @@ test("the bar opens today's note as a ruled page", async ({ page }) => {
 
   await expect(page.getByText("Monday 26")).toBeVisible();
   await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
-  await expect(page.getByText("Went out for dessert with others")).toBeVisible();
+  await expect(
+    page.getByText("Went out for dessert with others"),
+  ).toBeVisible();
   await expect(page.getByText("8:05", { exact: true })).toBeVisible();
   await expect(page.getByText("19:52", { exact: true })).toBeVisible();
 
@@ -127,6 +129,80 @@ test("a tap with no typing writes nothing", async ({ page }) => {
   expect(await noteText(page, journalPath)).toBe(before);
 });
 
+test("@oat lists the reference, and a pick writes it with #food", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const before = (await noteText(page, journalPath)) as string;
+
+  await page.getByRole("button", { name: "add entry" }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toHaveValue("@");
+  // Add opens the bare list, so the operator sees the folder at once.
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+
+  await field.pressSequentially("oat");
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "insert reference chinese-steamed-eggs" }),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "insert reference oatmeal" }).click();
+  await expect(field).toHaveValue("[[oatmeal]]");
+  await expect(field).toBeFocused();
+  await field.pressSequentially(" with milk");
+  await field.press("Enter");
+  await leave(page);
+
+  const after = (await noteText(page, journalPath)) as string;
+  expect(after).toContain("- [[oatmeal]] with milk #food");
+  expect(changedLines(before, after).length).toBeGreaterThan(0);
+});
+
+test("a bare @ lists the references in name order", async ({ page }) => {
+  await openJournal(page);
+  await page.getByRole("button", { name: "add entry" }).click();
+  const rows = page.getByTestId(/^journal-reference:/);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("chinese-steamed-eggs");
+  await expect(rows.nth(1)).toContainText("oatmeal");
+  await leave(page);
+});
+
+test("a line with no food link saves with no tag", async ({ page }) => {
+  await openJournal(page);
+  const field = await tapPage(page);
+  await field.pressSequentially("Walked to the river");
+  await field.press("Enter");
+  await leave(page);
+
+  const after = (await noteText(page, journalPath)) as string;
+  const line = after
+    .split("\n")
+    .find((text) => text.includes("Walked to the river"));
+  expect(line).toBe("- Walked to the river");
+  expect(line).not.toContain("#food");
+});
+
+test("Add with nothing typed writes nothing", async ({ page }) => {
+  await openJournal(page);
+  const before = await noteText(page, journalPath);
+
+  await page.getByRole("button", { name: "add entry" }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toHaveValue("@");
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+  await leave(page);
+
+  expect(await noteText(page, journalPath)).toBe(before);
+});
+
 test("a tap on an old line edits it where it sits", async ({ page }) => {
   await openJournal(page);
   const before = (await noteText(page, journalPath)) as string;
@@ -147,7 +223,9 @@ test("a tap on an old line edits it where it sits", async ({ page }) => {
   ]);
 });
 
-test("Return in the middle of a block adds a bullet there", async ({ page }) => {
+test("Return in the middle of a block adds a bullet there", async ({
+  page,
+}) => {
   await openJournal(page);
   const before = (await noteText(page, journalPath)) as string;
 
@@ -190,25 +268,83 @@ test("a merge keeps the caret on the operator's own line", async ({ page }) => {
   // Return saves and leaves the blank line the next bullet goes on. The
   // note moved under the page, so this save stops.
   await field.press("Enter");
-  await expect(page.getByText(/Your note changed in another app\./)).toBeVisible();
+  await expect(
+    page.getByText(/Your note changed in another app\./),
+  ).toBeVisible();
   await expect(field).toHaveValue(
     "Went out for dessert with others\nPlan the weekend hike today\n",
   );
 
   // The page read the note again, so the next Return lands the merge.
   await field.press("Enter");
-  await expect.poll(() => noteText(page, journalPath)).toContain(
-    "Wrote this in Obsidian",
-  );
+  await expect
+    .poll(() => noteText(page, journalPath))
+    .toContain("Wrote this in Obsidian");
 
   // The merged line goes in above the operator's blank line, and the
   // caret follows it down, so the next keystroke starts a bullet.
   await expect(field).toHaveValue(
     "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian\n",
   );
-  const at = await field.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
-  const end = await field.evaluate((el) => (el as HTMLTextAreaElement).value.length);
+  const at = await field.evaluate(
+    (el) => (el as HTMLTextAreaElement).selectionStart,
+  );
+  const end = await field.evaluate(
+    (el) => (el as HTMLTextAreaElement).value.length,
+  );
   expect(at).toBe(end);
+});
+
+test("a tap on another block while a line is open keeps Return saving", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await putNote(
+    page,
+    journalPath,
+    "8:05\n- solo\n\n19:52\n- alpha\n- bravo\n- charlie\n\n![[daily.base]]\n",
+  );
+  await returnToTab(page);
+  await expect(page.getByText("bravo", { exact: true })).toBeVisible();
+
+  // Open the three-line block, then the one-line block without closing.
+  // The field stays mounted, so it must count Return against the block
+  // it now shows, not the one it showed before.
+  await page.getByText("bravo", { exact: true }).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toHaveValue("alpha\nbravo\ncharlie");
+  await page.getByText("solo", { exact: true }).click();
+  await expect(field).toHaveValue("solo");
+
+  await field.press("End");
+  await field.pressSequentially(" today");
+  await field.press("Enter");
+  // Return saves the line while the field stays open.
+  await expectNote(page, "- solo today");
+  await leave(page);
+});
+
+test("a pick in the middle of a line keeps the text around it", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const field = await tapPage(page);
+  await field.pressSequentially("ate @oat today");
+  // Move the caret back inside the line, onto the mention, so the list
+  // opens mid-line and the pick writes the link where the query sits.
+  await field.press("Home");
+  for (let step = 0; step < "ate @oat".length; step += 1) {
+    await field.press("ArrowRight");
+  }
+  await expect(
+    page.getByRole("button", { name: "insert reference oatmeal" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "insert reference oatmeal" }).click();
+  await expect(field).toHaveValue("ate [[oatmeal]] today");
+  await field.pressSequentially("!");
+  await leave(page);
+
+  await expectNote(page, "- ate [[oatmeal]]! today #food");
 });
 
 test("emptying a line deletes it and leaves the block's time", async ({
@@ -218,12 +354,14 @@ test("emptying a line deletes it and leaves the block's time", async ({
   const before = (await noteText(page, journalPath)) as string;
 
   await page.getByText("Plan the weekend hike").click();
-  await page.getByLabel("journal line").fill("Went out for dessert with others");
+  await page
+    .getByLabel("journal line")
+    .fill("Went out for dessert with others");
   await leave(page);
 
-  await expect.poll(() => noteText(page, journalPath)).not.toContain(
-    "Plan the weekend hike",
-  );
+  await expect
+    .poll(() => noteText(page, journalPath))
+    .not.toContain("Plan the weekend hike");
   const after = (await noteText(page, journalPath)) as string;
   expect(after).toBe(before.replace("- Plan the weekend hike\n", ""));
 });
@@ -282,6 +420,36 @@ test("a failed write keeps the text and Retry lands it", async ({ page }) => {
     .toBe(1);
 });
 
+test("a retry that landed writes one copy under another line", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await failNextWrite(page, "2026-10-26.md");
+  const field = await tapPage(page);
+  await field.pressSequentially("kept for retry");
+  await field.press("Enter");
+  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+
+  // The write landed after all, and another line now ends the note.
+  const landed = `${(await noteText(page, journalPath)) as string}\n19:52\n- other\n`;
+  await putNote(page, journalPath, landed);
+  await returnToTab(page);
+
+  await page.getByRole("button", { name: "retry the line" }).click();
+  // The press blurs the field, and the close after the retry saves the
+  // rest. The session moved onto the block the line landed in, so that
+  // close writes nothing new.
+  await expect(page.getByLabel("journal line")).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        (await noteText(page, journalPath))?.match(/- kept for retry/g)?.length,
+    )
+    .toBe(1);
+  expect(await noteText(page, journalPath)).toContain("19:52\n- other");
+  await leave(page);
+});
+
 test("a note changed in another app stops the write and keeps the text", async ({
   page,
 }) => {
@@ -302,7 +470,9 @@ test("a note changed in another app stops the write and keeps the text", async (
   // text, so it is not read as a closed session here.
   await page.getByText("October 2026").click();
 
-  await expect(page.getByText(/Your note changed in another app\./)).toBeVisible();
+  await expect(
+    page.getByText(/Your note changed in another app\./),
+  ).toBeVisible();
   // Nothing was written, and the text stays on the page for a retry.
   expect(await noteText(page, journalPath)).toBe(outside);
   await expect(page.getByLabel("journal line")).toHaveValue(
@@ -311,9 +481,9 @@ test("a note changed in another app stops the write and keeps the text", async (
 
   // The page read the note again, so the retry lands on the new version.
   await page.getByRole("button", { name: "retry the line" }).click();
-  await expect.poll(() => noteText(page, journalPath)).toContain(
-    "Plan the weekend hike today",
-  );
+  await expect
+    .poll(() => noteText(page, journalPath))
+    .toContain("Plan the weekend hike today");
   const landed = outside.replace(
     "- Plan the weekend hike\n",
     "- Plan the weekend hike today\n",
@@ -388,11 +558,14 @@ test("a reference link's press area covers its ruled line at 360", async ({
 test.describe("axe", () => {
   test("the journal page and its open line", async ({ page }) => {
     await openJournal(page);
-    await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
+    await expect(
+      page.getByText("Woke up early, before the alarm"),
+    ).toBeVisible();
     const pageScan = await new AxeBuilder({ page }).analyze();
     expect(
       pageScan.violations.filter(
-        (finding) => finding.impact === "serious" || finding.impact === "critical",
+        (finding) =>
+          finding.impact === "serious" || finding.impact === "critical",
       ),
     ).toEqual([]);
 
@@ -401,7 +574,8 @@ test.describe("axe", () => {
     const writeScan = await new AxeBuilder({ page }).analyze();
     expect(
       writeScan.violations.filter(
-        (finding) => finding.impact === "serious" || finding.impact === "critical",
+        (finding) =>
+          finding.impact === "serious" || finding.impact === "critical",
       ),
     ).toEqual([]);
   });

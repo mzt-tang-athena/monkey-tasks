@@ -52,6 +52,7 @@ vi.mock("@/stores/references/use-references", () => ({
         ingredients: ["oats"],
         categories: ["physical"],
         types: ["recipes"],
+        food: true,
       },
     ],
     error: null,

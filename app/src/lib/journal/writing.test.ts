@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { parseDailyNote } from "./format";
+import { parseDailyNote, type JournalEdit } from "./format";
 import {
+  applyEdit,
   blockAt,
   caretAfter,
+  editBetween,
+  editSize,
+  failed,
+  locate,
   settled,
+  landing,
   blockText,
   caretAtLine,
   editOf,
+  hasTypedText,
   lineAt,
   nextTarget,
   openBlock,
   openNew,
   typed,
+  withFoodTag,
 } from "./writing";
 
 const note = "8:05\n- up\n- coffee\n\n12:40\n- ate\n";
@@ -24,7 +32,7 @@ describe("a session", () => {
       target: { kind: "new", time: null },
       text: "",
       base: [],
-      retry: false,
+      attempt: null,
     });
   });
 
@@ -50,6 +58,43 @@ describe("a session", () => {
       { kind: "new", time: "09:12" },
     );
   });
+
+  it("waits for a letter after the bare @ that Add types", () => {
+    const live = openNew();
+    expect(hasTypedText("@")).toBe(false);
+    expect(hasTypedText(" @ ")).toBe(false);
+    expect(hasTypedText("@o")).toBe(true);
+    expect(typed(live, "@", "09:12").target).toEqual({
+      kind: "new",
+      time: null,
+    });
+    expect(typed(live, "@o", "09:12").target).toEqual({
+      kind: "new",
+      time: "09:12",
+    });
+  });
+});
+
+describe("the food tag", () => {
+  const food = (name: string) => name.toLowerCase() === "oatmeal";
+
+  it("tags a line that links a food reference", () => {
+    expect(withFoodTag("[[oatmeal]] with milk", food)).toBe(
+      "[[oatmeal]] with milk #food",
+    );
+    expect(withFoodTag("[[Oatmeal|oats]] and tea", food)).toBe(
+      "[[Oatmeal|oats]] and tea #food",
+    );
+  });
+
+  it("leaves a line with no food link alone", () => {
+    expect(withFoodTag("went for a walk", food)).toBe("went for a walk");
+    expect(withFoodTag("[[Circe]]", food)).toBe("[[Circe]]");
+  });
+
+  it("keeps the tag a line already carries", () => {
+    expect(withFoodTag("[[oatmeal]] #food", food)).toBe("[[oatmeal]] #food");
+  });
 });
 
 describe("editOf", () => {
@@ -58,19 +103,44 @@ describe("editOf", () => {
     expect(editOf(openNew("09:12"), "09:12", [])).toBeNull();
   });
 
+  it("writes nothing for a session holding only Add's @", () => {
+    expect(editOf({ ...openNew(), text: "@" }, "09:12", blocks)).toBeNull();
+  });
+
+  it("adds #food to a line that links a food reference", () => {
+    const isFood = (name: string) => name === "oatmeal";
+    expect(
+      editOf(
+        { ...openNew(), text: "[[oatmeal]] with milk" },
+        "09:12",
+        blocks,
+        isFood,
+      ),
+    ).toEqual({
+      kind: "append",
+      time: "09:12",
+      lines: ["[[oatmeal]] with milk #food"],
+    });
+    expect(
+      editOf(
+        { ...openNew(), text: "[[Circe]]" },
+        "09:12",
+        blocks,
+        isFood,
+      ),
+    ).toEqual({
+      kind: "append",
+      time: "09:12",
+      lines: ["[[Circe]]"],
+    });
+  });
+
   it("appends a new block at the session's time", () => {
     expect(editOf({ ...openNew(), text: "one\n\ntwo" }, "09:12", blocks)).toEqual({
       kind: "append",
       time: "09:12",
       lines: ["one", "", "two"],
-      retry: false,
     });
-  });
-
-  it("carries a retry so the second try cannot double the block", () => {
-    expect(
-      editOf({ ...openNew("09:12"), text: "one", retry: true }, "09:12", blocks),
-    ).toMatchObject({ kind: "append", retry: true });
   });
 
   it("edits a block by place and time", () => {
@@ -118,14 +188,13 @@ describe("the caret", () => {
 describe("nextTarget", () => {
   it("keeps a block that is still where it was", () => {
     const state = openBlock(blocks[1], 1);
-    expect(nextTarget(blocks, state)).toEqual(state.target);
+    expect(nextTarget(blocks, state.target)).toEqual(state.target);
   });
 
-  it("follows a new block to the last one with its time", () => {
+  it("never moves a new line onto a block with its time", () => {
     const after = parseDailyNote(`${note}\n09:12\n- one\n`);
-    expect(nextTarget(after, { ...openNew("09:12"), text: "one" })).toEqual({
-      kind: "block",
-      ordinal: 2,
+    expect(nextTarget(after, { kind: "new", time: "09:12" })).toEqual({
+      kind: "new",
       time: "09:12",
     });
   });
@@ -133,38 +202,109 @@ describe("nextTarget", () => {
   it("waits on a new line when its block was deleted", () => {
     const state = openBlock(blocks[0], 0);
     const after = parseDailyNote("12:40\n- ate\n");
-    expect(nextTarget(after, state)).toEqual({ kind: "new", time: "8:05" });
+    expect(nextTarget(after, state.target)).toEqual({
+      kind: "new",
+      time: "8:05",
+    });
   });
 
   it("follows the time when the block moved", () => {
     const state = openBlock(blocks[1], 1);
     const after = parseDailyNote("9:00\n- other\n\n12:40\n- ate\n");
-    expect(nextTarget(after, state)).toEqual({
+    expect(nextTarget(after, state.target)).toEqual({
       kind: "block",
       ordinal: 1,
       time: "12:40",
     });
   });
 
+  it("finds the block it edits among two in the same minute", () => {
+    const before = parseDailyNote("8:05\n- a\n\n8:05\n- b\n");
+    const state = openBlock(before[1], 1);
+    const after = parseDailyNote("9:00\n- new\n\n8:05\n- a\n\n8:05\n- b\n");
+    expect(nextTarget(after, state.target, state.base)).toEqual({
+      kind: "block",
+      ordinal: 2,
+      time: "8:05",
+    });
+  });
+
   it("keeps a live clock live until the first keystroke", () => {
-    expect(nextTarget(blocks, openNew())).toEqual({ kind: "new", time: null });
+    expect(nextTarget(blocks, openNew().target)).toEqual({
+      kind: "new",
+      time: null,
+    });
   });
 });
 
 describe("settled", () => {
+  const append = (lines: string[]): JournalEdit => ({
+    kind: "append",
+    time: "09:12",
+    lines,
+  });
+  const onFirst = (lines: string[]): JournalEdit => ({
+    kind: "block",
+    ordinal: 0,
+    time: "8:05",
+    lines,
+  });
+
   it("moves a new session onto the block it wrote", () => {
-    const after = parseDailyNote(`${note}\n09:12\n- one\n`);
-    const state = settled({ ...openNew("09:12"), text: "one" }, `${note}\n09:12\n- one\n`);
+    const text = `${note}\n09:12\n- one\n`;
+    const target = landing(
+      { kind: "new", time: "09:12" },
+      append(["one"]),
+      text,
+      blocks.length,
+      true,
+    );
+    const state = settled(
+      { ...openNew("09:12"), text: "one" },
+      target,
+      append(["one"]),
+      text,
+    );
     expect(state.target).toEqual({ kind: "block", ordinal: 2, time: "09:12" });
     expect(state.base).toEqual(["one"]);
-    expect(after[2].entries.map((entry) => entry.text)).toEqual(["one"]);
+  });
+
+  it("keeps the block it was placed on when the note already held it", () => {
+    const text = "09:12\n- one\n\n09:12\n- other\n";
+    const target = landing(
+      { kind: "block", ordinal: 0, time: "09:12" },
+      onFirst(["one"]),
+      text,
+      parseDailyNote("09:12\n- one\n\n09:12\n- other\n").length,
+      false,
+    );
+    expect(target).toEqual({ kind: "block", ordinal: 0, time: "09:12" });
+  });
+
+  it("waits on a new line once its edit took the block's last bullet", () => {
+    const target = landing(
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst([""]),
+      "12:40\n- ate\n",
+      blocks.length,
+      true,
+    );
+    expect(target).toEqual({ kind: "new", time: "8:05" });
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "" },
+      target,
+      onFirst([""]),
+      "12:40\n- ate\n",
+    );
+    expect(state.target).toEqual({ kind: "new", time: "8:05" });
   });
 
   it("makes the block's bullets the base for the next save", () => {
-    const text = "8:05\n- up\n- coffee\n- tea\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee\ntea" },
-      text,
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "coffee", "tea"]),
+      "8:05\n- up\n- coffee\n- tea\n",
     );
     expect(state.base).toEqual(["up", "coffee", "tea"]);
   });
@@ -173,6 +313,8 @@ describe("settled", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "coffee"]),
       outside,
     );
     expect(state.text).toBe("up\ncoffee\nwrote this in Obsidian");
@@ -182,6 +324,8 @@ describe("settled", () => {
   it("keeps the blank line Return made in the middle of a block", () => {
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "", "coffee"]),
       note,
     );
     expect(state.text).toBe("up\n\ncoffee");
@@ -192,11 +336,60 @@ describe("settled", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee\nmore" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "coffee"]),
       outside,
-      ["up", "coffee"],
     );
     expect(state.text).toBe("up\ncoffee\nmore");
     expect(state.base).toEqual(["up", "coffee"]);
+  });
+});
+
+describe("a failed new line", () => {
+  const append: JournalEdit = { kind: "append", time: "09:12", lines: ["kept"] };
+  const typedLine = { ...openNew("09:12", 1), text: "kept" };
+
+  it("waits on the bottom line and keeps what it tried", () => {
+    const state = failed(
+      { ...typedLine, target: { kind: "block", ordinal: 2, time: "09:12" } },
+      { kind: "block", ordinal: 2, time: "09:12" },
+      note,
+      append,
+    );
+    expect(state.target).toEqual({ kind: "new", time: "09:12" });
+    expect(state.attempt).toEqual({ time: "09:12", lines: ["kept"], prior: 0 });
+  });
+
+  it("takes the block it made once the note shows it, under another", () => {
+    const state = failed(
+      typedLine,
+      { kind: "new", time: "09:12" },
+      note,
+      append,
+    );
+    const landed = parseDailyNote(
+      `${note}\n09:12\n- kept\n\n09:12\n- other\n`,
+    );
+    expect(locate(state, landed)).toMatchObject({
+      target: { kind: "block", ordinal: 2, time: "09:12" },
+      base: ["kept"],
+      attempt: null,
+    });
+  });
+
+  it("stays a new line while the note holds only older copies", () => {
+    const older = `${note}\n09:12\n- kept\n`;
+    const state = failed(
+      typedLine,
+      { kind: "new", time: "09:12" },
+      older,
+      append,
+    );
+    expect(state.attempt?.prior).toBe(1);
+    expect(locate(state, parseDailyNote(older))).toEqual(state);
+    expect(
+      locate(state, parseDailyNote(`${older}\n09:12\n- kept\n`)).target,
+    ).toEqual({ kind: "block", ordinal: 3, time: "09:12" });
   });
 });
 
@@ -222,5 +415,57 @@ describe("blockAt", () => {
     expect(blockAt(blocks, { kind: "block", ordinal: 1, time: "12:40" })).toBe(1);
     expect(blockAt(blocks, { kind: "block", ordinal: 1, time: "8:05" })).toBeNull();
     expect(blockAt(blocks, { kind: "new", time: "12:40" })).toBeNull();
+  });
+});
+
+describe("a stale field change", () => {
+  it("reads the one run a change added or removed", () => {
+    expect(editBetween("up", "upx")).toEqual({
+      at: 2,
+      deleted: "",
+      inserted: "x",
+    });
+    expect(editBetween("up", "u")).toEqual({ at: 1, deleted: "p", inserted: "" });
+    expect(editBetween("ate @oat today", "ate [[oatmeal]] today")).toEqual({
+      at: 4,
+      deleted: "@oat",
+      inserted: "[[oatmeal]]",
+    });
+    expect(editSize(editBetween("up", "upx"))).toBe(1);
+    expect(editSize(editBetween("ate @oat today", "ate [[oatmeal]] today"))).toBe(
+      15,
+    );
+  });
+
+  it("puts the run at the caret the app means, not the old one", () => {
+    // The pick moved the caret past the link; the key landed at the old
+    // mention. The app puts it where the caret now sits.
+    expect(
+      applyEdit("ate [[oatmeal]] today", 15, {
+        at: 8,
+        deleted: "",
+        inserted: "!",
+      }),
+    ).toEqual({ text: "ate [[oatmeal]]! today", caret: 16 });
+    expect(applyEdit("up", 2, { at: 1, deleted: "p", inserted: "" })).toEqual({
+      text: "u",
+      caret: 1,
+    });
+    // Select all and delete: the whole run goes, even with the caret at
+    // its start.
+    expect(
+      applyEdit("up\ncoffee", 0, {
+        at: 0,
+        deleted: "up\ncoffee",
+        inserted: "",
+      }),
+    ).toEqual({ text: "", caret: 0 });
+    expect(
+      applyEdit("up\ncoffee", 9, {
+        at: 0,
+        deleted: "up\ncoffee",
+        inserted: "",
+      }),
+    ).toEqual({ text: "", caret: 0 });
   });
 });

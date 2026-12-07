@@ -104,18 +104,6 @@ describe("editNote", () => {
     expect(vault.hooks.read(path)).toBe("12:40\n- ate\n");
   });
 
-  it("does not write a retry whose first try landed", async () => {
-    const landed = "8:00\n- up\n\n09:05\n- one\n- two\n";
-    const vault = createMemoryVault({ [path]: landed });
-    const result = await editNote(vault, MEMORY_ROOT, {
-      day,
-      base: landed,
-      edit: { ...append, retry: true },
-    });
-    expect(result).toEqual({ text: landed, outcome: "unchanged" });
-    expect(vault.hooks.read(path)).toBe(landed);
-  });
-
   it("rewrites one line of the note and no other", async () => {
     const vault = createMemoryVault({ [path]: note });
     await editNote(vault, MEMORY_ROOT, {

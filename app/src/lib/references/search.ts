@@ -51,14 +51,18 @@ function scoreWord(note: ReferenceNote, word: string): number {
   return best;
 }
 
-/** The notes that hold every query word, closest first, then by name. */
+/**
+ * The notes that hold every query word, closest first, then by name. An
+ * empty query lists the whole folder in name order, so a bare `@` on the
+ * journal page shows the references before a letter is typed.
+ */
 export function searchReferences(
   notes: ReferenceNote[],
   query: string,
 ): ReferenceNote[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) {
-    return [];
+    return [...notes].sort((a, b) => a.name.localeCompare(b.name));
   }
   const scored: { note: ReferenceNote; score: number }[] = [];
   for (const note of notes) {
