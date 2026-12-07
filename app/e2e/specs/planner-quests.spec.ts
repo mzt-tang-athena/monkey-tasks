@@ -1,11 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { expectAbove, sectionHeader, press, row } from "../locators";
-import { notePaths, noteText, putNote, returnToTab } from "../vault";
+import { notePaths, noteText, putNote, returnToTab, vaultCheck } from "../vault";
 
 /**
  * Ticket 20261130-planner-quests. A quest is an optional plan with a
@@ -18,31 +14,6 @@ import { notePaths, noteText, putNote, returnToTab } from "../vault";
 const SEED = "default,quests";
 const planner = (query: string) => `/planner?${query}&vault=${SEED}`;
 const today = `/?vault=${SEED}`;
-
-/** The vault-check binary, run on a note the editor just wrote. */
-function vaultCheck(text: string, name: string): void {
-  const root = mkdtempSync(join(tmpdir(), "quests-vault-"));
-  try {
-    execFileSync(
-      "node",
-      [
-        join(
-          process.cwd(),
-          "../contracts/packages/schemas/dist/vault-check-bin.js",
-        ),
-        "--stdin",
-        "--path",
-        `Dock/${name}`,
-        "--vault",
-        root,
-        "--block",
-      ],
-      { input: text, encoding: "utf8" },
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
 
 async function openWeek(page: Page) {
   await page.goto(planner("mode=week"));

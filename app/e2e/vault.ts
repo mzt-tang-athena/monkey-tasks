@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
 /**
@@ -103,4 +107,32 @@ export async function returnToTab(page: Page) {
   await page.evaluate(() => {
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
+}
+
+/**
+ * Run the vault-check binary on a note the app just wrote, as a
+ * blocking check: it throws when the note breaks the contract.
+ */
+export function vaultCheck(text: string, name: string): void {
+  const root = mkdtempSync(join(tmpdir(), "e2e-vault-"));
+  try {
+    execFileSync(
+      "node",
+      [
+        join(
+          process.cwd(),
+          "../contracts/packages/schemas/dist/vault-check-bin.js",
+        ),
+        "--stdin",
+        "--path",
+        `Dock/${name}`,
+        "--vault",
+        root,
+        "--block",
+      ],
+      { input: text, encoding: "utf8" },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }

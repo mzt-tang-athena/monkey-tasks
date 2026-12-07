@@ -65,6 +65,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "both",
     why: "reads the mark's live position mid-swipe, frame by frame",
   },
+  "planner-evergreens.spec.ts": {
+    runsIn: "both",
+    why: "the drop must land under reduce too, and a chip lifts like a row",
+  },
   "planner-quests.spec.ts": {
     runsIn: "both",
     why: "the quest mark and the Kind sheet must land under reduce too",
