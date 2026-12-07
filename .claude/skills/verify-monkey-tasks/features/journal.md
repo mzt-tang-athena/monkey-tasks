@@ -66,8 +66,11 @@ step, and the frames show the keyboard rising and falling.
 
 `journeys/android-journal-reference.sh` runs the same way. Add opens
 the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
-line saves with `#food`. A plain line saves with no tag. The frames show
-the list above the keyboard.
+line saves with `#food`. A plain line saves with no tag. A pick in the
+middle of a line keeps the text after it. A tap on another block while
+a line is open counts Return against the block now showing. Two lines
+typed in one minute keep the order typed. The frames show the list
+above the keyboard.
 
 ## Gotchas
 

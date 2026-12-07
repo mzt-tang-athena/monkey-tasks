@@ -458,6 +458,7 @@ both readings pass.
 - When a journey fails on input, fix the field.
 - A timing change that makes it pass is a bug to find.
 - Twice a lane slowed a journey and hid a real typing bug.
+- The first was #274's fast typing, slowed to 0.4 s per key.
 - The second was the Journal's @ pick on 2026-12-04.
 - Waits for a UI state are fine: `wait`, `gone`, `keyboard up`.
 - A sleep after the keyboard is down waits for the write.

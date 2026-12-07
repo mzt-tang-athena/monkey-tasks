@@ -20,6 +20,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A line written in Obsidian shows and survives the next save.
 - A retry never writes the same line twice.
 - Type @ to find a reference, and pick it to link it.
+- Lines typed in one minute keep the order you typed them.
 - A line that links a food note saves with #food.
 - Add on the Journal opens the reference list.
 - The Journal sheet, the Food chip and the Send button go.

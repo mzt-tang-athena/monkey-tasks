@@ -59,3 +59,14 @@ keystroke's render carries none. The journey types at 0.1 s per key
 with no sleep around the pick. Ten runs in a row read a clean line.
 A `[[Recipes]]` link counts as food, as Obsidian resolves it. A query
 with no match keeps its text and makes no note.
+
+Third fix round, 2026-12-04. A tap moved the field to another block.
+The line count stayed on the block before it. One letter could save as
+Return, and a real Return could wait for the close. A key could also
+land on the old block's text. The field now maps each key onto the
+text and caret it means to show, and counts Return against that. A
+pick works through more than one fast key and in the middle of a line.
+Two lines typed in one minute keep the order typed. A new line appends
+its own block, instead of merging into a same-minute one. The journey
+taps another block while a line is open, and picks mid-line. It types
+at 0.1 s, with no sleep around input. Ten runs in a row passed.
