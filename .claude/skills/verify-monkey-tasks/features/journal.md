@@ -16,6 +16,8 @@ only the lines you touched (ADR `20261127-journal-tap-to-write`).
 - `journal-edit` edits an old line where it sits.
 - `journal-empty` deletes a line, and a block that loses its last bullet.
 - `journal-changed` stops a write when another app changed the note.
+- `journal-reference` opens the `@` list, filters it and links a pick.
+- `journal-food` tags a line that links a food reference with `#food`.
 
 ## How to get to it (user POV)
 
@@ -48,6 +50,10 @@ Preconditions: a fresh page on `/`, then
 - **Changed.** `putNote` the note without `returnToTab`, then save. The
   write stops with `Your note changed in another app.`, and a retry
   merges the session's line into the note as it now reads.
+- **Reference.** Click `add entry`. The field holds `@` and the list
+  shows. Type `oat`, then click `insert reference oatmeal`. The field
+  holds `[[oatmeal]]` and keeps focus. A save tags the line `#food`.
+- **Plain line.** A line with no food link saves with no tag.
 - **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
 
 ## Driving it on Android
@@ -58,6 +64,14 @@ with the real keyboard up. It sends Return, then closes the keyboard. It
 edits an old line and empties it. It reads the daily note after every
 step, and the frames show the keyboard rising and falling.
 
+`journeys/android-journal-reference.sh` runs the same way. Add opens
+the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
+line saves with `#food`. A plain line saves with no tag. A pick in the
+middle of a line keeps the text after it. A tap on another block while
+a line is open counts Return against the block now showing. Two lines
+typed in one minute keep the order typed. The frames show the list
+above the keyboard.
+
 ## Gotchas
 
 - A hardware `ENTER` on the emulator hides the soft keyboard, and the
@@ -66,6 +80,9 @@ step, and the frames show the keyboard rising and falling.
 - The page's field does not expose its text to a UI dump, so
   `android-drive.sh type` cannot read it back. Type paced and prove the
   write with `note`.
-- The field must keep its place in the page's children across a save. A
-  remount hides the keyboard, and the session ends on the first Return.
+- The field keeps one slot in the page across a save and a tap on
+  another line. A remount drops the keyboard and the keys typed before
+  the new input takes focus.
+- A journey never waits for the keyboard between a tap and the typing
+  after it.
 - The web has no soft keyboard. A click outside the field is its close.

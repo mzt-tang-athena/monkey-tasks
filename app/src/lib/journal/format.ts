@@ -80,11 +80,6 @@ export type JournalEdit =
       /** `HH:MM`, zero padded, local time. */
       time: string;
       lines: string[];
-      /**
-       * True when this save repeats one whose answer was lost. Only a
-       * retry skips a block that already ends the note.
-       */
-      retry?: boolean;
     }
   | {
       kind: "block";
@@ -129,7 +124,10 @@ export function timeLine(at: Date): string {
 }
 
 function isFoodToken(token: string): boolean {
-  return token.replace(/^[^#\p{L}\p{N}_]+|[^\p{L}\p{N}_]+$/gu, "").toLowerCase() === "#food";
+  return (
+    token.replace(/^[^#\p{L}\p{N}_]+|[^\p{L}\p{N}_]+$/gu, "").toLowerCase() ===
+    "#food"
+  );
 }
 
 /**
@@ -348,8 +346,7 @@ export function bulletsOf(lines: string[]): string[] {
 
 /** One step from a list of lines to another. */
 type LineOp =
-  | { kind: "keep" | "delete"; at: number }
-  | { kind: "insert"; line: string };
+  { kind: "keep" | "delete"; at: number } | { kind: "insert"; line: string };
 
 /** The steps from `before` to `after`, longest common run kept. */
 function diffLines(before: string[], after: string[]): LineOp[] {
@@ -456,11 +453,7 @@ function mergeInto(
 }
 
 /** The bytes of a block whose last bullet went: its lines and one gap. */
-function removeBlock(
-  text: string,
-  scan: NoteScan,
-  block: BlockScan,
-): string {
+function removeBlock(text: string, scan: NoteScan, block: BlockScan): string {
   const lines = scan.lines;
   let from = lines[block.first].start;
   let to = lines[block.last].next;
@@ -496,20 +489,12 @@ export function planEdit(
     if (lines.length === 0) {
       return { text, outcome: "unchanged" };
     }
-    // A retry whose first try landed finds its block at the end.
-    const last = parseDailyNote(text).at(-1);
-    if (
-      edit.retry === true &&
-      last != null &&
-      last.time === edit.time &&
-      last.entries.length === lines.length &&
-      last.entries.every((entry, index) => entry.text === lines[index])
-    ) {
-      return { text, outcome: "unchanged" };
-    }
     const block = [edit.time, ...lines.map((line) => `- ${line}`)].join("\n");
     const plan = planAppend(text, block);
-    return { text: plan.text, outcome: plan.appended ? "written" : "unchanged" };
+    return {
+      text: plan.text,
+      outcome: plan.appended ? "written" : "unchanged",
+    };
   }
 
   const scan = scanNote(text);
@@ -569,22 +554,14 @@ export function planEdit(
  * content, or before a trailing `![[daily.base]]` and the blank lines
  * in front of it. Every byte before and after the insert is kept, the
  * note keeps its own line ending, and the block sits one blank line
- * below the text above it and at least one above the embed.
- *
- * `retry` is a send whose answer was lost. If the note already ends
- * with the same block, the first try landed, so nothing is written. A
- * first send always writes, so two equal entries in one minute both
- * land.
+ * below the text above it and at least one above the embed. Two equal
+ * entries in one minute both land.
  */
 export function planAppend(
   text: string,
   block: string,
-  { retry = false }: { retry?: boolean } = {},
 ): { text: string; appended: boolean } {
   if (block.trim() === "") {
-    return { text, appended: false };
-  }
-  if (retry && parseDailyNote(text).at(-1)?.raw === block) {
     return { text, appended: false };
   }
 

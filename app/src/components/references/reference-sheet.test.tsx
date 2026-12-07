@@ -27,6 +27,7 @@ const note: ReferenceNote = {
   ingredients: ["oats"],
   categories: ["physical"],
   types: ["recipes"],
+  food: true,
 };
 
 function Sheet({
