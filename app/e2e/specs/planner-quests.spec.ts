@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { expectAbove, sectionHeader, press, row } from "../locators";
-import { noteText, putNote, returnToTab } from "../vault";
+import { notePaths, noteText, putNote, returnToTab } from "../vault";
 
 /**
  * Ticket 20261130-planner-quests. A quest is an optional plan with a
@@ -176,6 +176,38 @@ test.describe("Today", () => {
     // It sits under Optional, below Past and Today, never in Past.
     await expectAbove(optional, skipped);
     await expectAbove(sectionHeader(page, "Past"), optional);
+  });
+
+  test("a tick on a skipped weekly quest records today and makes next week's quest", async ({
+    page,
+  }) => {
+    await page.goto(today);
+    await expect(row(page, "Figure drawing")).toBeVisible();
+    await putNote(
+      page,
+      "Dock/Skipped drawing.md",
+      '---\nkind: "[[quests]]"\ncreated: 2026-10-01\ndue: 2026-10-19T19:00\nrecurrence: FREQ=WEEKLY\n---\n',
+    );
+    await returnToTab(page);
+    await expect(row(page, "Skipped drawing")).toBeVisible();
+
+    await press(page, row(page, "Skipped drawing").getByRole("checkbox"));
+
+    await expect
+      .poll(() => noteText(page, "Dock/Skipped drawing.md"))
+      .toContain("due: 2026-10-26T19:00");
+    const own = (await noteText(page, "Dock/Skipped drawing.md")) ?? "";
+    expect(own).toContain("completed: 2026-10-26T");
+    expect(own).not.toContain("status:");
+
+    await expect
+      .poll(() => notePaths(page, "Dock/"))
+      .toContain("Dock/Skipped drawing 2026-11-02.md");
+    const next =
+      (await noteText(page, "Dock/Skipped drawing 2026-11-02.md")) ?? "";
+    expect(next).toContain('kind: "[[quests]]"');
+    expect(next).toContain("due: 2026-11-02T19:00");
+    expect(next).not.toContain("status:");
   });
 });
 

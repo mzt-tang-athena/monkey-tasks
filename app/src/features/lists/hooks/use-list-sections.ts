@@ -34,7 +34,10 @@ export function useListSections(tab: string, sortMode: SortMode) {
   // The Quests switch hides every quest row. A quest only ever reaches
   // Today's Optional group, so this filter changes no other tab.
   const shown = React.useMemo(
-    () => (showQuests ? tabTasks : tabTasks.filter((task) => !isOptional(task))),
+    () =>
+      showQuests === "on"
+        ? tabTasks
+        : tabTasks.filter((task) => !isOptional(task)),
     [tabTasks, showQuests],
   );
   // Needs repair reports what a list surface can show. A deed shows on
