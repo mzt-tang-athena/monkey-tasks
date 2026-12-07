@@ -70,7 +70,12 @@ export function EvergreenStrip({ copy = false }: { copy?: boolean }) {
             </PlanDrag.Source>
           );
         })}
-        {copy ? null : (
+        {copy ? (
+          <View style={[styles.chip, styles.add]}>
+            <Icon name="plus" size={16} color="inkMuted" />
+            <Text style={styles.text}>New</Text>
+          </View>
+        ) : (
           <Pressable
             style={({ pressed }) => [
               styles.chip,
@@ -79,7 +84,8 @@ export function EvergreenStrip({ copy = false }: { copy?: boolean }) {
             ]}
             onPress={addEvergreen}
             accessibilityRole="button"
-            accessibilityLabel="add evergreen"
+            // The visible word is New, so the name carries it (WCAG 2.5.3).
+            accessibilityLabel="new evergreen"
           >
             <Icon name="plus" size={16} color="inkMuted" />
             <Text style={styles.text}>New</Text>

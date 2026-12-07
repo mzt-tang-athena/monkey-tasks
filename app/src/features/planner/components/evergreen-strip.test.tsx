@@ -40,7 +40,7 @@ describe("EvergreenStrip", () => {
     expect(screen.getByText("Evergreen")).toBeTruthy();
     expect(screen.getByText("Read a novel")).toBeTruthy();
     expect(screen.getByText("Study an artist")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "add evergreen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "new evergreen" })).toBeTruthy();
   });
 
   it("draws nothing while the switch is off", () => {
@@ -52,7 +52,7 @@ describe("EvergreenStrip", () => {
   it("keeps the add chip when there is no evergreen yet", () => {
     mount([]);
 
-    expect(screen.getByRole("button", { name: "add evergreen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "new evergreen" })).toBeTruthy();
   });
 
   it("opens the evergreen that was pressed", () => {
@@ -69,7 +69,7 @@ describe("EvergreenStrip", () => {
     const addEvergreen = vi.fn();
     mount([], { addEvergreen });
 
-    fireEvent.click(screen.getByRole("button", { name: "add evergreen" }));
+    fireEvent.click(screen.getByRole("button", { name: "new evergreen" }));
 
     expect(addEvergreen).toHaveBeenCalledTimes(1);
   });

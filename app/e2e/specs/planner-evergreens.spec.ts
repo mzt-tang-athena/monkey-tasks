@@ -48,7 +48,7 @@ test.describe("the strip", () => {
       await expect(chip(page, "Study an artist")).toBeVisible();
       await expect(chip(page, "Play a Steam game")).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "add evergreen" }),
+        page.getByRole("button", { name: "new evergreen" }),
       ).toBeVisible();
     }
   });
@@ -345,7 +345,7 @@ test.describe("add from the strip", () => {
   test("makes an evergreen that vault-check accepts", async ({ page }) => {
     await openWeek(page);
 
-    await press(page, page.getByRole("button", { name: "add evergreen" }));
+    await press(page, page.getByRole("button", { name: "new evergreen" }));
     const field = page.getByLabel("Evergreen name");
     await expect(field).toBeFocused();
     await field.pressSequentially("Practice piano", { delay: 100 });
@@ -365,7 +365,7 @@ test.describe("add from the strip", () => {
   test("offers no Add until the name has text", async ({ page }) => {
     await openWeek(page);
 
-    await press(page, page.getByRole("button", { name: "add evergreen" }));
+    await press(page, page.getByRole("button", { name: "new evergreen" }));
 
     await expect(
       page.getByRole("button", { name: "Add", exact: true }),
@@ -405,7 +405,7 @@ test.describe("the strip on a 360pt screen", () => {
         chip(page, "Study an artist"),
         chip(page, "Play a Steam game"),
         chip(page, longName),
-        page.getByRole("button", { name: "add evergreen" }),
+        page.getByRole("button", { name: "new evergreen" }),
       ]) {
         await expectInside(page, target);
       }

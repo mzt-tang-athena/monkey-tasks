@@ -30,6 +30,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 - An evergreen is a practice you always want to do.
 - The planner shows them in a strip under the list head.
+- An evergreen stays off Main, the list tabs and Today.
 - A tap on one opens it in the task editor.
 - Drag one onto a day to write a task for that day.
 - The evergreen stays in the strip for the next drop.
@@ -67,7 +68,6 @@ fails a bullet that wraps or runs past 64 characters.
 - The editor opens a deed and keeps its kind on save.
 - Didn't do on a task makes it a dropped deed.
 - It still leaves the lists and shows under Dropped.
-- A quest or series note stays off every list for now.
 
 ## 1.4.1 - 2026-11-28
 
