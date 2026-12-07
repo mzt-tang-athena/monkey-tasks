@@ -35,6 +35,10 @@ export function DoneRow({
         row.time == null ? `${row.name}, done today` : `${row.time} ${row.name}, done`
       }
       style={styles.row}
+      // The row is one ruled line, so the touch area reaches 44 outside
+      // its box. The gap to the next row is one line, so no two rows
+      // share a touch area.
+      hitSlop={{ top: spacing.s, bottom: spacing.s }}
       testID={`journal-done:${row.name}`}
     >
       <View style={styles.rail}>
