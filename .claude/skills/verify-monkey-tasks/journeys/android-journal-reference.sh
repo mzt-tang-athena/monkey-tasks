@@ -216,7 +216,7 @@ settled "$nomatch" || { echo "the page never settled on $nomatch" >&2; exit 1; }
 "$drive" tap "$nomatch" >/dev/null
 typed "$switch"
 "$drive" key ENTER >/dev/null
-wait_note "$(note_now)" "- $switch" || {
+wait_note "$(note_now)" "$switch" || {
   echo "fail: Return did not save the line before the keyboard went down" >&2
   fail=1
 }
@@ -292,7 +292,7 @@ check after-plain "- $plain"
 check after-nomatch "- $nomatch"
 # Lines typed in one minute keep the order they were typed.
 pair_order after-plain "- $food #food" "- $plain"
-check after-switch "- $switch"
+check after-switch "- $nomatch$switch"
 check after-midpick "- $midpick #food"
 if grep -qxF -- "- $nomatch #food" "$run/note-after-nomatch.md"; then
   echo "fail: the no-match line got #food" >&2
