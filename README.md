@@ -171,6 +171,13 @@ date for the release. A full gate receipt must also pass for HEAD. It
 lists merged PRs since the last tag with no changelog line. It stops
 when one changed app code a user can see.
 
+A merged PR with no line can still pass. A later squash commit that
+changes `CHANGELOG.md` can carry the trailer line `Changelog-for: #123`.
+That covers PR 123. One commit may carry one trailer line per PR. The
+commit must come after the PR's merge and after the last tag. A
+trailer on a commit that leaves the changelog alone covers nothing.
+A trailer has to reach main, so check that the squash body keeps it.
+
 Then it:
 
 - tags the gated commit.

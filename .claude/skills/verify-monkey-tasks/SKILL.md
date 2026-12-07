@@ -130,12 +130,15 @@ All in `scripts/`, all run from anywhere in the checkout.
 
 ## Android
 
-The emulator runs a release APK on the `monkey-tasks-verify` AVD (API
-35, x86_64, Pixel 7 at 1080 by 2400). It reads a real vault through the
-system folder grant (SAF), and Reanimated runs on the UI thread. One
-instance runs per console port. The default is 5580. Set
-`ANDROID_VERIFY_PORT` to run a second one. Every Android script sources
-`scripts/android-env.sh` for the SDK paths, so each works with no shell setup.
+The emulator runs a release APK on the `monkey-tasks-verify-<port>`
+AVD (API 35, x86_64, Pixel 7 at 1080 by 2400). It reads a real vault
+through the system folder grant (SAF), and Reanimated runs on the UI
+thread. One instance runs per console port. The default is 5580. Set
+`ANDROID_VERIFY_PORT` to run a second one. Each port boots its own AVD,
+so two lanes run emulators at once. The emulator refuses to run one AVD
+twice. `ANDROID_VERIFY_AVD` names another AVD when a check needs a
+fixed one. Every Android script sources `scripts/android-env.sh` for the
+SDK paths, so each works with no shell setup.
 
 ### Heavy jobs take turns
 
@@ -221,7 +224,8 @@ It stops when the launch fails. It exits non-zero when any check fails.
 It prints `smoke: pass` or `smoke: fail (N failed checks)`, so a release
 stops on it. An emulator another lane started on the port cannot pass for
 this run. It prints one evidence folder, and the keyboard journey writes
-a second one.
+a second one. `scripts/release.sh` pins `ANDROID_VERIFY_AVD=monkey-tasks-verify`
+for this smoke, so a release never shares a lane's per-port AVD.
 
 ### Lanes share the queue
 
@@ -319,14 +323,15 @@ prints that folder.
 The folder grant lives in the AVD's data. It survives a cold boot, a
 reinstall and a reseed, because the folder keeps its path. As a result,
 launch walks the system picker only when the app shows `connect vault
-folder`. That happens on a new AVD, or with `FRESH=1`, which clears the
-app data first. A clear drops the notification permission too, so launch
-grants it back before the app starts. The walk reads the picker's header
+folder`. That happens on a new AVD, so each port's first launch on its
+own AVD walks it once. `FRESH=1` does the same, because it clears the
+app data first. The walk needs no hand step. It reads the picker's header
 (`Files on ...`, `Files in Documents`, `Files in obsidian-vault`), takes
 one step, and waits for the header to change. It ends on `USE THIS
-FOLDER` and `ALLOW`. App settings such as the sort order also persist
-between launches. Use `FRESH=1` when a check needs them at their
-defaults.
+FOLDER` and `ALLOW`. A clear drops the notification permission too, so
+launch grants it back before the app starts. App settings such as the
+sort order also persist between launches. Use `FRESH=1` when a check
+needs them at their defaults.
 
 Timings on this host (4 cores) follow. A cold boot took 99 to 150 s and
 the install 19 to 45 s. They run slower when other work loads the host. The picker
@@ -538,6 +543,9 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 
 - Run one driver per emulator. Two `uiautomator dump` calls at once crash the second one.
 - A cold boot on a busy host makes System UI miss ANR deadlines. Launch hides the dialogs. The log still records each ANR.
+- An emulator that ran for about two hours stopped drawing RGB frames and
+  lost its accessibility service. A cold boot fixed it. A per-port AVD does
+  not change that, so cold boot a long run before a new check.
 - A starved emulator stops drawing (screenshots come back black) and drops taps. The picker walk then fails with `picker-stuck.txt`. Wait for the host to calm down, or stop the other load, and launch again. Once the grant exists, launch no longer needs the picker.
 - Heavy screen capture can spoil a gesture. A `screencap` loop during a swipe left the page unturned. `frames` uses `screenrecord`, and the same swipe turned the page.
 - A swipe that ends off screen reads as a system gesture. Drive clamps the end to the screen.

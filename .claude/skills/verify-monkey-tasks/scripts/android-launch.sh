@@ -11,7 +11,7 @@
 # lives in the AVD's data, so it survives a cold boot and a reinstall.
 # Launch walks the system picker only when the app asks for a folder.
 # Env: ANDROID_VERIFY_PORT (5580), ANDROID_VERIFY_AVD
-# (monkey-tasks-verify), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
+# (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
 # ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
 # clear the app data, then grant the folder and the notification
 # permission again.
@@ -140,6 +140,21 @@ fi
 today=$(adb shell date +%F | tr -d '\r')
 seed="$STATE/android-$EMU_PORT-seed"
 (cd "$APP" && npx --no-install tsx "$SKILL_DIR/scripts/android-seed.ts" "$seed" "$today")
+# A fresh AVD can mount /sdcard a few seconds after boot_completed, and
+# the seed below needs it. A missing mount fails the first launch with
+# "Transport endpoint is not connected".
+mounted=0
+for _ in $(seq 1 30); do
+  if adb shell test -d "$(dirname "$VAULT_DIR")" 2>/dev/null; then
+    mounted=1
+    break
+  fi
+  sleep 1
+done
+if [ "$mounted" != 1 ]; then
+  echo "android-launch: $(dirname "$VAULT_DIR") did not mount in 30 s" >&2
+  exit 1
+fi
 adb shell rm -rf "$VAULT_DIR"
 adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
