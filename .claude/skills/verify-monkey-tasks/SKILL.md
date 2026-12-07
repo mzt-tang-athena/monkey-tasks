@@ -220,13 +220,12 @@ $S/android-release-smoke.sh ~/code/monkey-tasks/archive/release-1.2.0/monkey-tas
 ```
 
 It uses port 5580 unless `ANDROID_VERIFY_PORT` names another instance.
-`scripts/release.sh` pins `ANDROID_VERIFY_AVD=monkey-tasks-verify`, so a
-release never shares a lane's per-port AVD. It stops when the launch
-fails. It exits non-zero when any check fails.
+It stops when the launch fails. It exits non-zero when any check fails.
 It prints `smoke: pass` or `smoke: fail (N failed checks)`, so a release
 stops on it. An emulator another lane started on the port cannot pass for
 this run. It prints one evidence folder, and the keyboard journey writes
-a second one.
+a second one. `scripts/release.sh` pins `ANDROID_VERIFY_AVD=monkey-tasks-verify`
+for this smoke, so a release never shares a lane's per-port AVD.
 
 ### Lanes share the queue
 
