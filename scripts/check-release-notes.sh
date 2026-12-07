@@ -4,6 +4,9 @@
 #
 # The tag defaults to the newest v<version> tag reachable from HEAD. Each
 # PR is its squash commit, so its diff is the PR's change.
+#
+# A later squash commit can supply the notes for an earlier PR. It
+# changes CHANGELOG.md and carries a line `Changelog-for: #<number>`.
 set -euo pipefail
 
 since=""
@@ -14,6 +17,12 @@ usage: scripts/check-release-notes.sh [--since <tag>]
 
   --since   count the PRs merged after this tag. The default is the
             newest v<version> tag reachable from HEAD.
+
+A merged PR passes when its squash commit changes CHANGELOG.md or has
+the line `Changelog: none`. A later commit also covers it, when that
+commit changes CHANGELOG.md and has the line `Changelog-for: #<number>`.
+One commit may carry many such lines. The commit must come after the
+PR's merge and after the tag.
 EOF
 }
 
@@ -57,6 +66,27 @@ prs="$(gh pr list --state merged --limit 200 \
     --json number,title,mergeCommit,url \
     --jq '.[] | [.number, .title, (.mergeCommit.oid // ""), (.url // "")] | @tsv')"
 
+covers="$(
+    git log --format=%H ${since:+"${since}^{commit}..HEAD"} -- CHANGELOG.md |
+        while read -r commit; do
+            git log -1 --format=%B "$commit" |
+                sed -n 's/^Changelog-for: #\([0-9][0-9]*\)$/\1/p' |
+                sed "s/^/$commit /"
+        done
+)"
+
+covered_by() {
+    local number="$1" sha="$2" commit target
+    while read -r commit target; do
+        [ "$target" = "$number" ] || continue
+        [ "$commit" != "$sha" ] || continue
+        if git merge-base --is-ancestor "$sha" "$commit"; then
+            return 0
+        fi
+    done <<< "$covers"
+    return 1
+}
+
 fetched=0
 count=0
 missing=0
@@ -82,6 +112,9 @@ while IFS=$'\t' read -r number title sha url; do
         continue
     fi
     if git log -1 --format=%B "$sha" | grep -Fxq 'Changelog: none'; then
+        continue
+    fi
+    if covered_by "$number" "$sha"; then
         continue
     fi
 

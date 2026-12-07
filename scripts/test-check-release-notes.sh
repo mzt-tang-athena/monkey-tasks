@@ -176,4 +176,100 @@ git -C "$other" checkout -q "$base_branch"
 prs_for 12 "A branch not merged" "$off"
 pass_case "an unmerged PR is skipped" "$other" "0 merged PRs since" --since "$since"
 
+prs_for_many() {
+    local args=("$@") i
+    jq -n '[]' > "$tmp/prs.json"
+    for ((i = 0; i < ${#args[@]}; i += 3)); do
+        jq --argjson number "${args[i]}" --arg title "${args[i + 1]}" \
+            --arg sha "${args[i + 2]}" \
+            '. + [{number: $number, title: $title, mergeCommit: {oid: $sha}, url: ""}]' \
+            "$tmp/prs.json" > "$tmp/prs.next"
+        mv "$tmp/prs.next" "$tmp/prs.json"
+    done
+}
+
+change_visible() {
+    printf 'export const value = %s;\n' "$2" > "$1/app/src/app.ts"
+}
+
+later="$tmp/later"
+new_repo "$later"
+since="$(git -C "$later" rev-parse HEAD)"
+change_visible "$later" 2
+commit_in "$later" "Change the value"
+sha="$(git -C "$later" rev-parse HEAD)"
+prs_for 13 "Change the value" "$sha"
+fail_case "a PR with no later cover" "$later" --since "$since"
+printf -- '- A new value.\n' >> "$later/CHANGELOG.md"
+commit_in "$later" "Write the notes|Changelog-for: #13"
+pass_case "a later commit covers the PR" "$later" "0 without a line" --since "$since"
+
+many="$tmp/many"
+new_repo "$many"
+since="$(git -C "$many" rev-parse HEAD)"
+change_visible "$many" 2
+commit_in "$many" "First change"
+first="$(git -C "$many" rev-parse HEAD)"
+change_visible "$many" 3
+commit_in "$many" "Second change"
+second="$(git -C "$many" rev-parse HEAD)"
+prs_for_many 14 "First change" "$first" 15 "Second change" "$second"
+printf -- '- Two new values.\n' >> "$many/CHANGELOG.md"
+commit_in "$many" "Write the notes|Changelog-for: #14|Changelog-for: #15"
+pass_case "one commit covers two PRs" "$many" "0 without a line" --since "$since"
+
+partial="$tmp/partial"
+new_repo "$partial"
+since="$(git -C "$partial" rev-parse HEAD)"
+change_visible "$partial" 2
+commit_in "$partial" "First change"
+first="$(git -C "$partial" rev-parse HEAD)"
+change_visible "$partial" 3
+commit_in "$partial" "Second change"
+second="$(git -C "$partial" rev-parse HEAD)"
+prs_for_many 16 "First change" "$first" 17 "Second change" "$second"
+printf -- '- A new value.\n' >> "$partial/CHANGELOG.md"
+commit_in "$partial" "Write the notes|Changelog-for: #16"
+fail_case "a trailer covers only the PR it names" "$partial" --since "$since"
+case "$err" in
+    *'#17 has no changelog line'*) ;;
+    *) fail "partial cover: stderr misses #17: $err" ;;
+esac
+case "$err" in
+    *'#16 has no changelog line'*) fail "partial cover: #16 should be covered: $err" ;;
+esac
+
+quiet="$tmp/quiet"
+new_repo "$quiet"
+since="$(git -C "$quiet" rev-parse HEAD)"
+change_visible "$quiet" 2
+commit_in "$quiet" "Change the value"
+sha="$(git -C "$quiet" rev-parse HEAD)"
+prs_for 18 "Change the value" "$sha"
+printf 'Other words.\n' > "$quiet/README.md"
+commit_in "$quiet" "Edit the readme|Changelog-for: #18"
+fail_case "a trailer on a commit that skips the changelog" "$quiet" --since "$since"
+
+early="$tmp/early"
+new_repo "$early"
+since="$(git -C "$early" rev-parse HEAD)"
+printf -- '- A new value.\n' >> "$early/CHANGELOG.md"
+commit_in "$early" "Write the notes early|Changelog-for: #19"
+change_visible "$early" 2
+commit_in "$early" "Change the value"
+sha="$(git -C "$early" rev-parse HEAD)"
+prs_for 19 "Change the value" "$sha"
+fail_case "a trailer before the PR's merge" "$early" --since "$since"
+
+stale="$tmp/stale"
+new_repo "$stale"
+printf -- '- A new value.\n' >> "$stale/CHANGELOG.md"
+commit_in "$stale" "Write the notes early|Changelog-for: #20"
+since="$(git -C "$stale" rev-parse HEAD)"
+change_visible "$stale" 2
+commit_in "$stale" "Change the value"
+sha="$(git -C "$stale" rev-parse HEAD)"
+prs_for 20 "Change the value" "$sha"
+fail_case "a trailer before the since tag" "$stale" --since "$since"
+
 printf 'release notes check: ok (%d cases)\n' "$assertions"
