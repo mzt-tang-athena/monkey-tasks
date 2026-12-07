@@ -120,6 +120,36 @@ describe("the planner's quests", () => {
   });
 });
 
+describe("the Evergreens switch", () => {
+  const KEY = "monkey-tasks.show-evergreens";
+
+  it("shows the strip on a fresh install", () => {
+    expect(loadSettings().showEvergreens).toBe("on");
+  });
+
+  it("keeps the switch off once it turns off, and back on", () => {
+    saveSetting("showEvergreens", "off");
+    expect(loadSettings().showEvergreens).toBe("off");
+    expect(storage.getItem(KEY)).toBe("off");
+
+    saveSetting("showEvergreens", "on");
+    expect(loadSettings().showEvergreens).toBe("on");
+    expect(storage.getItem(KEY)).toBe("on");
+  });
+
+  it("falls back to on for a value it cannot read", () => {
+    storage.setItem(KEY, "maybe");
+
+    expect(loadSettings().showEvergreens).toBe("on");
+  });
+
+  it("leaves the Quests switch alone", () => {
+    saveSetting("showEvergreens", "off");
+
+    expect(loadSettings().showQuests).toBe("on");
+  });
+});
+
 describe("the built-in lists", () => {
   const TODAY_KEY = "monkey-tasks.today-list";
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { TaskEdit } from "@/types/task";
-import { bodyOf, noteLines, noteText, PROPERTIES } from "./model";
+import {
+  bodyOf,
+  kindWords,
+  noteLines,
+  noteText,
+  PROPERTIES,
+  propertiesFor,
+} from "./model";
 
 const today = new Date(2026, 9, 26, 9, 0);
 
@@ -33,6 +40,25 @@ describe("the property registry", () => {
       "reference",
       "note",
     ]);
+  });
+});
+
+describe("an evergreen's properties", () => {
+  it("names the kind Evergreen", () => {
+    expect(kindWords("[[series]]")).toBe("Evergreen");
+    expect(kindWords("[[quests]]")).toBe("Quest");
+  });
+
+  it("holds no due, repeat or alerts", () => {
+    const keys = propertiesFor(draft({ kind: "[[series]]" })).map(
+      (property) => property.key,
+    );
+
+    expect(keys).toEqual(["kind", "status", "reference", "note"]);
+  });
+
+  it("keeps every property for a task", () => {
+    expect(propertiesFor(draft({ kind: "[[tasks]]" }))).toBe(PROPERTIES);
   });
 });
 

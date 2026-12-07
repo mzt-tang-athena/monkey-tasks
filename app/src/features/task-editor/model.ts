@@ -5,13 +5,7 @@ import type { TaskEdit } from "@/types/task";
 import { clockOf, clockWords, dayOf, whenWords } from "./lib/when";
 
 export type PropertyKey =
-  | "kind"
-  | "status"
-  | "due"
-  | "repeat"
-  | "alerts"
-  | "reference"
-  | "note";
+  "kind" | "status" | "due" | "repeat" | "alerts" | "reference" | "note";
 
 /**
  * One property the sheet shows as a tile when it has a value, and as a
@@ -39,6 +33,8 @@ export type Property = {
   clear: (draft: TaskEdit) => Partial<TaskEdit> | null;
   /** A property only a note that already has it can show: no add chip. */
   onlyWhenSet?: boolean;
+  /** The property holds nothing for an evergreen, so the sheet hides it. */
+  datedOnly?: boolean;
   /** Accessible names: the tile, its clear button, the chip. */
   names: { open: string; clear: string; add: string };
   /** A name that carries the value, when the tile's text shows one. */
@@ -59,6 +55,9 @@ export function kindWords(kind: TaskEdit["kind"]): string {
   if (kind === "[[quests]]") {
     return "Quest";
   }
+  if (kind === "[[series]]") {
+    return "Evergreen";
+  }
   return "Task";
 }
 
@@ -69,14 +68,12 @@ export function kindWords(kind: TaskEdit["kind"]): string {
  */
 export function alertWords(draft: TaskEdit, today: Date): string[] {
   const dueDay = dayOf(draft.due)?.getTime();
-  const reminders = [...draft.reminders]
-    .sort()
-    .map((at) => {
-      const clock = clockOf(at);
-      return clock != null && dayOf(at)?.getTime() === dueDay
-        ? clockWords(clock)
-        : whenWords(at, today);
-    });
+  const reminders = [...draft.reminders].sort().map((at) => {
+    const clock = clockOf(at);
+    return clock != null && dayOf(at)?.getTime() === dueDay
+      ? clockWords(clock)
+      : whenWords(at, today);
+  });
   return clockOf(draft.due) == null ? reminders : ["At due", ...reminders];
 }
 
@@ -137,19 +134,26 @@ export const PROPERTIES: readonly Property[] = [
   },
   {
     key: "due",
+    datedOnly: true,
     title: "Due",
     chip: "Due",
     icon: "calendar",
     isSet: (draft) => draft.due != null,
     many: false,
     wide: false,
-    words: (draft, today) => (draft.due == null ? "" : whenWords(draft.due, today)),
+    words: (draft, today) =>
+      draft.due == null ? "" : whenWords(draft.due, today),
     // A quest needs a date, so its due tile has no clear.
     clear: (draft) => (draft.kind === "[[quests]]" ? null : { due: null }),
-    names: { open: "change due date", clear: "clear due date", add: "add due date" },
+    names: {
+      open: "change due date",
+      clear: "clear due date",
+      add: "add due date",
+    },
   },
   {
     key: "repeat",
+    datedOnly: true,
     title: "Repeat",
     chip: "Repeat",
     icon: "repeat",
@@ -165,6 +169,7 @@ export const PROPERTIES: readonly Property[] = [
   },
   {
     key: "alerts",
+    datedOnly: true,
     title: "Alerts",
     chip: "Reminder",
     icon: "bell",
@@ -181,7 +186,11 @@ export const PROPERTIES: readonly Property[] = [
     aside: (draft) => (draft.alertWeight === "harsh" ? "Alarm" : null),
     // A timed due rings by itself. Only the reminders clear.
     clear: (draft) => (draft.reminders.length > 0 ? { reminders: [] } : null),
-    names: { open: "change alerts", clear: "clear reminders", add: "add reminder" },
+    names: {
+      open: "change alerts",
+      clear: "clear reminders",
+      add: "add reminder",
+    },
   },
   {
     key: "reference",
@@ -218,3 +227,10 @@ export const PROPERTIES: readonly Property[] = [
     names: { open: "edit note", clear: "", add: "add note" },
   },
 ];
+
+/** The properties the sheet may show for this draft's kind. */
+export function propertiesFor(draft: TaskEdit): readonly Property[] {
+  return draft.kind === "[[series]]"
+    ? PROPERTIES.filter((property) => property.datedOnly !== true)
+    : PROPERTIES;
+}

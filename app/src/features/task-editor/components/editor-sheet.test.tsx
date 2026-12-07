@@ -40,10 +40,12 @@ function Sheet({
   done,
   onToggle,
   initialPicker,
+  held = draft,
 }: {
   done: boolean;
   onToggle: () => void;
   initialPicker?: "due";
+  held?: TaskEdit;
 }) {
   const progress = useProgress(true, { ms: 220 });
   const nothing = () => {};
@@ -54,7 +56,7 @@ function Sheet({
           open
           progress={progress}
           initialPicker={initialPicker}
-          draft={draft}
+          draft={held}
           done={done}
           today={new Date(2026, 9, 26)}
           lists={["Main"]}
@@ -131,5 +133,29 @@ describe("the editor sheet's first picker", () => {
     render(<Sheet done={false} onToggle={vi.fn()} />);
 
     expect(screen.queryByRole("dialog", { name: "Due" })).toBeNull();
+  });
+});
+
+describe("the editor sheet for an evergreen", () => {
+  const evergreen: TaskEdit = { ...draft, kind: "[[series]]" };
+
+  it("names the kind and offers no date, repeat, alerts or list", () => {
+    render(<Sheet done={false} onToggle={() => {}} held={evergreen} />);
+
+    expect(screen.getByRole("button", { name: /^change kind/ }).textContent).toContain(
+      "Evergreen",
+    );
+    expect(screen.queryByRole("button", { name: "add due date" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "add repeat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "add reminder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^change list/ })).toBeNull();
+  });
+
+  it("keeps all of them for a task", () => {
+    render(<Sheet done={false} onToggle={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "add due date" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "add repeat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^change list/ })).toBeTruthy();
   });
 });

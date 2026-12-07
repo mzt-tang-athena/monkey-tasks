@@ -73,6 +73,7 @@ export default function SettingsScreen() {
   const [todayList, setTodayList] = useSetting("todayList");
   const [boardList, setBoardList] = useSetting("boardList");
   const [showQuests, setShowQuests] = useSetting("showQuests");
+  const [showEvergreens, setShowEvergreens] = useSetting("showEvergreens");
   const vault = useVault();
   // Read when this screen shows again, which is when the operator comes
   // back from granting the access.
@@ -216,6 +217,23 @@ export default function SettingsScreen() {
                   setShowQuests(next ? "on" : "off")
                 }
                 testID="planner-switch:quests"
+              />
+            </View>
+            <Divider />
+            <View style={styles.action}>
+              <View style={styles.rowText}>
+                <Text style={styles.actionLabel}>Evergreens</Text>
+                <Text style={styles.fieldHint}>
+                  Practices you always want to do. Drag one onto a day.
+                </Text>
+              </View>
+              <Switch
+                checked={showEvergreens === "on"}
+                label="Evergreens"
+                onCheckedChange={(next) =>
+                  setShowEvergreens(next ? "on" : "off")
+                }
+                testID="planner-switch:evergreens"
               />
             </View>
           </Section>

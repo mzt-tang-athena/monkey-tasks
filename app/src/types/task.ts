@@ -2,19 +2,41 @@ import type {
   AlertWeight,
   DeedFrontmatter,
   QuestFrontmatter,
+  SeriesFrontmatter,
   TaskFrontmatter,
   TaskStatus,
 } from "@monkey-tasks/schemas";
 
 /**
+ * An evergreen: a series that makes dated tasks. The loose schema types
+ * every key it does not name as `unknown`, so the dated-note fields a
+ * row reader touches are named again here, and read as absent.
+ */
+export type EvergreenData = SeriesFrontmatter &
+  Partial<
+    Pick<
+      TaskFrontmatter,
+      | "completed"
+      | "reminders"
+      | "list"
+      | "alert weight"
+      | "order"
+      | "blocked by"
+    >
+  >;
+
+/**
  * The frontmatter of a work note the app keeps a row for. A task, a
  * deed and a quest share every field but `status`, which only a deed
- * carries. The kind decides which schema read it.
+ * carries; an evergreen has no date at all. The kind decides which
+ * schema read it.
  */
-export type WorkData = TaskFrontmatter | DeedFrontmatter | QuestFrontmatter;
+export type WorkData =
+  TaskFrontmatter | DeedFrontmatter | QuestFrontmatter | EvergreenData;
 
 /** The link form a work note's `kind` holds. */
-export type WorkKindLink = "[[tasks]]" | "[[deeds]]" | "[[quests]]";
+export type WorkKindLink =
+  "[[tasks]]" | "[[deeds]]" | "[[quests]]" | "[[series]]";
 
 /** A frontmatter change the app may write to a work note. */
 export type WorkPatch = Partial<Omit<TaskFrontmatter, "kind" | "status">> & {
@@ -96,7 +118,7 @@ export type ParsedCapture = {
 /** The fields the task editor can change on a note. */
 export type TaskEdit = {
   name: string;
-  /** The kind the editor writes: a task, a deed or a quest. */
+  /** The kind the editor writes: a task, a deed, a quest or an evergreen. */
   kind?: WorkKindLink | null;
   /** A deed's status. A plain task holds null, or leaves it out. */
   status?: TaskStatus | null;

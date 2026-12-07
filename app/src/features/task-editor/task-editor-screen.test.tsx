@@ -104,18 +104,17 @@ describe("TaskEditorScreen", () => {
     expect(screen.getByRole("button", { name: "close note" })).toBeTruthy();
   });
 
-  it("stays read-only for a series note", () => {
+  it("opens an evergreen in the editor sheet like a task", () => {
     state.tasks = [
-      note(deed().text, {
-        kind: "[[series]]",
-        created: "2026-10-20",
-        makes: "[[tasks]]",
-      } as unknown as TaskItem["data"]),
+      note(
+        '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\n---\n',
+        { kind: "[[series]]", created: "2026-10-20", makes: "[[tasks]]" },
+      ),
     ];
-    render(<TaskEditorScreen />);
+    const { opened } = renderWithEditor();
 
-    expect(screen.getByText("Water the beds.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "save task" })).toBeNull();
+    expect(opened).toEqual([NOTE_ID]);
+    expect(state.nav).toEqual(["back"]);
   });
 
   it("opens a task in the editor sheet and steps back to the screen below", () => {

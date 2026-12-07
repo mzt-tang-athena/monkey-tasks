@@ -15,6 +15,7 @@ import type { Mode } from "@/features/planner/model";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { fonts, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { EvergreenStrip } from "./evergreen-strip";
 import { FormToggle } from "./form-toggle";
 import { OptionalGroup } from "./optional-group";
 import { usePlannerList } from "./planner-list-context";
@@ -70,7 +71,7 @@ export const TaskListSection = React.memo(function TaskListSection({
   restoreTop?: number;
 }) {
   const { styles } = useThemedStyles(makeStyles);
-  const { taskForm, toggle, open } = usePlannerList();
+  const { taskForm, toggle, open, evergreens } = usePlannerList();
   const pills = taskForm === "pills" && tasks.length > 0;
   const optionalRows = optional ?? noTasks;
   const list = React.useRef<FlatList<TaskItem>>(null);
@@ -124,6 +125,7 @@ export const TaskListSection = React.memo(function TaskListSection({
             <View style={styles.spacer} />
             <FormToggle />
           </View>
+          {evergreens == null ? null : <EvergreenStrip />}
           {header != null || pills ? (
             <View style={styles.listHeadBody}>
               {header}

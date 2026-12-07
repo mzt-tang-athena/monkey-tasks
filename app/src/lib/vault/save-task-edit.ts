@@ -43,17 +43,30 @@ export async function saveTaskEdit(
   // The draft was built from `expected`, so the property edits apply to
   // that text, not to whatever the store last read.
   let text = expected;
-  text = updateProperty(text, "due", edit.due);
-  text = updateProperty(text, "recurrence", recurrenceToWrite(item, edit));
-  // A quest needs a due date, and only a deed carries a status. The
-  // picker opens the due picker before it writes a quest with none, so
-  // this guard is the last line before a note vault-check would refuse.
+  // A quest needs a due date, an evergreen has none, and only a deed
+  // carries a status. The picker opens the due picker before it writes
+  // a quest with none, so this guard is the last line before a note
+  // vault-check would refuse.
   const current = (item.data?.kind ?? null) as WorkKindLink | null;
   const requested = edit.kind ?? current;
   const target =
     requested === "[[quests]]" && edit.due == null ? current : requested;
+  const evergreen = target === "[[series]]";
+  text = updateProperty(text, "due", evergreen ? null : edit.due);
+  text = updateProperty(
+    text,
+    "recurrence",
+    evergreen ? null : recurrenceToWrite(item, edit),
+  );
   if (target != null && target !== current) {
     text = updateProperty(text, "kind", target);
+  }
+  // An evergreen names what it makes. A note that leaves the kind
+  // takes the line with it, since only a series has one.
+  if (evergreen && current !== "[[series]]") {
+    text = updateProperty(text, "makes", "[[tasks]]");
+  } else if (!evergreen && current === "[[series]]") {
+    text = updateProperty(text, "makes", null);
   }
   // A deed's status moves with `completed`, which is the one done flag:
   // setting Done writes a date, and leaving Done removes it. A task or

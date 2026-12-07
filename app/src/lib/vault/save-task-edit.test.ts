@@ -157,6 +157,71 @@ describe("saveTaskEdit", () => {
     expect(checked.note.values.kind).toBe("[[tasks]]");
   });
 
+  it("turns a repeating dated task into an evergreen that vault-check reads", async () => {
+    const repeating: TaskItem = {
+      ...task(),
+      text: task().text.replace("due: 2026-10-21", "due: 2026-10-21\nrecurrence: FREQ=WEEKLY"),
+    };
+    state.fileText = repeating.text;
+    const result = await saveTaskEdit(
+      safAdapter,
+      repeating,
+      edit({
+        kind: "[[series]]",
+        due: null,
+        recurrence: null,
+        reminders: [],
+        list: null,
+      }),
+    );
+
+    const text = state.writes[0].text;
+    const checked = validateNote("Call.md", text, workFrontmatter);
+    expect(checked.errors).toBeNull();
+    expect(checked.note.values.kind).toBe("[[series]]");
+    expect(checked.note.values.makes).toBe("[[tasks]]");
+    expect(text).not.toContain("due:");
+    expect(text).not.toContain("recurrence:");
+    expect(text).not.toContain("reminders:");
+    expect(text).not.toContain("list:");
+    expect(result.data?.kind).toBe("[[series]]");
+  });
+
+  it("drops a date and a rule from an evergreen even when the draft holds them", async () => {
+    await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ kind: "[[series]]", due: "2026-10-25", recurrence: "FREQ=DAILY" }),
+    );
+
+    const text = state.writes[0].text;
+    expect(text).not.toContain("due:");
+    expect(text).not.toContain("recurrence:");
+  });
+
+  it("turns an evergreen back into a task and drops makes", async () => {
+    const evergreenText =
+      '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\n---\n\nOld body.\n';
+    const item: TaskItem = {
+      ...task(),
+      text: evergreenText,
+      data: { kind: "[[series]]", created: "2026-10-20", makes: "[[tasks]]" },
+    };
+    state.fileText = evergreenText;
+
+    await saveTaskEdit(
+      safAdapter,
+      item,
+      edit({ kind: "[[tasks]]", due: null, list: null, reminders: [] }),
+    );
+
+    const text = state.writes[0].text;
+    const checked = validateNote("Call.md", text, workFrontmatter);
+    expect(checked.errors).toBeNull();
+    expect(checked.note.values.kind).toBe("[[tasks]]");
+    expect(text).not.toContain("makes:");
+  });
+
   it("turns a task into a deed with the backlog status", async () => {
     const result = await saveTaskEdit(
       safAdapter,

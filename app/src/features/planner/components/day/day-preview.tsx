@@ -9,6 +9,7 @@ import { motion } from "@/lib/motion/tokens";
 import { isSameDay } from "@/utils/dates";
 import { spacing } from "@/theme/tokens";
 import { layout } from "../../planner-layout";
+import { EvergreenStrip } from "../evergreen-strip";
 import { FormToggle } from "../form-toggle";
 import { PlannerListProvider, useInertList } from "../planner-list-context";
 import { RowSeparator } from "../row-separator";
@@ -48,7 +49,7 @@ export function DayPreview({
   scroll: { timeline: number; list: number };
 }) {
   const inert = useInertList();
-  const { source, taskForm } = inert;
+  const { source, taskForm, evergreens } = inert;
   const rows = React.useMemo(
     () => dayRows({ tasks, day: date, today, source, taskForm }),
     [tasks, date, today, source, taskForm],
@@ -95,6 +96,7 @@ export function DayPreview({
                       <View style={styles.spacer} />
                       <FormToggle />
                     </View>
+                    {evergreens == null ? null : <EvergreenStrip copy />}
                     {grouped ? (
                       <View style={styles.listHeadBody}>
                         <View style={styles.overdue}>
