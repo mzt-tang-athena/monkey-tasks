@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { completedNotes } from "../data";
 import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
 
@@ -161,7 +161,11 @@ test("done rows in the group sit on adjacent rules, and each opens its own task"
 
 test("a line under a tick leaves one blank rule", async ({ page }) => {
   await openJournal(page);
-  await putNote(page, "Dock/Post the parcel.md", tickedNote("2026-10-26T21:30"));
+  await putNote(
+    page,
+    "Dock/Post the parcel.md",
+    tickedNote("2026-10-26T21:30"),
+  );
   await returnToTab(page);
   const tick = page.getByTestId("journal-done:Post the parcel");
   await expect(tick).toBeVisible();
@@ -175,6 +179,104 @@ test("a line under a tick leaves one blank rule", async ({ page }) => {
   const field = await tapPage(page);
   const open = (await field.boundingBox())!;
   expect(open.y - (last.y + last.height)).toBe(rule);
+});
+
+/** A box's top edge, in px. */
+async function topOf(locator: Locator): Promise<number> {
+  return (await locator.boundingBox())!.y;
+}
+
+/**
+ * Type, press Return twice, and read the open line and the rows around
+ * it after every step. The rule is that nothing above an open line
+ * moves, so each read must equal the first. The keys come at the speed
+ * of a thumb.
+ */
+async function expectHeldThroughReturns(
+  page: Page,
+  field: Locator,
+  rows: Locator[],
+) {
+  // The page follows its end as it grows, which scrolls every row by
+  // the same amount. Positions read from the day's heading are the
+  // layout alone.
+  const heading = page.getByRole("heading", { name: "Monday 26" });
+  const marks = async () => {
+    const origin = await topOf(heading);
+    const tops: number[] = [];
+    for (const locator of [field, ...rows]) {
+      tops.push((await topOf(locator)) - origin);
+    }
+    return tops;
+  };
+  const opened = await marks();
+  await field.pressSequentially("Read", { delay: 100 });
+  expect(await marks()).toEqual(opened);
+  await field.press("Enter");
+  await expectNote(page, "- Read");
+  expect(await marks()).toEqual(opened);
+  await field.pressSequentially("Cook", { delay: 100 });
+  expect(await marks()).toEqual(opened);
+  await field.press("Enter");
+  await expectNote(page, "- Cook");
+  expect(await marks()).toEqual(opened);
+}
+
+test("an open line holds still through its Returns, and the ticks settle after", async ({
+  page,
+}) => {
+  await openJournal(page);
+  const tick = page.getByTestId(`journal-done:${completedNotes.timed}`);
+  const field = await tapPage(page);
+  await expectHeldThroughReturns(page, field, [
+    tick,
+    page.getByText("16:20", { exact: true }),
+    page.getByText("19:52", { exact: true }),
+  ]);
+
+  await leave(page);
+  // The line wrote a 09:00 block at the end of the note. Once no field
+  // is open the tick follows it, as the note's order says.
+  expect(await topOf(tick)).toBeGreaterThan(
+    await topOf(page.getByText("Cook", { exact: true })),
+  );
+});
+
+test("an open line holds still when a tick ends the page", async ({ page }) => {
+  await openJournal(page);
+  await putNote(
+    page,
+    "Dock/Post the parcel.md",
+    tickedNote("2026-10-26T21:30"),
+  );
+  await returnToTab(page);
+  const tick = page.getByTestId("journal-done:Post the parcel");
+  await expect(tick).toBeVisible();
+  const field = await tapPage(page);
+  const rule = 28;
+  const end = (await tick.boundingBox())!;
+  expect(await topOf(field)).toBe(end.y + end.height + rule);
+  await expectHeldThroughReturns(page, field, [
+    tick,
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ]);
+});
+
+test("an open line holds still with no ticks at all", async ({ page }) => {
+  await page.goto("/journal?vault=");
+  await expect(page.getByTestId("journal-screen")).toBeVisible();
+  await putNote(
+    page,
+    journalPath,
+    "8:05\n- Woke up early\n\n12:40\n- Ate oatmeal\n",
+  );
+  await returnToTab(page);
+  await expect(page.getByText("Ate oatmeal")).toBeVisible();
+  const field = await tapPage(page);
+  await expectHeldThroughReturns(page, field, [
+    page.getByText("8:05", { exact: true }),
+    page.getByText("12:40", { exact: true }),
+  ]);
 });
 
 test("a tap on a tick opens the task editor, and an untick removes it", async ({

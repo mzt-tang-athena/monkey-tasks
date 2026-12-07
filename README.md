@@ -529,13 +529,23 @@ The page logs today's ticks. The blocks stay in the note's order. A tick
 with a time sits after the last block at or before that time. A tick
 with a date alone sits in a "Done today" group under the day's title.
 The group's label and rows sit on adjacent rules, as a block's time and
-lines do. A tick that ends the page leaves one blank rule before the
-line to write, as blocks sit apart. The `completed` value places a row, never the note name. A recurring note can carry another
-day in its name. A tap on a row opens the task editor, and an untick
-removes the row. The daily note holds no copy.
+lines do. The `completed` value places a row, never the note name. A
+recurring note can carry another day in its name. A tap on a row opens
+the task editor, and an untick removes the row. The daily note holds no
+copy.
 
-`lib/journal/done.ts` holds the log and the page's timeline as pure
-functions. A tick counts for a task or a quest. A deed ends with a
+A tick or the group never touches the line to write. One blank rule
+sits between them, as blocks sit apart. A line below the log starts a
+new block, and a tick's touch area runs 8 pt past its box.
+
+While a line is open, nothing above it moves. The page keeps the order
+it had when the line opened. A block the session writes stays at the
+end, where its line opened. Its time may fall before a tick. The page
+takes the note's real order once the line closes, because no thumb is
+on a field then.
+
+`lib/journal/done.ts` holds the log, the timeline and the kept order as
+pure functions. A tick counts for a task or a quest. A deed ends with a
 status, so the Board owns it, and a series never carries `completed`.
 One row per name and tick hides a note that a half-done folder move left
 in two places.
@@ -543,9 +553,9 @@ in two places.
 The page reads the task store, not a query of its own. An untick clears
 the row in the same frame. A big vault can land the store after the
 note. The page holds the log still while a line is open, and takes the
-new log when the session ends. Its note read stays its own query. Its writes
-share `VAULT_SCOPE` with the task writes, so the vault takes one write
-at a time. They stay out of the Lists failure banner.
+new log when the session ends. Its note read stays its own query. Its
+writes share `VAULT_SCOPE` with the task writes, so the vault takes one
+write at a time. They stay out of the Lists failure banner.
 
 ### Inbox Notes
 

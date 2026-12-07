@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { TaskItem, WorkData } from "@/types/task";
 import { parseDailyNote } from "./format";
-import { doneLog, splitTimeline, timelineOf } from "./done";
+import {
+  doneLog,
+  keptTimeline,
+  layoutOf,
+  splitTimeline,
+  timelineOf,
+} from "./done";
 
 const DAY = "2026-11-28";
 
@@ -13,11 +19,7 @@ type Fields = {
   status?: "[[done]]" | null;
 };
 
-function task(
-  name: string,
-  fields: Fields = {},
-  folder = "Dock",
-): TaskItem {
+function task(name: string, fields: Fields = {}, folder = "Dock"): TaskItem {
   const uri = `content://vault/${folder}/${name}.md`;
   const data = {
     kind: "[[tasks]]",
@@ -25,7 +27,15 @@ function task(
     "alert weight": "quiet",
     ...fields,
   } as WorkData;
-  return { id: uri, uri, fileName: `${name}.md`, name, text: "", body: "", data };
+  return {
+    id: uri,
+    uri,
+    fileName: `${name}.md`,
+    name,
+    text: "",
+    body: "",
+    data,
+  };
 }
 
 const note = [
@@ -43,9 +53,16 @@ const blocks = parseDailyNote(note);
 
 describe("doneLog", () => {
   it("reads a tick's time from completed", () => {
-    const log = doneLog([task("Water the fern", { completed: "2026-11-28T18:08" })], DAY);
+    const log = doneLog(
+      [task("Water the fern", { completed: "2026-11-28T18:08" })],
+      DAY,
+    );
     expect(log.timed).toEqual([
-      { id: "content://vault/Dock/Water the fern.md", name: "Water the fern", time: "18:08" },
+      {
+        id: "content://vault/Dock/Water the fern.md",
+        name: "Water the fern",
+        time: "18:08",
+      },
     ]);
     expect(log.dateOnly).toEqual([]);
   });
@@ -57,7 +74,10 @@ describe("doneLog", () => {
   });
 
   it("leaves another day's tick off the page", () => {
-    const log = doneLog([task("Fix bike light", { completed: "2026-11-27" })], DAY);
+    const log = doneLog(
+      [task("Fix bike light", { completed: "2026-11-27" })],
+      DAY,
+    );
     expect(log).toEqual({ timed: [], dateOnly: [] });
   });
 
@@ -109,7 +129,11 @@ describe("doneLog", () => {
 
   it("shows one row for a note that a half-done move left twice", () => {
     const dock = task("Water the fern", { completed: "2026-11-28T18:08" });
-    const old = task("Water the fern", { completed: "2026-11-28T18:08" }, "Tasks");
+    const old = task(
+      "Water the fern",
+      { completed: "2026-11-28T18:08" },
+      "Tasks",
+    );
     expect(doneLog([dock, old], DAY).timed).toHaveLength(1);
   });
 
@@ -282,5 +306,69 @@ describe("splitTimeline", () => {
 
   it("keeps every row when the block is gone", () => {
     expect(splitTimeline(items, 9)).toEqual({ above: items, below: [] });
+  });
+});
+
+describe("keptTimeline", () => {
+  const log = doneLog(
+    [
+      task("Water the fern", { completed: "2026-11-28T18:08" }),
+      task("Post the parcel", { completed: "2026-11-28T21:30" }),
+    ],
+    DAY,
+  );
+  const names = (items: ReturnType<typeof keptTimeline>) =>
+    items.map((item) =>
+      item.kind === "block" ? `block ${item.ordinal}` : item.row.name,
+    );
+
+  it("reads as the page did when the line opened", () => {
+    const short = parseDailyNote("9:00\n- One line\n");
+    const layout = layoutOf(timelineOf(short, log.timed));
+    expect(names(keptTimeline(layout, short))).toEqual(
+      names(timelineOf(short, log.timed)),
+    );
+  });
+
+  it("puts a block the session wrote at the end, past every tick", () => {
+    const short = parseDailyNote("9:00\n- One line\n");
+    const layout = layoutOf(timelineOf(short, log.timed));
+    const written = parseDailyNote("9:00\n- One line\n\n10:09\n- Read\n");
+    expect(names(timelineOf(written, log.timed))).toEqual([
+      "block 0",
+      "block 1",
+      "Water the fern",
+      "Post the parcel",
+    ]);
+    expect(names(keptTimeline(layout, written))).toEqual([
+      "block 0",
+      "Water the fern",
+      "Post the parcel",
+      "block 1",
+    ]);
+  });
+
+  it("keeps a block's ordinal and text as the note reads now", () => {
+    const short = parseDailyNote("9:00\n- One line\n");
+    const layout = layoutOf(timelineOf(short, log.timed));
+    const edited = parseDailyNote("9:00\n- One line, longer\n");
+    const first = keptTimeline(layout, edited)[0];
+    expect(first.kind === "block" && first.block.entries[0].text).toBe(
+      "One line, longer",
+    );
+  });
+
+  it("drops a place whose block is gone", () => {
+    const layout = layoutOf(timelineOf(blocks, []));
+    const fewer = parseDailyNote("8:05\n- Woke up early\n");
+    expect(names(keptTimeline(layout, fewer))).toEqual(["block 0"]);
+  });
+
+  it("settles by itself once the layout is dropped", () => {
+    const written = parseDailyNote("9:00\n- One line\n\n10:09\n- Read\n");
+    expect(names(timelineOf(written, log.timed)).slice(-2)).toEqual([
+      "Water the fern",
+      "Post the parcel",
+    ]);
   });
 });

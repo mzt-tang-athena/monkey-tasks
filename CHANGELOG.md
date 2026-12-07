@@ -68,6 +68,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A tap on a tick opens its task. An untick removes it.
 - An open line stays put while the day's ticks load.
 - A new line under a tick leaves one blank rule.
+- An open line never moves while you type and press Return.
 
 ### Deeds
 

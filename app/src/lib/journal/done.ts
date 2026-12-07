@@ -133,6 +133,61 @@ export function timelineOf(
 }
 
 /**
+ * The page's order as it stood when a line opened. A line that is open
+ * never has the rows above it move, so the page keeps this order for
+ * the whole session and settles into the real one when it closes.
+ */
+export type Layout = {
+  /** How many blocks the note held when the session opened. */
+  blocks: number;
+  items: LayoutItem[];
+};
+
+type LayoutItem =
+  { kind: "block"; ordinal: number } | { kind: "done"; row: DoneTask };
+
+/** The order on screen now, kept for a session. */
+export function layoutOf(timeline: TimelineItem[]): Layout {
+  const items = timeline.map((item): LayoutItem =>
+    item.kind === "block"
+      ? { kind: "block", ordinal: item.ordinal }
+      : { kind: "done", row: item.row },
+  );
+  return {
+    blocks: items.filter((item) => item.kind === "block").length,
+    items,
+  };
+}
+
+/**
+ * The kept order, with the note's blocks as they read now. A block the
+ * session wrote joins at the end, where its line opened, whatever time
+ * it carries. A block that is gone leaves its place.
+ */
+export function keptTimeline(
+  layout: Layout,
+  blocks: JournalBlock[],
+): TimelineItem[] {
+  const kept = layout.items.flatMap((item): TimelineItem[] => {
+    if (item.kind === "done") {
+      return [item];
+    }
+    const block = blocks[item.ordinal];
+    return block == null
+      ? []
+      : [{ kind: "block", ordinal: item.ordinal, block }];
+  });
+  const written = blocks
+    .slice(layout.blocks)
+    .map((block, index): TimelineItem => ({
+      kind: "block",
+      ordinal: layout.blocks + index,
+      block,
+    }));
+  return [...kept, ...written];
+}
+
+/**
  * The timeline split around the field that edits block `ordinal`: the
  * rows above it and the rows below it. Everything the page holds stays
  * in exactly one slot, so a tap on another line never reorders it.

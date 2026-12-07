@@ -229,3 +229,26 @@ A line written under the page starts a new block, whatever sits above
 it. When a tick ends the page, the line sits one blank rule below it,
 as blocks sit apart. Without that rule the new line read as part of the
 tick. A day with only "Done today" gets the same rule.
+
+## Amendment, 2026-12-07: while a line is open, nothing above it moves
+
+The first Return of a new line lands a block at the end of the note.
+Placed by the note's order, that block can fall before the ticks above
+the line. The line then jumped up past them under the thumb. The blank
+rule under a tick that ended the page also went. The page no longer
+ended on a tick.
+
+The rule is now stronger. While a line is open, nothing above it moves.
+The page keeps the order it had when the line opened. A block the
+session writes joins at the end, where its line opened, whatever time
+it carries. The page takes the note's real order once the line closes.
+Rows may move then, because no thumb is on a field.
+
+A tick or the "Done today" group never touches the line. A blank rule
+sits between them, on both sides, for a new line and for an old block.
+That also keeps a tick's 8 pt reach off the line beside it.
+
+One alternative was to hold only the gap. It fixes one case and leaves
+the line jumping past the ticks. The other was to place the new block by
+its time while the line is open. That is the jump itself. The pick costs
+a page that shows the note's order a moment late.

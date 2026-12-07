@@ -1,8 +1,18 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
-import type { DoneLog, DoneTask, TimelineItem } from "@/lib/journal/done";
-import { splitTimeline, timelineOf } from "@/lib/journal/done";
+import type {
+  DoneLog,
+  DoneTask,
+  Layout,
+  TimelineItem,
+} from "@/lib/journal/done";
+import {
+  keptTimeline,
+  layoutOf,
+  splitTimeline,
+  timelineOf,
+} from "@/lib/journal/done";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
 import { blockAt } from "@/lib/journal/writing";
@@ -73,26 +83,46 @@ export function JournalPaper({
   const [height, setHeight] = React.useState(0);
   const editing = editor == null ? null : blockAt(page.blocks, editor.target);
 
-  const log = useHeldWhile(done, editor != null);
-  const timeline = React.useMemo(
+  const open = editor != null;
+  const log = useHeldWhile(done, open);
+  const live = React.useMemo(
     () => timelineOf(page.blocks, log.timed),
     [page.blocks, log.timed],
+  );
+  // A line that is open never has a row above it move. The order the
+  // page had when the line opened holds until it closes, so a save that
+  // lands a block cannot send the line past a tick. The page settles
+  // into the real order once no thumb is on a field.
+  const [layout, setLayout] = React.useState<Layout | null>(null);
+  if (open && layout == null) {
+    setLayout(layoutOf(live));
+  } else if (!open && layout != null) {
+    setLayout(null);
+  }
+  const timeline = React.useMemo(
+    () => (layout == null ? live : keptTimeline(layout, page.blocks)),
+    [layout, live, page.blocks],
   );
   const { above, below } = React.useMemo(
     () => splitTimeline(timeline, editing),
     [timeline, editing],
   );
 
-  // A line below the log starts a new block, so a tick that ends the
-  // page gets the one blank rule that sits between blocks. Without it
-  // the new line reads as part of the tick.
+  // A tick or the group never touches a field. A line below the log
+  // starts a new block, and a tick's reach runs 8 pt past its box, so
+  // the one blank rule that sits between blocks keeps the two apart.
+  const logAbove =
+    above.length > 0
+      ? above[above.length - 1].kind === "done"
+      : log.dateOnly.length > 0;
+  const logBelow = below.length > 0 && below[0].kind === "done";
   const endsOnTick =
     timeline.length > 0
       ? timeline[timeline.length - 1].kind === "done"
       : log.dateOnly.length > 0;
-  const gapBelowLog = endsOnTick ? <View style={styles.blankRule} /> : null;
+  const gap = <View style={styles.blankRule} testID="journal-gap" />;
 
-  const field = (time: string, live: boolean) => (
+  const field = (time: string, ticking: boolean) => (
     <View
       key="editor"
       onLayout={(event) => onEditorLayout?.(event.nativeEvent.layout.y)}
@@ -100,7 +130,7 @@ export function JournalPaper({
       <BlockEditor
         text={editor?.text ?? ""}
         time={time}
-        live={live}
+        live={ticking}
         caret={caret}
         session={session}
         label="journal line"
@@ -149,12 +179,12 @@ export function JournalPaper({
         )}
         {above.map(row)}
       </View>
-      {editing == null ? gapBelowLog : null}
+      {(open ? logAbove : endsOnTick) ? gap : null}
       {editor == null
         ? null
         : field(editor.target.time ?? clock, editor.target.time == null)}
+      {open && logBelow ? gap : null}
       <View style={styles.slot}>{below.map(row)}</View>
-      {editing == null ? null : gapBelowLog}
       <Pressable
         style={styles.blank}
         onPress={onStart}
