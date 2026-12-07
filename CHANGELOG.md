@@ -24,6 +24,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A quest needs a date, so the Kind chip opens the Due picker.
 - Ticking a repeating quest records today and makes next week's.
 - The next quest note keeps its kind.
+- A repeat quest keeps only the reminders you set.
 
 ### Notes
 
