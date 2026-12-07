@@ -102,8 +102,11 @@ adb shell wm density reset >/dev/null
 "$drive" tap Day >/dev/null
 "$drive" wait "~resize timeline" 20 >/dev/null
 "$drive" tap "$today_label" >/dev/null
-# The Optional group is the list's footer, under the owed rows.
-"$drive" scroll-to "optional-group" down >/dev/null
+# The Optional group is the list's footer, under the owed rows. It can
+# sit past the last scrollable stop, so one swipe reveals it and no
+# scroll-to loop is needed.
+"$drive" has "optional-group" ||
+  adb shell input swipe 540 1700 540 1100 400 >/dev/null
 "$drive" wait "optional-group" 20 >/dev/null
 "$drive" has "task-row:Figure drawing" || fail "the day shows no quest"
 "$drive" frames day-optional 1.2 peek >/dev/null
@@ -235,7 +238,8 @@ printf -- '---\nkind: "[[quests]]"\ncreated: %s\ndue: %s\nrecurrence: FREQ=WEEKL
 adb push "$run/weekly-quest.md" "$quests/Weekly quest.md" >/dev/null
 "$drive" restart >/dev/null
 open_today
-"$drive" scroll-to "task-row:Weekly quest" down >/dev/null
+"$drive" has "task-row:Weekly quest" ||
+  adb shell input swipe 540 1700 540 1100 400 >/dev/null
 "$drive" wait "task-row:Weekly quest" 20 >/dev/null
 "$drive" tap "Weekly quest" >/dev/null
 sleep 3
