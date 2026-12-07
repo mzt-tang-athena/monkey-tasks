@@ -98,6 +98,9 @@ describe("TaskListSection", () => {
     const group = screen.getByTestId("optional-group");
     expect(group.querySelector('[role="checkbox"]')).toBeNull();
     expect(screen.getByTestId("pill:Open studio")).toBeTruthy();
+    const chip = getComputedStyle(screen.getByTestId("pill-chip:Open studio"));
+    expect(chip.borderStyle).toBe("dashed");
+    expect(chip.backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 
   it("keeps the Optional group as rows in the list form", () => {

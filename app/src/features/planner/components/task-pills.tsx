@@ -9,7 +9,13 @@ import { fonts, radii, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 
 /** Round-1 tray pills, back as draggable chips: drag-first, no tick. */
-export function TaskPills({ tasks, copy = false }: { tasks: TaskItem[]; copy?: boolean }) {
+export function TaskPills({
+  tasks,
+  copy = false,
+}: {
+  tasks: TaskItem[];
+  copy?: boolean;
+}) {
   const { styles } = useThemedStyles(makeStyles);
   if (tasks.length === 0) {
     return null;
@@ -32,16 +38,25 @@ export function TaskPills({ tasks, copy = false }: { tasks: TaskItem[]; copy?: b
             </Text>
           </>
         );
-        const chip = (
-          <View style={[styles.chip, isOptional(task) && styles.chipOptional]}>
+        const optional = isOptional(task);
+        const chip = (testID?: string) => (
+          <View
+            testID={testID}
+            style={[styles.chip, optional && styles.chipOptional]}
+          >
             {face}
           </View>
         );
         return copy ? (
-          <React.Fragment key={task.id}>{chip}</React.Fragment>
+          <React.Fragment key={task.id}>{chip()}</React.Fragment>
         ) : (
-          <PlanDrag.Source key={task.id} payload={task} hold="pill" testID={`pill:${task.name}`}>
-            <Landing id={task.id}>{chip}</Landing>
+          <PlanDrag.Source
+            key={task.id}
+            payload={task}
+            hold="pill"
+            testID={`pill:${task.name}`}
+          >
+            <Landing id={task.id}>{chip(`pill-chip:${task.name}`)}</Landing>
           </PlanDrag.Source>
         );
       })}

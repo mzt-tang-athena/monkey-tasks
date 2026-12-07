@@ -26,7 +26,10 @@ function vaultCheck(text: string, name: string): void {
     execFileSync(
       "node",
       [
-        join(process.cwd(), "../contracts/packages/schemas/dist/vault-check-bin.js"),
+        join(
+          process.cwd(),
+          "../contracts/packages/schemas/dist/vault-check-bin.js",
+        ),
         "--stdin",
         "--path",
         `Dock/${name}`,
@@ -75,7 +78,9 @@ test.describe("the week", () => {
     // A quest chip draws an outline, never a fill.
     const questChip = page.getByTestId("week-task:Climbing social");
     await expect(questChip).toBeVisible();
-    await expect(page.getByTestId("week-quest-mark:Climbing social")).toBeVisible();
+    await expect(
+      page.getByTestId("week-quest-mark:Climbing social"),
+    ).toBeVisible();
     await expect
       .poll(() =>
         questChip.evaluate((element) => {
@@ -126,12 +131,12 @@ test.describe("the Optional group in the chips form", () => {
 
     const group = page.getByTestId("optional-group");
     await expect(group).toBeVisible();
-    const pill = group.getByTestId("pill:Figure drawing");
-    await expect(pill).toBeVisible();
+    const chip = group.getByTestId("pill-chip:Figure drawing");
+    await expect(chip).toBeVisible();
     await expect(group.getByRole("checkbox")).toHaveCount(0);
     await expect
       .poll(() =>
-        pill.locator("> div").first().evaluate((element) => {
+        chip.evaluate((element) => {
           const style = getComputedStyle(element);
           return {
             borderStyle: style.borderStyle,
@@ -184,9 +189,7 @@ test.describe("the month", () => {
     await expect(row(page, "Order printer paper")).toBeVisible();
     await expect(page.getByTestId("optional-group")).toBeVisible();
     await expect(row(page, "Pottery drop-in")).toBeVisible();
-    await expect(
-      sectionHeader(page, "Optional"),
-    ).toBeVisible();
+    await expect(sectionHeader(page, "Optional")).toBeVisible();
   });
 });
 
@@ -250,7 +253,9 @@ test.describe("Today", () => {
 });
 
 test.describe("the Quests switch", () => {
-  test("hides every quest mark, and stays off over a reload", async ({ page }) => {
+  test("hides every quest mark, and stays off over a reload", async ({
+    page,
+  }) => {
     await page.goto(today);
     await expect(row(page, "Figure drawing")).toBeVisible();
 
@@ -269,7 +274,9 @@ test.describe("the Quests switch", () => {
 
     await page.goto(planner("mode=week"));
     await expect(page.getByTestId("week-view:spread")).toBeVisible();
-    await expect(page.getByTestId("week-quest-mark:Climbing social")).toHaveCount(0);
+    await expect(
+      page.getByTestId("week-quest-mark:Climbing social"),
+    ).toHaveCount(0);
     await expect(page.getByTestId("week-quest-ring:2026-10-26")).toHaveCount(0);
 
     await page.goto(planner("mode=month"));
@@ -345,9 +352,13 @@ test.describe("the Kind chip", () => {
 test.describe("the week and month on a 360pt screen", () => {
   test.use({ viewport: { width: 360, height: 640 } });
 
-  test("keeps the week boxes and the month marks on screen", async ({ page }) => {
+  test("keeps the week boxes and the month marks on screen", async ({
+    page,
+  }) => {
     await openWeek(page);
-    const saturday = await page.getByTestId("week-day:2026-10-31").boundingBox();
+    const saturday = await page
+      .getByTestId("week-day:2026-10-31")
+      .boundingBox();
     expect(saturday).not.toBeNull();
     expect(saturday!.x).toBeGreaterThanOrEqual(0);
     expect(saturday!.x + saturday!.width).toBeLessThanOrEqual(360);
@@ -355,10 +366,7 @@ test.describe("the week and month on a 360pt screen", () => {
 
     await page.goto(planner("mode=month"));
     await expect(page.getByTestId("month-title")).toBeVisible();
-    const ring = await page
-      .getByTestId("month-ring")
-      .first()
-      .boundingBox();
+    const ring = await page.getByTestId("month-ring").first().boundingBox();
     expect(ring).not.toBeNull();
     expect(ring!.x).toBeGreaterThanOrEqual(0);
     expect(ring!.x + ring!.width).toBeLessThanOrEqual(360);
