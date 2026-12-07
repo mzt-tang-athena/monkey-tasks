@@ -140,6 +140,13 @@ fi
 today=$(adb shell date +%F | tr -d '\r')
 seed="$STATE/android-$EMU_PORT-seed"
 (cd "$APP" && npx --no-install tsx "$SKILL_DIR/scripts/android-seed.ts" "$seed" "$today")
+# A fresh AVD can mount /sdcard a few seconds after boot_completed, and
+# the seed below needs it. A missing mount fails the first launch with
+# "Transport endpoint is not connected".
+for _ in $(seq 1 30); do
+  adb shell test -d "$(dirname "$VAULT_DIR")" 2>/dev/null && break
+  sleep 1
+done
 adb shell rm -rf "$VAULT_DIR"
 adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
