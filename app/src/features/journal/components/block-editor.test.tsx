@@ -83,9 +83,7 @@ describe("BlockEditor", () => {
   });
 
   it("keeps the caret where it was when no blank line moved", () => {
-    const { rerender } = render(
-      <BlockEditor {...props} text={"up\ncoffee"} />,
-    );
+    const { rerender } = render(<BlockEditor {...props} text={"up\ncoffee"} />);
     rerender(<BlockEditor {...props} text={"up\ncoffee\nwrote this"} />);
     expect(lastPlaced()).toEqual({ start: 9, end: 9 });
   });
@@ -97,7 +95,12 @@ describe("BlockEditor", () => {
     );
     // A tap moves the mounted field to a three-line block.
     rerender(
-      <BlockEditor {...props} text={"a\nb\nc"} session={1} onReturn={onReturn} />,
+      <BlockEditor
+        {...props}
+        text={"a\nb\nc"}
+        session={1}
+        onReturn={onReturn}
+      />,
     );
     // One letter makes no new line in the block that is showing, so it
     // must not read as Return against the block that was showing before.
@@ -206,7 +209,9 @@ describe("BlockEditor", () => {
         onChangeText={() => {}}
       />,
     );
-    expect(screen.getByRole("button", { name: "insert reference oatmeal" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    ).toBeTruthy();
     expect(
       screen.queryByRole("button", {
         name: "insert reference chinese-steamed-eggs",
@@ -222,7 +227,9 @@ describe("BlockEditor", () => {
         onChangeText={() => {}}
       />,
     );
-    expect(screen.queryByRole("button", { name: /^insert reference/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^insert reference/ }),
+    ).toBeNull();
   });
 
   it("leaves the caret to the input while the operator types", () => {
@@ -235,7 +242,9 @@ describe("BlockEditor", () => {
       target: { value: "upc" },
     });
     expect(onChangeText).toHaveBeenCalledWith("upc");
-    rerender(<BlockEditor {...props} text={"upc"} onChangeText={onChangeText} />);
+    rerender(
+      <BlockEditor {...props} text={"upc"} onChangeText={onChangeText} />,
+    );
 
     // No selection is pushed on the keystroke's render.
     expect(spy.selections.at(-1)).toBeUndefined();
@@ -426,7 +435,9 @@ describe("BlockEditor", () => {
     spy.selections.length = 0;
     // The page's renders arrive in order, and the first echo lands after
     // the second key. It is the field's own text, not another app's.
-    rerender(<BlockEditor {...props} text={"upc"} onChangeText={onChangeText} />);
+    rerender(
+      <BlockEditor {...props} text={"upc"} onChangeText={onChangeText} />,
+    );
     rerender(
       <BlockEditor {...props} text={"upcd"} onChangeText={onChangeText} />,
     );
@@ -436,7 +447,11 @@ describe("BlockEditor", () => {
   it("types where a tap put the caret after a save replaced the text", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
-      <BlockEditor {...props} text={"up\ncoffee"} onChangeText={onChangeText} />,
+      <BlockEditor
+        {...props}
+        text={"up\ncoffee"}
+        onChangeText={onChangeText}
+      />,
     );
     // A save shows a line another app wrote. The caret stays after
     // coffee, where the input already has it, so no report comes back.

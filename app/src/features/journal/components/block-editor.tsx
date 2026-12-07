@@ -99,29 +99,31 @@ export function BlockEditor({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlaced(null);
   }, [placed]);
-  // The caret the native input last reported, as a ref for the saves
-  // that need it and in state for the `@` list, which opens and filters
-  // on where the caret sits.
+  // The field and the native input hold two copies of one text. The
+  // app's copy is `typed`; the input's last report is `native`. They
+  // part when the app writes the input itself: a session opens, a pick
+  // lands or a save shows another app's line. Until the input takes that
+  // text, `ahead` holds the caret the app put there, and a key the input
+  // reports against its older text goes to that caret. A key on the
+  // app's own text is the input's to place, wherever the operator put
+  // the caret, so it brings the two back together.
   const at = React.useRef(caret ?? text.length);
   const [caretNow, setCaretNow] = React.useState(caret ?? text.length);
-  // The text the app means to show. A key's change can land before the
-  // page renders the previous one, so this ref carries the newest text.
   const typed = React.useRef(text);
-  // The text the native field last reported, and the caret the app means
-  // to put it at. A tap on another block or a pick writes both, and the
-  // native field can report its next key against the older pair.
   const native = React.useRef(text);
-  const intended = React.useRef(caret ?? text.length);
-  // A caret the app placed that the native field has not confirmed yet.
-  // Until it does, the app's caret is the one it meant, not the older
-  // one a key may still be moving.
-  const pending = React.useRef<number | null>(null);
+  const ahead = React.useRef<number | null>(null);
   // The texts this field sent up that the page has not echoed yet. A
   // keystroke's echo can land after the next key's change, so the newest
   // sent text alone would read that older echo as another app's write.
   const sent = React.useRef<string[]>([]);
   // The text the page last showed the field.
   const seen = React.useRef(text);
+  const place = (next: number) => {
+    ahead.current = next;
+    at.current = next;
+    setCaretNow(next);
+    setPlaced(next);
+  };
   // A save can replace the field's text, as when a merge shows a line
   // another app wrote. The caret then follows the operator's own line.
   // A keystroke's own echo is not a replacement: the native input
@@ -143,12 +145,7 @@ export function BlockEditor({
     // outran can no longer echo, so drop them.
     typed.current = text;
     sent.current = [];
-    const next = caretAfter(before, text, pending.current ?? at.current);
-    intended.current = next;
-    pending.current = next;
-    setPlaced(next);
-    at.current = next;
-    setCaretNow(next);
+    place(caretAfter(before, text, ahead.current ?? at.current));
   }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
   // the effect below acts only when the session changes. The mount's
@@ -164,12 +161,7 @@ export function BlockEditor({
       return;
     }
     opened.current = session;
-    const next = caret ?? text.length;
-    at.current = next;
-    intended.current = next;
-    pending.current = next;
-    setCaretNow(next);
-    setPlaced(next);
+    place(caret ?? text.length);
     input.current?.focus();
   }, [session, caret, text]);
 
@@ -200,35 +192,30 @@ export function BlockEditor({
       : searchReferences(references, mention.query).slice(0, SUGGESTIONS);
 
   const change = (raw: string) => {
-    // The text the app means to show. The page's newest text wins when
-    // the field has not seen it yet; otherwise the ref carries the keys
-    // that landed since the last render.
+    // The page's newest text wins when the field has not seen it yet;
+    // otherwise the ref carries the keys that landed since the last render.
     const before = text !== seen.current ? text : typed.current;
-    // The native field can be behind the app on the text or the caret.
-    // Take the smaller of the two edits as the operator's key, then put
-    // it where the app means it to go.
     const fromNative = editBetween(native.current, raw);
-    const fromTyped = editBetween(before, raw);
-    const edit =
-      editSize(fromNative) < editSize(fromTyped) ? fromNative : fromTyped;
-    const caret = pending.current ?? intended.current;
-    const applied = applyEdit(before, caret, edit);
-    const next = applied.text;
+    const fromShown = editBetween(before, raw);
     native.current = raw;
+    let next = raw;
+    if (editSize(fromNative) < editSize(fromShown)) {
+      const applied = applyEdit(
+        before,
+        ahead.current ?? at.current,
+        fromNative,
+      );
+      next = applied.text;
+      if (next !== raw) {
+        place(applied.caret);
+      } else {
+        ahead.current = null;
+      }
+    } else {
+      ahead.current = null;
+      at.current = fromShown.at + fromShown.inserted.length;
+    }
     typed.current = next;
-    intended.current = applied.caret;
-    if (pending.current != null) {
-      // The app still owns the caret from a replacement, so the key
-      // moves the app's caret with it.
-      pending.current = applied.caret;
-    }
-    if (next !== raw) {
-      // The field was behind, so the app owns the caret for this key.
-      pending.current = applied.caret;
-      at.current = applied.caret;
-      setCaretNow(applied.caret);
-      setPlaced(applied.caret);
-    }
     sent.current.push(next);
     if (sent.current.length > 8) {
       sent.current.shift();
@@ -246,11 +233,7 @@ export function BlockEditor({
     const next = insertMention(text, mention, name);
     typed.current = next.text;
     sent.current.push(next.text);
-    at.current = next.caret;
-    intended.current = next.caret;
-    pending.current = next.caret;
-    setCaretNow(next.caret);
-    setPlaced(next.caret);
+    place(next.caret);
     onChangeText(next.text);
     input.current?.focus();
   };
@@ -275,17 +258,9 @@ export function BlockEditor({
           onSelectionChange={(event) => {
             at.current = event.nativeEvent.selection.start;
             setCaretNow(at.current);
-            // A caret the app placed is the one it means until the
-            // native field confirms it. An older report from a key in
-            // flight must not move the app's own caret.
-            if (pending.current != null) {
-              if (at.current === pending.current) {
-                pending.current = null;
-              }
-            } else {
-              intended.current = at.current;
+            if (at.current === ahead.current) {
+              ahead.current = null;
             }
-            // The native applied the place, so it owns the caret again.
             setPlaced((current) => (current == null ? current : null));
           }}
           onFocus={onFocus}
