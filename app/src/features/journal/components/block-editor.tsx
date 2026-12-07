@@ -118,8 +118,11 @@ export function BlockEditor({
   const sent = React.useRef<string[]>([]);
   // The text the page last showed the field.
   const seen = React.useRef(text);
+  // The app's own caret, put on the field. When the field already holds
+  // that caret there is nothing to assert, so a later tap is the
+  // operator's and not an echo of a place the app meant.
   const place = (next: number) => {
-    ahead.current = next;
+    ahead.current = next === at.current ? null : next;
     at.current = next;
     setCaretNow(next);
     setPlaced(next);
@@ -197,14 +200,17 @@ export function BlockEditor({
     const before = text !== seen.current ? text : typed.current;
     const fromNative = editBetween(native.current, raw);
     const fromShown = editBetween(before, raw);
+    // The operator's key is the smaller of the two runs. While the app
+    // holds a caret, or while the field's own text is behind the app's,
+    // the field can put that key anywhere it likes, so the key goes
+    // where the app means instead.
+    const behind = editSize(fromNative) < editSize(fromShown);
+    const key = behind ? fromNative : fromShown;
+    const hold = ahead.current ?? (behind ? at.current : null);
     native.current = raw;
     let next = raw;
-    if (editSize(fromNative) < editSize(fromShown)) {
-      const applied = applyEdit(
-        before,
-        ahead.current ?? at.current,
-        fromNative,
-      );
+    if (hold != null) {
+      const applied = applyEdit(before, hold, key);
       next = applied.text;
       if (next !== raw) {
         place(applied.caret);
@@ -212,7 +218,6 @@ export function BlockEditor({
         ahead.current = null;
       }
     } else {
-      ahead.current = null;
       at.current = fromShown.at + fromShown.inserted.length;
     }
     typed.current = next;
@@ -258,10 +263,15 @@ export function BlockEditor({
           onSelectionChange={(event) => {
             at.current = event.nativeEvent.selection.start;
             setCaretNow(at.current);
-            if (at.current === ahead.current) {
-              ahead.current = null;
+            // The field took the text the app wrote and put its own caret
+            // somewhere in it. The app's caret is the one meant, so it
+            // goes on again until the field reports it.
+            if (ahead.current != null && at.current !== ahead.current) {
+              setPlaced(ahead.current);
+              return;
             }
-            setPlaced((current) => (current == null ? current : null));
+            ahead.current = null;
+            setPlaced(null);
           }}
           onFocus={onFocus}
           onBlur={() => {

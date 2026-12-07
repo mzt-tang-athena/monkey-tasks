@@ -470,7 +470,8 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("upX\ncoffee\nwrote this");
   });
 
-  it("types where a tap put the caret after a pick", () => {
+
+  it("puts a key on the pick's caret while the field still lags", () => {
     const onChangeText = vi.fn();
     const notes: ReferenceNote[] = [
       {
@@ -487,7 +488,7 @@ describe("BlockEditor", () => {
     const { rerender } = render(
       <BlockEditor
         {...props}
-        text="ate @oat"
+        text="@oat"
         session={1}
         references={notes}
         onChangeText={onChangeText}
@@ -499,17 +500,21 @@ describe("BlockEditor", () => {
     rerender(
       <BlockEditor
         {...props}
-        text="ate [[oatmeal]]"
+        text="[[oatmeal]]"
         session={1}
         references={notes}
         onChangeText={onChangeText}
       />,
     );
-    // The input took the link, then the operator taps before "ate".
-    act(() => spy.select(0));
+    // The field took the link and put its caret at 2, and says so.
+    act(() => spy.select(2, "[[oatmeal]]"));
+    // The app's caret is the one meant, so it goes on again.
+    expect(lastPlaced()).toEqual({ start: 11, end: 11 });
+    // The key lands where the field's own caret was. It belongs after
+    // the link, where the app's caret is.
     fireEvent.change(document.querySelector("textarea")!, {
-      target: { value: "Iate [[oatmeal]]" },
+      target: { value: "[[Xoatmeal]]" },
     });
-    expect(onChangeText).toHaveBeenLastCalledWith("Iate [[oatmeal]]");
+    expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]]X");
   });
 });
