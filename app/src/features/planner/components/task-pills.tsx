@@ -23,6 +23,7 @@ export function TaskPills({
   return (
     <View style={styles.wrap}>
       {tasks.map((task) => {
+        const optional = isOptional(task);
         const face = (
           <>
             <View style={styles.grip}>
@@ -33,12 +34,14 @@ export function TaskPills({
             {task.data?.due != null ? (
               <Text style={styles.date}>{pillDateLabel(task)}</Text>
             ) : null}
-            <Text style={styles.text} numberOfLines={1}>
+            <Text
+              style={[styles.text, optional && styles.textOptional]}
+              numberOfLines={1}
+            >
               {task.name}
             </Text>
           </>
         );
-        const optional = isOptional(task);
         const chip = (testID?: string) => (
           <View
             testID={testID}
@@ -106,6 +109,9 @@ const makeStyles = (colors: Palette) => ({
       lineHeight: 18,
       fontFamily: fonts.body,
       color: colors.ink,
+    },
+    textOptional: {
+      color: colors.inkMuted,
     },
     date: {
       fontSize: 11,
