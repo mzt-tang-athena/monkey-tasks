@@ -13,9 +13,10 @@
 # proves the open field does not move when the log arrives, and that the
 # log joins once the field closes, with no blank rule under its header.
 #
-# The journey writes nothing. It taps a tick open, closes the sheet, and
-# opens and closes an empty line. It reads the daily note before and
-# after each to prove that.
+# The journey writes only in its last step, and the trap restores the
+# daily note. Before that it taps a tick open, closes the sheet, and
+# opens and closes an empty line, reading the note before and after to
+# prove nothing changed.
 #
 # Run it on an instance from android-launch.sh with the vault granted:
 #

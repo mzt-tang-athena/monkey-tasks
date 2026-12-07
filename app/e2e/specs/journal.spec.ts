@@ -199,15 +199,18 @@ async function expectHeldThroughReturns(
 ) {
   // The page follows its end as it grows, which scrolls every row by
   // the same amount. Positions read from the day's heading are the
-  // layout alone.
+  // layout alone. Every box is read in one frame, because a scroll
+  // between two reads would read as a move that never happened.
   const heading = page.getByRole("heading", { name: "Monday 26" });
   const marks = async () => {
-    const origin = await topOf(heading);
-    const tops: number[] = [];
-    for (const locator of [field, ...rows]) {
-      tops.push((await topOf(locator)) - origin);
-    }
-    return tops;
+    const handles = await Promise.all(
+      [field, heading, ...rows].map((locator) => locator.elementHandle()),
+    );
+    return page.evaluate(([line, title, ...around]) => {
+      const top = (element: Element) => element.getBoundingClientRect().top;
+      const origin = top(title);
+      return [line, ...around].map((element) => top(element) - origin);
+    }, handles as never);
   };
   const opened = await marks();
   await field.pressSequentially("Read", { delay: 100 });

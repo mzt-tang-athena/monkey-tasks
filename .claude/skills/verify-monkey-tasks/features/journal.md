@@ -126,7 +126,6 @@ above the keyboard.
 - A journey never waits for the keyboard between a tap and the typing
   after it.
 - The web has no soft keyboard. A click outside the field is its close.
-- The status bar can keep the zone the emulator booted with, which is
-  UTC. It then reads an hour behind the app and the device's `date`.
-  The app is right. `adb shell am crash com.android.systemui` makes
-  the bar read the zone again.
+- The status bar can keep a stale offset, so it reads an hour behind
+  the app and the device's `date`. The app is right. `adb shell am
+  crash com.android.systemui` makes the bar read the zone again.
