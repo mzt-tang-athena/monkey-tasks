@@ -65,6 +65,38 @@ export function tickedDue(task: TaskItem, now: Date = new Date()): string {
   return formatLocal(day, false);
 }
 
+/**
+ * A quest's due never rings, so its next note carries only the
+ * reminders the operator set, moved by the same whole days the due
+ * moved. A quest with none gets none.
+ */
+function shiftedReminders(
+  reminders: readonly string[] | null | undefined,
+  from: string | null,
+  to: string,
+): string[] {
+  const before = from ? parseStoredDate(from) : null;
+  const after = parseStoredDate(to);
+  if (before == null || after == null || !reminders?.length) {
+    return [];
+  }
+  const days = Math.round(
+    (startOfDay(after.date).getTime() - startOfDay(before.date).getTime()) /
+      86400000,
+  );
+  const shifted: string[] = [];
+  for (const value of reminders) {
+    const parsed = parseStoredDate(value);
+    if (parsed == null) {
+      continue;
+    }
+    const moved = new Date(parsed.date);
+    moved.setDate(moved.getDate() + days);
+    shifted.push(formatLocal(moved, parsed.hasTime));
+  }
+  return shifted;
+}
+
 /** Everything the next occurrence of `task` keeps, due on `due`. */
 export function spawnInput(task: TaskItem, due: string): SpawnInput {
   const data = task.data;
@@ -89,8 +121,12 @@ export function spawnInput(task: TaskItem, due: string): SpawnInput {
         ? (data?.recurrence ?? "")
         : monthEndRule(data.recurrence, anchor),
     list: data?.list ?? null,
-    // A date-only due carries no time of day, so no alarm.
-    reminders: due.includes("T") ? [due] : [],
+    reminders: isOptional(task)
+      ? shiftedReminders(data?.reminders, data?.due ?? null, due)
+      : // A date-only due carries no time of day, so no alarm.
+        due.includes("T")
+        ? [due]
+        : [],
     alertWeight: data?.["alert weight"] ?? "quiet",
     body: task.body,
   };

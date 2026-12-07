@@ -210,6 +210,34 @@ describe("completeTask", () => {
     expect(next.kind).toBe("[[quests]]");
     expect(next.due).toBe("2026-12-02T19:00");
     expect(next.status).toBeUndefined();
+    expect(next.reminders ?? []).toEqual([]);
+  });
+
+  it("shifts a quest's own reminders with its due and adds none", async () => {
+    const quest = questNote(
+      {
+        title: "Figure drawing",
+        due: "2026-11-18T19:00",
+        recurrence: "FREQ=WEEKLY",
+      },
+      ["2026-11-18T18:30"],
+    );
+    const vault = createMemoryVault({ "Dock/Figure drawing.md": quest });
+    const uri = `${MEMORY_ROOT}/Dock/Figure drawing.md`;
+    const before = taskFromText(
+      { id: uri, uri, fileName: "Figure drawing.md", name: "Figure drawing" },
+      quest,
+    ) as ReadTask;
+
+    await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(["Figure drawing.md"]),
+    });
+
+    const next = frontmatter(
+      vault.hooks.read("Dock/Figure drawing 2026-12-02.md") ?? "",
+    );
+    expect(next.reminders).toEqual(["2026-12-02T18:30"]);
   });
 
   it("makes the next occurrence in the note's own folder", async () => {
