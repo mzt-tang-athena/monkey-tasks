@@ -114,6 +114,18 @@ export const sampleNotes: Record<string, Record<string, string>> = {
     "Tasks/Plain task.md":
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-09-26T09:00\n---\n\nThe only plain task in this vault.\n",
   },
+  "quests": {
+    "Dock/Board game night.md":
+      "---\nkind: \"[[quests]]\"\ncreated: 2026-10-01\ndue: 2026-10-27T20:00\nrecurrence: FREQ=WEEKLY\n---\n",
+    "Dock/Climbing social.md":
+      "---\nkind: \"[[quests]]\"\ncreated: 2026-10-01\ndue: 2026-10-31T09:00\nrecurrence: FREQ=WEEKLY\n---\n",
+    "Dock/Figure drawing.md":
+      "---\nkind: \"[[quests]]\"\ncreated: 2026-10-01\ndue: 2026-10-26T19:00\nrecurrence: FREQ=WEEKLY\n---\n\nOpen studio with the figure group.\n",
+    "Dock/Open studio.md":
+      "---\nkind: \"[[quests]]\"\ncreated: 2026-10-01\ndue: 2026-10-30T10:00\nrecurrence: FREQ=WEEKLY\n---\n",
+    "Dock/Pottery drop-in.md":
+      "---\nkind: \"[[quests]]\"\ncreated: 2026-10-01\ndue: 2026-10-29T17:00\nrecurrence: FREQ=WEEKLY\n---\n\nBring an apron.\n",
+  },
   "repair": {
     "Tasks/Broken note.md":
       "---\nkind: \"[[tasks]]\"\n---\n\nNo created date.\n",

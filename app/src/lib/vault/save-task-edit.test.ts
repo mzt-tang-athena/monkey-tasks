@@ -55,7 +55,11 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-import type { DeedFrontmatter } from "@monkey-tasks/schemas";
+import {
+  validateNote,
+  workFrontmatter,
+  type DeedFrontmatter,
+} from "@monkey-tasks/schemas";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { saveTaskEdit } from "./save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
@@ -124,6 +128,72 @@ describe("saveTaskEdit", () => {
     expect(result.text).toBe(state.writes[0].text);
     expect(result.data?.due).toBe("2026-10-25");
     expect(result.body).toBe("\nOld body.\n");
+  });
+
+  it("turns a task into a quest that vault-check reads", async () => {
+    const result = await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ kind: "[[quests]]" }),
+    );
+
+    const text = state.writes[0].text;
+    const checked = validateNote("Call.md", text, workFrontmatter);
+    expect(checked.errors).toBeNull();
+    expect(checked.note.values.kind).toBe("[[quests]]");
+    expect(checked.note.values.status).toBeUndefined();
+    expect(result.data?.kind).toBe("[[quests]]");
+  });
+
+  it("keeps the task kind when a quest has no date", async () => {
+    await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ kind: "[[quests]]", due: null }),
+    );
+
+    const checked = validateNote("Call.md", state.writes[0].text, workFrontmatter);
+    expect(checked.errors).toBeNull();
+    expect(checked.note.values.kind).toBe("[[tasks]]");
+  });
+
+  it("turns a task into a deed with the backlog status", async () => {
+    const result = await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ kind: "[[deeds]]" }),
+    );
+
+    const checked = validateNote("Call.md", state.writes[0].text, workFrontmatter);
+    expect(checked.errors).toBeNull();
+    expect(checked.note.values.kind).toBe("[[deeds]]");
+    expect(checked.note.values.status).toBe("[[backlog]]");
+    expect(result.data?.status).toBe("[[backlog]]");
+  });
+
+  it("turns a deed back into a task and drops its status", async () => {
+    const deedText = task()
+      .text.replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"')
+      .replace("due: 2026-10-21", 'status: "[[active]]"\ndue: 2026-10-21');
+    const item: TaskItem = {
+      ...task(),
+      text: deedText,
+      data: {
+        kind: "[[deeds]]",
+        status: "[[active]]",
+        created: "2026-10-20",
+        "alert weight": "quiet",
+        due: "2026-10-21",
+      },
+    };
+    state.fileText = deedText;
+
+    await saveTaskEdit(safAdapter, item, edit({ kind: "[[tasks]]" }));
+
+    const checked = validateNote("Call.md", state.writes[0].text, workFrontmatter);
+    expect(checked.errors).toBeNull();
+    expect(checked.note.values.kind).toBe("[[tasks]]");
+    expect(checked.note.values.status).toBeUndefined();
   });
 
   it("writes the month-end rule for a due day after the 28th (ticket 0066)", async () => {

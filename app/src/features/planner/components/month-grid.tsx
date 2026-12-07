@@ -7,6 +7,7 @@ import { occurrencesBetween } from "@/lib/recurrence";
 import { isDone, startOfMonth } from "@/features/planner/model";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { MONTHS, WEEKDAYS, WEEKDAYS_FULL } from "@/features/planner/lib/labels";
+import { isOptional } from "@/lib/work-rules";
 import { useSetting } from "@/lib/settings-store";
 import { fonts, radius, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
@@ -40,6 +41,7 @@ export function MonthGrid({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [weekStart] = useSetting("weekStart");
+  const [showQuests] = useSetting("showQuests");
   const year = viewMonth.getFullYear();
   const monthIdx = viewMonth.getMonth();
   const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
@@ -47,27 +49,33 @@ export function MonthGrid({
 
   // One rule pass per task over the whole grid, lead blanks included.
   // The range ends at the close of the last week row, so trailing
-  // cells keep their dots if the grid ever pads them.
-  const { dotted, counts } = React.useMemo(() => {
+  // cells keep their marks if the grid ever pads them. A cell keeps one
+  // owed count and one quest count, never a third mark.
+  const marks = React.useMemo(() => {
     const year = viewMonth.getFullYear();
     const monthIdx = viewMonth.getMonth();
     const lead = dayOfWeek(startOfMonth(viewMonth), weekStart);
     const days = new Date(year, monthIdx + 1, 0).getDate();
     const gridStart = addDays(startOfMonth(viewMonth), -lead);
     const gridEnd = addDays(gridStart, Math.ceil((lead + days) / 7) * 7 - 1);
-    const iso = new Set<string>();
-    const tally: Record<string, number> = {};
+    const tally: Record<string, { owed: number; quests: number }> = {};
     for (const task of tasks) {
       if (isDone(task)) {
         continue;
       }
+      const optional = isOptional(task);
       for (const day of occurrencesBetween(task, gridStart, gridEnd)) {
         const key = isoOf(day);
-        iso.add(key);
-        tally[key] = (tally[key] ?? 0) + 1;
+        const mark = tally[key] ?? { owed: 0, quests: 0 };
+        if (optional) {
+          mark.quests += 1;
+        } else {
+          mark.owed += 1;
+        }
+        tally[key] = mark;
       }
     }
-    return { dotted: iso, counts: tally };
+    return tally;
   }, [tasks, viewMonth, weekStart]);
 
   // Six rows, always: a month that needs five pads with trailing
@@ -107,8 +115,8 @@ export function MonthGrid({
           cells={cells}
           picked={picked}
           today={today}
-          dotted={dotted}
-          counts={counts}
+          marks={marks}
+          showQuests={showQuests === "on"}
           onPick={onPick}
           label={`${MONTHS[monthIdx]} ${year}`}
         />
@@ -122,8 +130,8 @@ function GridBody({
   cells,
   picked,
   today,
-  dotted,
-  counts,
+  marks,
+  showQuests,
   onPick,
   label,
 }: {
@@ -131,8 +139,8 @@ function GridBody({
   cells: (Date | null)[];
   picked: PickedDay;
   today: Date;
-  dotted: Set<string>;
-  counts: Record<string, number>;
+  marks: Record<string, { owed: number; quests: number }>;
+  showQuests: boolean;
   onPick?: (day: Date) => void;
   label: string;
 }) {
@@ -145,30 +153,40 @@ function GridBody({
         return <View key={`blank-${index}`} style={styles.cell} />;
       }
       const selected = isSameDay(day, picked?.day ?? null);
-      const marks = [
+      const cellStyle = [
         styles.cell,
         selected && styles.cellPicked,
         isSameDay(day, today) && styles.cellToday,
       ];
-      const count = counts[isoOf(day)] ?? 0;
+      const mark = marks[isoOf(day)] ?? { owed: 0, quests: 0 };
+      const quests = showQuests ? mark.quests : 0;
+      const parts: string[] = [];
+      if (mark.owed > 0) {
+        parts.push(mark.owed === 1 ? "1 task" : `${mark.owed} tasks`);
+      }
+      if (quests > 0) {
+        parts.push(quests === 1 ? "1 quest" : `${quests} quests`);
+      }
       const name = `${WEEKDAYS_FULL[day.getDay()]} ${day.getDate()}${
-        count === 0 ? "" : count === 1 ? ", 1 task" : `, ${count} tasks`
+        parts.length === 0 ? "" : `, ${parts.join(", ")}`
       }`;
       const face = (
         <>
           <Text style={[styles.num, isSameDay(day, today) && styles.numToday]}>
             {day.getDate()}
           </Text>
-          {/* The dot slot is always reserved, so every number sits on
-              one baseline with or without a dot. */}
+          {/* The mark slot is always reserved, so every number sits on
+              one baseline with or without a mark. One filled dot for
+              owed work, one hollow ring for quests, at most. */}
           <View style={styles.dotSlot}>
-            {dotted.has(isoOf(day)) ? <View style={styles.dot} testID="month-dot" /> : null}
+            {mark.owed > 0 ? <View style={styles.dot} testID="month-dot" /> : null}
+            {quests > 0 ? <View style={styles.ring} testID="month-ring" /> : null}
           </View>
         </>
       );
       if (!interactive) {
         return (
-          <View key={day.getTime()} style={marks}>
+          <View key={day.getTime()} style={cellStyle}>
             {face}
           </View>
         );
@@ -176,7 +194,7 @@ function GridBody({
       return (
         <Pressable
           key={day.getTime()}
-          style={({ pressed }) => [...marks, pressed && styles.pressed]}
+          style={({ pressed }) => [...cellStyle, pressed && styles.pressed]}
           onPress={() => onPick?.(day)}
           // React Native's Role type omits the grid roles. The browser
           // reads the name as given.
@@ -297,15 +315,25 @@ const makeStyles = (colors: Palette) => ({
       fontWeight: "700",
     },
     dotSlot: {
-      height: 4,
+      height: 5,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: 3,
     },
     dot: {
       width: 4,
       height: 4,
       borderRadius: 2,
       backgroundColor: colors.accent,
+    },
+    ring: {
+      width: 5,
+      height: 5,
+      borderRadius: 3,
+      borderWidth: 1,
+      borderColor: colors.inkMuted,
+      backgroundColor: "transparent",
     },
   }),
 });

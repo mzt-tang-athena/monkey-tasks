@@ -76,6 +76,7 @@ export const DayPage = React.memo(function DayPage({
           <DayListPane
             date={date}
             tasks={rows.sectionTasks}
+            optional={rows.optional}
             overdue={rows.overdue}
             onScrollTop={onListScroll}
             restorePage={restorePage}

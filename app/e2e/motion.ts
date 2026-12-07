@@ -65,6 +65,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "both",
     why: "reads the mark's live position mid-swipe, frame by frame",
   },
+  "planner-quests.spec.ts": {
+    runsIn: "both",
+    why: "the quest mark and the Kind sheet must land under reduce too",
+  },
   "planner-split-first-frame.spec.ts": {
     runsIn: "both",
     why: "checks the first painted frame of the split",

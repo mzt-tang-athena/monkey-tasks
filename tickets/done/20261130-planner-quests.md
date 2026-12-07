@@ -2,8 +2,8 @@
 title: Quests in the planner, Today and Settings
 created: 2026-11-30
 priority: normal
-assignee:
-pr:
+assignee: omp
+pr: 282
 depends: [20261130-app-reads-work-kinds, 20261130-vault-moves-to-dock]
 ---
 
@@ -51,3 +51,20 @@ Check the week and month at 360pt wide.
       into a deed. Each note passes `vault-check`.
 
 ## Outcome
+
+Quests keep a row and show in the planner and Today. The rules table
+says a quest is optional. It shows in the planner and Today, so no new
+folder or status check decides it.
+
+- Week chips take owed tasks first, then quests. A hidden quest leaves
+  a hollow ring, and `+N` counts owed tasks only.
+- Month draws one dot and one ring. The cell's name counts them apart,
+  and a picked day groups its quests under Optional.
+- Day and Today group quests under Optional, never Past or Overdue.
+- A quest's due never rings. A tick writes `due: D` and spawns the next
+  quest after D.
+- Settings has a Planner Quests switch, on by default.
+- The editor's Kind chip switches Task, Deed and Quest, and every
+  written note passes `vault-check`.
+
+Evidence: `~/code/monkey-tasks/worktrees/evidence-quests/`.

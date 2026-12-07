@@ -72,6 +72,7 @@ export default function SettingsScreen() {
   const [weekStart, setWeekStart] = useSetting("weekStart");
   const [todayList, setTodayList] = useSetting("todayList");
   const [boardList, setBoardList] = useSetting("boardList");
+  const [showQuests, setShowQuests] = useSetting("showQuests");
   const vault = useVault();
   // Read when this screen shows again, which is when the operator comes
   // back from granting the access.
@@ -197,6 +198,25 @@ export default function SettingsScreen() {
               <Text style={styles.fieldHint}>
                 The week grid, the month grid and the week strip follow it.
               </Text>
+            </View>
+          </Section>
+
+          <Section label="Planner">
+            <View style={styles.action}>
+              <View style={styles.rowText}>
+                <Text style={styles.actionLabel}>Quests</Text>
+                <Text style={styles.fieldHint}>
+                  Optional plans with a date. They never go overdue.
+                </Text>
+              </View>
+              <Switch
+                checked={showQuests === "on"}
+                label="Quests"
+                onCheckedChange={(next) =>
+                  setShowQuests(next ? "on" : "off")
+                }
+                testID="planner-switch:quests"
+              />
             </View>
           </Section>
 

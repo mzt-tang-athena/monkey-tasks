@@ -25,12 +25,15 @@ export const DEFAULT_CLOCK: Clock = { hour: 9, minute: 0 };
 export function DuePicker({
   due,
   today,
+  canClear = true,
   onChange,
   onClear,
   onDone,
 }: {
   due: string | null;
   today: Date;
+  /** A quest needs a date, so its picker has no clear. */
+  canClear?: boolean;
   onChange: (due: string) => void;
   onClear: () => void;
   onDone: () => void;
@@ -140,7 +143,7 @@ export function DuePicker({
         />
       )}
       <View style={styles.footer}>
-        {due == null ? null : (
+        {due == null || !canClear ? null : (
           <Button
             variant="text"
             tone="danger"

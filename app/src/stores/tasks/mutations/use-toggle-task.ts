@@ -25,7 +25,9 @@ import {
   nextDue,
   spawnInput,
   statusFor,
+  tickedDue,
 } from "../task-actions";
+import { isOptional } from "@/lib/work-rules";
 import { taskFromText } from "../task-notes";
 import {
   readRow,
@@ -108,6 +110,10 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
     const updated = applyPatch(previous, {
       completed: to === "done" ? nowStamp() : null,
       status: statusFor(previous, to),
+      // A quest tick writes the day it was ticked, before its next note.
+      ...(to === "done" && isOptional(previous)
+        ? { due: tickedDue(previous) }
+        : {}),
     });
     let next = patchRow(rows, id, () => updated);
     const due = nextDue(previous);

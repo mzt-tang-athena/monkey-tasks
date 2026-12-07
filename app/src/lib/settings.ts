@@ -43,6 +43,8 @@ export type Settings = {
   inboxColumns: InboxColumns;
   /** The planner's task half: "off" hides it, so the calendar fills the screen. */
   plannerTasks: Toggle;
+  /** Quests in the planner and Today. They start on. */
+  showQuests: Toggle;
 };
 
 const DEFAULTS: Settings = {
@@ -55,6 +57,7 @@ const DEFAULTS: Settings = {
   boardList: "off",
   inboxColumns: "two",
   plannerTasks: "on",
+  showQuests: "on",
 };
 
 const LOCAL_KEYS: Record<keyof Settings, string> = {
@@ -67,6 +70,7 @@ const LOCAL_KEYS: Record<keyof Settings, string> = {
   boardList: "monkey-tasks.board-list",
   inboxColumns: "monkey-tasks.inbox-columns",
   plannerTasks: "monkey-tasks.planner-tasks",
+  showQuests: "monkey-tasks.show-quests",
 };
 
 const FILE_NAME = "monkey-tasks-settings.json";
@@ -109,6 +113,7 @@ function pick<K extends keyof Settings>(
     boardList: ["on", "off"],
     inboxColumns: ["one", "two"],
     plannerTasks: ["on", "off"],
+    showQuests: ["on", "off"],
   };
   return typeof value === "string" && allowed[key].includes(value)
     ? (value as Settings[K])

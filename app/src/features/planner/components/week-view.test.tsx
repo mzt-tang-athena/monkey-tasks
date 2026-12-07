@@ -57,7 +57,10 @@ function mount(
 
 /** Eight tasks on Tuesday 27, the day the week's busiest box draws. */
 const eight = Array.from({ length: 8 }, (_, index) =>
-  task(`Chore ${index + 1}`, `2026-10-27T${String(8 + index).padStart(2, "0")}:00`),
+  task(
+    `Chore ${index + 1}`,
+    `2026-10-27T${String(8 + index).padStart(2, "0")}:00`,
+  ),
 );
 
 const layouts: WeekLayout[] = ["spread", "rows"];
@@ -69,9 +72,13 @@ describe("WeekView", () => {
         mount(layout, eight);
 
         expect(
-          screen.getAllByTestId(/^week-day:/).map((day) => day.getAttribute("data-testid")),
+          screen
+            .getAllByTestId(/^week-day:/)
+            .map((day) => day.getAttribute("data-testid")),
         ).toHaveLength(7);
-        expect(screen.getByTestId("week-day:2026-10-27").textContent).toMatch(/^Tue\s*27/);
+        expect(screen.getByTestId("week-day:2026-10-27").textContent).toMatch(
+          /^Tue\s*27/,
+        );
       });
 
       it("draws two chips and the hidden count when a day holds eight", () => {
@@ -95,7 +102,9 @@ describe("WeekView", () => {
 
         const tuesday = screen.getByTestId("week-day:2026-10-27");
         expect(tuesday.textContent).toContain("Chore 2");
-        expect(screen.queryByRole("button", { name: /open the day/ })).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: /open the day/ }),
+        ).toBeNull();
       });
 
       it("opens the day when the count is pressed, and does not select it", () => {
@@ -104,7 +113,9 @@ describe("WeekView", () => {
         mount(layout, eight, { onOpenDay, onSelect });
 
         fireEvent.click(
-          screen.getByRole("button", { name: "+6 more on Tuesday 27, open the day" }),
+          screen.getByRole("button", {
+            name: "+6 more on Tuesday 27, open the day",
+          }),
         );
 
         expect(onOpenDay).toHaveBeenCalledTimes(1);
@@ -124,6 +135,29 @@ describe("WeekView", () => {
       });
     });
   }
+
+  it("names a box's hidden quest, so a screen reader hears it", () => {
+    const quest = (name: string, due: string): TaskItem => ({
+      ...task(name, due),
+      data: {
+        kind: "[[quests]]",
+        created: "2026-10-01",
+        "alert weight": "quiet",
+        due,
+      },
+    });
+    mount("spread", [
+      task("Pay rent", "2026-10-27T08:00"),
+      task("Call Mum", "2026-10-27T09:00"),
+      quest("Open studio", "2026-10-27T19:00"),
+    ]);
+
+    const ring = screen.getByTestId("week-quest-ring:2026-10-27");
+    expect(ring.getAttribute("aria-label")).toBe("1 quest");
+    expect(screen.getByTestId("week-day:2026-10-27").textContent).not.toContain(
+      "Open studio",
+    );
+  });
 
   it("draws the neighbour page without presses or drag chips", () => {
     mount("spread", eight, { interactive: false });

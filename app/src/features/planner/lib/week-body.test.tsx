@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { TaskItem } from "@/types/task";
-import { weekCells, weekChipCount, weekDays, weekLayouts, weekRows } from "./week-body";
+import {
+  weekCells,
+  weekDays,
+  weekLayouts,
+  weekRows,
+  weekSlots,
+} from "./week-body";
 
 function task(name: string, due: string, completed?: string): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
@@ -21,20 +27,66 @@ function task(name: string, due: string, completed?: string): TaskItem {
   };
 }
 
+function quest(name: string, due: string, completed?: string): TaskItem {
+  const uri = `content://vault/Dock/${name}.md`;
+  return {
+    id: uri,
+    uri,
+    fileName: `${name}.md`,
+    name,
+    text: "",
+    body: "",
+    data: {
+      kind: "[[quests]]",
+      created: "2026-10-01",
+      due,
+      "alert weight": "harsh",
+      ...(completed ? { completed } : {}),
+    },
+  };
+}
+
 /** Monday 26 October 2026. The default week runs 26 October to 1 November. */
 const monday = new Date(2026, 9, 26);
 const thursday = new Date(2026, 9, 29);
 
-describe("weekChipCount", () => {
-  it("draws every chip up to two", () => {
-    expect(weekChipCount(0)).toBe(0);
-    expect(weekChipCount(1)).toBe(1);
-    expect(weekChipCount(2)).toBe(2);
+describe("weekSlots", () => {
+  const owed = (count: number) =>
+    Array.from({ length: count }, (_, index) => task(`Owed ${index + 1}`, "2026-10-27"));
+  const optional = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      quest(`Quest ${index + 1}`, "2026-10-27"),
+    );
+
+  it("draws owed tasks first, then quests", () => {
+    const slots = weekSlots(owed(1), optional(1));
+
+    expect(slots.chips.map((item) => item.name)).toEqual(["Owed 1", "Quest 1"]);
+    expect(slots.hiddenOwed).toBe(0);
+    expect(slots.hiddenQuests).toBe(0);
   });
 
-  it("draws two chips however many more the day holds", () => {
-    expect(weekChipCount(3)).toBe(2);
-    expect(weekChipCount(8)).toBe(2);
+  it("counts hidden owed tasks and leaves a ring for a hidden quest", () => {
+    const slots = weekSlots(owed(3), optional(1));
+
+    expect(slots.chips.map((item) => item.name)).toEqual(["Owed 1", "Owed 2"]);
+    expect(slots.hiddenOwed).toBe(1);
+    expect(slots.hiddenQuests).toBe(1);
+  });
+
+  it("counts no owed task when a quest takes the free slot", () => {
+    const slots = weekSlots(owed(1), optional(3));
+
+    expect(slots.chips.map((item) => item.name)).toEqual(["Owed 1", "Quest 1"]);
+    expect(slots.hiddenOwed).toBe(0);
+    expect(slots.hiddenQuests).toBe(2);
+  });
+
+  it("draws no more than two chips", () => {
+    const slots = weekSlots(owed(8), optional(0));
+
+    expect(slots.chips).toHaveLength(2);
+    expect(slots.hiddenOwed).toBe(6);
   });
 });
 
@@ -104,9 +156,35 @@ describe("weekDays", () => {
       weekStart: "monday",
     });
 
-    expect(days[1].items.map((item) => item.name)).toEqual(["Morning", "Evening"]);
-    expect(days[5].items.map((item) => item.name)).toEqual(["Saturday"]);
-    expect(days[0].items).toEqual([]);
+    expect(days[1].owed.map((item) => item.name)).toEqual(["Morning", "Evening"]);
+    expect(days[5].owed.map((item) => item.name)).toEqual(["Saturday"]);
+    expect(days[0].owed).toEqual([]);
+  });
+
+  it("splits a day's quests from its owed tasks", () => {
+    const tasks = [
+      task("Morning", "2026-10-27T08:00"),
+      quest("Figure drawing", "2026-10-27T19:00"),
+      quest("Pottery", "2026-10-27"),
+    ];
+
+    const days = weekDays({
+      tasks,
+      selected: monday,
+      today: monday,
+      weekStart: "monday",
+    });
+
+    expect(days[1].owed.map((item) => item.name)).toEqual(["Morning"]);
+    expect(days[1].quests.map((item) => item.name)).toEqual([
+      "Pottery",
+      "Figure drawing",
+    ]);
+    expect(days[1].chips.map((item) => item.name)).toEqual([
+      "Morning",
+      "Pottery",
+    ]);
+    expect(days[1].hiddenQuests).toBe(1);
   });
 });
 

@@ -8,10 +8,9 @@ import {
 import { monthEndRule } from "@/lib/recurrence";
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
-import { rulesOf } from "@/lib/work-rules";
 import { healDeedKind, parseWorkNote } from "@/lib/work-note";
 import { nowStamp } from "@/utils/dates";
-import type { TaskEdit, TaskItem } from "@/types/task";
+import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
 /** The day part of a stored due, or null with no due. */
 function dayOf(due: string | null | undefined): string | null {
@@ -46,16 +45,26 @@ export async function saveTaskEdit(
   let text = expected;
   text = updateProperty(text, "due", edit.due);
   text = updateProperty(text, "recurrence", recurrenceToWrite(item, edit));
+  // A quest needs a due date, and only a deed carries a status. The
+  // picker opens the due picker before it writes a quest with none, so
+  // this guard is the last line before a note vault-check would refuse.
+  const current = (item.data?.kind ?? null) as WorkKindLink | null;
+  const requested = edit.kind ?? current;
+  const target =
+    requested === "[[quests]]" && edit.due == null ? current : requested;
+  if (target != null && target !== current) {
+    text = updateProperty(text, "kind", target);
+  }
   // A deed's status moves with `completed`, which is the one done flag:
-  // setting Done writes a date, and leaving Done removes it. A task
-  // ends with its tick, so it never writes a status. A caller that
-  // predates the field leaves the note's own status as it was.
-  const endsWithStatus = rulesOf(item)?.ends === "status";
+  // setting Done writes a date, and leaving Done removes it. A task or
+  // a quest ends with its tick, so it never writes a status. A deed
+  // that arrives with none takes the lowest claim.
+  const endsWithStatus = target === "[[deeds]]";
   const status = !endsWithStatus
     ? null
     : edit.status === undefined
-      ? (item.data?.status ?? null)
-      : edit.status;
+      ? (item.data?.status ?? "[[backlog]]")
+      : (edit.status ?? "[[backlog]]");
   text = updateProperty(text, "status", status);
   if (status === "[[done]]" && item.data?.completed == null) {
     text = updateProperty(text, "completed", nowStamp());

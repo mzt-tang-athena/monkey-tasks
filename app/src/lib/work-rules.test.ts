@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { DeedFrontmatter, TaskFrontmatter, WorkKind } from "@monkey-tasks/schemas";
+import type {
+  DeedFrontmatter,
+  QuestFrontmatter,
+  TaskFrontmatter,
+  WorkKind,
+} from "@monkey-tasks/schemas";
 import type { TaskItem, WorkData } from "@/types/task";
-import { WORK_RULES, kindOf, showsOn } from "./work-rules";
+import { WORK_RULES, isOptional, keepsRow, kindOf, showsOn } from "./work-rules";
 
 function row(name: string, data: WorkData | null): TaskItem {
   return {
@@ -25,6 +30,13 @@ const deed: DeedFrontmatter = {
   kind: "[[deeds]]",
   created: "2026-10-20",
   status: "[[active]]",
+  "alert weight": "quiet",
+};
+
+const quest: QuestFrontmatter = {
+  kind: "[[quests]]",
+  created: "2026-10-20",
+  due: "2026-10-28",
   "alert weight": "quiet",
 };
 
@@ -73,9 +85,33 @@ describe("the work rules table", () => {
     expect(showsOn(item, "today")).toBe(false);
   });
 
+  it("lists a quest in the planner and Today, never a list or the board", () => {
+    const item = row("Draw", quest);
+    expect(showsOn(item, "planner")).toBe(true);
+    expect(showsOn(item, "today")).toBe(true);
+    expect(showsOn(item, "lists")).toBe(false);
+    expect(showsOn(item, "board")).toBe(false);
+  });
+
+  it("keeps a row for a kind that shows somewhere, and none for a series", () => {
+    expect(keepsRow("tasks")).toBe(true);
+    expect(keepsRow("deeds")).toBe(true);
+    expect(keepsRow("quests")).toBe(true);
+    expect(keepsRow("series")).toBe(false);
+    expect(keepsRow(null)).toBe(true);
+  });
+
+  it("asks owed versus optional one way", () => {
+    expect(isOptional(row("Call", task))).toBe(false);
+    expect(isOptional(row("Bench", deed))).toBe(false);
+    expect(isOptional(row("Draw", quest))).toBe(true);
+    expect(isOptional(row("Broken", null))).toBe(false);
+  });
+
   it("reads the kind from the note, never from a status", () => {
     expect(kindOf(row("Call", task))).toBe("tasks");
     expect(kindOf(row("Bench", deed))).toBe("deeds");
+    expect(kindOf(row("Draw", quest))).toBe("quests");
     expect(kindOf(row("Broken", null))).toBeNull();
   });
 

@@ -1,6 +1,6 @@
 import type { VaultAdapter } from "@/lib/vault/adapter";
 import { readNoteFiles, type NoteText } from "@/lib/vault/notes";
-import { WORK_RULES } from "@/lib/work-rules";
+import { keepsRow } from "@/lib/work-rules";
 import { hasStatus, healDeedKind, parseWorkNote } from "@/lib/work-note";
 import type { TaskItem } from "@/types/task";
 
@@ -29,18 +29,18 @@ export function isReferenceNote(row: TaskItem): boolean {
  * here, so a re-read row is shaped like a loaded one. The row keeps
  * the text on disk, so a write still checks against it.
  *
- * A quest or a series returns null: it parsed, and the app keeps no row
- * for it until its planner ticket. A list note returns null too, since
- * the list read owns it. One that fails its schema keeps its row, so it
- * lands in the repair block instead of vanishing.
+ * A series returns null: it parsed, and the app keeps no row for a kind
+ * that shows nowhere. A quest keeps its row, because the planner and
+ * Today show it. A list note returns null too, since the list read owns
+ * it. One that fails its schema keeps its row, so it lands in the
+ * repair block instead of vanishing.
  */
 export function taskFromText(base: TaskBase, text: string): TaskItem | null {
   const parsed = parseWorkNote(base.fileName, healDeedKind(text));
   if (parsed.list) {
     return null;
   }
-  const owed = parsed.kind == null || WORK_RULES[parsed.kind].owed;
-  if (!owed && parsed.errors == null) {
+  if (!keepsRow(parsed.kind) && parsed.errors == null) {
     return null;
   }
   const row: TaskItem = {

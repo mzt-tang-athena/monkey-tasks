@@ -1,20 +1,24 @@
 import type {
   AlertWeight,
   DeedFrontmatter,
+  QuestFrontmatter,
   TaskFrontmatter,
   TaskStatus,
 } from "@monkey-tasks/schemas";
 
 /**
- * The frontmatter of an owed work note: a task or a deed. The kind
- * decides which, and the two share every field but `status`, so the app
- * reads them as one shape. A quest or a series parses at the boundary,
- * then never becomes a row.
+ * The frontmatter of a work note the app keeps a row for. A task, a
+ * deed and a quest share every field but `status`, which only a deed
+ * carries. The kind decides which schema read it.
  */
-export type WorkData = TaskFrontmatter | DeedFrontmatter;
+export type WorkData = TaskFrontmatter | DeedFrontmatter | QuestFrontmatter;
 
-/** A frontmatter change the app may write to a task or a deed. */
-export type WorkPatch = Partial<Omit<TaskFrontmatter, "status">> & {
+/** The link form a work note's `kind` holds. */
+export type WorkKindLink = "[[tasks]]" | "[[deeds]]" | "[[quests]]";
+
+/** A frontmatter change the app may write to a work note. */
+export type WorkPatch = Partial<Omit<TaskFrontmatter, "kind" | "status">> & {
+  kind?: WorkKindLink;
   status?: TaskStatus | null;
 };
 
@@ -92,6 +96,8 @@ export type ParsedCapture = {
 /** The fields the task editor can change on a note. */
 export type TaskEdit = {
   name: string;
+  /** The kind the editor writes: a task, a deed or a quest. */
+  kind?: WorkKindLink | null;
   /** A deed's status. A plain task holds null, or leaves it out. */
   status?: TaskStatus | null;
   due: string | null;

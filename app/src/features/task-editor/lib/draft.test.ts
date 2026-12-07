@@ -74,6 +74,18 @@ describe("isWorkNote", () => {
     expect(isWorkNote(deed)).toBe(true);
   });
 
+  it("accepts a quest", () => {
+    const quest = item({
+      data: {
+        kind: "[[quests]]",
+        created: "2026-10-20",
+        due: "2026-10-28",
+        "alert weight": "harsh",
+      },
+    });
+    expect(isWorkNote(quest)).toBe(true);
+  });
+
   it("rejects a note with no parsed data", () => {
     expect(isWorkNote(item({ data: null }))).toBe(false);
   });
@@ -96,6 +108,7 @@ describe("draftOf", () => {
 
     expect(draftOf(task)).toEqual({
       name: "Call Mum: Sunday",
+      kind: "[[tasks]]",
       status: null,
       due: "2026-10-26",
       recurrence: "FREQ=WEEKLY",
@@ -122,6 +135,7 @@ describe("draftOf", () => {
   it("falls back to the file name and empty fields", () => {
     expect(draftOf(item())).toEqual({
       name: "Call",
+      kind: "[[tasks]]",
       status: null,
       due: null,
       recurrence: null,

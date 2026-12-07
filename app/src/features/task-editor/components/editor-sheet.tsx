@@ -38,7 +38,7 @@ import {
 } from "@/lib/references/links";
 import type { Progress } from "@/lib/motion/progress";
 import { useReferenceNotes } from "@/stores/references/use-references";
-import type { TaskEdit } from "@/types/task";
+import type { TaskEdit, WorkKindLink } from "@/types/task";
 import {
   radii,
   radius,
@@ -53,6 +53,7 @@ import { bodyOf, noteText, PROPERTIES, type Property } from "../model";
 import type { WriteFailure, WriteState } from "../lib/session";
 import { AlertsPicker } from "./alerts-picker";
 import { DuePicker } from "./due-picker";
+import { KindPicker } from "./kind-picker";
 import { ListPicker } from "./list-picker";
 import { NoteEditor } from "./note-editor";
 import { ReferenceTile } from "./reference-tile";
@@ -68,6 +69,7 @@ const autoSizedTitle = Platform.select({
 
 /** The sheet's open pickers: one at a time, over the editor. */
 export type Picker =
+  | "kind"
   | "status"
   | "due"
   | "repeat"
@@ -119,6 +121,11 @@ export function EditorSheet({
   const window = useWindowDimensions();
   const keyboard = useKeyboardState((state) => state.height);
   const [picker, setPicker] = React.useState<Picker>(initialPicker);
+  // A quest picked with no date waits for the Due picker. A cancel
+  // keeps the old kind.
+  const [pendingKind, setPendingKind] = React.useState<WorkKindLink | null>(
+    null,
+  );
   const [noteOpen, setNoteOpen] = React.useState(false);
   // The linked note the preview shows, by name, or null.
   const [preview, setPreview] = React.useState<string | null>(null);
@@ -169,6 +176,27 @@ export function EditorSheet({
       return;
     }
     setPicker(property.key);
+  };
+
+  // A kind switch drops the fields the new kind cannot hold. A deed
+  // takes the lowest status when it has none; a task or a quest keeps
+  // no status.
+  const applyKind = (kind: WorkKindLink) => {
+    if (kind === "[[deeds]]") {
+      onChange({ kind, status: draft.status ?? "[[backlog]]" });
+      return;
+    }
+    onChange({ kind, status: null });
+  };
+
+  const pickKind = (kind: WorkKindLink) => {
+    if (kind === "[[quests]]" && draft.due == null) {
+      setPendingKind(kind);
+      setPicker("due");
+      return;
+    }
+    applyKind(kind);
+    setPicker(null);
   };
 
   const close = () => {
@@ -344,6 +372,14 @@ export function EditorSheet({
       />
 
       <PickerSheet
+        open={picker === "kind"}
+        onClose={() => setPicker(null)}
+        title="Kind"
+      >
+        <KindPicker current={draft.kind ?? null} onPick={pickKind} />
+      </PickerSheet>
+
+      <PickerSheet
         open={picker === "status"}
         onClose={() => setPicker(null)}
         title="Status"
@@ -368,18 +404,39 @@ export function EditorSheet({
 
       <PickerSheet
         open={picker === "due"}
-        onClose={() => setPicker(null)}
+        onClose={() => {
+          setPendingKind(null);
+          setPicker(null);
+        }}
         title="Due"
       >
         <DuePicker
           due={draft.due}
           today={today}
-          onChange={(due) => onChange({ due })}
+          canClear={draft.kind !== "[[quests]]"}
+          onChange={(due) => {
+            if (pendingKind != null) {
+              // The date and the new kind land in one write, so a quest
+              // never reaches the vault without its due.
+              onChange({ due, kind: pendingKind, status: null });
+              return;
+            }
+            onChange({ due });
+          }}
           onClear={() => {
+            if (pendingKind != null) {
+              // Clearing the date cancels the switch to a quest.
+              setPendingKind(null);
+              setPicker(null);
+              return;
+            }
             onChange({ due: null });
             setPicker(null);
           }}
-          onDone={() => setPicker(null)}
+          onDone={() => {
+            setPendingKind(null);
+            setPicker(null);
+          }}
         />
       </PickerSheet>
 
@@ -593,11 +650,13 @@ function PropertyTile({
         style={({ pressed }) => [styles.tileMain, pressed && styles.pressed]}
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={property.names.open}
+        accessibilityLabel={property.openLabel?.(draft) ?? property.names.open}
       >
         <View style={styles.tileHead}>
           <Icon name={property.icon} size={glyph} />
-          <Text style={styles.tileTitle}>{property.title}</Text>
+          {/* The trailing space keeps the title and the value apart in
+              the element's text, which axe reads as one run. */}
+          <Text style={styles.tileTitle}>{`${property.title} `}</Text>
         </View>
         <Text style={styles.tileWords} numberOfLines={2}>
           {property.words(draft, today)}

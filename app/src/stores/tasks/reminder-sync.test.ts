@@ -114,6 +114,7 @@ function task(
     due?: string;
     completed?: string;
     weight?: "harsh" | "quiet";
+    kind?: "[[tasks]]" | "[[quests]]";
   } = {},
 ): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
@@ -125,13 +126,13 @@ function task(
     text: "",
     body: "",
     data: {
-      kind: "[[tasks]]",
+      kind: options.kind ?? "[[tasks]]",
       created: "2026-10-20",
       "alert weight": options.weight ?? "quiet",
       reminders,
       ...(options.due != null ? { due: options.due } : {}),
       ...(options.completed != null ? { completed: options.completed } : {}),
-    },
+    } as TaskItem["data"],
   };
 }
 
@@ -193,6 +194,33 @@ describe("ring plan", () => {
     const entries = [...world.os.values()];
     expect(entries).toHaveLength(1);
     expect(entries[0].data.buttons).toBe("allday");
+  });
+
+  it("keeps a quest's timed due silent", async () => {
+    const base = NOW + 2 * MINUTE;
+    const note = task("Figure drawing", [], {
+      due: stamp(base),
+      kind: "[[quests]]",
+    });
+
+    await syncReminders([note]);
+
+    expect([...world.os.values()]).toEqual([]);
+  });
+
+  it("rings a quest's reminders, and only them", async () => {
+    const base = NOW + 2 * MINUTE;
+    const reminder = NOW + 5 * MINUTE;
+    const note = task("Figure drawing", [stamp(reminder)], {
+      due: stamp(base),
+      kind: "[[quests]]",
+    });
+
+    await syncReminders([note]);
+
+    const entries = [...world.os.values()];
+    expect(entries.map((entry) => entry.data.base)).toEqual([reminder]);
+    expect(entries.map((entry) => entry.body)).toEqual(["Task reminder"]);
   });
 
   it("gives a timed task Done, Snooze and Didn't do", async () => {
