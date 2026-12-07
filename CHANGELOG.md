@@ -8,6 +8,23 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.0 - unreleased
 
+### Quests
+
+- A quest is an optional plan with a date.
+- A quest never goes overdue and never sits in Past.
+- Its due never rings, even with a time. Only reminders ring.
+- Week chips fill with owed tasks first, then quests.
+- A quest with no chip leaves a hollow ring by the date.
+- The week count names owed tasks only.
+- Month shows one dot and one ring per day, never a count.
+- The month list leaves quests out until you pick a day.
+- A picked day and Today group quests under Optional.
+- A Planner switch in Settings hides every quest mark.
+- The task editor's Kind chip picks Task, Deed or Quest.
+- A quest needs a date, so the Kind chip opens the Due picker.
+- Ticking a repeating quest records today and makes next week's.
+- The next quest note keeps its kind.
+
 ### Notes
 
 - New notes land in `Dock/` once that folder exists.

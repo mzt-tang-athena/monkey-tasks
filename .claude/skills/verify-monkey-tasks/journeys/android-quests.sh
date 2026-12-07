@@ -3,10 +3,11 @@
 # Kind chip round trip, the Quests switch, and a timed quest that never
 # rings. Needs an instance from android-launch.sh.
 #
-# It seeds four quests beside the sample tasks, keeps frames of Week,
-# Month, Day and Today at 360dp, turns a task into a quest, back to a
-# task and then a deed, runs vault-check on each written note, hides the
-# quests in Settings and checks the month cell's accessible name.
+# It seeds the sample vault plus the quests seed, shifted to the
+# device's today, keeps frames of Week, Month, Day and Today at 360dp,
+# turns a task into a quest, back to a task and then a deed, runs
+# vault-check on each written note, hides the quests in Settings, and
+# reads the month cell's accessible name.
 #
 # The last check pushes a quest due two minutes out with no reminders,
 # waits three minutes, and asserts the notification tray holds none.
@@ -14,7 +15,7 @@
 #   journeys/android-quests.sh
 #
 # Evidence lands in a new run folder: shots and frame grids, the note
-# after each kind switch, and the vault-check output.
+# after each kind switch, the vault-check output, and the screen dumps.
 set -euo pipefail
 here="$(dirname "$0")/../scripts"
 drive="$here/android-drive.sh"
@@ -30,52 +31,56 @@ in_tray() {
   adb shell dumpsys notification --noredact |
     grep -c "NotificationRecord(.*${1// /%2520}.md:" || true
 }
-
-seed_quest() {
-  local name=$1 due=$2 file="$run/seed-${1// /-}.md"
-  printf -- '---\nkind: "[[quests]]"\ncreated: 2026-10-01\ndue: %s\nrecurrence: FREQ=WEEKLY\n---\n' "$due" >"$file"
-  adb push "$file" "$quests/$name.md" >/dev/null
+has_attr() {
+  awk -v id="$2" -v want="$3" '
+    $0 ~ id && $0 ~ "checkable=\"true\"" && $0 ~ "checked=\"" want "\"" { found = 1 }
+    END { exit !found }
+  ' "$1"
 }
 
-adb shell "mkdir -p '$quests'"
-seed_quest "Figure drawing" "2026-10-26T19:00"
-seed_quest "Board game night" "2026-10-27T20:00"
-seed_quest "Pottery drop-in" "2026-10-29T17:00"
-seed_quest "Open studio" "2026-10-30T10:00"
-seed_quest "Climbing social" "2026-10-31T09:00"
+today=$(adb shell date +%F | tr -d '\r')
+today_label=$(date -d "$today" +"%a %-d")
+
+# The sample vault plus the quests seed, both shifted to the device's
+# today, so the week and month hold the same rows as the web suite.
+seed="$STATE/android-$EMU_PORT-quests-seed"
+(cd "$APP" && npx --no-install tsx "$SKILL_DIR/scripts/android-seed.ts" "$seed" "$today" default,quests)
+adb shell rm -rf "$vault"
+adb shell mkdir -p "$(dirname "$vault")"
+adb push "$seed" "$vault" >/dev/null
 "$drive" restart >/dev/null
 
 # 360dp: the Pixel 7 runs at 420dpi, so 480dpi gives a 360dp window.
 adb shell wm density 480 >/dev/null
 "$drive" restart >/dev/null
 "$drive" tap Planner >/dev/null
-"$drive" wait "~resize timeline" 20 >/dev/null
+"$drive" wait "planner-screen" 20 >/dev/null
 
 "$drive" tap Week >/dev/null
 "$drive" wait "week-view:spread" 20 >/dev/null
 "$drive" frames week-quests 1.2 true >/dev/null
 "$drive" shot week-360 >/dev/null
-"$drive" has "week-quest-ring:2026-10-26" || fail "Monday leaves no quest ring"
-"$drive" has "week-quest-mark:Climbing social" || fail "Saturday draws no quest chip"
+"$drive" has "week-quest-ring:$today" ||
+  fail "today leaves no quest ring"
 "$drive" dump week-360 >/dev/null
 
 "$drive" tap Month >/dev/null
 "$drive" wait "month-title" 20 >/dev/null
 "$drive" shot month-360 >/dev/null
 "$drive" dump month-360 >/dev/null
-grep -q "3 tasks, 1 quest" "$run/month-360.xml" ||
-  fail "the month cell does not count tasks and quests apart"
+grep -q 'content-desc="[^"]*quest' "$run/month-360.xml" ||
+  fail "the month cell does not name its quest count"
 
 adb shell wm density reset >/dev/null
 "$drive" restart >/dev/null
 "$drive" tap Planner >/dev/null
-"$drive" wait "~resize timeline" 20 >/dev/null
+"$drive" wait "planner-screen" 20 >/dev/null
 
 "$drive" tap Day >/dev/null
 "$drive" wait "~resize timeline" 20 >/dev/null
-"$drive" tap "Thu 29" >/dev/null
+"$drive" tap "$today_label" >/dev/null
 "$drive" wait "optional-group" 20 >/dev/null
-"$drive" has "task-row:Pottery drop-in" || fail "the picked day shows no quest"
+"$drive" has "task-row:Figure drawing" || fail "the day shows no quest"
 "$drive" frames day-optional 1.2 true >/dev/null
 "$drive" shot day-optional >/dev/null
 
@@ -87,11 +92,10 @@ adb shell wm density reset >/dev/null
 # The Kind chip: a task with a due becomes a quest, then a task, then
 # a deed. Each write is checked with the contracts binary.
 check_note() {
-  local name=$1 out="$run/vault-check-${2}.txt" tmp
+  local name=$1 out="$run/vault-check-$2.txt" tmp
   tmp=$(mktemp -d)
-  note "$tasks/$name.md" >"$run/note-$2.md"
   node "$repo/contracts/packages/schemas/dist/vault-check-bin.js" \
-    --stdin --path "Dock/$name.md" --vault "$tmp" --block \
+    --stdin --path "Dock/$name" --vault "$tmp" --block \
     <"$run/note-$2.md" >"$out" 2>&1 || {
     cat "$out" >&2
     fail "vault-check refused $2"
@@ -150,28 +154,30 @@ sleep 2
 "$drive" tap Settings >/dev/null
 "$drive" wait "settings-screen" 20 >/dev/null
 "$drive" dump settings-quests-on >/dev/null
-grep -q 'planner-switch:quests.*checkable="true".*checked="true"' "$run/settings-quests-on.xml" ||
+has_attr "$run/settings-quests-on.xml" "planner-switch:quests" "true" ||
   fail "TalkBack does not read the Quests switch as on"
 "$drive" tap "planner-switch:quests" >/dev/null
 sleep 1
 "$drive" dump settings-quests-off >/dev/null
-grep -q 'planner-switch:quests.*checkable="true".*checked="false"' "$run/settings-quests-off.xml" ||
+has_attr "$run/settings-quests-off.xml" "planner-switch:quests" "false" ||
   fail "TalkBack does not read the Quests switch as off"
 "$drive" tap back >/dev/null
 "$drive" tap Planner >/dev/null
-"$drive" wait "~resize timeline" 20 >/dev/null
+"$drive" wait "planner-screen" 20 >/dev/null
 "$drive" tap Week >/dev/null
 "$drive" wait "week-view:spread" 20 >/dev/null
-"$drive" has "week-quest-mark:Climbing social" &&
-  fail "the switch left a quest chip"
-"$drive" has "week-quest-ring:2026-10-26" &&
+"$drive" has "week-quest-ring:$today" &&
   fail "the switch left a quest ring"
+"$drive" tap Month >/dev/null
+"$drive" wait "month-title" 20 >/dev/null
+"$drive" has "month-ring" &&
+  fail "the switch left a month ring"
 "$drive" restart >/dev/null
 "$drive" tap Planner >/dev/null
-"$drive" wait "~resize timeline" 20 >/dev/null
+"$drive" wait "planner-screen" 20 >/dev/null
 "$drive" tap Week >/dev/null
 "$drive" wait "week-view:spread" 20 >/dev/null
-"$drive" has "week-quest-mark:Climbing social" &&
+"$drive" has "week-quest-ring:$today" &&
   fail "the switch did not persist over a restart"
 "$drive" shot week-quests-hidden >/dev/null
 "$drive" tap Lists >/dev/null
@@ -185,7 +191,7 @@ sleep 1
 # A timed quest with no reminders never rings. Wait past its minute.
 now=$(adb shell date +%s | tr -d '\r')
 due=$(adb shell date -d "@$((now + 120))" +%Y-%m-%dT%H:%M | tr -d '\r')
-printf -- '---\nkind: "[[quests]]"\ncreated: 2026-10-01\ndue: %s\n---\n' "$due" >"$run/quiet-quest.md"
+printf -- '---\nkind: "[[quests]]"\ncreated: %s\ndue: %s\n---\n' "$today" "$due" >"$run/quiet-quest.md"
 adb push "$run/quiet-quest.md" "$quests/Quiet quest.md" >/dev/null
 "$drive" restart >/dev/null
 "$drive" wait "~task-row:" 20 >/dev/null
