@@ -64,7 +64,7 @@ printf 'apk bytes\n' > app/android/app/build/outputs/apk/release/app-release.apk
 EOF
     cat > "$dir/.claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh" <<'EOF'
 #!/usr/bin/env bash
-echo "smoke $*" >> "$CALLS"
+echo "smoke ${ANDROID_VERIFY_AVD:-unset} $*" >> "$CALLS"
 echo "PASS: a check"
 if [ "${SMOKE_FAILS:-0}" -gt 0 ]; then echo "FAIL: a failing check"; fi
 exit "${SMOKE_RC:-0}"
@@ -163,6 +163,10 @@ for n in 1 2 3 4 5 6 7 8; do
     esac
 done
 no_steps "dry run" "$dir"
+case "$out" in
+    *"ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh"*) ;;
+    *) fail "dry run: the smoke step does not pin its AVD: $out" ;;
+esac
 [ -z "$(git -C "$dir" tag -l v0.1.0)" ] || fail "dry run made the tag"
 [ ! -d "$dir/archive" ] || fail "dry run wrote the archive"
 
@@ -257,6 +261,8 @@ done
 [ -z "$(git -C "$dir" tag -l v0.1.0)" ] || fail "the rehearsal left the tag"
 grep -q '^build ' "$calls" || fail "the rehearsal ran no build"
 grep -q '^smoke ' "$calls" || fail "the rehearsal ran no smoke"
+grep -q '^smoke monkey-tasks-verify ' "$calls" ||
+    fail "the rehearsal's smoke ran on another AVD: $(grep '^smoke ' "$calls")"
 if grep -q 'gh release create' "$calls"; then
     fail "the rehearsal published: $(cat "$calls")"
 fi
