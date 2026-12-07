@@ -26,6 +26,19 @@ fails a bullet that wraps or runs past 64 characters.
 - The next quest note keeps its kind.
 - A repeat quest keeps only the reminders you set.
 
+### Evergreens
+
+- An evergreen is a practice you always want to do.
+- The planner shows them in a strip under the list head.
+- A tap on one opens it in the task editor.
+- Drag one onto a day to write a task for that day.
+- The evergreen stays in the strip for the next drop.
+- Each task names its evergreen, so backlinks list them.
+- New in the strip adds an evergreen.
+- The Kind chip gains Evergreen, with no date or repeat.
+- Done or Delete in the editor retires an evergreen.
+- An Evergreens switch in Settings hides the strip.
+
 ### Notes
 
 - New notes land in `Dock/` once that folder exists.
