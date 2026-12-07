@@ -1,7 +1,15 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { board, months, supplements, tabs, tomorrow, undated } from "../data";
+import {
+  board,
+  completedNotes,
+  months,
+  supplements,
+  tabs,
+  tomorrow,
+  undated,
+} from "../data";
 import { expectAbove, press, row, openMain } from "../locators";
 import { smallTargets, type SmallTarget } from "../targets";
 import { rgb, setTheme } from "../theme";
@@ -88,6 +96,9 @@ async function openJournal(page: Page) {
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   await expect(page.getByTestId("journal-screen")).toBeVisible();
   await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
+  await expect(
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ).toBeVisible();
 }
 
 /** Switch palette and wait for the page to repaint in it. */

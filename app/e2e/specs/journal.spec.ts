@@ -21,6 +21,11 @@ async function openJournal(page: Page) {
   await page.goto("/");
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   await expect(page.getByTestId("journal-screen")).toBeVisible();
+  // The log joins when the task store lands, and it moves the lines
+  // under it. A test that measures a line waits for it first.
+  await expect(
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ).toBeVisible();
 }
 
 async function tapPage(page: Page) {
