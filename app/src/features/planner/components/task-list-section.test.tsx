@@ -101,6 +101,9 @@ describe("TaskListSection", () => {
     const chip = getComputedStyle(screen.getByTestId("pill-chip:Open studio"));
     expect(chip.borderStyle).toBe("dashed");
     expect(chip.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    const name = getComputedStyle(screen.getByText("Open studio"));
+    expect(name.color).toBe(chip.borderTopColor);
+    expect(name.color).not.toBe(getComputedStyle(screen.getByText("Buy milk")).color);
   });
 
   it("keeps the Optional group as rows in the list form", () => {
