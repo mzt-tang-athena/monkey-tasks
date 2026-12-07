@@ -1,5 +1,5 @@
 import * as React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReferenceNote } from "@/types/reference";
 
@@ -14,6 +14,8 @@ import type { ReferenceNote } from "@/types/reference";
  */
 const spy = vi.hoisted(() => ({
   selections: [] as ({ start: number; end: number } | undefined)[],
+  /** The caret the input reports, as a tap or an arrow key moves it. */
+  select: (_at: number) => {},
 }));
 
 type MockProps = {
@@ -36,6 +38,10 @@ vi.mock("react-native", async (importOriginal) => {
       ref: React.Ref<{ focus: () => void }>,
     ) {
       spy.selections.push(props.selection);
+      spy.select = (at) =>
+        props.onSelectionChange?.({
+          nativeEvent: { selection: { start: at, end: at } },
+        });
       ReactModule.useImperativeHandle(ref, () => ({ focus: () => {} }));
       return ReactModule.createElement("textarea", {
         value: props.value ?? "",
@@ -425,5 +431,70 @@ describe("BlockEditor", () => {
       <BlockEditor {...props} text={"upcd"} onChangeText={onChangeText} />,
     );
     expect(spy.selections.filter((entry) => entry != null)).toEqual([]);
+  });
+
+  it("types where a tap put the caret after a save replaced the text", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"up\ncoffee"} onChangeText={onChangeText} />,
+    );
+    // A save shows a line another app wrote. The caret stays after
+    // coffee, where the input already has it, so no report comes back.
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"up\ncoffee\nwrote this"}
+        onChangeText={onChangeText}
+      />,
+    );
+    // The operator taps after "up" and types there.
+    act(() => spy.select(2));
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "upX\ncoffee\nwrote this" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("upX\ncoffee\nwrote this");
+  });
+
+  it("types where a tap put the caret after a pick", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text="ate @oat"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    rerender(
+      <BlockEditor
+        {...props}
+        text="ate [[oatmeal]]"
+        session={1}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    // The input took the link, then the operator taps before "ate".
+    act(() => spy.select(0));
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "Iate [[oatmeal]]" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("Iate [[oatmeal]]");
   });
 });

@@ -216,6 +216,83 @@ describe("useJournalWriting", () => {
     await waitFor(() => expect(result.current.toast).toBeNull());
   });
 
+  it("writes one copy when the page closes before it redraws a Return", async () => {
+    const { result, read } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("one"));
+    await act(async () => {
+      result.current.save("one\n");
+      result.current.close();
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- one\n`);
+  });
+
+  it("writes one copy when a tap switches blocks before the page redraws", async () => {
+    const { result, read } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("one"));
+    await act(async () => {
+      result.current.save("one\n");
+      result.current.edit(parseDailyNote(note)[0], 0, 0);
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- one\n`);
+  });
+
+  it("saves the newest key when the page closes before it redraws", async () => {
+    const { result, read } = setup();
+    act(() => result.current.start());
+    await act(async () => {
+      result.current.setText("one");
+      result.current.close();
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- one\n`);
+  });
+
+  it("writes one copy when a retry finds its line under another block", async () => {
+    spy.save.mockRejectedValueOnce(new Error("timed out"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+
+    // The write did land. The page reads the note again, and another
+    // line in the same minute now ends it.
+    const landed = `${note}\n${now()}\n- kept\n\n${now()}\n- other\n`;
+    client.setQueryData(key, note);
+    client.setQueryData(key, landed);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe(landed);
+  });
+
+  it("retries a failed line on its own, never on another line's block", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const before = `${now()}\n- before\n`;
+    const { result, read, client, key } = setup(before);
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+
+    // The save hook put the note back, so the line is not in it.
+    client.setQueryData(key, before);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe(`${before}\n${now()}\n- kept\n`);
+  });
+
   it("does not close a field whose save failed", async () => {
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     const { result } = setup();
