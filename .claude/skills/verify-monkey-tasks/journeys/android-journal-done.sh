@@ -322,9 +322,89 @@ else
   fail=1
 fi
 
+# While a line is open, nothing above it moves. The line opens under
+# the last tick at 10:09, and a Return lands a 10:09 block that the
+# note's order would put before both ticks. The page keeps the order it
+# had until the line closes, so the line and the ticks stay the same
+# distance apart after every landed save. Positions are read between
+# rows, because the page scrolls as it grows.
+#
+# This step writes lines. The note is restored on exit.
+adb shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null
+typed() {
+  local text=${1//\'/\'\\\'\'}
+  adb shell "printf %s '$text' | while IFS= read -r -n1 c; do
+    [ \"\$c\" = ' ' ] && c=%s
+    input text \"\$c\"
+    sleep 0.1
+  done"
+}
+# The distances from the line to the last tick, and between the ticks.
+marks() {
+  "$drive" dump "$1" >/dev/null
+  local f p w
+  f=$(field_y "$run/$1.xml")
+  p=$(top_y "21:30 Post the parcel, done" "$run/$1.xml")
+  w=$(top_y "18:08 Water the fern, done" "$run/$1.xml")
+  if [[ -z $f || -z $p || -z $w ]]; then
+    echo "missing"
+  else
+    echo "$((f - p)) $((p - w))"
+  fi
+}
+# The save has landed once the note holds the line.
+note_holds() {
+  local deadline=$((SECONDS + 20))
+  until adb exec-out cat "$VAULT_DIR/$note" | grep -q -- "- $1"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.3
+  done
+}
+
+"$drive" tap "Tap to write" >/dev/null
+"$drive" wait "journal line" 20 >/dev/null || { echo "no line opened for the Returns" >&2; fail=1; }
+"$drive" keyboard up 30 >/dev/null || { echo "the keyboard did not settle up" >&2; fail=1; }
+held_start=$(marks "held-start")
+held_ok=1
+check_held() {
+  local at
+  at=$(marks "$1")
+  if [[ $at == "$held_start" && $at != missing ]]; then
+    echo "held: $1 reads '$at' as it opened"
+  else
+    echo "fail: $1 reads '$at', not '$held_start'" >&2
+    fail=1
+    held_ok=0
+  fi
+}
+line_top=$(field_y "$run/held-start.xml")
+adb shell input tap 540 $((line_top + 4))
+sleep 1
+if "$drive" has "Task name" >/dev/null 2>&1; then
+  echo "fail: a tap on the open line's top edge opened a task" >&2
+  fail=1
+  "$drive" key BACK >/dev/null
+else
+  echo "reach: a tap on the open line's top edge stays with the line"
+fi
+typed "Read"
+check_held "held-typed"
+"$drive" key ENTER >/dev/null
+note_holds "Read" || { echo "fail: the first Return never landed" >&2; fail=1; }
+check_held "held-return-1"
+typed "Cook"
+check_held "held-typed-2"
+"$drive" key ENTER >/dev/null
+note_holds "Cook" || { echo "fail: the second Return never landed" >&2; fail=1; }
+check_held "held-return-2"
+"$drive" shot "held-return-2" >/dev/null
+"$drive" key BACK >/dev/null
+sleep 1
+"$drive" shot "settled" >/dev/null
+
 if ((fail > 0)); then
   echo "evidence: $run" >&2
   exit 1
 fi
-echo "pass: both kinds of tick, in place, a tap opens the task, and a late log holds still under an open field"
+echo "pass: both kinds of tick, in place, a tap opens the task, and an open line holds the page still"
 echo "evidence: $run"

@@ -96,8 +96,13 @@ where a blank rule lies. It stops at the edge it shares with the next
 row. The web build ignores `hitSlop`, so only the device proves that. A
 line opened under the last tick sits one blank rule below it. The part
 saves the day's note first, and the trap restores it, so runs repeat.
-Both parts compare the daily note before and after, so the run writes
-nothing.
+
+A last step types at one key per 0.1 s in the line under the last tick.
+It presses Return twice. After each landed save the line and the ticks
+keep the same distances. An open line holds the page still. A
+tap on the line's top edge stays with the line, not the tick above. The
+step writes lines, so it runs after the note comparison. Without the
+kept order the line ends 346 to 420 px above the ticks.
 
 `journeys/android-journal-reference.sh` runs the same way. Add opens
 the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
@@ -121,3 +126,7 @@ above the keyboard.
 - A journey never waits for the keyboard between a tap and the typing
   after it.
 - The web has no soft keyboard. A click outside the field is its close.
+- The status bar can keep the zone the emulator booted with, which is
+  UTC. It then reads an hour behind the app and the device's `date`.
+  The app is right. `adb shell am crash com.android.systemui` makes
+  the bar read the zone again.
