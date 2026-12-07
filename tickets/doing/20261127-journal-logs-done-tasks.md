@@ -2,7 +2,7 @@
 title: The Journal shows today's done tasks
 created: 2026-11-27
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261127-journal-writes-on-the-page]
 ---
