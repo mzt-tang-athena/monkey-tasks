@@ -5,7 +5,8 @@ A tap on the blank rules raises the keyboard on a new bottom line under
 a live clock. The first keystroke fixes the time. Return saves the line,
 and the keyboard going down saves the rest. A tap on an old line edits
 its block in place, and emptying a line deletes it. The page rewrites
-only the lines you touched (ADR `20261127-journal-tap-to-write`).
+only the lines you touched (ADR `20261127-journal-tap-to-write`). Today's
+ticked tasks show on the page too, read live from the task store.
 
 ## Sub-features
 
@@ -18,12 +19,15 @@ only the lines you touched (ADR `20261127-journal-tap-to-write`).
 - `journal-changed` stops a write when another app changed the note.
 - `journal-reference` opens the `@` list, filters it and links a pick.
 - `journal-food` tags a line that links a food reference with `#food`.
+- `journal-done` shows today's ticks in the timeline and in "Done today".
+- `journal-open-task` opens a tick's task from the page.
 
 ## How to get to it (user POV)
 
 - Tap `Journal` in the bottom bar.
 - Tap the blank rules, or `Add`, to write.
 - Tap a line of an old block to edit it.
+- Tap a ticked task to open its task.
 
 ## Driving it with Playwright
 
@@ -54,6 +58,15 @@ Preconditions: a fresh page on `/`, then
   shows. Type `oat`, then click `insert reference oatmeal`. The field
   holds `[[oatmeal]]` and keeps focus. A save tags the line `#food`.
 - **Plain line.** A line with no food link saves with no tag.
+- **Done today.** `getByTestId("journal-done-today")` holds the day's
+  ticks that carry a date alone, under the heading.
+- **A tick.** `getByTestId("journal-done:Water the fern")` is a row. Its
+  name reads `18:08 Water the fern, done`. A tick with a time sits
+  between the blocks around it by its `completed` clock.
+- **Open a tick.** Click the row. The task sheet opens
+  (`getByRole("dialog", { name: "Task" })`) and no `journal line`
+  appears. An untick in the sheet removes the row, and the daily note
+  never held it.
 - **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
 
 ## Driving it on Android
@@ -63,6 +76,13 @@ Preconditions: a fresh page on `/`, then
 with the real keyboard up. It sends Return, then closes the keyboard. It
 edits an old line and empties it. It reads the daily note after every
 step, and the frames show the keyboard rising and falling.
+
+`journeys/android-journal-done.sh` proves the done log on the device.
+The sample vault holds one tick with a time and one with a date alone.
+It reads the screen tree and checks the order. "Done today" sits under
+the title. The 18:08 tick sits between the 16:20 and 19:52 blocks. The
+run then taps a tick open and closes the sheet. It compares the daily
+note before and after, so the run writes nothing.
 
 `journeys/android-journal-reference.sh` runs the same way. Add opens
 the list, typing `oat` filters it, a pick writes `[[oatmeal]]`, and the
