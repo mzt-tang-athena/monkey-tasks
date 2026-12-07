@@ -37,8 +37,6 @@ export type DoneLog = {
   dateOnly: DoneTask[];
 };
 
-export const NO_DONE: DoneLog = { timed: [], dateOnly: [] };
-
 /** One row of the page's timeline: a block, or a tick. */
 export type TimelineItem =
   | { kind: "block"; ordinal: number; block: JournalBlock }
