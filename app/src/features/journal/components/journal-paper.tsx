@@ -78,15 +78,16 @@ export function JournalPaper({
     </View>
   );
 
-  // One children array, so the field keeps its place in it when a new
-  // block lands under it: React moves the keyed field instead of
-  // remounting it, and the keyboard stays up across the save.
-  const items: React.ReactNode[] = [];
-  page.blocks.forEach((block, ordinal) => {
-    if (editing === ordinal && editor != null) {
-      items.push(field(editor.target.time ?? clock, editor.target.time == null));
-    } else {
-      items.push(
+  // The rows above the field, the field, then the rows below it, in
+  // three stable slots. In one flat list a tap on another line moves the
+  // field's index, and React unmounts it and mounts a new one, which
+  // drops the native input and the keys typed before the new one takes
+  // focus. A fixed index keeps the one field mounted, so the keyboard
+  // never leaves it.
+  const rows = (from: number, to: number) =>
+    page.blocks.slice(from, to).map((block, step) => {
+      const ordinal = from + step;
+      return (
         <View key={block.id}>
           <BlockRows
             block={block}
@@ -94,13 +95,12 @@ export function JournalPaper({
             onEdit={onEdit}
             onReference={onReference}
           />
-        </View>,
+        </View>
       );
-    }
-  });
-  if (editor != null && editing == null) {
-    items.push(field(editor.target.time ?? clock, editor.target.time == null));
-  }
+    });
+  const split = editing ?? page.blocks.length;
+  const rowsAbove = rows(0, split);
+  const rowsBelow = rows(split + (editing == null ? 0 : 1), page.blocks.length);
 
   return (
     <View
@@ -109,7 +109,11 @@ export function JournalPaper({
     >
       <PaperRules height={height} />
       <View pointerEvents="none" style={styles.hairline} />
-      {items}
+      <View style={styles.slot}>{rowsAbove}</View>
+      {editor == null
+        ? null
+        : field(editor.target.time ?? clock, editor.target.time == null)}
+      <View style={styles.slot}>{rowsBelow}</View>
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -172,6 +176,11 @@ const makeStyles = (colors: Palette) => ({
     // screen on a day with one line in it.
     paper: {
       flexGrow: 1,
+    },
+    // The page's rhythm is one `journal.line` between every row, and the
+    // rows above the field, the field and the rows below it are the only
+    // children between the rules, so each one owns its own gaps.
+    slot: {
       gap: journal.line,
     },
     hairline: {

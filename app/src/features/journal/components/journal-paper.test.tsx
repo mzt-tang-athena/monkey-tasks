@@ -13,6 +13,23 @@ function page(text = note) {
   return journalPage("2026-10-26", text);
 }
 
+function paperProps(editor: JournalPaperProps["editor"]) {
+  return {
+    page: page(),
+    editor,
+    session: 1,
+    caret: null,
+    clock: "09:00",
+    references: [],
+    onStart: vi.fn(),
+    onEdit: vi.fn(),
+    onText: vi.fn(),
+    onReturn: vi.fn(),
+    onBlur: vi.fn(),
+    onReference: vi.fn(),
+  };
+}
+
 function paper(overrides: Partial<React.ComponentProps<typeof JournalPaper>> = {}) {
   const onEdit = vi.fn<JournalPaperProps["onEdit"]>();
   const props = {
@@ -153,5 +170,36 @@ describe("JournalPaper", () => {
     expect(props.onEdit).not.toHaveBeenCalled();
     // The block's rows are gone while its field is open.
     expect(screen.queryByText("Coffee")).toBeNull();
+  });
+
+  it("keeps one field mounted when a tap moves it to another line", () => {
+    const onText = vi.fn();
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      text: "Woke up early\nCoffee",
+      base: ["Woke up early", "Coffee"],
+      attempt: null,
+    };
+    const { rerender } = paper({ editor, session: 1, onText });
+    const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+    expect(field.value).toBe("Woke up early\nCoffee");
+
+    // A tap on the block below moves the field to it. The same input
+    // must stay, because a remount drops the keyboard and the keys
+    // typed before the new one takes focus.
+    rerender(
+      <JournalPaper
+        {...paperProps(editor)}
+        editor={{
+          ...editor,
+          target: { kind: "block", ordinal: 1, time: "12:40" },
+          text: "Ate: [[oatmeal]] #food",
+        }}
+      />,
+    );
+    const moved = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+    expect(moved).toBe(field);
+    expect(moved.value).toBe("Ate: [[oatmeal]] #food");
   });
 });

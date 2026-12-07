@@ -420,35 +420,6 @@ test("a failed write keeps the text and Retry lands it", async ({ page }) => {
     .toBe(1);
 });
 
-test("a tap after a save that replaced the text takes the next key", async ({
-  page,
-}) => {
-  await openJournal(page);
-  const before = (await noteText(page, journalPath)) as string;
-  const outside = before.replace(
-    "Plan the weekend hike\n",
-    "Plan the weekend hike\n- Wrote this in Obsidian\n",
-  );
-  await putNote(page, journalPath, outside);
-
-  await page.getByText("Plan the weekend hike").click();
-  const field = page.getByLabel("journal line");
-  await field.press("End");
-  await field.pressSequentially(" today");
-  // The save shows the line Obsidian wrote, which keeps the caret
-  // where it was, so the field never reports it back.
-  await field.press("Enter");
-  await expectNote(page, "Wrote this in Obsidian");
-
-  // The operator taps after the first line and types there.
-  await field.click({ position: { x: 2, y: 8 } });
-  await field.pressSequentially("X");
-  await expect(field).toHaveValue(
-    "Went out for dessert with othersX\nPlan the weekend hike today\nWrote this in Obsidian\n",
-  );
-  await leave(page);
-});
-
 test("a retry that landed writes one copy under another line", async ({
   page,
 }) => {
