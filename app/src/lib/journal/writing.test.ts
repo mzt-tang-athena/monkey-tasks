@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { parseDailyNote } from "./format";
 import {
+  applyEdit,
   blockAt,
   caretAfter,
+  editBetween,
+  editSize,
   settled,
   blockText,
   caretAtLine,
@@ -295,5 +298,57 @@ describe("blockAt", () => {
     expect(blockAt(blocks, { kind: "block", ordinal: 1, time: "12:40" })).toBe(1);
     expect(blockAt(blocks, { kind: "block", ordinal: 1, time: "8:05" })).toBeNull();
     expect(blockAt(blocks, { kind: "new", time: "12:40" })).toBeNull();
+  });
+});
+
+describe("a stale field change", () => {
+  it("reads the one run a change added or removed", () => {
+    expect(editBetween("up", "upx")).toEqual({
+      at: 2,
+      deleted: "",
+      inserted: "x",
+    });
+    expect(editBetween("up", "u")).toEqual({ at: 1, deleted: "p", inserted: "" });
+    expect(editBetween("ate @oat today", "ate [[oatmeal]] today")).toEqual({
+      at: 4,
+      deleted: "@oat",
+      inserted: "[[oatmeal]]",
+    });
+    expect(editSize(editBetween("up", "upx"))).toBe(1);
+    expect(editSize(editBetween("ate @oat today", "ate [[oatmeal]] today"))).toBe(
+      15,
+    );
+  });
+
+  it("puts the run at the caret the app means, not the old one", () => {
+    // The pick moved the caret past the link; the key landed at the old
+    // mention. The app puts it where the caret now sits.
+    expect(
+      applyEdit("ate [[oatmeal]] today", 15, {
+        at: 8,
+        deleted: "",
+        inserted: "!",
+      }),
+    ).toEqual({ text: "ate [[oatmeal]]! today", caret: 16 });
+    expect(applyEdit("up", 2, { at: 1, deleted: "p", inserted: "" })).toEqual({
+      text: "u",
+      caret: 1,
+    });
+    // Select all and delete: the whole run goes, even with the caret at
+    // its start.
+    expect(
+      applyEdit("up\ncoffee", 0, {
+        at: 0,
+        deleted: "up\ncoffee",
+        inserted: "",
+      }),
+    ).toEqual({ text: "", caret: 0 });
+    expect(
+      applyEdit("up\ncoffee", 9, {
+        at: 0,
+        deleted: "up\ncoffee",
+        inserted: "",
+      }),
+    ).toEqual({ text: "", caret: 0 });
   });
 });

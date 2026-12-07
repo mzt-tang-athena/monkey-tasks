@@ -270,6 +270,61 @@ function joinBullets(bullets: string[], text: string): string {
   return text.endsWith("\n") ? `${joined}\n` : joined;
 }
 
+/** One run of text that changed between two texts. */
+export type TextEdit = { at: number; deleted: string; inserted: string };
+
+/** The one run that turns `from` into `to`. */
+export function editBetween(from: string, to: string): TextEdit {
+  let head = 0;
+  const limit = Math.min(from.length, to.length);
+  while (head < limit && from[head] === to[head]) {
+    head += 1;
+  }
+  let tail = 0;
+  const rest = Math.min(from.length - head, to.length - head);
+  while (
+    tail < rest &&
+    from[from.length - 1 - tail] === to[to.length - 1 - tail]
+  ) {
+    tail += 1;
+  }
+  return {
+    at: head,
+    deleted: from.slice(head, from.length - tail),
+    inserted: to.slice(head, to.length - tail),
+  };
+}
+
+/** How many characters an edit adds or removes. */
+export function editSize(edit: TextEdit): number {
+  return edit.inserted.length + edit.deleted.length;
+}
+
+/**
+ * An edit applied at the app's caret. A native field can report a change
+ * against older text or an older caret, as it does when a tap switches
+ * blocks or a pick writes a link. The app maps the operator's key onto
+ * the text and the caret it means to show, not onto the stale field.
+ */
+export function applyEdit(
+  text: string,
+  caret: number,
+  edit: TextEdit,
+): { text: string; caret: number } {
+  const at = Math.min(Math.max(caret, 0), text.length);
+  // A backspace removes the run just before the caret; a forward delete
+  // or a selected run removes it at the caret.
+  const from =
+    edit.deleted !== "" && edit.at < at
+      ? Math.max(0, at - edit.deleted.length)
+      : at;
+  const removed = Math.min(edit.deleted.length, text.length - from);
+  return {
+    text: text.slice(0, from) + edit.inserted + text.slice(from + removed),
+    caret: from + edit.inserted.length,
+  };
+}
+
 /**
  * The session after a save failed: its text, and the base a retry plans
  * from. That base is the block as the failed plan read it, so a merge

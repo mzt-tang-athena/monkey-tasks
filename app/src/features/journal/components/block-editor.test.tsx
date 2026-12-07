@@ -116,6 +116,29 @@ describe("BlockEditor", () => {
     expect(onReturn).toHaveBeenCalledWith("solo\n");
   });
 
+  it("puts a key on the block a tap switched to, not the one before", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"one\ntwo"} onChangeText={onChangeText} />,
+    );
+    // A tap moves the mounted field to a three-line block, at its end.
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"alpha\nbravo\ncharlie"}
+        session={1}
+        caret={19}
+        onChangeText={onChangeText}
+      />,
+    );
+    // The key lands on the old block's text before the field takes the
+    // new one. It belongs where the tap put the caret, after charlie.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "one\ntwoX" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("alpha\nbravo\ncharlieX");
+  });
+
   it("lists references for @ and writes a pick in place", () => {
     const onChangeText = vi.fn();
     const notes: ReferenceNote[] = [
