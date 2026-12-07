@@ -6,12 +6,12 @@ import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { TestPlannerList } from "@/features/planner/testing/test-planner-list";
 import { EvergreenStrip } from "./evergreen-strip";
 
-function evergreen(name: string): TaskItem {
-  const uri = `content://vault/Dock/${name}.md`;
+function evergreen(name: string, file = name): TaskItem {
+  const uri = `content://vault/Dock/${file}.md`;
   return {
     id: uri,
     uri,
-    fileName: `${name}.md`,
+    fileName: `${file}.md`,
     name,
     text: "",
     data: { kind: "[[series]]", created: "2026-10-01", makes: "[[tasks]]" },
@@ -60,9 +60,31 @@ describe("EvergreenStrip", () => {
     const open = vi.fn();
     mount([novel, evergreen("Study an artist")], { open });
 
-    fireEvent.click(screen.getByRole("button", { name: "open evergreen Read a novel" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "open evergreen Read a novel" }),
+    );
 
     expect(open).toHaveBeenCalledWith(novel);
+  });
+
+  it("keys two notes that share a name on their file names", () => {
+    mount([
+      evergreen("Read a novel", "Read a novel"),
+      evergreen("Read a novel", "Read a novel (2)"),
+    ]);
+
+    expect(screen.getByTestId("evergreen:Read a novel")).toBeTruthy();
+    expect(screen.getByTestId("evergreen:Read a novel (2)")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "open evergreen Read a novel Read a novel",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "open evergreen Read a novel Read a novel (2)",
+      }),
+    ).toBeTruthy();
   });
 
   it("asks to add one when the add chip is pressed", () => {

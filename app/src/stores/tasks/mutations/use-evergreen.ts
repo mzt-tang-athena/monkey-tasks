@@ -6,13 +6,29 @@ import { cachedRows } from "../query";
 import { evergreenDraft, occurrenceDraft } from "../evergreen-drafts";
 import { useCreateNote } from "./use-capture-task";
 
-/**
- * Make an evergreen from a name, as the strip's Add does. The promise
- * rejects when the note could not be made.
- */
+/** An evergreen the strip's Add makes: a name, and `makes: "[[tasks]]"`. */
 export function useAddEvergreen(): (name: string) => Promise<void> {
   const create = useCreateNote();
   return React.useCallback((name) => create(evergreenDraft(name)), [create]);
+}
+
+/**
+ * File names this session has claimed, by root. The optimistic row lands
+ * in the cache a tick after the call, so two drops in one tick would
+ * both read the same names and both take " (1)" from the provider. A
+ * claim is taken before the write and dropped when it settles.
+ */
+const claims = new Map<string, Set<string>>();
+
+function claimsOf(root: string | null): Set<string> {
+  const key = String(root);
+  const held = claims.get(key);
+  if (held != null) {
+    return held;
+  }
+  const next = new Set<string>();
+  claims.set(key, next);
+  return next;
 }
 
 /**
@@ -30,12 +46,16 @@ export function usePlaceEvergreen(): (
   const create = useCreateNote();
   return React.useCallback(
     async (evergreen, due) => {
-      const taken = new Set(
-        cachedRows(client, root).map((row) => row.fileName),
-      );
-      await create(occurrenceDraft(evergreen, due, taken)).catch(
-        () => undefined,
-      );
+      const held = claimsOf(root);
+      const taken = new Set([
+        ...cachedRows(client, root).map((row) => row.fileName),
+        ...held,
+      ]);
+      const draft = occurrenceDraft(evergreen, due, taken);
+      held.add(draft.fileName);
+      await create(draft)
+        .catch(() => undefined)
+        .finally(() => held.delete(draft.fileName));
     },
     [client, root, create],
   );

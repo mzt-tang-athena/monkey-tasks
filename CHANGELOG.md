@@ -30,7 +30,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 - An evergreen is a practice you always want to do.
 - The planner shows them in a strip under the list head.
-- An evergreen stays off Main, the list tabs and Today.
+- Quests and evergreens stay off Main and the list tabs.
 - A tap on one opens it in the task editor.
 - Drag one onto a day to write a task for that day.
 - The evergreen stays in the strip for the next drop.

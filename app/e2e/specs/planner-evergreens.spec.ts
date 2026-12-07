@@ -421,6 +421,50 @@ test.describe("the strip on a 360pt screen", () => {
   }
 });
 
+test.describe("the strip on a 360pt screen, tall", () => {
+  // A phone that is tall enough for the month's list pane to show its
+  // head: the strip sits under the calendar card.
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  const longName =
+    "Read the whole of a very long novel about the sea every single evening";
+
+  for (const mode of ["day", "week", "month"]) {
+    test(`shows the long name and the New chip in ${mode}`, async ({
+      page,
+    }, testInfo) => {
+      await page.goto(planner(`mode=${mode}`));
+      await expect(chip(page, "Read a novel")).toBeVisible();
+      await putNote(
+        page,
+        `Dock/${longName}.md`,
+        '---\nkind: "[[series]]"\ncreated: 2026-10-01\nmakes: "[[tasks]]"\n---\n',
+      );
+      await returnToTab(page);
+
+      const long = chip(page, longName);
+      const add = page.getByRole("button", { name: "new evergreen" });
+      await expect(long).toBeVisible();
+      await expect(add).toBeVisible();
+      for (const target of [long, add]) {
+        const box = await target.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(360);
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(800);
+      }
+
+      const dir = process.env.EVIDENCE_DIR;
+      await page.screenshot({
+        path: dir
+          ? `${dir}/strip-360-tall-${mode}-${testInfo.project.name}.png`
+          : testInfo.outputPath(`strip-360-tall-${mode}.png`),
+      });
+    });
+  }
+});
+
 test("a chip lifts a ghost while it is dragged", async ({ page }) => {
   await openWeek(page);
   const target = await pointOn(page, page.getByTestId("week-day:2026-10-28"));

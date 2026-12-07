@@ -124,4 +124,6 @@ needed a call the decision above leaves open.
   The alternative kept a list or a reminder on a note with no date.
   A list would put an evergreen on a list tab it must stay off. A
   reminder on a dateless note reads as a promise the kind cannot keep.
-  The fields come back when the note leaves the kind.
+  The drop is one way. A switch back to Task leaves those fields
+  empty. The operator sets a date, a rule, a list or a reminder again
+  if the note needs one.
