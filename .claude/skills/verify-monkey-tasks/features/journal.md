@@ -112,6 +112,13 @@ a line is open counts Return against the block now showing. Two lines
 typed in one minute keep the order typed. The frames show the list
 above the keyboard.
 
+`journeys/android-journal-merge.sh` writes the daily note under the
+open line, as Obsidian does. Part one fires a write and a keystroke
+together, then saves twice. Part two merges a line above the operator's
+own line and checks the caret. Part three adds a block above the open
+line and checks that nothing above it moves. It needs an app built
+after the 2026-12-08 merge fix to pass.
+
 ## Gotchas
 
 - A hardware `ENTER` on the emulator hides the soft keyboard, and the

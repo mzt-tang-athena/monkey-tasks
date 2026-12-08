@@ -236,8 +236,10 @@ describe("an open line holds the page above it still", () => {
   });
 });
 
-/** The rows above the field, read by document order. A block's id holds
-    its place in the note, so the place is dropped to compare rows. */
+/**
+ * The rows above the field, read by document order. A block's id holds
+ * its place in the note, so the place is dropped to compare rows.
+ */
 function beforeField(field: HTMLElement): string[] {
   return Array.from(document.body.querySelectorAll("[data-testid]"))
     .filter(

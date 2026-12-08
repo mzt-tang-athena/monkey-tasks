@@ -470,7 +470,6 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("upX\ncoffee\nwrote this");
   });
 
-
   it("keeps a merged line when a key lands before the field takes it", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(

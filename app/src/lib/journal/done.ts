@@ -139,9 +139,12 @@ export function timelineOf(
  */
 export type Layout = {
   /** The note's blocks when the session opened, in note order. */
-  blocks: { time: string; raw: string }[];
+  blocks: LayoutBlock[];
   items: LayoutItem[];
 };
+
+/** One block as the layout holds it: its time and its lines. */
+export type LayoutBlock = { time: string; raw: string };
 
 type LayoutItem =
   { kind: "block"; ordinal: number } | { kind: "done"; row: DoneTask };
@@ -217,42 +220,38 @@ export function keptPlace(
  * ones pair by their time. Whatever is left is new to the note.
  */
 function remap(
-  before: { time: string; raw: string }[],
+  before: LayoutBlock[],
   after: JournalBlock[],
 ): Map<number, number> {
   const raws = before.map((block) => block.raw);
   const now = after.map((block) => block.raw);
   const moved = new Map<number, number>();
-  let from = 0;
-  let to = 0;
+  let start: [number, number] = [0, 0];
   const bounds: [number, number][] = [
     ...commonRun(raws, now),
     [raws.length, now.length],
   ];
   for (const [oldAt, newAt] of bounds) {
-    pairByTime(before, after, from, oldAt, to, newAt, moved);
+    pairByTime(before, after, start, [oldAt, newAt], moved);
     if (oldAt < raws.length) {
       moved.set(oldAt, newAt);
     }
-    from = oldAt + 1;
-    to = newAt + 1;
+    start = [oldAt + 1, newAt + 1];
   }
   return moved;
 }
 
 /** The blocks between two found ones, paired by time and in order. */
 function pairByTime(
-  before: { time: string; raw: string }[],
+  before: LayoutBlock[],
   after: JournalBlock[],
-  from: number,
-  until: number,
-  first: number,
-  last: number,
+  start: [number, number],
+  end: [number, number],
   moved: Map<number, number>,
 ): void {
   const taken = new Set<number>();
-  for (let old = from; old < until; old += 1) {
-    for (let now = first; now < last; now += 1) {
+  for (let old = start[0]; old < end[0]; old += 1) {
+    for (let now = start[1]; now < end[1]; now += 1) {
       if (!taken.has(now) && after[now].time === before[old].time) {
         taken.add(now);
         moved.set(old, now);
