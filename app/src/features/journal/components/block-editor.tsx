@@ -204,7 +204,15 @@ export function BlockEditor({
     // holds a caret, or while the field's own text is behind the app's,
     // the field can put that key anywhere it likes, so the key goes
     // where the app means instead.
-    const behind = editSize(fromNative) < editSize(fromShown);
+    //
+    // A run that would delete text the field never held is not the
+    // operator's edit: the field reports its key against the text it
+    // has, and the app's copy can hold a line another app merged. That
+    // reads as the key itself, at the app's caret, even when both runs
+    // are the same size.
+    const stale =
+      fromShown.deleted !== "" && !native.current.includes(fromShown.deleted);
+    const behind = editSize(fromNative) < editSize(fromShown) || stale;
     const key = behind ? fromNative : fromShown;
     const hold = ahead.current ?? (behind ? at.current : null);
     native.current = raw;

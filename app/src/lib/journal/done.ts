@@ -196,24 +196,6 @@ export function keptTimeline(
 }
 
 /**
- * Where the block a session edits sits now, as the layout holds it. The
- * block keeps its place while another app adds one above, so the field
- * stays on the line the operator tapped. Null when the layout never
- * held that block, so the caller can read the note itself.
- */
-export function keptPlace(
-  layout: Layout,
-  blocks: JournalBlock[],
-  ordinal: number,
-  time: string,
-): number | null {
-  if (layout.blocks[ordinal]?.time !== time) {
-    return null;
-  }
-  return remap(layout.blocks, blocks).get(ordinal) ?? null;
-}
-
-/**
  * Where each block the layout held sits now. A block is the one with
  * the same lines, so an edit to it still finds it. A block another app
  * edited reads differently, so the blocks left over between two found

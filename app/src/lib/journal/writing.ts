@@ -434,6 +434,12 @@ export function caretAfter(before: string, after: string, at: number): number {
       if (op.kind === "keep") {
         return offsetOf(next, now) + Math.min(column, next[now].length);
       }
+      // The caret's line went. An identical line that stayed keeps it,
+      // so a duplicate never sends the caret to another line's edge.
+      const same = next.indexOf(lines[line]);
+      if (same >= 0) {
+        return offsetOf(next, same) + Math.min(column, next[same].length);
+      }
       break;
     }
     was += 1;
@@ -501,6 +507,12 @@ export function applyEdit(
     edit.deleted !== "" && edit.at < at
       ? Math.max(0, at - edit.deleted.length)
       : at;
+  // A run the text does not hold is not here to delete. Another app took
+  // that line first, so the key has nothing to do, and writing it back
+  // would take a line the field never showed.
+  if (edit.deleted !== "" && !text.startsWith(edit.deleted, from)) {
+    return { text, caret: at };
+  }
   const removed = Math.min(edit.deleted.length, text.length - from);
   return {
     text: text.slice(0, from) + edit.inserted + text.slice(from + removed),

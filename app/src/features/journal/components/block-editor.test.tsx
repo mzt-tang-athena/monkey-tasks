@@ -492,6 +492,23 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
   });
 
+  it("never reads a Return as a delete of a line the app merged", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    // A save merges a line Obsidian wrote, and the field has not taken
+    // the merged text yet.
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    // Return lands on the text the field holds. The run it makes is the
+    // same size as the run that would delete the merged line, and the
+    // field never held that line, so it is not the operator's delete.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a\n\nb");
+  });
+
   it("records the caret a key left when it lands on the app's caret", () => {
     const onChangeText = vi.fn();
     const notes: ReferenceNote[] = [
@@ -594,5 +611,97 @@ describe("BlockEditor", () => {
       target: { value: "[[Xoatmeal]]" },
     });
     expect(onChangeText).toHaveBeenLastCalledWith("[[oatmeal]]X");
+  });
+});
+
+/**
+ * Random merges and random keys, the way a merge meets a fast key: the
+ * app's copy holds a line the field never had, and the key lands on the
+ * older text. A line the field never held is never the operator's to
+ * delete, so no key may remove it.
+ */
+describe("a key on the older text", () => {
+  /** A small deterministic generator, so a failure replays. */
+  function seeded(seed: number) {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const one = <T,>(rnd: () => number, list: T[]): T =>
+    list[Math.floor(rnd() * list.length)];
+
+  it("never removes a line the field never held", () => {
+    const rnd = seeded(20261208);
+    const lost: string[] = [];
+    const rounds = 300;
+    for (let round = 0; round < rounds; round += 1) {
+      const base = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
+        one(rnd, ["a", "b", "c"]),
+      );
+      // The app's copy: a merge adds lines, and sometimes takes a base
+      // line out. A merged line is never one another app deletes here,
+      // because the merge is what wrote it.
+      const shown = [...base];
+      const added: string[] = [];
+      for (let count = 1 + Math.floor(rnd() * 2); count > 0; count -= 1) {
+        const line = `m${round}-${count}`;
+        shown.splice(Math.floor(rnd() * (shown.length + 1)), 0, line);
+        added.push(line);
+      }
+      if (base.length > 1 && rnd() < 0.3) {
+        const gone = one(rnd, base);
+        const at = shown.indexOf(gone);
+        if (at >= 0) {
+          shown.splice(at, 1);
+        }
+      }
+      const native = base.join("\n");
+      const app = shown.join("\n");
+      const onChangeText = vi.fn();
+      const { rerender, unmount } = render(
+        <BlockEditor {...props} text={native} onChangeText={onChangeText} />,
+      );
+      rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
+
+      // A key on the text the field holds: a letter, a Return, a
+      // backspace, or a run deleted.
+      const cut = Math.floor(rnd() * (native.length + 1));
+      const kind = Math.floor(rnd() * 4);
+      const letter = one(rnd, ["x", "y", "\n"]);
+      let raw = native;
+      let inserted = "";
+      if (kind === 0) {
+        raw = native.slice(0, cut) + letter + native.slice(cut);
+        inserted = letter;
+      } else if (kind === 1) {
+        raw = native.slice(0, Math.max(0, cut - 1)) + native.slice(cut);
+      } else {
+        const end = Math.min(native.length, cut + 1 + Math.floor(rnd() * 3));
+        raw = native.slice(0, cut) + native.slice(end);
+      }
+      if (raw !== native) {
+        fireEvent.change(document.querySelector("textarea")!, {
+          target: { value: raw },
+        });
+        const out = (onChangeText.mock.calls.at(-1)?.[0] as string) ?? "";
+        // A key that only inserts may land inside a merged line. It
+        // never takes the line out, so the line reads again once the
+        // key's own run goes.
+        const plain = out.split(inserted).join("");
+        for (const line of added) {
+          if (!out.includes(line) && !plain.includes(line)) {
+            lost.push(
+              `round ${round}: native ${JSON.stringify(native)} app ${JSON.stringify(app)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} lost ${line}`,
+            );
+          }
+        }
+      }
+      unmount();
+    }
+    expect(lost).toEqual([]);
   });
 });

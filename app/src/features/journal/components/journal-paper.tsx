@@ -8,7 +8,6 @@ import type {
   TimelineItem,
 } from "@/lib/journal/done";
 import {
-  keptPlace,
   keptTimeline,
   layoutOf,
   splitTimeline,
@@ -16,7 +15,7 @@ import {
 } from "@/lib/journal/done";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
-import { blockAt } from "@/lib/journal/writing";
+import { blockAt, locate } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
@@ -103,25 +102,17 @@ export function JournalPaper({
     () => (layout == null ? live : keptTimeline(layout, page.blocks)),
     [layout, live, page.blocks],
   );
-  // The field follows the block it edits, which the layout still knows
-  // after another app adds a block above it.
-  const editing = React.useMemo(() => {
-    if (editor == null) {
-      return null;
-    }
-    if (layout != null && editor.target.kind === "block") {
-      const at = keptPlace(
-        layout,
-        page.blocks,
-        editor.target.ordinal,
-        editor.target.time,
-      );
-      if (at != null) {
-        return at;
-      }
-    }
-    return blockAt(page.blocks, editor.target);
-  }, [editor, layout, page.blocks]);
+  // The field follows its block by the session's own rule: its time,
+  // then its bullets. A save that lands, or another app that adds a
+  // block above, moves the note's ordinals; the rule finds the block
+  // again, so the field stays on the line the operator tapped.
+  const editing = React.useMemo(
+    () =>
+      editor == null
+        ? null
+        : blockAt(page.blocks, locate(editor, page.blocks).target),
+    [editor, page.blocks],
+  );
   const { above, below } = React.useMemo(
     () => splitTimeline(timeline, editing),
     [timeline, editing],

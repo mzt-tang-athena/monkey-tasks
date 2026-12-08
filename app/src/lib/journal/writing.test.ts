@@ -409,6 +409,13 @@ describe("caretAfter", () => {
     expect(caretAfter("up\ncoffee", "up", 10)).toBe(2);
   });
 
+  it("keeps the caret on an identical line when its own copy went", () => {
+    // The outside deleted the first of two equal lines. The copy the
+    // caret was on went with it, and the one that stayed keeps it.
+    expect(caretAfter("a\nb\na", "b\na", 1)).toBe(3);
+    expect(caretAfter("a\nb\na", "a\nb", 5)).toBe(1);
+  });
+
   it("follows its own line when a merged line joins above it", () => {
     expect(caretAfter("up\nZ\ncoffee", "up\nwrote this\nZ\ncoffee", 4)).toBe(
       15,

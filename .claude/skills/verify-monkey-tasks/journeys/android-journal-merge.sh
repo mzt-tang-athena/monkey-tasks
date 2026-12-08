@@ -116,6 +116,33 @@ field_text() {
     }' | sed 's/&#10;/\n/g'
 }
 
+# The open field's text, read now.
+field_now() {
+  "$drive" dump "probe" >/dev/null
+  field_text "$run/probe.xml"
+}
+
+# Wait for the open field to hold `want`.
+field_holds() {
+  local want=$1 deadline=$((SECONDS + 20))
+  until field_now | grep -qF -- "$want"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.3
+  done
+}
+
+# Wait for the page to show the node `want`.
+page_holds() {
+  local want=$1 deadline=$((SECONDS + 20))
+  until {
+    "$drive" dump "probe" >/dev/null
+    [[ -n $(top_y "$want" "$run/probe.xml") ]]
+  }; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.3
+  done
+}
+
 # The save has landed once the note holds the line.
 note_holds() {
   local deadline=$((SECONDS + 20))
@@ -166,10 +193,9 @@ note_holds "- Wrote this in Obsidian" || { echo "fail: the merge never landed" >
 "$drive" shot "03-merged" >/dev/null
 # A key right after the merge goes on the operator's own line.
 adb shell input text y
-sleep 1
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
-sleep 1
+note_holds "- y" || { echo "fail: the key after the merge never saved" >&2; fail=1; }
 "$drive" shot "04-closed" >/dev/null
 "$drive" note "$note" after-merge >/dev/null
 
@@ -197,7 +223,6 @@ settled "~Woke up early, before the alarm" || { echo "the first block never sett
 "$drive" tap "~Woke up early, before the alarm" >/dev/null
 "$drive" keyboard up 30 >/dev/null || { echo "the first block did not open" >&2; fail=1; }
 "$drive" key ENTER >/dev/null
-sleep 0.5
 # The operator's own line sits on the blank line Return made, inside the
 # block.
 typed "Z"
@@ -212,17 +237,18 @@ outside "- Woke up early, before the alarm" "- Wrote mid-block"
   fail=1
 }
 "$drive" key ENTER >/dev/null
-note_holds "- Wrote mid-block" || { echo "fail: the merge never landed" >&2; fail=1; }
-sleep 1
+field_holds "Wrote mid-block" || { echo "fail: the merge never showed in the field" >&2; fail=1; }
 "$drive" dump "06-mid-merged" >/dev/null
 "$drive" shot "06-mid-merged" >/dev/null
 # The caret stays on the operator's own line, which the merged line went
 # above, so the next key lands there and not inside the merged line.
 adb shell input text Y
-sleep 1
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
-sleep 1
+note_holds "- YWalked to the bakery and back" || {
+  echo "fail: the key after the merge never saved" >&2
+  fail=1
+}
 "$drive" note "$note" after-mid >/dev/null
 sed -n '/^8:05/,/^12:40/p' "$run/note-after-mid.md" | sed 's/^/  /'
 
@@ -267,7 +293,7 @@ adb push "$work/joined.md" "$VAULT_DIR/$note" >/dev/null 2>&1
   echo "fail: the save did not stop on the block added above" >&2
   fail=1
 }
-sleep 1
+page_holds "7:00" || { echo "fail: the page never read the block added above" >&2; fail=1; }
 "$drive" dump "08-after-join" >/dev/null
 "$drive" shot "08-after-join" >/dev/null
 after_y=$(field_y "$run/08-after-join.xml")
@@ -291,7 +317,7 @@ fi
 # The page takes the note's order once the line closes.
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
-sleep 1
+"$drive" gone "journal line" 20 >/dev/null || { echo "fail: the line never closed" >&2; fail=1; }
 "$drive" scroll-to "~8:05" up >/dev/null 2>&1 || true
 "$drive" dump "09-settled" >/dev/null
 "$drive" shot "09-settled" >/dev/null
