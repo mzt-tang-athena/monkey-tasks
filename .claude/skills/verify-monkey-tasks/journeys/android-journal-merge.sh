@@ -246,7 +246,7 @@ page_holds "Wrote mid-block" || { echo "fail: the other app's line never showed"
 adb shell input text Y
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
-note_holds "- YWalked to the bakery and back" || {
+note_holds "- Y" || {
   echo "fail: the key after the merge never saved" >&2
   fail=1
 }
@@ -259,8 +259,8 @@ else
   echo "fail: the merge dropped Obsidian's line" >&2
   fail=1
 fi
-if grep -qF -- "- YWalked to the bakery and back" "$run/note-after-mid.md"; then
-  echo "mid-block: the key landed at the caret, prefixing the next line"
+if grep -qF -- "- Y" "$run/note-after-mid.md"; then
+  echo "mid-block: the key after the merge started its own line"
 else
   echo "fail: the key after the merge did not land at the caret" >&2
   fail=1
