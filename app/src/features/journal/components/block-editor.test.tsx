@@ -493,6 +493,39 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
   });
 
+  it("reads a Return in flight as a delete on a tie", () => {
+    const onChangeText = vi.fn();
+    const onReturn = vi.fn();
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text={"a"}
+        onChangeText={onChangeText}
+        onReturn={onReturn}
+      />,
+    );
+    // A tap writes a longer block, and the operator's Return, pressed on
+    // the text the field held, lands before the field takes the write.
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"a\nb"}
+        session={1}
+        caret={3}
+        onChangeText={onChangeText}
+        onReturn={onReturn}
+      />,
+    );
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    // The two runs are the same size, so the key reads as the app's: the
+    // Return becomes a delete of the line it meant to keep. Known limit,
+    // in 20261208-journal-keys-in-flight-of-a-write.
+    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
   it("deletes a character right after a tap", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(

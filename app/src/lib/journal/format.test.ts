@@ -316,6 +316,38 @@ describe("planEdit", () => {
     );
   });
 
+  it("writes nothing when another app deleted a line the session holds", () => {
+    const outside = "19:52\n- Went out for dessert with others\n";
+    const plan = planEdit(outside, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: ["Went out for dessert with others", "Plan the weekend hike"],
+      from: ["Went out for dessert with others", "Plan the weekend hike"],
+    });
+    expect(plan).toEqual({ text: outside, outcome: "unchanged" });
+  });
+
+  it("never writes back a line another app deleted", () => {
+    const outside = "19:52\n- Went out for dessert with others\n";
+    const plan = planEdit(outside, {
+      kind: "block",
+      ordinal: 0,
+      time: "19:52",
+      lines: [
+        "Went out for dessert with others",
+        "Plan the weekend hike",
+        "Ate: toast",
+      ],
+      from: ["Went out for dessert with others", "Plan the weekend hike"],
+    });
+    // The line the session typed lands. The one the note lost stays lost,
+    // because the session never touched it.
+    expect(plan.text).toBe(
+      "19:52\n- Went out for dessert with others\n- Ate: toast\n",
+    );
+  });
+
   it("writes nothing when the block already holds the session's lines", () => {
     const applied =
       "19:52\n- Went out for dessert with others\n- Plan the weekend hike today\n";

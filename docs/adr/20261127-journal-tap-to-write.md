@@ -333,20 +333,30 @@ A tap on that row opens the block, as a tap on any old line does. The
 operator then edits the line where it sits.
 
 The base a save merges from is always the field's own lines. A save
-then never reads another app's line as deleted. A delete in the field
-always works. The field never holds a line the operator did not see.
+then never reads another app's line as deleted. A delete on a line the
+field shows always works. The field never holds a line the operator
+did not see.
 
 The field and the page now hold one text, so the editor keeps one copy.
 A key still in flight when a tap or a pick writes the field reports
-against the older text. The editor reads it against that text and puts
-it at the caret the app meant. If the field refuses the write, the
-next key still lands where the app meant. The text it then edits is
-the one the operator sees, which is the older block, for one frame.
+against the older text. The editor reads it there only when that run
+is smaller than the run against the app's text. On a tie it reads as
+the app's key. Two shapes then go wrong.
+
+A tap writes `a\nb` over `a`, and the operator presses Return. The
+Return reads as a delete of `b`. The line goes and the new line never
+starts. The editor drops a delete whose run is not at the app's caret.
+A reviewer's fuzz of every event order swallowed 603 keys in 20,000
+rounds of in-flight deletes. The window is one frame. A key lands in
+it only when a tap or a pick writes in the same frame.
+`20261208-journal-keys-in-flight-of-a-write` holds the shapes and the
+fuzz plan.
 
 One case keeps the old rule. Another app edits a line inside the
 field. The save stops and keeps the operator's text, as the changelog
-says. The retry then writes the operator's line over the other app's.
-The other app's version shows as a row until then.
+says. The retry merges both lines: the operator's line takes the edit,
+and the other app's line stays. The other app's version shows as a
+row until then.
 
 The rejected model wrote the other app's text into the field. It needs
 the app to know when the field holds that text. Android has no such

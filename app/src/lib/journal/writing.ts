@@ -345,18 +345,28 @@ export function settled(
 }
 
 /**
- * The block's lines the session does not hold, in the note's order:
- * another app's lines while a line is open. The page shows them as rows,
- * and a save merges them into the note untouched.
+ * The block's lines the field does not show, in the note's order: another
+ * app's lines while a line is open. The page shows them as rows, and a
+ * save merges them into the note untouched. A line the field already
+ * shows is not a row, even when another app moved it: the operator sees
+ * it once, and a row would show the same text twice.
  */
 export function foreignLines(
   state: EditorState,
   block: JournalBlock,
 ): string[] {
-  const bullets = block.entries.map((entry) => entry.text);
-  return diffLines(state.base, bullets).flatMap((op) =>
-    op.kind === "insert" ? [op.line] : [],
-  );
+  const held = new Map<string, number>();
+  for (const line of bulletsOf(state.text.split("\n"))) {
+    held.set(line, (held.get(line) ?? 0) + 1);
+  }
+  return block.entries.flatMap((entry) => {
+    const count = held.get(entry.text) ?? 0;
+    if (count === 0) {
+      return [entry.text];
+    }
+    held.set(entry.text, count - 1);
+    return [];
+  });
 }
 
 /**

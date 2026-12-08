@@ -150,6 +150,21 @@ describe("JournalPaper", () => {
     expect(line).toBe(1);
   });
 
+  it("shows no row for a block another app reordered", () => {
+    const outside = "8:05\n- Coffee\n- Woke up early\n";
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      text: "Woke up early\nCoffee",
+      base: ["Woke up early", "Coffee"],
+      attempt: null,
+    };
+    paper({ page: page(outside), editor });
+    // The field holds both lines, so neither shows again as a row.
+    expect(screen.queryByText("Coffee")).toBeNull();
+    expect(screen.queryByText("Woke up early")).toBeNull();
+  });
+
   it("edits a block in place with its bullets", () => {
     const { props } = paper({
       editor: {
