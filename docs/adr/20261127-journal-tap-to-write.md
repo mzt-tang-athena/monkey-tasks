@@ -290,10 +290,28 @@ not. A Return mid-block already makes one.
 A key is never read as a delete of a line the field never held. The
 field reports its key against the text it holds. The app's copy can
 hold a line another app merged. When that run is not in the field's
-text, the key reads as the key itself, at the app's caret. A delete whose run the app's text no longer holds
-reads the same way. Another app took that line first, so the key has
-nothing left to do.
+text, the key reads as the key itself, at the app's caret. A delete
+whose run the app's text no longer holds reads the same way. Another
+app took that line first, so the key has nothing left to do.
+
+The field's own caret report is the signal that it holds the text the
+app wrote. The app writes a merged text into the field. Android sends
+no change event for that write. It reports a caret in the new text
+instead.
+
+From that report the app takes the written text as the field's own
+text. A delete after it then belongs to the operator.
+
+Before the report, one frame at most, a key that comes back against the
+older text keeps the rule above. It reads as the key itself, and the
+merged line stays.
+
+One case remains in that frame. A delete of a merged line can land
+before the field's report. That key reads as the key itself, so the
+line stays until the next key. The window is one frame, and no line
+goes missing in it.
 
 The alternative was the smaller run alone. It turns a Return into the
-merged line's delete when both runs are one character. That is the fast
+merged line's delete whenever the runs are one character. It does so
+for the whole session, and each try adds a blank line. That is the fast
 key this ticket set out to fix.

@@ -15,7 +15,7 @@ import {
 } from "@/lib/journal/done";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
-import { blockAt, locate } from "@/lib/journal/writing";
+import { fieldPlace } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
@@ -107,10 +107,7 @@ export function JournalPaper({
   // block above, moves the note's ordinals; the rule finds the block
   // again, so the field stays on the line the operator tapped.
   const editing = React.useMemo(
-    () =>
-      editor == null
-        ? null
-        : blockAt(page.blocks, locate(editor, page.blocks).target),
+    () => fieldPlace(editor, page.blocks),
     [editor, page.blocks],
   );
   const { above, below } = React.useMemo(

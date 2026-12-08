@@ -7,6 +7,7 @@ import {
   editBetween,
   editSize,
   failed,
+  fieldPlace,
   locate,
   settled,
   landing,
@@ -420,6 +421,29 @@ describe("caretAfter", () => {
     expect(caretAfter("up\nZ\ncoffee", "up\nwrote this\nZ\ncoffee", 4)).toBe(
       15,
     );
+  });
+});
+
+describe("fieldPlace", () => {
+  it("follows the block a session edits when the note moves", () => {
+    const before = parseDailyNote("9:00\n- one\n");
+    const state = openBlock(before[0], 0);
+    const after = parseDailyNote("7:00\n- zero\n\n9:00\n- one\n");
+    expect(fieldPlace(state, after)).toBe(1);
+  });
+
+  it("keeps a new line at the bottom when its save failed", () => {
+    const note = "8:05\n- a\n\n10:09\n- kept\n\n12:00\n- later\n";
+    const state = {
+      ...openNew("10:09"),
+      text: "kept",
+      attempt: { time: "10:09", lines: ["kept"], prior: 0 },
+    };
+    expect(fieldPlace(state, parseDailyNote(note))).toBeNull();
+  });
+
+  it("draws no field when the page is only being read", () => {
+    expect(fieldPlace(null, parseDailyNote(note))).toBeNull();
   });
 });
 

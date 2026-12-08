@@ -53,6 +53,7 @@ vi.mock("react-native", async (importOriginal) => {
   };
 });
 
+import { caretAfter, editBetween } from "@/lib/journal/writing";
 import { BlockEditor } from "./block-editor";
 
 const props = {
@@ -492,6 +493,28 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
   });
 
+  it("deletes a merged line once the field reports its caret", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    // A save merges a line Obsidian wrote. The field takes it, and
+    // reports a caret in it: the merged text is what the field holds.
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    act(() => spy.select(3));
+    // The operator deletes the merged line. It is theirs to delete now,
+    // and no blank line grows.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
+    // A second delete takes the line break, not a fresh blank line.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a");
+  });
+
   it("never reads a Return as a delete of a line the app merged", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
@@ -634,6 +657,54 @@ describe("a key on the older text", () => {
   const one = <T,>(rnd: () => number, list: T[]): T =>
     list[Math.floor(rnd() * list.length)];
 
+  it("always removes a merged line once the field holds it", () => {
+    const rnd = seeded(20261209);
+    const missed: string[] = [];
+    const rounds = 300;
+    const blanks = (text: string) =>
+      text.split("\n").filter((line) => line.trim() === "").length;
+    for (let round = 0; round < rounds; round += 1) {
+      const base = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
+        one(rnd, ["a", "b", "c"]),
+      );
+      const shown = [...base];
+      const added: string[] = [];
+      for (let count = 1 + Math.floor(rnd() * 2); count > 0; count -= 1) {
+        const line = `m${round}-${count}`;
+        shown.splice(Math.floor(rnd() * (shown.length + 1)), 0, line);
+        added.push(line);
+      }
+      const native = base.join("\n");
+      const app = shown.join("\n");
+      const onChangeText = vi.fn();
+      const { rerender, unmount } = render(
+        <BlockEditor {...props} text={native} onChangeText={onChangeText} />,
+      );
+      rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
+      // The field reports the caret the app placed, so it holds the
+      // merged text. The operator then moves the caret to the delete.
+      act(() => spy.select(caretAfter(native, app, native.length)));
+
+      // The operator deletes the last merged line, with its line break.
+      const line = added[added.length - 1];
+      const cut = shown.filter((text) => text !== line);
+      const raw = cut.join("\n");
+      const key = editBetween(app, raw);
+      act(() => spy.select(key.at + key.deleted.length));
+      fireEvent.change(document.querySelector("textarea")!, {
+        target: { value: raw },
+      });
+      const out = (onChangeText.mock.calls.at(-1)?.[0] as string) ?? "";
+      if (out !== raw || out.includes(line) || blanks(out) > blanks(app)) {
+        missed.push(
+          `round ${round}: ${JSON.stringify(app)} delete ${JSON.stringify(line)} -> ${JSON.stringify(out)}`,
+        );
+      }
+      unmount();
+    }
+    expect(missed).toEqual([]);
+  });
+
   it("never removes a line the field never held", () => {
     const rnd = seeded(20261208);
     const lost: string[] = [];
@@ -692,12 +763,21 @@ describe("a key on the older text", () => {
         // never takes the line out, so the line reads again once the
         // key's own run goes.
         const plain = out.split(inserted).join("");
+        // Only a Return adds a line. A key that grows the text by a line
+        // is a blank line the operator never asked for.
+        const lines = (text: string) => text.split("\n").length;
+        const room = lines(app) + (inserted === "\n" ? 1 : 0);
         for (const line of added) {
           if (!out.includes(line) && !plain.includes(line)) {
             lost.push(
               `round ${round}: native ${JSON.stringify(native)} app ${JSON.stringify(app)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} lost ${line}`,
             );
           }
+        }
+        if (lines(out) > room) {
+          lost.push(
+            `round ${round}: native ${JSON.stringify(native)} app ${JSON.stringify(app)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} grew a line`,
+          );
         }
       }
       unmount();

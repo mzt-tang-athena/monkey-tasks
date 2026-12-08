@@ -271,6 +271,21 @@ export function locate(
   };
 }
 
+/**
+ * Where the page draws the open field: the block a session edits, or
+ * null for the bottom line. A new line has no block to follow, and only
+ * a save settles its failed attempt, so a note read never moves it.
+ */
+export function fieldPlace(
+  state: EditorState | null,
+  blocks: JournalBlock[],
+): number | null {
+  if (state == null || state.target.kind !== "block") {
+    return null;
+  }
+  return blockAt(blocks, locate(state, blocks).target);
+}
+
 /** The block a session edits, when the page still holds it. */
 export function blockAt(
   blocks: JournalBlock[],

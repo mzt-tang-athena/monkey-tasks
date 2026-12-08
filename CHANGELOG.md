@@ -73,6 +73,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A merged line keeps your blank line and your caret stays put.
 - A key after a merge never lands inside Obsidian's line.
 - A key that lands with a merge never deletes Obsidian's line.
+- Delete a merged line once the field shows it.
 - A line added to `- - x` leaves that bullet alone.
 
 ### Deeds

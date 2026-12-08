@@ -259,9 +259,9 @@ else
   fail=1
 fi
 if grep -qF -- "- YWalked to the bakery and back" "$run/note-after-mid.md"; then
-  echo "mid-block: the key after the merge landed on the operator's own line"
+  echo "mid-block: the key landed at the caret, prefixing the next line"
 else
-  echo "fail: the key after the merge did not land on the operator's line" >&2
+  echo "fail: the key after the merge did not land at the caret" >&2
   fail=1
 fi
 text=$(field_text "$run/06-mid-merged.xml")
