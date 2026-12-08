@@ -168,9 +168,8 @@ while IFS= read -r path; do
     mkdir -p "$(dirname "$file")"
     copy="$(mktemp "$target/.template-copy.XXXXXX")"
     git -C "$dir" cat-file -p "$ref:$path" > "$copy"
-    case "$path" in
-        *.sh) chmod +x "$copy" ;;
-    esac
+    mode="$(git -C "$dir" ls-tree "$ref" -- "$path" | cut -d' ' -f1)"
+    chmod "${mode#100}" "$copy"
     mv -f "$copy" "$file"
 done <<< "$list"
 

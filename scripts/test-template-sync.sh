@@ -32,8 +32,14 @@ mkdir -p "$template/scripts" "$repo/scripts"
 
 printf '#!/usr/bin/env bash\necho new\n' > "$template/scripts/a.sh"
 printf '#!/usr/bin/env bash\necho b\n' > "$template/scripts/b.sh"
+chmod +x "$template/scripts/a.sh" "$template/scripts/b.sh"
 printf 'lint: check-a\n\ncheck-a:\n\t@true\n' > "$template/template.mk"
-printf 'scripts/a.sh\nscripts/b.sh\ntemplate.mk\n' > "$template/scripts/template-files.txt"
+mkdir -p "$template/hooks"
+printf '#!/usr/bin/env bash\necho hook\n' > "$template/hooks/pre-push"
+chmod +x "$template/hooks/pre-push"
+printf 'plain\n' > "$template/scripts/data.txt"
+printf 'scripts/a.sh\nscripts/b.sh\nhooks/pre-push\nscripts/data.txt\ntemplate.mk\n' \
+    > "$template/scripts/template-files.txt"
 printf '#!/usr/bin/env bash\necho old\n' > "$repo/scripts/a.sh"
 printf 'lint:\n\t@true\n\ncheck-a:\n\t@true\n' > "$repo/Makefile"
 
@@ -61,7 +67,7 @@ case "$out" in
     *) fail "dry run: did not name scripts/b.sh: $out" ;;
 esac
 case "$out" in
-    *'1 differ, 2 missing, 0 match'*) pass ;;
+    *'1 differ, 4 missing, 0 match'*) pass ;;
     *) fail "dry run: wrong counts: $out" ;;
 esac
 case "$out" in
@@ -88,10 +94,14 @@ cmp -s "$template/scripts/b.sh" "$repo/scripts/b.sh" || fail "sync: scripts/b.sh
 pass
 [ -x "$repo/scripts/b.sh" ] || fail "sync: scripts/b.sh is not executable"
 pass
+[ -x "$repo/hooks/pre-push" ] || fail "sync: hooks/pre-push is not executable"
+pass
+[ ! -x "$repo/scripts/data.txt" ] || fail "sync: scripts/data.txt got the exec bit"
+pass
 cmp -s "$template/template.mk" "$repo/template.mk" || fail "sync: template.mk not copied"
 pass
 case "$out" in
-    *'2 added, 1 updated, 0 unchanged'*) pass ;;
+    *'4 added, 1 updated, 0 unchanged'*) pass ;;
     *) fail "sync: wrong counts: $out" ;;
 esac
 case "$out" in
@@ -104,7 +114,7 @@ run
 [ "$code" -eq 0 ] || fail "resync: expected exit 0, got $code: $out"
 pass
 case "$out" in
-    *'0 added, 0 updated, 3 unchanged'*) pass ;;
+    *'0 added, 0 updated, 5 unchanged'*) pass ;;
     *) fail "resync: wrong counts: $out" ;;
 esac
 case "$out" in

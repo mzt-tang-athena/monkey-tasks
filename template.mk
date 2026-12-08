@@ -10,10 +10,10 @@ unexport GIT_PREFIX GIT_SHALLOW_FILE GIT_GRAFT_FILE
 
 .PHONY: check-template sync-template test-template-sync check-secrets \
 	check-records sync-packages test-check-records test-check-tickets \
-	test-gate test-git-env
+	test-gate test-git-env test-no-comments
 
 # The warning rides first so it shows even when a later check fails.
-lint: check-template check-secrets check-records sync-packages test-git-env
+lint: check-template check-secrets check-records sync-packages test-git-env test-no-comments
 
 check-template:
 	@scripts/sync-template.sh --dry-run
@@ -48,3 +48,6 @@ test-gate:
 
 test-git-env:
 	@bash scripts/test-git-env.sh
+
+test-no-comments:
+	@bash scripts/test-no-comments.sh
