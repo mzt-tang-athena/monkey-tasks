@@ -354,6 +354,24 @@ describe("planEdit", () => {
     ).toEqual({ text: "9:00\n- - x\n", outcome: "unchanged" });
   });
 
+  it("adds a line to a dash-prefixed bullet without rewriting it", () => {
+    const plan = planEdit("9:00\n- - x\n", {
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["- x", "new"],
+      from: ["- x"],
+    });
+    expect(plan.outcome).toBe("written");
+    expect(plan.text).toBe("9:00\n- - x\n- new\n");
+  });
+
+  it("keeps a dash-prefixed bullet when no base came with the save", () => {
+    expect(
+      planEdit("9:00\n- - x\n", block(0, "9:00", ["- x", "new"])).text,
+    ).toBe("9:00\n- - x\n- new\n");
+  });
+
   it("keeps each kept bullet's own ending in a mixed note", () => {
     expect(
       planEdit(

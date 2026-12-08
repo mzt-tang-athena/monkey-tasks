@@ -345,11 +345,11 @@ export function bulletsOf(lines: string[]): string[] {
 }
 
 /** One step from a list of lines to another. */
-type LineOp =
+export type LineOp =
   { kind: "keep" | "delete"; at: number } | { kind: "insert"; line: string };
 
 /** The steps from `before` to `after`, longest common run kept. */
-function diffLines(before: string[], after: string[]): LineOp[] {
+export function diffLines(before: string[], after: string[]): LineOp[] {
   const width = after.length + 1;
   const common: number[][] = Array.from({ length: before.length + 1 }, () =>
     new Array<number>(width).fill(0),
@@ -392,6 +392,10 @@ function diffLines(before: string[], after: string[]): LineOp[] {
 /**
  * The file lines a block writes, joined: an unchanged bullet keeps its
  * bytes and its own line ending, and a new one takes the note's.
+ *
+ * The steps run from the bullets as the grammar reads them, so a bullet
+ * the field shows in another shape, such as `- x` for the note's `- - x`,
+ * still reads as the one it is and keeps its bytes.
  */
 function mergeBullets(
   raw: string[],
@@ -401,7 +405,7 @@ function mergeBullets(
   eol: string,
 ): string {
   const merged: { line: string; ending: string }[] = [];
-  for (const op of diffLines(before, after)) {
+  for (const op of diffLines(before.map(bulletText), after)) {
     if (op.kind === "keep") {
       merged.push({ line: raw[op.at], ending: endings[op.at] });
     } else if (op.kind === "insert") {
@@ -419,22 +423,24 @@ function mergeBullets(
  * A session's changes applied to the note as it is now. The steps run
  * from the bullets the session started from, so a line another app
  * wrote or deleted in the same block keeps its own fate, and the
- * session's own edit still lands.
+ * session's own edit still lands. Bullets are matched as the grammar
+ * reads them, so a raw `- - x` matches the `- x` the field showed.
  */
 function mergeInto(
   current: string[],
   from: string[],
   next: string[],
 ): string[] {
+  const here = current.map(bulletText);
   const merged: string[] = [];
   let at = 0;
-  for (const op of diffLines(from, next)) {
+  for (const op of diffLines(from.map(bulletText), next)) {
     if (op.kind === "insert") {
       merged.push(op.line);
       continue;
     }
-    const line = from[op.at];
-    const found = current.indexOf(line, at);
+    const line = bulletText(from[op.at]);
+    const found = here.indexOf(line, at);
     if (found < 0) {
       continue;
     }

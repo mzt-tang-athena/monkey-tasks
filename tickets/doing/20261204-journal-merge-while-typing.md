@@ -2,7 +2,7 @@
 title: The Journal's merge holds up while you type
 created: 2026-12-04
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: []
 ---

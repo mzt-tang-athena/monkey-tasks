@@ -471,6 +471,85 @@ describe("BlockEditor", () => {
   });
 
 
+  it("keeps a merged line when a key lands before the field takes it", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />,
+    );
+    // Return saves the line and leaves a blank one under it.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\nb\n" },
+    });
+    // The page shows the Return's own text, then the merge.
+    rerender(<BlockEditor {...props} text={"a\nb\n"} onChangeText={onChangeText} />);
+    rerender(
+      <BlockEditor {...props} text={"a\nb\nc\n"} onChangeText={onChangeText} />,
+    );
+    // The native field refused the merged text, so the next key comes
+    // back against the text it held. The merged line must survive it.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\nb\nx" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
+  });
+
+  it("records the caret a key left when it lands on the app's caret", () => {
+    const onChangeText = vi.fn();
+    const notes: ReferenceNote[] = [
+      {
+        name: "oatmeal",
+        uri: "memory://vault/References/oatmeal.md",
+        text: "",
+        body: "",
+        ingredients: ["oats"],
+        categories: ["physical"],
+        types: ["recipes"],
+        food: true,
+      },
+    ];
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text="@oat today"
+        session={1}
+        caret={4}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    // The pick writes the link and puts the app's caret after it.
+    fireEvent.click(
+      screen.getByRole("button", { name: "insert reference oatmeal" }),
+    );
+    rerender(
+      <BlockEditor
+        {...props}
+        text="[[oatmeal]] today"
+        session={1}
+        caret={4}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    // Return lands on the app's caret, before the field reports it.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "[[oatmeal]]\n today" },
+    });
+    // A save merges a line another app wrote under the operator's line.
+    rerender(
+      <BlockEditor
+        {...props}
+        text="[[oatmeal]]\n today\nwrote this"
+        session={1}
+        caret={4}
+        references={notes}
+        onChangeText={onChangeText}
+      />,
+    );
+    // The caret follows the Return, not the pick that came before it.
+    expect(lastPlaced()).toEqual({ start: 12, end: 12 });
+  });
+
   it("puts a key on the pick's caret while the field still lags", () => {
     const onChangeText = vi.fn();
     const notes: ReferenceNote[] = [

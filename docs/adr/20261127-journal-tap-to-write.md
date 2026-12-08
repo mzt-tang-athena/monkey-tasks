@@ -252,3 +252,37 @@ One alternative was to hold only the gap. It fixes one case and leaves
 the line jumping past the ticks. The other was to place the new block by
 its time while the line is open. That is the jump itself. The pick costs
 a page that shows the note's order a moment late.
+
+## Amendment, 2026-12-08: the page follows its blocks, and the field keeps its lines
+
+The kept order counted the blocks the note held when the line opened.
+That number breaks the moment another app adds a block above. Every
+place moves down one, and the line jumps to the end past a tick and its
+blank rule. The kept order now follows the block itself.
+
+A block is the one with the same lines, so a save that edits it still
+finds it. A block another app edits reads differently, so the blocks
+left between two found ones pair by their time. Anything new joins the
+end with the line's own block.
+
+The field follows its block the same way. A tap on an old line then
+keeps the field where the operator put it.
+
+A save that merges a line into the open block no longer rebuilds the
+field from the block's bullets. That rebuild dropped a blank line
+Return made and left the caret on the wrong line. A key then landed in
+the line Obsidian wrote.
+
+The field now takes the note's line after the field line it follows.
+It keeps its blank lines, and it carries the caret with its own line.
+
+A bullet the field shows in another shape still counts as the one it
+is. The note's `- - x` shows as `- x`. A save that adds a line beside
+it keeps `- - x` byte for byte. Without that, the save rewrote the
+bullet and doubled its marker.
+
+Two alternatives lost. One kept the count and the jump. The other
+rebuilt the field from the bullets and lost the blank line. Each loses
+the operator's place under the thumb. The ticket counts that as the
+worse fault. The pick lets the field hold a blank line the note does
+not. A Return mid-block already makes one.

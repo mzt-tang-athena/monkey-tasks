@@ -215,7 +215,11 @@ export function BlockEditor({
       if (next !== raw) {
         place(applied.caret);
       } else {
+        // The key landed where the app's caret is, so the field and the
+        // app agree on the text. The caret still moved with the key,
+        // and a save that replaces the text must follow it from there.
         ahead.current = null;
+        at.current = applied.caret;
       }
     } else {
       at.current = fromShown.at + fromShown.inserted.length;

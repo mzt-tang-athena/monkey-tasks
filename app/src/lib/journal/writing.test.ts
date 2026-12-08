@@ -408,6 +408,12 @@ describe("caretAfter", () => {
   it("stays inside a text that got shorter", () => {
     expect(caretAfter("up\ncoffee", "up", 10)).toBe(2);
   });
+
+  it("follows its own line when a merged line joins above it", () => {
+    expect(caretAfter("up\nZ\ncoffee", "up\nwrote this\nZ\ncoffee", 4)).toBe(
+      15,
+    );
+  });
 });
 
 describe("blockAt", () => {
@@ -467,5 +473,49 @@ describe("a stale field change", () => {
         inserted: "",
       }),
     ).toEqual({ text: "", caret: 0 });
+  });
+});
+
+describe("a merge while a blank line is in the block", () => {
+  const onFirst = (lines: string[]): JournalEdit => ({
+    kind: "block",
+    ordinal: 0,
+    time: "8:05",
+    lines,
+  });
+
+  it("keeps the blank line Return made and adds the line below it", () => {
+    const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "", "coffee"]),
+      outside,
+    );
+    expect(state.text).toBe("up\n\ncoffee\nwrote this in Obsidian");
+    expect(state.base).toEqual(["up", "coffee", "wrote this in Obsidian"]);
+  });
+
+  it("puts a line the note gained above a blank line above it", () => {
+    const outside = "8:05\n- up\n- wrote this in Obsidian\n- coffee\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "", "coffee"]),
+      outside,
+    );
+    expect(state.text).toBe("up\nwrote this in Obsidian\n\ncoffee");
+  });
+
+  it("takes out a line another app deleted and keeps the blank line", () => {
+    const outside = "8:05\n- up\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "", "coffee"]),
+      outside,
+    );
+    expect(state.text).toBe("up\n");
+    expect(state.base).toEqual(["up"]);
   });
 });

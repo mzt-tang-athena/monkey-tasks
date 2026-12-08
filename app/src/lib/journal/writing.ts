@@ -1,5 +1,7 @@
 import {
+  bulletText,
   bulletsOf,
+  diffLines,
   hasFoodTag,
   linksIn,
   parseDailyNote,
@@ -313,9 +315,11 @@ export function landing(
  *
  * A merge can bring in a line another app wrote, and the field takes
  * those bullets too, so the operator sees the line and the next save
- * cannot read it as deleted. Text typed after the save stays as it is:
- * the base is then the session's own bullets, and the next save still
- * merges the note's lines back in.
+ * cannot read it as deleted. The field keeps the blank lines Return
+ * made, so a line that joins mid-block never collapses them and never
+ * moves the caret off the operator's own line. Text typed after the
+ * save stays as it is: the base is then the session's own bullets, and
+ * the next save still merges the note's lines back in.
  */
 export function settled(
   state: EditorState,
@@ -330,38 +334,114 @@ export function settled(
     return { ...state, target, attempt: null };
   }
   const bullets = block.entries.map((entry) => entry.text);
+  const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
+  if (typedOn) {
+    // The operator typed on after the save planned. Their text stays as
+    // it is, and the base is the save's own bullets, so the next save
+    // still merges the note's lines back in.
+    return { ...state, target, base: saved, attempt: null };
+  }
   if (sameLines(bullets, saved)) {
     // The note says what the field says. Leave the text as typed, so a
     // blank line Return made in the middle of the block stays put.
     return { ...state, target, base: bullets, attempt: null };
   }
-  const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
+  // A merge can bring in a line another app wrote. The field takes it
+  // where the note has it and keeps the blank lines Return made, so the
+  // operator's line and its caret stay put.
   return {
     ...state,
     target,
-    text: typedOn ? state.text : joinBullets(bullets, state.text),
-    base: typedOn ? saved : bullets,
+    text: mergeText(state.text, saved, bullets),
+    base: bullets,
     attempt: null,
   };
 }
 
 /**
- * Where the caret goes when a save replaces the field's text. The
- * operator's own line keeps the caret: a blank last line moves below
- * the merged lines, so the caret goes to the end with it; any other
- * place stays where it was.
+ * The field's text with the note's bullets, keeping the blank lines the
+ * field holds. A line the note gained goes after the field line it
+ * follows there, and a line the note lost goes with it.
  */
-export function caretAfter(before: string, after: string, at: number): number {
-  if (before.endsWith("\n")) {
-    return after.length;
+function mergeText(text: string, saved: string[], bullets: string[]): string {
+  const lines = text.split("\n");
+  // The field's own bullets, and the line each one sits on.
+  const places = lines.flatMap((line, index) =>
+    bulletText(line) === "" ? [] : [index],
+  );
+  const after = new Map<number, string[]>();
+  const gone = new Set<number>();
+  let at = 0;
+  for (const op of diffLines(saved, bullets)) {
+    if (op.kind === "insert") {
+      const anchor = at === 0 ? -1 : places[at - 1];
+      after.set(anchor, [...(after.get(anchor) ?? []), op.line]);
+      continue;
+    }
+    if (op.kind === "delete") {
+      gone.add(places[at]);
+    }
+    at += 1;
   }
-  return Math.min(Math.max(at, 0), after.length);
+  const merged: string[] = [...(after.get(-1) ?? [])];
+  lines.forEach((line, index) => {
+    if (!gone.has(index)) {
+      merged.push(line);
+    }
+    merged.push(...(after.get(index) ?? []));
+  });
+  return merged.join("\n");
 }
 
-/** The field's text for a block's bullets, keeping a blank last line. */
-function joinBullets(bullets: string[], text: string): string {
-  const joined = bullets.join("\n");
-  return text.endsWith("\n") ? `${joined}\n` : joined;
+/**
+ * Where the caret goes when a save replaces the field's text. The
+ * operator's own line keeps the caret, so a line that joins above it
+ * never moves the caret down onto another line. A caret whose line went
+ * stays at its place in the shorter text.
+ */
+export function caretAfter(before: string, after: string, at: number): number {
+  const clamp = Math.min(Math.max(at, 0), after.length);
+  // A caret past the text sits on the blank last line when the text ends
+  // with one, so it goes to the end of the new text with that line.
+  if (at > before.length) {
+    return before.endsWith("\n") ? after.length : clamp;
+  }
+  if (at < 0) {
+    return clamp;
+  }
+  const caret = at;
+  const lines = before.split("\n");
+  const line = lineAt(before, caret);
+  const column = caret - offsetOf(lines, line);
+  const next = after.split("\n");
+  let was = 0;
+  let now = 0;
+  for (const op of diffLines(lines, next)) {
+    if (op.kind === "insert") {
+      now += 1;
+      continue;
+    }
+    if (was === line) {
+      if (op.kind === "keep") {
+        return offsetOf(next, now) + Math.min(column, next[now].length);
+      }
+      break;
+    }
+    was += 1;
+    if (op.kind === "keep") {
+      now += 1;
+    }
+  }
+  return clamp;
+}
+
+/** Where one line of a text starts. */
+function offsetOf(lines: string[], index: number): number {
+  let at = 0;
+  for (let line = 0; line < index; line += 1) {
+    at += lines[line].length + 1;
+  }
+  return at;
 }
 
 /** One run of text that changed between two texts. */

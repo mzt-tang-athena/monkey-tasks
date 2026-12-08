@@ -8,6 +8,7 @@ import type {
   TimelineItem,
 } from "@/lib/journal/done";
 import {
+  keptPlace,
   keptTimeline,
   layoutOf,
   splitTimeline,
@@ -81,7 +82,6 @@ export function JournalPaper({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
-  const editing = editor == null ? null : blockAt(page.blocks, editor.target);
 
   const open = editor != null;
   const log = useHeldWhile(done, open);
@@ -103,6 +103,25 @@ export function JournalPaper({
     () => (layout == null ? live : keptTimeline(layout, page.blocks)),
     [layout, live, page.blocks],
   );
+  // The field follows the block it edits, which the layout still knows
+  // after another app adds a block above it.
+  const editing = React.useMemo(() => {
+    if (editor == null) {
+      return null;
+    }
+    if (layout != null && editor.target.kind === "block") {
+      const at = keptPlace(
+        layout,
+        page.blocks,
+        editor.target.ordinal,
+        editor.target.time,
+      );
+      if (at != null) {
+        return at;
+      }
+    }
+    return blockAt(page.blocks, editor.target);
+  }, [editor, layout, page.blocks]);
   const { above, below } = React.useMemo(
     () => splitTimeline(timeline, editing),
     [timeline, editing],
