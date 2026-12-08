@@ -124,6 +124,7 @@ export function useJournalWriting(
       const base = cachedNote(client, root, day) ?? "";
       const blocks = parseDailyNote(base);
       const fixed = locate(state, blocks);
+      const kept = fixed.base;
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         return null;
@@ -133,7 +134,7 @@ export function useJournalWriting(
         // The note moved under the page: read it again and keep the
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
-        update(fixed.id, (now) => failed(now, fixed.target, base, edit));
+        update(fixed.id, (now) => failed(now, fixed.target, base, edit, kept));
         setToast({
           message: failureMessage(new NoteChangedError(day), true),
           retry: () => retryRef.current(),
@@ -174,7 +175,7 @@ export function useJournalWriting(
           if (error instanceof NoteChangedError) {
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
-          update(fixed.id, (now) => failed(now, now.target, base, edit));
+          update(fixed.id, (now) => failed(now, now.target, base, edit, kept));
           setToast({
             message: failureMessage(error, error instanceof NoteChangedError),
             retry: () => retryRef.current(),

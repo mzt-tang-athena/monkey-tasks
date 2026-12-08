@@ -252,3 +252,113 @@ One alternative was to hold only the gap. It fixes one case and leaves
 the line jumping past the ticks. The other was to place the new block by
 its time while the line is open. That is the jump itself. The pick costs
 a page that shows the note's order a moment late.
+
+## Amendment, 2026-12-08: the page follows its blocks, and the field keeps its lines
+
+The kept order counted the blocks the note held when the line opened.
+That number breaks the moment another app adds a block above. Every
+place moves down one, and the line jumps to the end past a tick and its
+blank rule. The kept order now follows the block itself.
+
+A block is the one with the same lines, so a save that edits it still
+finds it. A block another app edits reads differently, so the blocks
+left between two found ones pair by their time. Anything new joins the
+end with the line's own block.
+
+The field follows its block the same way. A tap on an old line then
+keeps the field where the operator put it.
+
+A save that merges a line into the open block no longer rebuilds the
+field from the block's bullets. That rebuild dropped a blank line
+Return made and left the caret on the wrong line. A key then landed in
+the line Obsidian wrote.
+
+The field now takes the note's line after the field line it follows.
+It keeps its blank lines, and it carries the caret with its own line.
+
+A bullet the field shows in another shape still counts as the one it
+is. The note's `- - x` shows as `- x`. A save that adds a line beside
+it keeps `- - x` byte for byte. Without that, the save rewrote the
+bullet and doubled its marker.
+
+Two alternatives lost. One kept the count and the jump. The other
+rebuilt the field from the bullets and lost the blank line. Each loses
+the operator's place under the thumb. The ticket counts that as the
+worse fault. The pick lets the field hold a blank line the note does
+not. A Return mid-block already makes one.
+
+A key is never read as a delete of a line the field never held. The
+field reports its key against the text it holds. The app's copy can
+hold a line another app merged. When that run is not in the field's
+text, the key reads as the key itself, at the app's caret. A delete
+whose run the app's text no longer holds reads the same way. Another
+app took that line first, so the key has nothing left to do.
+
+The field's own caret report is the signal that it holds the text the
+app wrote. The app writes a merged text into the field. Android sends
+no change event for that write. It reports a caret in the new text
+instead.
+
+From that report the app takes the written text as the field's own
+text. A delete after it then belongs to the operator.
+
+Before the report, one frame at most, a key that comes back against the
+older text keeps the rule above. It reads as the key itself, and the
+merged line stays.
+
+One case remains in that frame. A delete of a merged line can land
+before the field's report. That key reads as the key itself, so the
+line stays until the next key. The window is one frame, and no line
+goes missing in it.
+
+The alternative was the smaller run alone. It turns a Return into the
+merged line's delete whenever the runs are one character. It does so
+for the whole session, and each try adds a blank line. That is the fast
+key this ticket set out to fix.
+
+## Amendment, 2026-12-08: the field holds only the session's lines
+
+The field no longer takes a line another app wrote. The app cannot know
+whether a write reached a focused field. React Native sends no change
+event for a write, and a refused write reports nothing. The caret
+reports do not say which text the field holds either.
+Every patch that guessed lost a line another way. The shapes were a
+size tie, a stale key, a foreign select and a late echo.
+
+Now the field holds only the session's lines. A line another app
+writes shows as a read-only row beside the field. The save merges the
+session's changes into the note at the note's level.
+
+A tap on that row opens the block, as a tap on any old line does. The
+operator then edits the line where it sits.
+
+The base a save merges from is always the field's own lines. A save
+then never reads another app's line as deleted. A delete on a line the
+field shows always works in the steady state. The field never holds a
+line the operator did not see.
+
+The field and the page now hold one text, so the editor keeps one copy.
+A key still in flight when a tap or a pick writes the field reports
+against the older text. The editor reads it there only when that run
+is smaller than the run against the app's text. On a tie it reads as
+the app's key. Two shapes then go wrong.
+
+A tap writes `a\nb` over `a`, and the operator presses Return. The
+Return reads as a delete of `b`. The line goes and the new line never
+starts. The editor drops a delete whose run is not at the app's caret.
+A reviewer's fuzz of every event order swallowed 603 keys in 20,000
+rounds of in-flight deletes. The window is one frame. A key lands in
+it only when a tap or a pick writes in the same frame.
+`20261208-journal-keys-in-flight-of-a-write` holds the shapes and the
+fuzz plan.
+
+One case keeps the old rule. Another app edits a line inside the
+field. The save stops and keeps the operator's text, as the changelog
+says. The retry merges both lines: the operator's line takes the edit,
+and the other app's line stays. The other app's version shows as a
+row until then.
+
+The rejected model wrote the other app's text into the field. It needs
+the app to know when the field holds that text. Android has no such
+signal. RN's event count is not exact either: a write is a
+fire-and-forget native command. A refused write reports nothing.

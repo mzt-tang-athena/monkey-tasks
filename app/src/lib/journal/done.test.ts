@@ -372,3 +372,71 @@ describe("keptTimeline", () => {
     ]);
   });
 });
+
+describe("a kept layout while another app writes", () => {
+  const raws = (items: ReturnType<typeof keptTimeline>) =>
+    items.map((item) =>
+      item.kind === "block" ? item.block.raw : `done ${item.row.name}`,
+    );
+  const layoutOfNote = (text: string, timed = doneLog([], DAY).timed) =>
+    layoutOf(timelineOf(parseDailyNote(text), timed));
+
+  it("keeps every block above the one another app added", () => {
+    const layout = layoutOfNote("8:00\n- One\n\n9:00\n- Two\n");
+    const after = parseDailyNote("7:00\n- Zero\n\n8:00\n- One\n\n9:00\n- Two\n");
+    expect(raws(keptTimeline(layout, after))).toEqual([
+      "8:00\n- One",
+      "9:00\n- Two",
+      "7:00\n- Zero",
+    ]);
+  });
+
+  it("keeps the ticks above the line in place too", () => {
+    const log = doneLog(
+      [task("Water the fern", { completed: "2026-11-28T21:30" })],
+      DAY,
+    );
+    const layout = layoutOfNote("8:00\n- One\n", log.timed);
+    const after = parseDailyNote("7:00\n- Zero\n\n8:00\n- One\n");
+    expect(raws(keptTimeline(layout, after))).toEqual([
+      "8:00\n- One",
+      "done Water the fern",
+      "7:00\n- Zero",
+    ]);
+  });
+
+  it("keeps a block's place when the session edits it", () => {
+    const layout = layoutOfNote("8:00\n- One\n\n9:00\n- Two\n");
+    const after = parseDailyNote("8:00\n- One, longer\n\n9:00\n- Two\n");
+    expect(raws(keptTimeline(layout, after))).toEqual([
+      "8:00\n- One, longer",
+      "9:00\n- Two",
+    ]);
+  });
+
+  it("keeps a block's place when another app edits it", () => {
+    const layout = layoutOfNote("8:00\n- One\n\n9:00\n- Two\n");
+    const after = parseDailyNote("8:00\n- One\n- Written by Obsidian\n\n9:00\n- Two\n");
+    expect(raws(keptTimeline(layout, after))).toEqual([
+      "8:00\n- One\n- Written by Obsidian",
+      "9:00\n- Two",
+    ]);
+  });
+
+  it("leaves the place of a block another app deleted", () => {
+    const layout = layoutOfNote("8:00\n- One\n\n9:00\n- Two\n");
+    expect(raws(keptTimeline(layout, parseDailyNote("9:00\n- Two\n")))).toEqual([
+      "9:00\n- Two",
+    ]);
+  });
+
+  it("keeps two blocks in one minute apart when another joins them", () => {
+    const layout = layoutOfNote("8:05\n- a\n\n8:05\n- b\n");
+    const after = parseDailyNote("8:05\n- zero\n\n8:05\n- a\n\n8:05\n- b\n");
+    expect(raws(keptTimeline(layout, after))).toEqual([
+      "8:05\n- a",
+      "8:05\n- b",
+      "8:05\n- zero",
+    ]);
+  });
+});

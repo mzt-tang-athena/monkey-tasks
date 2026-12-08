@@ -138,53 +138,143 @@ export function timelineOf(
  * the whole session and settles into the real one when it closes.
  */
 export type Layout = {
-  /** How many blocks the note held when the session opened. */
-  blocks: number;
+  /** The note's blocks when the session opened, in note order. */
+  blocks: LayoutBlock[];
   items: LayoutItem[];
 };
+
+/** One block as the layout holds it: its time and its lines. */
+export type LayoutBlock = { time: string; raw: string };
 
 type LayoutItem =
   { kind: "block"; ordinal: number } | { kind: "done"; row: DoneTask };
 
 /** The order on screen now, kept for a session. */
 export function layoutOf(timeline: TimelineItem[]): Layout {
+  const blocks = timeline.flatMap((item) =>
+    item.kind === "block"
+      ? [{ time: item.block.time, raw: item.block.raw }]
+      : [],
+  );
   const items = timeline.map((item): LayoutItem =>
     item.kind === "block"
       ? { kind: "block", ordinal: item.ordinal }
       : { kind: "done", row: item.row },
   );
-  return {
-    blocks: items.filter((item) => item.kind === "block").length,
-    items,
-  };
+  return { blocks, items };
 }
 
 /**
- * The kept order, with the note's blocks as they read now. A block the
- * session wrote joins at the end, where its line opened, whatever time
- * it carries. A block that is gone leaves its place.
+ * The kept order, with the note's blocks as they read now. Each place
+ * follows the block it held, not the count before it, so a block
+ * another app adds above moves nothing on the page. A block the session
+ * wrote, or one another app added, joins at the end, where its line
+ * opened, whatever time it carries. A block that is gone leaves its
+ * place.
  */
 export function keptTimeline(
   layout: Layout,
   blocks: JournalBlock[],
 ): TimelineItem[] {
+  const moved = remap(layout.blocks, blocks);
   const kept = layout.items.flatMap((item): TimelineItem[] => {
     if (item.kind === "done") {
       return [item];
     }
-    const block = blocks[item.ordinal];
-    return block == null
-      ? []
-      : [{ kind: "block", ordinal: item.ordinal, block }];
+    const at = moved.get(item.ordinal);
+    if (at == null) {
+      return [];
+    }
+    const block = blocks[at];
+    return block == null ? [] : [{ kind: "block", ordinal: at, block }];
   });
-  const written = blocks
-    .slice(layout.blocks)
-    .map((block, index): TimelineItem => ({
-      kind: "block",
-      ordinal: layout.blocks + index,
-      block,
-    }));
+  const held = new Set(moved.values());
+  const written = blocks.flatMap((block, ordinal): TimelineItem[] =>
+    held.has(ordinal) ? [] : [{ kind: "block", ordinal, block }],
+  );
   return [...kept, ...written];
+}
+
+/**
+ * Where each block the layout held sits now. A block is the one with
+ * the same lines, so an edit to it still finds it. A block another app
+ * edited reads differently, so the blocks left over between two found
+ * ones pair by their time. Whatever is left is new to the note.
+ */
+function remap(
+  before: LayoutBlock[],
+  after: JournalBlock[],
+): Map<number, number> {
+  const raws = before.map((block) => block.raw);
+  const now = after.map((block) => block.raw);
+  const moved = new Map<number, number>();
+  let start: [number, number] = [0, 0];
+  const bounds: [number, number][] = [
+    ...commonRun(raws, now),
+    [raws.length, now.length],
+  ];
+  for (const [oldAt, newAt] of bounds) {
+    pairByTime(before, after, start, [oldAt, newAt], moved);
+    if (oldAt < raws.length) {
+      moved.set(oldAt, newAt);
+    }
+    start = [oldAt + 1, newAt + 1];
+  }
+  return moved;
+}
+
+/** The blocks between two found ones, paired by time and in order. */
+function pairByTime(
+  before: LayoutBlock[],
+  after: JournalBlock[],
+  start: [number, number],
+  end: [number, number],
+  moved: Map<number, number>,
+): void {
+  const taken = new Set<number>();
+  for (let old = start[0]; old < end[0]; old += 1) {
+    for (let now = start[1]; now < end[1]; now += 1) {
+      if (!taken.has(now) && after[now].time === before[old].time) {
+        taken.add(now);
+        moved.set(old, now);
+        break;
+      }
+    }
+  }
+}
+
+/** The pairs of equal lines that keep the longest run in order. */
+function commonRun(before: string[], after: string[]): [number, number][] {
+  const width = after.length + 1;
+  const common: number[] = new Array((before.length + 1) * width).fill(0);
+  for (let row = before.length - 1; row >= 0; row -= 1) {
+    for (let column = after.length - 1; column >= 0; column -= 1) {
+      common[row * width + column] =
+        before[row] === after[column]
+          ? common[(row + 1) * width + column + 1] + 1
+          : Math.max(
+              common[(row + 1) * width + column],
+              common[row * width + column + 1],
+            );
+    }
+  }
+  const pairs: [number, number][] = [];
+  let row = 0;
+  let column = 0;
+  while (row < before.length && column < after.length) {
+    if (before[row] === after[column]) {
+      pairs.push([row, column]);
+      row += 1;
+      column += 1;
+    } else if (
+      common[(row + 1) * width + column] >= common[row * width + column + 1]
+    ) {
+      row += 1;
+    } else {
+      column += 1;
+    }
+  }
+  return pairs;
 }
 
 /**

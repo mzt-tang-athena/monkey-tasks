@@ -235,3 +235,80 @@ describe("an open line holds the page above it still", () => {
     expect(tickAt).toBeGreaterThan(lastLine);
   });
 });
+
+/**
+ * The rows above the field, read by document order. A block's id holds
+ * its place in the note, so the place is dropped to compare rows.
+ */
+function beforeField(field: HTMLElement): string[] {
+  return Array.from(document.body.querySelectorAll("[data-testid]"))
+    .filter(
+      (node) =>
+        !node.contains(field) &&
+        !field.contains(node) &&
+        (node.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0,
+    )
+    .map((node) => node.getAttribute("data-testid") ?? "")
+    .filter((id) => /^(journal-gap|journal-done:|journal-line:)/.test(id))
+    .map((id) => id.replace(/^(journal-line:[0-9a-f]+):\d+/, "$1"));
+}
+
+describe("another app writes while a line is open", () => {
+  it("keeps the field on its block among two in one minute", async () => {
+    const note = "8:05\n- a\n\n8:05\n- b\n";
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.setQueryData(journalKey(spy.root, day), note);
+    render(
+      <QueryClientProvider client={client}>
+        <Page text={note} done={none} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText("a", { exact: true }));
+    const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+
+    // A block joins above, and the page reads the note again. The field
+    // stays on the first block, which the layout keeps first.
+    act(() => {
+      client.setQueryData(
+        journalKey(spy.root, day),
+        "7:00\n- zero\n\n8:05\n- a\n\n8:05\n- b\n",
+      );
+    });
+    await landed();
+    // A save then places the session on the note's ordinal, which is
+    // now one, the same minute as the block below it.
+    type(field, "!");
+    type(field, "\n");
+    await landed();
+    expect(beforeField(screen.getByLabelText("journal line"))).toEqual([]);
+  });
+
+  it("keeps an open old line where it is when a block joins above", async () => {
+    const note = "8:00\n- One\n\n9:00\n- Two\n";
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.setQueryData(journalKey(spy.root, day), note);
+    render(
+      <QueryClientProvider client={client}>
+        <Page text={note} done={none} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText("Two"));
+    const field = screen.getByLabelText("journal line");
+    const start = beforeField(field);
+
+    // Obsidian adds a block above, and the page reads the note again.
+    act(() => {
+      client.setQueryData(
+        journalKey(spy.root, day),
+        "7:00\n- Zero\n\n8:00\n- One\n\n9:00\n- Two\n",
+      );
+    });
+    await landed();
+    expect(beforeField(screen.getByLabelText("journal line"))).toEqual(start);
+  });
+});

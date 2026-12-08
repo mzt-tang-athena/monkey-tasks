@@ -123,44 +123,46 @@ describe("JournalPaper", () => {
     expect(props.onReturn).toHaveBeenCalledWith("one\ntwo");
   });
 
-  it("keeps the caret on the operator's line when a merge adds one", () => {
+  it("shows a line another app wrote as a row beside the field", () => {
+    const outside = "8:05\n- Woke up early\n- Bought stamps\n- Coffee\n";
     const editor = {
       id: 1,
       target: { kind: "block" as const, ordinal: 0, time: "8:05" },
-      text: "Woke up early\nCoffee\n",
+      text: "Woke up early\nCoffee",
       base: ["Woke up early", "Coffee"],
       attempt: null,
     };
-    const { rerender } = paper({ editor });
+    const { onEdit } = paper({ page: page(outside), editor });
     const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
-    // The operator is on the blank last line, where Return left them.
-    expect(field.selectionStart).toBe(editor.text.length);
+    // The field holds the session's lines only.
+    expect(field.value).toBe("Woke up early\nCoffee");
+    // The other app's line shows as a row after the field.
+    const row = screen.getByText("Bought stamps");
+    expect(
+      field.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // A tap on it opens the block, as a tap on any old line does.
+    fireEvent.click(row);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const [block, ordinal, line] = onEdit.mock.calls[0];
+    expect(block.time).toBe("8:05");
+    expect(ordinal).toBe(0);
+    expect(line).toBe(1);
+  });
 
-    rerender(
-      <JournalPaper
-        page={page()}
-        editor={{
-          ...editor,
-          text: "Woke up early\nCoffee\nAte: toast #food\n",
-        }}
-        session={0}
-        caret={null}
-        clock="09:00"
-        references={[]}
-        done={{ timed: [], dateOnly: [] }}
-        onStart={vi.fn()}
-        onEdit={vi.fn()}
-        onText={vi.fn()}
-        onReturn={vi.fn()}
-        onBlur={vi.fn()}
-        onReference={vi.fn()}
-        onOpenTask={vi.fn()}
-      />,
-    );
-    const merged = screen.getByLabelText("journal line") as HTMLTextAreaElement;
-    expect(merged.value).toBe("Woke up early\nCoffee\nAte: toast #food\n");
-    // The caret followed the operator's blank line below the new one.
-    expect(merged.selectionStart).toBe(merged.value.length);
+  it("shows no row for a block another app reordered", () => {
+    const outside = "8:05\n- Coffee\n- Woke up early\n";
+    const editor = {
+      id: 1,
+      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      text: "Woke up early\nCoffee",
+      base: ["Woke up early", "Coffee"],
+      attempt: null,
+    };
+    paper({ page: page(outside), editor });
+    // The field holds both lines, so neither shows again as a row.
+    expect(screen.queryByText("Coffee")).toBeNull();
+    expect(screen.queryByText("Woke up early")).toBeNull();
   });
 
   it("edits a block in place with its bullets", () => {

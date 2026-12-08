@@ -15,7 +15,7 @@ import {
 } from "@/lib/journal/done";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
-import { blockAt } from "@/lib/journal/writing";
+import { fieldPlace, foreignLines } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
@@ -81,7 +81,6 @@ export function JournalPaper({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
-  const editing = editor == null ? null : blockAt(page.blocks, editor.target);
 
   const open = editor != null;
   const log = useHeldWhile(done, open);
@@ -103,10 +102,34 @@ export function JournalPaper({
     () => (layout == null ? live : keptTimeline(layout, page.blocks)),
     [layout, live, page.blocks],
   );
+  // The field follows its block by the session's own rule: its time,
+  // then its bullets. A save that lands, or another app that adds a
+  // block above, moves the note's ordinals; the rule finds the block
+  // again, so the field stays on the line the operator tapped.
+  const editing = React.useMemo(
+    () => fieldPlace(editor, page.blocks),
+    [editor, page.blocks],
+  );
   const { above, below } = React.useMemo(
     () => splitTimeline(timeline, editing),
     [timeline, editing],
   );
+  // The block the field edits can hold lines the session does not: a
+  // line another app wrote while the line is open. Those show as rows
+  // beside the field, so the operator sees them and the save keeps
+  // them. A tap on one opens the block, as a tap on any old line does.
+  const extras = React.useMemo(() => {
+    const block = editing == null ? undefined : page.blocks[editing];
+    if (editor == null || block == null) {
+      return null;
+    }
+    const left = [...block.entries];
+    const rows = foreignLines(editor, block).flatMap((line) => {
+      const at = left.findIndex((entry) => entry.text === line);
+      return at < 0 ? [] : [left.splice(at, 1)[0]];
+    });
+    return rows.length === 0 ? null : { block, rows };
+  }, [editor, editing, page.blocks]);
 
   // A tick or the group never touches a field. A line below the log
   // starts a new block, and a tick's reach runs 8 pt past its box, so
@@ -183,6 +206,23 @@ export function JournalPaper({
       {editor == null
         ? null
         : field(editor.target.time ?? clock, editor.target.time == null)}
+      {extras == null
+        ? null
+        : extras.rows.map((entry) => (
+            <EntryRow
+              key={entry.id}
+              blockTime={null}
+              entry={entry}
+              onPress={() =>
+                onEdit(
+                  extras.block,
+                  page.blocks.indexOf(extras.block),
+                  extras.block.entries.indexOf(entry),
+                )
+              }
+              onReference={onReference}
+            />
+          ))}
       {open && logBelow ? gap : null}
       <View style={styles.slot}>{below.map(row)}</View>
       <Pressable

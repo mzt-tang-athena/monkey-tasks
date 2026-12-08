@@ -1,5 +1,6 @@
 import {
   bulletsOf,
+  diffLines,
   hasFoodTag,
   linksIn,
   parseDailyNote,
@@ -269,6 +270,21 @@ export function locate(
   };
 }
 
+/**
+ * Where the page draws the open field: the block a session edits, or
+ * null for the bottom line. A new line has no block to follow, and only
+ * a save settles its failed attempt, so a note read never moves it.
+ */
+export function fieldPlace(
+  state: EditorState | null,
+  blocks: JournalBlock[],
+): number | null {
+  if (state == null || state.target.kind !== "block") {
+    return null;
+  }
+  return blockAt(blocks, locate(state, blocks).target);
+}
+
 /** The block a session edits, when the page still holds it. */
 export function blockAt(
   blocks: JournalBlock[],
@@ -306,16 +322,13 @@ export function landing(
 }
 
 /**
- * The session once the note holds its save: the text lands on the block
- * it went to, and the block's bullets become the base for the next
- * save. Only a save that landed moves the base, because a failed one
- * leaves the note as the session found it.
+ * The session once the note holds its save: the field's own bullets
+ * become the base for the next save, and the field keeps its text.
  *
- * A merge can bring in a line another app wrote, and the field takes
- * those bullets too, so the operator sees the line and the next save
- * cannot read it as deleted. Text typed after the save stays as it is:
- * the base is then the session's own bullets, and the next save still
- * merges the note's lines back in.
+ * Another app's lines never enter the field. A save merges the session's
+ * changes into the note, so a line another app wrote stays in the note
+ * and a key in the field can never delete it. The page shows those lines
+ * as rows beside the field instead.
  */
 export function settled(
   state: EditorState,
@@ -323,45 +336,112 @@ export function settled(
   edit: JournalEdit,
   text: string,
 ): EditorState {
-  const blocks = parseDailyNote(text);
-  const saved = bulletsOf(edit.lines);
-  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
+  const block =
+    target.kind === "block" ? parseDailyNote(text)[target.ordinal] : undefined;
   if (block == null) {
     return { ...state, target, attempt: null };
   }
-  const bullets = block.entries.map((entry) => entry.text);
-  if (sameLines(bullets, saved)) {
-    // The note says what the field says. Leave the text as typed, so a
-    // blank line Return made in the middle of the block stays put.
-    return { ...state, target, base: bullets, attempt: null };
+  return { ...state, target, base: bulletsOf(edit.lines), attempt: null };
+}
+
+/** How many times each line appears, for a multiset comparison. */
+function counts(lines: string[]): Map<string, number> {
+  const seen = new Map<string, number>();
+  for (const line of lines) {
+    seen.set(line, (seen.get(line) ?? 0) + 1);
   }
-  const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
-  return {
-    ...state,
-    target,
-    text: typedOn ? state.text : joinBullets(bullets, state.text),
-    base: typedOn ? saved : bullets,
-    attempt: null,
-  };
+  return seen;
+}
+
+/**
+ * The block's lines the field does not show, in the note's order: another
+ * app's lines while a line is open. The page shows them as rows, and a
+ * save merges them into the note untouched.
+ *
+ * The field is compared as it stands, raw: its `- x` is the note's `- x`,
+ * so a bullet that reads with a dash shows once, in the field. A base
+ * line the field no longer shows is the operator's own edit or delete,
+ * so it hides one of the note's lines. Without that, the operator's own
+ * line would come back as a row.
+ */
+export function foreignLines(
+  state: EditorState,
+  block: JournalBlock,
+): string[] {
+  const field = counts(state.text.split("\n").filter((line) => line !== ""));
+  const base = counts(state.base);
+  const note = counts(block.entries.map((entry) => entry.text));
+  const rows = new Map<string, number>();
+  for (const [line, total] of note) {
+    const shown = field.get(line) ?? 0;
+    const gone = Math.max(0, (base.get(line) ?? 0) - shown);
+    rows.set(line, Math.max(0, total - shown - gone));
+  }
+  return block.entries.flatMap((entry) => {
+    const left = rows.get(entry.text) ?? 0;
+    if (left === 0) {
+      return [];
+    }
+    rows.set(entry.text, left - 1);
+    return [entry.text];
+  });
 }
 
 /**
  * Where the caret goes when a save replaces the field's text. The
- * operator's own line keeps the caret: a blank last line moves below
- * the merged lines, so the caret goes to the end with it; any other
- * place stays where it was.
+ * operator's own line keeps the caret, so a line that joins above it
+ * never moves the caret down onto another line. A caret whose line went
+ * stays at its place in the shorter text.
  */
 export function caretAfter(before: string, after: string, at: number): number {
-  if (before.endsWith("\n")) {
-    return after.length;
+  const clamp = Math.min(Math.max(at, 0), after.length);
+  // A caret past the text sits on the blank last line when the text ends
+  // with one, so it goes to the end of the new text with that line.
+  if (at > before.length) {
+    return before.endsWith("\n") ? after.length : clamp;
   }
-  return Math.min(Math.max(at, 0), after.length);
+  if (at < 0) {
+    return clamp;
+  }
+  const caret = at;
+  const lines = before.split("\n");
+  const line = lineAt(before, caret);
+  const column = caret - offsetOf(lines, line);
+  const next = after.split("\n");
+  let was = 0;
+  let now = 0;
+  for (const op of diffLines(lines, next)) {
+    if (op.kind === "insert") {
+      now += 1;
+      continue;
+    }
+    if (was === line) {
+      if (op.kind === "keep") {
+        return offsetOf(next, now) + Math.min(column, next[now].length);
+      }
+      // The caret's line went. An identical line that stayed keeps it,
+      // so a duplicate never sends the caret to another line's edge.
+      const same = next.indexOf(lines[line]);
+      if (same >= 0) {
+        return offsetOf(next, same) + Math.min(column, next[same].length);
+      }
+      break;
+    }
+    was += 1;
+    if (op.kind === "keep") {
+      now += 1;
+    }
+  }
+  return clamp;
 }
 
-/** The field's text for a block's bullets, keeping a blank last line. */
-function joinBullets(bullets: string[], text: string): string {
-  const joined = bullets.join("\n");
-  return text.endsWith("\n") ? `${joined}\n` : joined;
+/** Where one line of a text starts. */
+function offsetOf(lines: string[], index: number): number {
+  let at = 0;
+  for (let line = 0; line < index; line += 1) {
+    at += lines[line].length + 1;
+  }
+  return at;
 }
 
 /** One run of text that changed between two texts. */
@@ -412,6 +492,12 @@ export function applyEdit(
     edit.deleted !== "" && edit.at < at
       ? Math.max(0, at - edit.deleted.length)
       : at;
+  // A run the text does not hold is not here to delete. Another app took
+  // that line first, so the key has nothing to do, and writing it back
+  // would take a line the field never showed.
+  if (edit.deleted !== "" && !text.startsWith(edit.deleted, from)) {
+    return { text, caret: at };
+  }
   const removed = Math.min(edit.deleted.length, text.length - from);
   return {
     text: text.slice(0, from) + edit.inserted + text.slice(from + removed),
@@ -432,6 +518,7 @@ export function failed(
   target: EditTarget,
   note: string,
   edit: JournalEdit,
+  kept: string[] = state.base,
 ): EditorState {
   const blocks = parseDailyNote(note);
   if (edit.kind === "append") {
@@ -447,10 +534,8 @@ export function failed(
       },
     };
   }
-  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
-  return {
-    ...state,
-    target,
-    base: block == null ? state.base : block.entries.map((entry) => entry.text),
-  };
+  // The field kept its text, so its base is the one it had before the
+  // failed save. A note that gained a line must not put that line in the
+  // base, or the next save would read it as deleted.
+  return { ...state, target, base: kept };
 }

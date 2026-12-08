@@ -493,7 +493,9 @@ test("Return in the middle of a block adds a bullet there", async ({
   );
 });
 
-test("a merge keeps the caret on the operator's own line", async ({ page }) => {
+test("a merge keeps the field's text and shows the other app's line", async ({
+  page,
+}) => {
   await openJournal(page);
   const before = (await noteText(page, journalPath)) as string;
   const outside = before.replace(
@@ -523,11 +525,14 @@ test("a merge keeps the caret on the operator's own line", async ({ page }) => {
     .poll(() => noteText(page, journalPath))
     .toContain("Wrote this in Obsidian");
 
-  // The merged line goes in above the operator's blank line, and the
-  // caret follows it down, so the next keystroke starts a bullet.
+  // The field keeps the session's lines. The other app's line shows as
+  // a row, so the operator sees it and the next save leaves it alone.
+  // The retry's Return added its blank line; the merge does not touch
+  // the field's text.
   await expect(field).toHaveValue(
-    "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian\n",
+    "Went out for dessert with others\nPlan the weekend hike today\n\n",
   );
+  await expect(page.getByText("Wrote this in Obsidian")).toBeVisible();
   const at = await field.evaluate(
     (el) => (el as HTMLTextAreaElement).selectionStart,
   );
@@ -732,11 +737,12 @@ test("a note changed in another app stops the write and keeps the text", async (
   );
   expect(await noteText(page, journalPath)).toBe(landed);
 
-  // The merged line shows in the field, so the save the keyboard down
-  // makes next cannot read the line Obsidian wrote as deleted.
+  // The field keeps the session's text, and the other app's line shows
+  // as a row, so the save the keyboard down makes next leaves it alone.
   await expect(page.getByLabel("journal line")).toHaveValue(
-    "Went out for dessert with others\nPlan the weekend hike today\nWrote this in Obsidian",
+    "Went out for dessert with others\nPlan the weekend hike today",
   );
+  await expect(page.getByText("Wrote this in Obsidian")).toBeVisible();
   // A blur and the tap that caused it both close a session, and the
   // second waits 400 ms. The page's clock is the suite's, so let it run.
   await page.clock.runFor(600);

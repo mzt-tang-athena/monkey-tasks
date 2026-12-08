@@ -99,18 +99,16 @@ export function BlockEditor({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlaced(null);
   }, [placed]);
-  // The field and the native input hold two copies of one text. The
-  // app's copy is `typed`; the input's last report is `native`. They
-  // part when the app writes the input itself: a session opens, a pick
-  // lands or a save shows another app's line. Until the input takes that
-  // text, `ahead` holds the caret the app put there, and a key the input
-  // reports against its older text goes to that caret. A key on the
-  // app's own text is the input's to place, wherever the operator put
-  // the caret, so it brings the two back together.
+  // The field holds the app's text: the session's lines, and nothing
+  // another app wrote. `typed` is that text as the field last sent it.
+  // When the app writes the input itself, as a session opens or a pick
+  // lands, `ahead` holds the caret the app put there until the input
+  // takes it. A key that arrives before then goes to that caret, so
+  // `prev` keeps the text the field still holds.
   const at = React.useRef(caret ?? text.length);
   const [caretNow, setCaretNow] = React.useState(caret ?? text.length);
   const typed = React.useRef(text);
-  const native = React.useRef(text);
+  const prev = React.useRef<string | null>(null);
   const ahead = React.useRef<number | null>(null);
   // The texts this field sent up that the page has not echoed yet. A
   // keystroke's echo can land after the next key's change, so the newest
@@ -127,11 +125,10 @@ export function BlockEditor({
     setCaretNow(next);
     setPlaced(next);
   };
-  // A save can replace the field's text, as when a merge shows a line
-  // another app wrote. The caret then follows the operator's own line.
-  // A keystroke's own echo is not a replacement: the native input
-  // already holds the caret for it, and moving it would reorder the
-  // keys typed after it.
+  // A tap or a pick replaces the field's text, and the caret follows
+  // the line the session opens on. A keystroke's own echo is not a
+  // replacement: the native input already holds the caret for it, and
+  // moving it would reorder the keys typed after it.
   React.useLayoutEffect(() => {
     if (text === seen.current) {
       return;
@@ -141,11 +138,15 @@ export function BlockEditor({
     const echo = sent.current.indexOf(text);
     if (echo >= 0) {
       sent.current.splice(0, echo + 1);
+      // The field has this text, so no key can be in flight from an
+      // older one.
+      prev.current = null;
       return;
     }
     // A real replacement, as a tap on another block makes, sets the
     // text the next keystroke counts its lines against. The sends it
     // outran can no longer echo, so drop them.
+    prev.current = typed.current;
     typed.current = text;
     sent.current = [];
     place(caretAfter(before, text, ahead.current ?? at.current));
@@ -198,16 +199,21 @@ export function BlockEditor({
     // The page's newest text wins when the field has not seen it yet;
     // otherwise the ref carries the keys that landed since the last render.
     const before = text !== seen.current ? text : typed.current;
-    const fromNative = editBetween(native.current, raw);
+    // The field reports its key against the text it holds. That is the
+    // app's text, except for a key still in flight when the app wrote
+    // the input: then the report is against the text before the write,
+    // and the smaller run says which one it is. The key then goes to
+    // the caret the app put there, so a tap or a pick is not undone.
+    const fromPrev =
+      prev.current == null ? null : editBetween(prev.current, raw);
     const fromShown = editBetween(before, raw);
-    // The operator's key is the smaller of the two runs. While the app
-    // holds a caret, or while the field's own text is behind the app's,
-    // the field can put that key anywhere it likes, so the key goes
-    // where the app means instead.
-    const behind = editSize(fromNative) < editSize(fromShown);
-    const key = behind ? fromNative : fromShown;
-    const hold = ahead.current ?? (behind ? at.current : null);
-    native.current = raw;
+    const behind =
+      fromPrev != null && editSize(fromPrev) < editSize(fromShown);
+    const key = behind && fromPrev != null ? fromPrev : fromShown;
+    const hold = behind ? at.current : ahead.current;
+    // The field still holds the text it just reported, so the next key
+    // in flight is read against that one.
+    prev.current = behind ? raw : null;
     let next = raw;
     if (hold != null) {
       const applied = applyEdit(before, hold, key);
@@ -215,7 +221,11 @@ export function BlockEditor({
       if (next !== raw) {
         place(applied.caret);
       } else {
+        // The key landed where the app's caret is, so the field and the
+        // app agree on the text. The caret still moved with the key,
+        // and a save that replaces the text must follow it from there.
         ahead.current = null;
+        at.current = applied.caret;
       }
     } else {
       at.current = fromShown.at + fromShown.inserted.length;
@@ -236,6 +246,9 @@ export function BlockEditor({
       return;
     }
     const next = insertMention(text, mention, name);
+    // A key can land before the input takes the pick, on the text the
+    // mention was typed on, so keep that text to read the key against.
+    prev.current = typed.current;
     typed.current = next.text;
     sent.current.push(next.text);
     place(next.caret);
