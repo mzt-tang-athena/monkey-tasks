@@ -390,6 +390,15 @@ function mergeText(text: string, saved: string[], bullets: string[]): string {
     }
     merged.push(...(after.get(index) ?? []));
   });
+  // A Return on a line that ends the block leaves one blank line. A
+  // second one, as a retry presses, adds no more.
+  while (
+    merged.length > 1 &&
+    merged[merged.length - 1] === "" &&
+    merged[merged.length - 2] === ""
+  ) {
+    merged.pop();
+  }
   return merged.join("\n");
 }
 

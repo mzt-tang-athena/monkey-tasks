@@ -507,6 +507,17 @@ describe("a merge while a blank line is in the block", () => {
     expect(state.text).toBe("up\nwrote this in Obsidian\n\ncoffee");
   });
 
+  it("keeps one blank last line however many Returns made one", () => {
+    const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
+    const state = settled(
+      { ...openBlock(blocks[0], 0), text: "up\ncoffee\n\n" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["up", "coffee", "", ""]),
+      outside,
+    );
+    expect(state.text).toBe("up\ncoffee\nwrote this in Obsidian\n");
+  });
+
   it("takes out a line another app deleted and keeps the blank line", () => {
     const outside = "8:05\n- up\n";
     const state = settled(
