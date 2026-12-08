@@ -210,9 +210,9 @@ export function BlockEditor({
     // has, and the app's copy can hold a line another app merged. That
     // reads as the key itself, at the app's caret, even when both runs
     // are the same size.
-    const stale =
+    const unheld =
       fromShown.deleted !== "" && !native.current.includes(fromShown.deleted);
-    const behind = editSize(fromNative) < editSize(fromShown) || stale;
+    const behind = editSize(fromNative) < editSize(fromShown) || unheld;
     const key = behind ? fromNative : fromShown;
     const hold = ahead.current ?? (behind ? at.current : null);
     native.current = raw;
