@@ -101,23 +101,48 @@ alive "sheet drag"
 $D has "change list, Main" && fail "sheet still open" || pass "drag closed the sheet"
 $D shot s05-sheet-closed >/dev/null
 
-step "journal entry and food entry"
-$D tap Journal >/dev/null && sleep 2
+step "journal line and food line"
+# 1.5 writes where it sits: a tap opens a line, Return saves it and the
+# keyboard going down saves the rest. A line that links a food note
+# through @ saves with #food. The seed holds References/oatmeal.md.
+adb -s $SERIAL shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null 2>&1
+$D tap Journal >/dev/null
 day=$(adb -s $SERIAL shell date +%F | tr -d '\r')
-$D tap "add entry" >/dev/null && sleep 1
-typed "Release smoke entry"
-sleep 1
-$D tap "send entry" >/dev/null && sleep 2
-note "Journal/Daily/$day.md" | grep -q "^- Release smoke entry" && pass "journal entry written" || fail "journal entry missing"
-$D tap "add entry" >/dev/null 2>&1 || { $D tap Journal >/dev/null; sleep 1; $D tap "add entry" >/dev/null; }
-sleep 1
-$D tap "food entry: off" >/dev/null && sleep 1
-typed "toast"
-sleep 1
-$D tap "send entry" >/dev/null && sleep 2
-note "Journal/Daily/$day.md" | grep -q "^- Ate: toast #food" && pass "food entry written" || fail "food entry missing"
-note "Journal/Daily/$day.md" | tail -2 | grep -q '!\[\[daily.base\]\]' && pass "embed stays last" || fail "embed moved"
-$D shot s06-journal >/dev/null
+stamp=$(date +%H%M%S)
+line="Release smoke entry $stamp"
+food="[[oatmeal]] with milk $stamp"
+if $D wait "Tap to write" 20 >/dev/null; then
+  pass "the Journal page opens"
+  $D tap "Tap to write" >/dev/null
+  $D keyboard up 30 >/dev/null && pass "a tap on the page raises the keyboard" || fail "the journal keyboard did not rise"
+  typed "$line"
+  $D key ENTER >/dev/null
+  $D keyboard up 5 >/dev/null && pass "Return keeps the keyboard up" || fail "the keyboard went down after Return"
+  $D key BACK >/dev/null
+  $D keyboard down 20 >/dev/null || fail "the journal keyboard did not go down"
+  sleep 1
+  $D shot s06-journal >/dev/null
+  note "Journal/Daily/$day.md" | grep -qxF -- "- $line" && pass "journal entry written" || fail "journal entry missing"
+  $D wait "add entry" 10 >/dev/null && $D tap "add entry" >/dev/null || fail "no add entry on the Journal"
+  if $D wait "insert reference oatmeal" 20 >/dev/null; then
+    pass "Add opens the reference list"
+    typed "oat"
+    $D gone "insert reference chinese-steamed-eggs" 10 >/dev/null || fail "the list did not filter to oatmeal"
+    $D tap "insert reference oatmeal" >/dev/null
+    typed " with milk $stamp"
+    $D key BACK >/dev/null
+    $D keyboard down 20 >/dev/null || fail "the food keyboard did not go down"
+    sleep 1
+    note "Journal/Daily/$day.md" | grep -qxF -- "- $food #food" && pass "food line written with #food" || fail "food entry missing"
+  else
+    fail "Add listed no references"
+  fi
+  note "Journal/Daily/$day.md" | tail -2 | grep -q '!\[\[daily.base\]\]' && pass "embed stays last" || fail "embed moved"
+  $D shot s06b-journal-food >/dev/null
+else
+  fail "the Journal page did not open"
+fi
+adb -s $SERIAL shell settings put secure show_ime_with_hard_keyboard 0 >/dev/null 2>&1
 alive "journal"
 
 step "inbox notes"
