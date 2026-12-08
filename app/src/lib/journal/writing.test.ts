@@ -544,11 +544,135 @@ describe("another app's lines", () => {
     expect(foreignLines(state, block)).toEqual([]);
   });
 
+  it("show a bullet that reads with a dash once", () => {
+    const block = parseDailyNote("8:05\n- - x\n- coffee\n")[0];
+    // The field shows `- x` for the note's `- - x`, so it holds that line.
+    expect(openBlock(block, 0).text).toBe("- x\ncoffee");
+    expect(foreignLines(openBlock(block, 0), block)).toEqual([]);
+  });
+
+  it("leave out a line the operator edited", () => {
+    const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
+    const state = { ...openBlock(block, 0), text: "up\ncoffee, longer" };
+    expect(foreignLines(state, block)).toEqual([]);
+  });
+
+  it("leave out a line the operator deleted", () => {
+    const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
+    const state = { ...openBlock(block, 0), text: "up" };
+    expect(foreignLines(state, block)).toEqual([]);
+  });
+
   it("show an edit to a held line as the note's line", () => {
     const before = parseDailyNote("8:05\n- up\n- coffee\n")[0];
     const after = parseDailyNote("8:05\n- up\n- coffee, longer\n")[0];
     expect(foreignLines(openBlock(before, 0), after)).toEqual([
       "coffee, longer",
     ]);
+  });
+});
+
+/**
+ * The page shows a block as the field's lines, then a row for each of
+ * the note's lines the field does not show. This fuzz checks that
+ * promise over any edit the operator and another app can make.
+ */
+describe("the rows the page shows", () => {
+  function seeded(seed: number) {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const one = <T,>(rnd: () => number, list: T[]): T =>
+    list[Math.floor(rnd() * list.length)];
+  const tally = (lines: string[]) => {
+    const seen = new Map<string, number>();
+    for (const line of lines) {
+      seen.set(line, (seen.get(line) ?? 0) + 1);
+    }
+    return seen;
+  };
+
+  it("shows each note line once, in the field or as a row", () => {
+    const rnd = seeded(20261211);
+    const failures: string[] = [];
+    // A dash reads as text in the note's `- - x`, so the field and the
+    // rows both see `- x`.
+    const pool = ["a", "b", "- x", "coffee"];
+    for (let round = 0; round < 300; round += 1) {
+      const base = Array.from(
+        { length: 1 + Math.floor(rnd() * 3) },
+        () => one(rnd, pool),
+      );
+      // The operator keeps, edits or deletes each line, and may type.
+      const field = base.flatMap((line) => {
+        const what = Math.floor(rnd() * 3);
+        return what === 0 ? [line] : what === 1 ? [`${line}!`] : [];
+      });
+      if (rnd() < 0.4) {
+        field.push(one(rnd, ["typed", "more"]));
+      }
+      // Another app inserts, deletes, reorders or repeats a line.
+      const note = [...base];
+      const what = Math.floor(rnd() * 4);
+      if (what === 0) {
+        note.splice(Math.floor(rnd() * (note.length + 1)), 0, one(rnd, pool));
+      } else if (what === 1 && note.length > 0) {
+        note.splice(Math.floor(rnd() * note.length), 1);
+      } else if (what === 2 && note.length > 1) {
+        const at = Math.floor(rnd() * note.length);
+        const to = Math.floor(rnd() * note.length);
+        const [line] = note.splice(at, 1);
+        note.splice(to, 0, line);
+      } else {
+        note.push(one(rnd, pool));
+      }
+      const text = `8:05\n${note.map((line) => `- ${line}`).join("\n")}\n`;
+      const block = parseDailyNote(text)[0];
+      const state = {
+        ...openBlock(block, 0),
+        text: field.join("\n"),
+        base,
+      };
+      const rows = foreignLines(state, block);
+      const shown = tally([...field, ...rows]);
+      const fieldCount = tally(field);
+      const baseCount = tally(base);
+      const noteCount = tally(note);
+      for (const [line, total] of noteCount) {
+        const here = fieldCount.get(line) ?? 0;
+        const gone = Math.max(0, (baseCount.get(line) ?? 0) - here);
+        // A base line the field lost hides one note line, and the field's
+        // own lines always show.
+        const want = Math.max(here, total - gone);
+        const got = shown.get(line) ?? 0;
+        if (got !== want) {
+          failures.push(
+            `round ${round}: base ${JSON.stringify(base)} field ${JSON.stringify(field)} note ${JSON.stringify(note)} line ${JSON.stringify(line)}: ${got} shown, ${want} wanted`,
+          );
+        }
+      }
+      for (const line of rows) {
+        if (!noteCount.has(line)) {
+          failures.push(
+            `round ${round}: a row ${JSON.stringify(line)} is no note line | ${JSON.stringify(note)}`,
+          );
+        }
+      }
+      // The rows keep the note's order.
+      const order = rows.map((line) => note.indexOf(line));
+      for (let at = 1; at < order.length; at += 1) {
+        if (order[at] < order[at - 1]) {
+          failures.push(
+            `round ${round}: rows ${JSON.stringify(rows)} leave the note's order | ${JSON.stringify(note)}`,
+          );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });

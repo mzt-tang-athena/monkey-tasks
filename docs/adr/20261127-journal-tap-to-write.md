@@ -334,8 +334,8 @@ operator then edits the line where it sits.
 
 The base a save merges from is always the field's own lines. A save
 then never reads another app's line as deleted. A delete on a line the
-field shows always works. The field never holds a line the operator
-did not see.
+field shows always works in the steady state. The field never holds a
+line the operator did not see.
 
 The field and the page now hold one text, so the editor keeps one copy.
 A key still in flight when a tap or a pick writes the field reports

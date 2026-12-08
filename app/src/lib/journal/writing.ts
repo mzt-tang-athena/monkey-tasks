@@ -344,28 +344,46 @@ export function settled(
   return { ...state, target, base: bulletsOf(edit.lines), attempt: null };
 }
 
+/** How many times each line appears, for a multiset comparison. */
+function counts(lines: string[]): Map<string, number> {
+  const seen = new Map<string, number>();
+  for (const line of lines) {
+    seen.set(line, (seen.get(line) ?? 0) + 1);
+  }
+  return seen;
+}
+
 /**
  * The block's lines the field does not show, in the note's order: another
  * app's lines while a line is open. The page shows them as rows, and a
- * save merges them into the note untouched. A line the field already
- * shows is not a row, even when another app moved it: the operator sees
- * it once, and a row would show the same text twice.
+ * save merges them into the note untouched.
+ *
+ * The field is compared as it stands, raw: its `- x` is the note's `- x`,
+ * so a bullet that reads with a dash shows once, in the field. A base
+ * line the field no longer shows is the operator's own edit or delete,
+ * so it hides one of the note's lines. Without that, the operator's own
+ * line would come back as a row.
  */
 export function foreignLines(
   state: EditorState,
   block: JournalBlock,
 ): string[] {
-  const held = new Map<string, number>();
-  for (const line of bulletsOf(state.text.split("\n"))) {
-    held.set(line, (held.get(line) ?? 0) + 1);
+  const field = counts(state.text.split("\n").filter((line) => line !== ""));
+  const base = counts(state.base);
+  const note = counts(block.entries.map((entry) => entry.text));
+  const rows = new Map<string, number>();
+  for (const [line, total] of note) {
+    const shown = field.get(line) ?? 0;
+    const gone = Math.max(0, (base.get(line) ?? 0) - shown);
+    rows.set(line, Math.max(0, total - shown - gone));
   }
   return block.entries.flatMap((entry) => {
-    const count = held.get(entry.text) ?? 0;
-    if (count === 0) {
-      return [entry.text];
+    const left = rows.get(entry.text) ?? 0;
+    if (left === 0) {
+      return [];
     }
-    held.set(entry.text, count - 1);
-    return [];
+    rows.set(entry.text, left - 1);
+    return [entry.text];
   });
 }
 
