@@ -336,6 +336,13 @@ The base a save merges from is always the field's own lines. A save
 then never reads another app's line as deleted. A delete in the field
 always works. The field never holds a line the operator did not see.
 
+The field and the page now hold one text, so the editor keeps one copy.
+A key still in flight when a tap or a pick writes the field reports
+against the older text. The editor reads it against that text and puts
+it at the caret the app meant. If the field refuses the write, the
+next key still lands where the app meant. The text it then edits is
+the one the operator sees, which is the older block, for one frame.
+
 One case keeps the old rule. Another app edits a line inside the
 field. The save stops and keeps the operator's text, as the changelog
 says. The retry then writes the operator's line over the other app's.

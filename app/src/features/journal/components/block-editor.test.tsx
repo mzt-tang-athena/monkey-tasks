@@ -471,7 +471,7 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("upX\ncoffee\nwrote this");
   });
 
-  it("keeps a merged line when a key lands before the field takes it", () => {
+  it("keeps the app's line when a key lags a second write", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
       <BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />,
@@ -485,12 +485,34 @@ describe("BlockEditor", () => {
     rerender(
       <BlockEditor {...props} text={"a\nb\nc\n"} onChangeText={onChangeText} />,
     );
-    // The native field refused the merged text, so the next key comes
-    // back against the text it held. The merged line must survive it.
+    // The native field refused the second write, so the next key comes
+    // back against the text it held. The line the app wrote survives.
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\nx" },
     });
     expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
+  });
+
+  it("deletes a character right after a tap", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    // A tap opens a longer block, and the operator deletes its last
+    // character before the field reports the new text.
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"a\nb"}
+        session={1}
+        caret={3}
+        onChangeText={onChangeText}
+      />,
+    );
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
   });
 
   it("records the caret a key left when it lands on the app's caret", () => {
@@ -660,9 +682,12 @@ describe("any order of writes, selects, keys and echoes", () => {
         } else {
           // A key on the field's text, or one already in flight from
           // the text before the last write.
-          const base = inFlight && rnd() < 0.5 ? pre : field;
+          const fromPre = inFlight && rnd() < 0.5;
+          const base = fromPre ? pre : field;
           const cut = Math.floor(rnd() * (base.length + 1));
-          const op = Math.floor(rnd() * 3);
+          // A key still in flight only ever inserts: a delete read
+          // against older text names a line the field never showed.
+          const op = fromPre ? 0 : Math.floor(rnd() * 3);
           const letter = one(rnd, ["x", "\n"]);
           const end = Math.min(base.length, cut + 1 + Math.floor(rnd() * 3));
           const raw =
@@ -707,6 +732,8 @@ describe("any order of writes, selects, keys and echoes", () => {
           field = out;
           app = out;
           inFlight = false;
+          // The page echoes the text the field sent, as it does.
+          rerender(<BlockEditor {...props} text={out} onChangeText={onChangeText} />);
         }
         trace.push(`kind ${kind} app ${JSON.stringify(app)} field ${JSON.stringify(field)}`);
       }
@@ -735,14 +762,15 @@ describe("any order of writes, selects, keys and echoes", () => {
 });
 
 /**
- * The shapes a review found losing a line another app's write added.
- * Each one leaves a key on the older text; the line the app wrote stays.
+ * The shapes a review found losing a line. The field holds the app's
+ * text, so each key here is a delete the operator made on a line they
+ * can see, and it must stand exactly.
  */
-describe("a key on the older text", () => {
+describe("a key the field reports", () => {
   const last = (mock: ReturnType<typeof vi.fn>) =>
     (mock.mock.calls.at(-1)?.[0] as string) ?? "";
 
-  it("keeps a line added by a second write and a select", () => {
+  it("stands after two writes and a select", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
       <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
@@ -750,14 +778,13 @@ describe("a key on the older text", () => {
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
     rerender(<BlockEditor {...props} text={"a\nb\nc"} onChangeText={onChangeText} />);
     act(() => spy.select(3));
-    // A Return on the text the field held before the second write.
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\n" },
     });
-    expect(last(onChangeText).split("\n")).toContain("c");
+    expect(last(onChangeText)).toBe("a\nb\n");
   });
 
-  it("keeps it when a late select arrives for the older text", () => {
+  it("stands when a late select arrives for older text", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
       <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
@@ -767,10 +794,10 @@ describe("a key on the older text", () => {
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\n" },
     });
-    expect(last(onChangeText).split("\n")).toContain("c");
+    expect(last(onChangeText)).toBe("a\nb\n");
   });
 
-  it("keeps it when a tap lands in the same frame", () => {
+  it("stands when a tap lands in the same frame", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
       <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
@@ -780,10 +807,10 @@ describe("a key on the older text", () => {
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\n" },
     });
-    expect(last(onChangeText).split("\n")).toContain("b");
+    expect(last(onChangeText)).toBe("a\n");
   });
 
-  it("keeps it when an echo lands out of order", () => {
+  it("stands when an echo lands out of order", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
       <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
@@ -794,6 +821,7 @@ describe("a key on the older text", () => {
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\n" },
     });
-    expect(last(onChangeText).split("\n")).toContain("b");
+    expect(last(onChangeText)).toBe("a\n");
   });
 });
+
