@@ -286,3 +286,14 @@ rebuilt the field from the bullets and lost the blank line. Each loses
 the operator's place under the thumb. The ticket counts that as the
 worse fault. The pick lets the field hold a blank line the note does
 not. A Return mid-block already makes one.
+
+A key is never read as a delete of a line the field never held. The
+field reports its key against the text it holds. The app's copy can
+hold a line another app merged. When that run is not in the field's
+text, the key reads as the key itself, at the app's caret. A delete whose run the app's text no longer holds
+reads the same way. Another app took that line first, so the key has
+nothing left to do.
+
+The alternative was the smaller run alone. It turns a Return into the
+merged line's delete when both runs are one character. That is the fast
+key this ticket set out to fix.

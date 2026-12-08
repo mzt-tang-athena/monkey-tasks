@@ -68,5 +68,6 @@ Android, same journey at base and fixed. At base the open line moved
 443 to 591 px under 16:20 when a block joined above. It held 443 px
 after the fix. Evidence under `worktrees/evidence-journal-merge/`.
 
-What runs next: nothing. The merge path has a unit test per item and
-one device journey, `android-journal-merge.sh`, to rerun.
+What runs next: a byte-preservation case sits in
+`20261208-journal-duplicate-bullet-bytes`. The merge path has a unit
+test per item and one device journey, `android-journal-merge.sh`.
