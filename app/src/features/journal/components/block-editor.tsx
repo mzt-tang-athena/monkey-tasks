@@ -118,10 +118,6 @@ export function BlockEditor({
   const sent = React.useRef<string[]>([]);
   // The text the page last showed the field.
   const seen = React.useRef(text);
-  // The text the app wrote into the field that the field has not
-  // reported a caret in yet. Its first report after a write says it
-  // holds that text, and a key after that reads against it.
-  const wrote = React.useRef<string | null>(null);
   // The app's own caret, put on the field. When the field already holds
   // that caret there is nothing to assert, so a later tap is the
   // operator's and not an echo of a place the app meant.
@@ -145,20 +141,14 @@ export function BlockEditor({
     const echo = sent.current.indexOf(text);
     if (echo >= 0) {
       sent.current.splice(0, echo + 1);
-    } else {
-      // A real replacement, as a tap on another block makes, sets the
-      // text the next keystroke counts its lines against. The sends it
-      // outran can no longer echo, so drop them.
-      typed.current = text;
-      sent.current = [];
-      place(caretAfter(before, text, ahead.current ?? at.current));
+      return;
     }
-    // The field takes the value on its next pass. Until it reports a
-    // caret in that text, a key may still come back against the text
-    // the field held before the write.
-    if (text !== native.current) {
-      wrote.current = text;
-    }
+    // A real replacement, as a tap on another block makes, sets the
+    // text the next keystroke counts its lines against. The sends it
+    // outran can no longer echo, so drop them.
+    typed.current = text;
+    sent.current = [];
+    place(caretAfter(before, text, ahead.current ?? at.current));
   }, [text]);
   // The caret belongs to the session's open, not to every keystroke, so
   // the effect below acts only when the session changes. The mount's
@@ -224,9 +214,12 @@ export function BlockEditor({
       fromShown.deleted !== "" && !native.current.includes(fromShown.deleted);
     const behind = editSize(fromNative) < editSize(fromShown) || unheld;
     const key = behind ? fromNative : fromShown;
-    const hold = ahead.current ?? (behind ? at.current : null);
+    // When the field holds another text than the app's, the key goes on
+    // the app's text. Taking the field's own text would drop whatever
+    // the app wrote and the field has not taken yet.
+    const lagging = before !== native.current;
+    const hold = ahead.current ?? (behind || lagging ? at.current : null);
     native.current = raw;
-    wrote.current = null;
     let next = raw;
     if (hold != null) {
       const applied = applyEdit(before, hold, key);
@@ -284,14 +277,6 @@ export function BlockEditor({
             placed == null ? undefined : { start: placed, end: placed }
           }
           onSelectionChange={(event) => {
-            const held = wrote.current;
-            if (held != null) {
-              // The field reported a caret in the text the app wrote, so
-              // it holds that text now. A key after this reads against
-              // it, and a delete of a merged line is the operator's.
-              native.current = held;
-              wrote.current = null;
-            }
             at.current = event.nativeEvent.selection.start;
             setCaretNow(at.current);
             // The field took the text the app wrote and put its own caret

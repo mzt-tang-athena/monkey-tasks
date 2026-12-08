@@ -315,3 +315,33 @@ The alternative was the smaller run alone. It turns a Return into the
 merged line's delete whenever the runs are one character. It does so
 for the whole session, and each try adds a blank line. That is the fast
 key this ticket set out to fix.
+
+## Amendment, 2026-12-08: the field holds only the session's lines
+
+The field no longer takes a line another app wrote. The app cannot know
+whether a write reached a focused field. React Native sends no change
+event for a write, and a refused write reports nothing. The caret
+reports do not say which text the field holds either.
+Every patch that guessed lost a line another way. The shapes were a
+size tie, a stale key, a foreign select and a late echo.
+
+Now the field holds only the session's lines. A line another app
+writes shows as a read-only row beside the field. The save merges the
+session's changes into the note at the note's level.
+
+A tap on that row opens the block, as a tap on any old line does. The
+operator then edits the line where it sits.
+
+The base a save merges from is always the field's own lines. A save
+then never reads another app's line as deleted. A delete in the field
+always works. The field never holds a line the operator did not see.
+
+One case keeps the old rule. Another app edits a line inside the
+field. The save stops and keeps the operator's text, as the changelog
+says. The retry then writes the operator's line over the other app's.
+The other app's version shows as a row until then.
+
+The rejected model wrote the other app's text into the field. It needs
+the app to know when the field holds that text. Android has no such
+signal. RN's event count is not exact either: a write is a
+fire-and-forget native command. A refused write reports nothing.

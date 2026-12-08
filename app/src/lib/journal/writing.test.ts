@@ -8,6 +8,7 @@ import {
   editSize,
   failed,
   fieldPlace,
+  foreignLines,
   locate,
   settled,
   landing,
@@ -310,7 +311,7 @@ describe("settled", () => {
     expect(state.base).toEqual(["up", "coffee", "tea"]);
   });
 
-  it("shows a line another app wrote, so a second save keeps it", () => {
+  it("keeps the field's text when another app wrote a line", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\ncoffee" },
@@ -318,8 +319,11 @@ describe("settled", () => {
       onFirst(["up", "coffee"]),
       outside,
     );
-    expect(state.text).toBe("up\ncoffee\nwrote this in Obsidian");
-    expect(state.base).toEqual(["up", "coffee", "wrote this in Obsidian"]);
+    // The field holds the session's lines only. The other app's line
+    // stays in the note, and the base stays the field's own bullets, so
+    // the next save cannot read that line as deleted.
+    expect(state.text).toBe("up\ncoffee");
+    expect(state.base).toEqual(["up", "coffee"]);
   });
 
   it("keeps the blank line Return made in the middle of a block", () => {
@@ -507,7 +511,7 @@ describe("a stale field change", () => {
   });
 });
 
-describe("a merge while a blank line is in the block", () => {
+describe("another app's lines", () => {
   const onFirst = (lines: string[]): JournalEdit => ({
     kind: "block",
     ordinal: 0,
@@ -515,7 +519,7 @@ describe("a merge while a blank line is in the block", () => {
     lines,
   });
 
-  it("keeps the blank line Return made and adds the line below it", () => {
+  it("never enter the field, blank line or not", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
       { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
@@ -523,41 +527,28 @@ describe("a merge while a blank line is in the block", () => {
       onFirst(["up", "", "coffee"]),
       outside,
     );
-    expect(state.text).toBe("up\n\ncoffee\nwrote this in Obsidian");
-    expect(state.base).toEqual(["up", "coffee", "wrote this in Obsidian"]);
+    expect(state.text).toBe("up\n\ncoffee");
+    expect(state.base).toEqual(["up", "coffee"]);
   });
 
-  it("puts a line the note gained above a blank line above it", () => {
-    const outside = "8:05\n- up\n- wrote this in Obsidian\n- coffee\n";
-    const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
-      { kind: "block", ordinal: 0, time: "8:05" },
-      onFirst(["up", "", "coffee"]),
-      outside,
-    );
-    expect(state.text).toBe("up\nwrote this in Obsidian\n\ncoffee");
+  it("show as the block's lines the session does not hold", () => {
+    const before = parseDailyNote("8:05\n- up\n- coffee\n")[0];
+    const after = parseDailyNote("8:05\n- up\n- wrote this\n- coffee\n")[0];
+    const state = { ...openBlock(before, 0), text: "up\n\ncoffee" };
+    expect(foreignLines(state, after)).toEqual(["wrote this"]);
   });
 
-  it("keeps one blank last line however many Returns made one", () => {
-    const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
-    const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\ncoffee\n\n" },
-      { kind: "block", ordinal: 0, time: "8:05" },
-      onFirst(["up", "coffee", "", ""]),
-      outside,
-    );
-    expect(state.text).toBe("up\ncoffee\nwrote this in Obsidian\n");
+  it("leave the block's own lines out of the rows", () => {
+    const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
+    const state = openBlock(block, 0);
+    expect(foreignLines(state, block)).toEqual([]);
   });
 
-  it("takes out a line another app deleted and keeps the blank line", () => {
-    const outside = "8:05\n- up\n";
-    const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
-      { kind: "block", ordinal: 0, time: "8:05" },
-      onFirst(["up", "", "coffee"]),
-      outside,
-    );
-    expect(state.text).toBe("up\n");
-    expect(state.base).toEqual(["up"]);
+  it("show an edit to a held line as the note's line", () => {
+    const before = parseDailyNote("8:05\n- up\n- coffee\n")[0];
+    const after = parseDailyNote("8:05\n- up\n- coffee, longer\n")[0];
+    expect(foreignLines(openBlock(before, 0), after)).toEqual([
+      "coffee, longer",
+    ]);
   });
 });

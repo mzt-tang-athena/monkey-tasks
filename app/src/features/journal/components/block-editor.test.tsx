@@ -53,7 +53,7 @@ vi.mock("react-native", async (importOriginal) => {
   };
 });
 
-import { caretAfter, editBetween } from "@/lib/journal/writing";
+import { editBetween } from "@/lib/journal/writing";
 import { BlockEditor } from "./block-editor";
 
 const props = {
@@ -493,45 +493,6 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
   });
 
-  it("deletes a merged line once the field reports its caret", () => {
-    const onChangeText = vi.fn();
-    const { rerender } = render(
-      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
-    );
-    // A save merges a line Obsidian wrote. The field takes it, and
-    // reports a caret in it: the merged text is what the field holds.
-    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
-    act(() => spy.select(3));
-    // The operator deletes the merged line. It is theirs to delete now,
-    // and no blank line grows.
-    fireEvent.change(document.querySelector("textarea")!, {
-      target: { value: "a\n" },
-    });
-    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
-    // A second delete takes the line break, not a fresh blank line.
-    fireEvent.change(document.querySelector("textarea")!, {
-      target: { value: "a" },
-    });
-    expect(onChangeText).toHaveBeenLastCalledWith("a");
-  });
-
-  it("never reads a Return as a delete of a line the app merged", () => {
-    const onChangeText = vi.fn();
-    const { rerender } = render(
-      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
-    );
-    // A save merges a line Obsidian wrote, and the field has not taken
-    // the merged text yet.
-    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
-    // Return lands on the text the field holds. The run it makes is the
-    // same size as the run that would delete the merged line, and the
-    // field never held that line, so it is not the operator's delete.
-    fireEvent.change(document.querySelector("textarea")!, {
-      target: { value: "a\n" },
-    });
-    expect(onChangeText).toHaveBeenLastCalledWith("a\n\nb");
-  });
-
   it("records the caret a key left when it lands on the app's caret", () => {
     const onChangeText = vi.fn();
     const notes: ReferenceNote[] = [
@@ -637,14 +598,19 @@ describe("BlockEditor", () => {
   });
 });
 
+
 /**
- * Random merges and random keys, the way a merge meets a fast key: the
- * app's copy holds a line the field never had, and the key lands on the
- * older text. A line the field never held is never the operator's to
- * delete, so no key may remove it.
+ * Random orders of the events a focused field sees: the app writing a
+ * session's text, a select (the app's caret, a tap, a stale or a
+ * foreign one), a key, and the page echoing a text it already sent.
+ *
+ * The hard rules: a line the app wrote is never lost to a stale key, a
+ * line the app never wrote never shows, and only a Return adds a line.
+ * A write leaves one frame where the field may still hold the older
+ * text; a key in that frame reads as the key itself, so it may add the
+ * Return's line. Nothing else is allowed to move.
  */
-describe("a key on the older text", () => {
-  /** A small deterministic generator, so a failure replays. */
+describe("any order of writes, selects, keys and echoes", () => {
   function seeded(seed: number) {
     let state = seed;
     return () => {
@@ -656,132 +622,178 @@ describe("a key on the older text", () => {
   }
   const one = <T,>(rnd: () => number, list: T[]): T =>
     list[Math.floor(rnd() * list.length)];
+  const lines = (text: string) => text.split("\n");
 
-  it("always removes a merged line once the field holds it", () => {
-    const rnd = seeded(20261209);
-    const missed: string[] = [];
-    const rounds = 300;
-    const blanks = (text: string) =>
-      text.split("\n").filter((line) => line.trim() === "").length;
-    for (let round = 0; round < rounds; round += 1) {
-      const base = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
-        one(rnd, ["a", "b", "c"]),
-      );
-      const shown = [...base];
-      const added: string[] = [];
-      for (let count = 1 + Math.floor(rnd() * 2); count > 0; count -= 1) {
-        const line = `m${round}-${count}`;
-        shown.splice(Math.floor(rnd() * (shown.length + 1)), 0, line);
-        added.push(line);
-      }
-      const native = base.join("\n");
-      const app = shown.join("\n");
-      const onChangeText = vi.fn();
-      const { rerender, unmount } = render(
-        <BlockEditor {...props} text={native} onChangeText={onChangeText} />,
-      );
-      rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
-      // The field reports the caret the app placed, so it holds the
-      // merged text. The operator then moves the caret to the delete.
-      act(() => spy.select(caretAfter(native, app, native.length)));
-
-      // The operator deletes the last merged line, with its line break.
-      const line = added[added.length - 1];
-      const cut = shown.filter((text) => text !== line);
-      const raw = cut.join("\n");
-      const key = editBetween(app, raw);
-      act(() => spy.select(key.at + key.deleted.length));
-      fireEvent.change(document.querySelector("textarea")!, {
-        target: { value: raw },
-      });
-      const out = (onChangeText.mock.calls.at(-1)?.[0] as string) ?? "";
-      if (out !== raw || out.includes(line) || blanks(out) > blanks(app)) {
-        missed.push(
-          `round ${round}: ${JSON.stringify(app)} delete ${JSON.stringify(line)} -> ${JSON.stringify(out)}`,
-        );
-      }
-      unmount();
-    }
-    expect(missed).toEqual([]);
-  });
-
-  it("never removes a line the field never held", () => {
-    const rnd = seeded(20261208);
-    const lost: string[] = [];
+  it("keeps every line the app wrote, and adds none it did not", () => {
+    const rnd = seeded(20261210);
+    const failures: string[] = [];
     const rounds = 300;
     for (let round = 0; round < rounds; round += 1) {
-      const base = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
-        one(rnd, ["a", "b", "c"]),
-      );
-      // The app's copy: a merge adds lines, and sometimes takes a base
-      // line out. A merged line is never one another app deletes here,
-      // because the merge is what wrote it.
-      const shown = [...base];
-      const added: string[] = [];
-      for (let count = 1 + Math.floor(rnd() * 2); count > 0; count -= 1) {
-        const line = `m${round}-${count}`;
-        shown.splice(Math.floor(rnd() * (shown.length + 1)), 0, line);
-        added.push(line);
-      }
-      if (base.length > 1 && rnd() < 0.3) {
-        const gone = one(rnd, base);
-        const at = shown.indexOf(gone);
-        if (at >= 0) {
-          shown.splice(at, 1);
-        }
-      }
-      const native = base.join("\n");
-      const app = shown.join("\n");
+      const session = () =>
+        Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
+          one(rnd, ["a", "b", "c"]),
+        ).join("\n");
+      let app = session();
+      // What the field holds. It takes each write, except for a key
+      // already in flight from the text before the write.
+      let field = app;
+      let pre = app;
+      let inFlight = false;
       const onChangeText = vi.fn();
       const { rerender, unmount } = render(
-        <BlockEditor {...props} text={native} onChangeText={onChangeText} />,
+        <BlockEditor {...props} text={app} onChangeText={onChangeText} />,
       );
-      rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
-
-      // A key on the text the field holds: a letter, a Return, a
-      // backspace, or a run deleted.
-      const cut = Math.floor(rnd() * (native.length + 1));
-      const kind = Math.floor(rnd() * 4);
-      const letter = one(rnd, ["x", "y", "\n"]);
-      let raw = native;
-      let inserted = "";
-      if (kind === 0) {
-        raw = native.slice(0, cut) + letter + native.slice(cut);
-        inserted = letter;
-      } else if (kind === 1) {
-        raw = native.slice(0, Math.max(0, cut - 1)) + native.slice(cut);
-      } else {
-        const end = Math.min(native.length, cut + 1 + Math.floor(rnd() * 3));
-        raw = native.slice(0, cut) + native.slice(end);
-      }
-      if (raw !== native) {
-        fireEvent.change(document.querySelector("textarea")!, {
-          target: { value: raw },
-        });
-        const out = (onChangeText.mock.calls.at(-1)?.[0] as string) ?? "";
-        // A key that only inserts may land inside a merged line. It
-        // never takes the line out, so the line reads again once the
-        // key's own run goes.
-        const plain = out.split(inserted).join("");
-        // Only a Return adds a line. A key that grows the text by a line
-        // is a blank line the operator never asked for.
-        const lines = (text: string) => text.split("\n").length;
-        const room = lines(app) + (inserted === "\n" ? 1 : 0);
-        for (const line of added) {
-          if (!out.includes(line) && !plain.includes(line)) {
-            lost.push(
-              `round ${round}: native ${JSON.stringify(native)} app ${JSON.stringify(app)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} lost ${line}`,
+      const trace: string[] = [];
+      const steps = 1 + Math.floor(rnd() * 5);
+      for (let step = 0; step < steps; step += 1) {
+        const kind = Math.floor(rnd() * 4);
+        if (kind === 0) {
+          pre = app;
+          app = session();
+          rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
+          field = app;
+          inFlight = true;
+        } else if (kind === 1) {
+          act(() => spy.select(Math.floor(rnd() * (app.length + 1))));
+        } else if (kind === 2) {
+          rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
+        } else {
+          // A key on the field's text, or one already in flight from
+          // the text before the last write.
+          const base = inFlight && rnd() < 0.5 ? pre : field;
+          const cut = Math.floor(rnd() * (base.length + 1));
+          const op = Math.floor(rnd() * 3);
+          const letter = one(rnd, ["x", "\n"]);
+          const end = Math.min(base.length, cut + 1 + Math.floor(rnd() * 3));
+          const raw =
+            op === 0
+              ? base.slice(0, cut) + letter + base.slice(cut)
+              : op === 1
+                ? base.slice(0, Math.max(0, cut - 1)) + base.slice(cut)
+                : base.slice(0, cut) + base.slice(end);
+          if (raw === base) {
+            continue;
+          }
+          const before = app;
+          const key = editBetween(base, raw);
+          fireEvent.change(document.querySelector("textarea")!, {
+            target: { value: raw },
+          });
+          const out = (onChangeText.mock.calls.at(-1)?.[0] as string) ?? "";
+          const now = lines(out);
+          // A line survives unless the key's run touched it.
+          const change = editBetween(before, out);
+          const reach = change.at + change.deleted.length;
+          let start = 0;
+          for (const line of lines(before)) {
+            const from = start;
+            const to = start + line.length;
+            start = to + 1;
+            const touched = change.at <= to && reach >= from;
+            if (!touched && line !== "" && !now.includes(line)) {
+              failures.push(
+                `round ${round}: ${JSON.stringify(before)} key ${JSON.stringify(key)} -> ${JSON.stringify(out)} lost ${JSON.stringify(line)}`,
+              );
+            }
+          }
+          // Only a Return adds a line.
+          const room =
+            lines(before).length + (key.inserted.includes("\n") ? 1 : 0);
+          if (now.length > room) {
+            failures.push(
+              `round ${round}: ${JSON.stringify(before)} key ${JSON.stringify(key)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} grew a line | ${trace.join(" | ")}`,
             );
           }
+          field = out;
+          app = out;
+          inFlight = false;
         }
-        if (lines(out) > room) {
-          lost.push(
-            `round ${round}: native ${JSON.stringify(native)} app ${JSON.stringify(app)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} grew a line`,
-          );
-        }
+        trace.push(`kind ${kind} app ${JSON.stringify(app)} field ${JSON.stringify(field)}`);
       }
       unmount();
     }
-    expect(lost).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+
+  it("deletes a line the field shows once a key has closed the window", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    // The app opens a session on a longer block.
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    // A key reports the field's text, so the app knows what it holds.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\nb\n" },
+    });
+    // The operator deletes the line they see.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
+  });
+});
+
+/**
+ * The shapes a review found losing a line another app's write added.
+ * Each one leaves a key on the older text; the line the app wrote stays.
+ */
+describe("a key on the older text", () => {
+  const last = (mock: ReturnType<typeof vi.fn>) =>
+    (mock.mock.calls.at(-1)?.[0] as string) ?? "";
+
+  it("keeps a line added by a second write and a select", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    rerender(<BlockEditor {...props} text={"a\nb\nc"} onChangeText={onChangeText} />);
+    act(() => spy.select(3));
+    // A Return on the text the field held before the second write.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\nb\n" },
+    });
+    expect(last(onChangeText).split("\n")).toContain("c");
+  });
+
+  it("keeps it when a late select arrives for the older text", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    rerender(<BlockEditor {...props} text={"a\nb\nc"} onChangeText={onChangeText} />);
+    act(() => spy.select(1));
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\nb\n" },
+    });
+    expect(last(onChangeText).split("\n")).toContain("c");
+  });
+
+  it("keeps it when a tap lands in the same frame", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    act(() => spy.select(1));
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(last(onChangeText).split("\n")).toContain("b");
+  });
+
+  it("keeps it when an echo lands out of order", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
+    );
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    rerender(<BlockEditor {...props} text={"a"} onChangeText={onChangeText} />);
+    rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(last(onChangeText).split("\n")).toContain("b");
   });
 });

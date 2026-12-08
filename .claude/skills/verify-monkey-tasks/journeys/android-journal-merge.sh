@@ -237,11 +237,12 @@ outside "- Woke up early, before the alarm" "- Wrote mid-block"
   fail=1
 }
 "$drive" key ENTER >/dev/null
-field_holds "Wrote mid-block" || { echo "fail: the merge never showed in the field" >&2; fail=1; }
+page_holds "Wrote mid-block" || { echo "fail: the other app's line never showed" >&2; fail=1; }
 "$drive" dump "06-mid-merged" >/dev/null
 "$drive" shot "06-mid-merged" >/dev/null
-# The caret stays on the operator's own line, which the merged line went
-# above, so the next key lands there and not inside the merged line.
+# The field keeps the session's lines, so the caret stays where the
+# Return left it. The next key lands there, not inside the other app's
+# line, which shows as a row beside the field.
 adb shell input text Y
 "$drive" key BACK >/dev/null
 "$drive" keyboard down 20 >/dev/null
@@ -265,8 +266,8 @@ else
   fail=1
 fi
 text=$(field_text "$run/06-mid-merged.xml")
-if [[ $text == *"Woke up early, before the alarm"*"Z"*"Wrote mid-block"*"Walked to the bakery and back"* ]]; then
-  echo "mid-block: the field kept the operator's line under the merged one"
+if [[ $text == *"Woke up early, before the alarm"*"Z"*"Walked to the bakery and back"* && $text != *"Wrote mid-block"* ]]; then
+  echo "mid-block: the field kept the session's lines, and only those"
 else
   echo "fail: the field reads '$text' after the merge" >&2
   fail=1

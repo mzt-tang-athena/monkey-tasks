@@ -1,5 +1,4 @@
 import {
-  bulletText,
   bulletsOf,
   diffLines,
   hasFoodTag,
@@ -323,18 +322,13 @@ export function landing(
 }
 
 /**
- * The session once the note holds its save: the text lands on the block
- * it went to, and the block's bullets become the base for the next
- * save. Only a save that landed moves the base, because a failed one
- * leaves the note as the session found it.
+ * The session once the note holds its save: the field's own bullets
+ * become the base for the next save, and the field keeps its text.
  *
- * A merge can bring in a line another app wrote, and the field takes
- * those bullets too, so the operator sees the line and the next save
- * cannot read it as deleted. The field keeps the blank lines Return
- * made, so a line that joins mid-block never collapses them and never
- * moves the caret off the operator's own line. Text typed after the
- * save stays as it is: the base is then the session's own bullets, and
- * the next save still merges the note's lines back in.
+ * Another app's lines never enter the field. A save merges the session's
+ * changes into the note, so a line another app wrote stays in the note
+ * and a key in the field can never delete it. The page shows those lines
+ * as rows beside the field instead.
  */
 export function settled(
   state: EditorState,
@@ -342,79 +336,27 @@ export function settled(
   edit: JournalEdit,
   text: string,
 ): EditorState {
-  const blocks = parseDailyNote(text);
-  const saved = bulletsOf(edit.lines);
-  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
+  const block =
+    target.kind === "block" ? parseDailyNote(text)[target.ordinal] : undefined;
   if (block == null) {
     return { ...state, target, attempt: null };
   }
-  const bullets = block.entries.map((entry) => entry.text);
-  const typedOn = !sameLines(bulletsOf(state.text.split("\n")), saved);
-  if (typedOn) {
-    // The operator typed on after the save planned. Their text stays as
-    // it is, and the base is the save's own bullets, so the next save
-    // still merges the note's lines back in.
-    return { ...state, target, base: saved, attempt: null };
-  }
-  if (sameLines(bullets, saved)) {
-    // The note says what the field says. Leave the text as typed, so a
-    // blank line Return made in the middle of the block stays put.
-    return { ...state, target, base: bullets, attempt: null };
-  }
-  // A merge can bring in a line another app wrote. The field takes it
-  // where the note has it and keeps the blank lines Return made, so the
-  // operator's line and its caret stay put.
-  return {
-    ...state,
-    target,
-    text: mergeText(state.text, saved, bullets),
-    base: bullets,
-    attempt: null,
-  };
+  return { ...state, target, base: bulletsOf(edit.lines), attempt: null };
 }
 
 /**
- * The field's text with the note's bullets, keeping the blank lines the
- * field holds. A line the note gained goes after the field line it
- * follows there, and a line the note lost goes with it.
+ * The block's lines the session does not hold, in the note's order:
+ * another app's lines while a line is open. The page shows them as rows,
+ * and a save merges them into the note untouched.
  */
-function mergeText(text: string, saved: string[], bullets: string[]): string {
-  const lines = text.split("\n");
-  // The field's own bullets, and the line each one sits on.
-  const places = lines.flatMap((line, index) =>
-    bulletText(line) === "" ? [] : [index],
+export function foreignLines(
+  state: EditorState,
+  block: JournalBlock,
+): string[] {
+  const bullets = block.entries.map((entry) => entry.text);
+  return diffLines(state.base, bullets).flatMap((op) =>
+    op.kind === "insert" ? [op.line] : [],
   );
-  const after = new Map<number, string[]>();
-  const gone = new Set<number>();
-  let at = 0;
-  for (const op of diffLines(saved, bullets)) {
-    if (op.kind === "insert") {
-      const anchor = at === 0 ? -1 : places[at - 1];
-      after.set(anchor, [...(after.get(anchor) ?? []), op.line]);
-      continue;
-    }
-    if (op.kind === "delete") {
-      gone.add(places[at]);
-    }
-    at += 1;
-  }
-  const merged: string[] = [...(after.get(-1) ?? [])];
-  lines.forEach((line, index) => {
-    if (!gone.has(index)) {
-      merged.push(line);
-    }
-    merged.push(...(after.get(index) ?? []));
-  });
-  // A Return on a line that ends the block leaves one blank line. A
-  // second one, as a retry presses, adds no more.
-  while (
-    merged.length > 1 &&
-    merged[merged.length - 1] === "" &&
-    merged[merged.length - 2] === ""
-  ) {
-    merged.pop();
-  }
-  return merged.join("\n");
 }
 
 /**
@@ -548,6 +490,7 @@ export function failed(
   target: EditTarget,
   note: string,
   edit: JournalEdit,
+  kept: string[] = state.base,
 ): EditorState {
   const blocks = parseDailyNote(note);
   if (edit.kind === "append") {
@@ -563,10 +506,8 @@ export function failed(
       },
     };
   }
-  const block = target.kind === "block" ? blocks[target.ordinal] : undefined;
-  return {
-    ...state,
-    target,
-    base: block == null ? state.base : block.entries.map((entry) => entry.text),
-  };
+  // The field kept its text, so its base is the one it had before the
+  // failed save. A note that gained a line must not put that line in the
+  // base, or the next save would read it as deleted.
+  return { ...state, target, base: kept };
 }

@@ -55,7 +55,7 @@ fails a bullet that wraps or runs past 64 characters.
 - Emptying a line deletes it. An empty block loses its time.
 - The app rewrites only the lines you touched.
 - A note changed in Obsidian stops the save and keeps your text.
-- A line written in Obsidian shows and survives the next save.
+- A line written in Obsidian shows beside the open line.
 - A retry never writes the same line twice.
 - Type @ to find a reference, and pick it to link it.
 - Lines typed in one minute keep the order you typed them.
@@ -70,10 +70,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A new line under a tick leaves one blank rule.
 - An open line never moves while you type and press Return.
 - A line Obsidian writes above the open line never moves it.
-- A merged line keeps your blank line and your caret stays put.
-- A key after a merge never lands inside Obsidian's line.
-- A key that lands with a merge never deletes Obsidian's line.
-- Delete a merged line once the field shows it.
+- A save keeps that line, and a key never deletes it.
 - A line added to `- - x` leaves that bullet alone.
 
 ### Deeds

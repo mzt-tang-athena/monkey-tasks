@@ -184,14 +184,12 @@ describe("useJournalWriting", () => {
     expect(read()).toBe(
       "8:05\n- Woke up early\n- Coffee\n- Wrote this in Obsidian\n",
     );
-    // The field shows the line the note holds, so the next save of the
-    // same text cannot read it as deleted.
-    expect(result.current.editor?.text).toBe(
-      "Woke up early\nCoffee\nWrote this in Obsidian",
-    );
+    // The field holds the session's lines only. The next save of the
+    // same text leaves the other app's line alone.
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
 
     await act(async () => {
-      result.current.save(result.current.editor?.text ?? "");
+      result.current.save("Woke up early\nCoffee");
     });
     expect(read()).toBe(
       "8:05\n- Woke up early\n- Coffee\n- Wrote this in Obsidian\n",
