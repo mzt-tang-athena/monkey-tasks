@@ -399,6 +399,25 @@ set -e
 pass
 expect_out "finding" 'j.sh:2: # code note'
 
+start pass-template-file
+mkdir -p "$repo/scripts"
+cp "$root/scripts/template-files.txt" "$repo/scripts/template-files.txt"
+cp "$root/scripts/test-gate.sh" "$repo/scripts/test-gate.sh"
+commit_all "take a template file with its comments"
+push pass-template-file
+expect_passed pass-template-file
+expect_no_out pass-template-file 'NO_COMMENTS_ACK'
+expect_no_out pass-template-file 'comment line(s)'
+
+start refuse-unlisted
+mkdir -p "$repo/scripts"
+cp "$root/scripts/template-files.txt" "$repo/scripts/template-files.txt"
+put local-note.sh '#!/usr/bin/env bash\n# local note\n'
+commit_all "a comment outside the template list"
+push refuse-unlisted
+expect_refused refuse-unlisted
+expect_out refuse-unlisted 'local-note.sh:2: # local note'
+
 start guard-syntax-error
 printf 'def broken(:\n' > "$repo/scripts/check-new-comments.py"
 put i.sh '#!/usr/bin/env bash\n# syntax note\n'
@@ -423,5 +442,196 @@ set -e
 [ "$rc" -eq 0 ] || fail "no base: guard exited $rc: $out"
 pass
 expect_out "no base" 'no default branch'
+
+mainline="$tmp/mainline"
+git clone -q "$remote" "$mainline"
+
+advance_main() {
+    git -C "$mainline" checkout -q main
+    git -C "$mainline" pull -q --ff-only origin main
+    printf '#!/usr/bin/env bash\n# merged elsewhere %s\necho %s\n' "$1" "$1" > "$mainline/m-$1.sh"
+    git -C "$mainline" add -A
+    git -C "$mainline" commit -qm "main gains $1"
+    git -C "$mainline" push -q origin main
+}
+
+push_lease() {
+    local ref=$1
+    set +e
+    out="$(git -C "$repo" push --force-with-lease origin "HEAD:refs/heads/$ref" 2>&1)"
+    rc=$?
+    set -e
+}
+
+git -C "$repo" fetch -q origin
+git -C "$repo" checkout -q -B main origin/main
+
+start rebased-clean
+put r1.sh '#!/usr/bin/env bash\necho r1\n'
+commit_all "own clean work"
+push rebased-clean
+expect_passed rebased-clean
+advance_main one
+advance_main two
+git -C "$repo" fetch -q origin
+git -C "$repo" rebase -q origin/main
+push_lease rebased-clean
+expect_passed rebased-clean
+expect_no_out rebased-clean 'comment line(s)'
+expect_no_out rebased-clean 'merged elsewhere'
+
+start rebased-dirty
+put r2.sh '#!/usr/bin/env bash\necho r2\n'
+commit_all "own clean work"
+push rebased-dirty
+expect_passed rebased-dirty
+advance_main three
+git -C "$repo" fetch -q origin
+git -C "$repo" rebase -q origin/main
+put r2.sh '#!/usr/bin/env bash\n# my own note\necho r2\n'
+commit_all "own comment after the rebase"
+push_lease rebased-dirty
+[ "$rc" -ne 0 ] || fail "rebased-dirty: push was accepted: $out"
+pass
+expect_out rebased-dirty 'adds 1 comment line(s)'
+expect_out rebased-dirty 'r2.sh:2: # my own note'
+expect_no_out rebased-dirty 'merged elsewhere'
+
+start merged-clean
+put g1.sh '#!/usr/bin/env bash\necho g1\n'
+commit_all "own clean work"
+push merged-clean
+expect_passed merged-clean
+advance_main four
+git -C "$repo" fetch -q origin
+git -C "$repo" merge -q --no-edit origin/main
+push merged-clean
+expect_passed merged-clean
+expect_no_out merged-clean 'merged elsewhere'
+
+start merged-dirty
+put g2.sh '#!/usr/bin/env bash\necho g2\n'
+commit_all "own clean work"
+push merged-dirty
+expect_passed merged-dirty
+advance_main five
+git -C "$repo" fetch -q origin
+git -C "$repo" merge -q --no-edit origin/main
+put g2.sh '#!/usr/bin/env bash\n# my merged note\necho g2\n'
+commit_all "own comment after the merge"
+push merged-dirty
+[ "$rc" -ne 0 ] || fail "merged-dirty: push was accepted: $out"
+pass
+expect_out merged-dirty 'adds 1 comment line(s)'
+expect_out merged-dirty 'g2.sh:2: # my merged note'
+expect_no_out merged-dirty 'merged elsewhere'
+
+start merged-first-push
+put g3.sh '#!/usr/bin/env bash\necho g3\n'
+commit_all "own clean work"
+advance_main six
+git -C "$repo" fetch -q origin
+git -C "$repo" merge -q --no-edit origin/main
+push merged-first-push
+expect_passed merged-first-push
+expect_no_out merged-first-push 'merged elsewhere'
+
+start comment-added-then-removed
+put n.sh '#!/usr/bin/env bash\n# scaffolding note\necho n\n'
+commit_all "adds a note"
+put n.sh '#!/usr/bin/env bash\necho n\n'
+commit_all "removes the note"
+push comment-added-then-removed
+expect_passed comment-added-then-removed
+
+start two-commits-one-comment
+put p.sh '#!/usr/bin/env bash\necho p\n'
+commit_all "clean"
+put q.sh '#!/usr/bin/env bash\n# q note\necho q\n'
+commit_all "dirty"
+push two-commits-one-comment
+expect_refused two-commits-one-comment
+expect_out two-commits-one-comment 'adds 1 comment line(s)'
+expect_out two-commits-one-comment 'q.sh:2: # q note'
+
+start stack-base
+put s1.sh '#!/usr/bin/env bash\n# lower note\necho s1\n'
+commit_all "lower branch, comment acknowledged"
+NO_COMMENTS_ACK=1 push stack-base
+expect_passed stack-base
+git -C "$repo" fetch -q origin
+git -C "$repo" checkout -q -B stack-top stack-base
+put s2.sh '#!/usr/bin/env bash\necho s2\n'
+commit_all "upper branch, clean"
+push stack-top
+expect_passed stack-top
+expect_no_out stack-top 'lower note'
+git -C "$repo" checkout -q -B stack-top-dirty stack-base
+put s3.sh '#!/usr/bin/env bash\n# upper note\n'
+commit_all "upper branch, comment"
+push stack-top-dirty
+expect_refused stack-top-dirty
+expect_out stack-top-dirty 'adds 1 comment line(s)'
+expect_out stack-top-dirty 's3.sh:2: # upper note'
+expect_no_out stack-top-dirty 'lower note'
+
+start stack-then-main
+put s4.sh '#!/usr/bin/env bash\n# stacked lower note\necho s4\n'
+commit_all "lower branch, comment acknowledged"
+NO_COMMENTS_ACK=1 push stack-then-main-base
+git -C "$repo" branch -q -f stack-then-main-base HEAD
+git -C "$repo" checkout -q -B stack-then-main-top stack-then-main-base
+put s5.sh '#!/usr/bin/env bash\necho s5\n'
+commit_all "upper branch, clean"
+advance_main seven
+git -C "$repo" fetch -q origin
+git -C "$repo" merge -q --no-edit origin/main
+push stack-then-main-top
+expect_passed stack-then-main-top
+expect_no_out stack-then-main-top 'stacked lower note'
+expect_no_out stack-then-main-top 'merged elsewhere'
+
+conflicting_tips() {
+    local name=$1 resolved=$2
+    git -C "$repo" fetch -q origin
+    git -C "$repo" checkout -q -B "$name-base" origin/main
+    put "$name.sh" '#!/usr/bin/env bash\necho stack\n'
+    commit_all "stack side of $name"
+    push "$name-base"
+    git -C "$mainline" checkout -q main
+    git -C "$mainline" pull -q --ff-only origin main
+    printf '#!/usr/bin/env bash\necho main\n' > "$mainline/$name.sh"
+    git -C "$mainline" add -A
+    git -C "$mainline" commit -qm "main side of $name"
+    git -C "$mainline" push -q origin main
+    git -C "$repo" fetch -q origin
+    git -C "$repo" checkout -q -B "$name" "$name-base"
+    if git -C "$repo" merge -q --no-edit origin/main >/dev/null 2>&1; then
+        fail "$name: the merge did not conflict"
+    fi
+    put "$name.sh" "$resolved"
+    commit_all "resolve $name by hand"
+    push "$name"
+}
+
+conflicting_tips conflict-dirty '#!/usr/bin/env bash\n# resolved note\necho both\n'
+expect_refused conflict-dirty
+expect_out conflict-dirty 'adds 1 comment line(s)'
+expect_out conflict-dirty 'conflict-dirty.sh:2: # resolved note'
+expect_no_out conflict-dirty 'warning'
+
+conflicting_tips conflict-clean '#!/usr/bin/env bash\necho both\n'
+expect_passed conflict-clean
+expect_no_out conflict-clean 'warning'
+expect_no_out conflict-clean 'comment line(s)'
+
+start already-on-remote
+git -C "$repo" fetch -q origin
+set +e
+out="$(git -C "$repo" push origin "origin/main:refs/heads/already-on-remote" 2>&1)"
+rc=$?
+set -e
+expect_passed already-on-remote
+expect_no_out already-on-remote 'comment line(s)'
 
 printf 'no-comments: %s assertions passed\n' "$assertions"

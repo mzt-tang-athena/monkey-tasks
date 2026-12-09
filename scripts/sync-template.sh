@@ -8,7 +8,8 @@ usage() {
     cat <<'EOF'
 usage: scripts/sync-template.sh [--dry-run] [--repo <path>]
 
-  --dry-run     report the shared files that differ, and copy nothing
+  --dry-run     report the shared files that differ or have the wrong mode,
+                and write nothing
   --repo <path> the checkout to update; default: this repo
 
 The shared paths live in scripts/template-files.txt, read from the template.
@@ -133,6 +134,7 @@ printf 'template: project-template at %s\n' "${ref:0:12}"
 
 added=0
 updated=0
+fixed=0
 unchanged=0
 absent=0
 
@@ -152,11 +154,23 @@ while IFS= read -r path; do
         continue
     fi
     file="$target/$path"
+    mode="$(git -C "$dir" ls-tree "$ref" -- "$path" | cut -d' ' -f1)"
+    want=""
+    case "$mode" in
+        100644|100755) want="${mode#100}" ;;
+    esac
     if [ ! -e "$file" ]; then
         printf 'template: missing  %s\n' "$path"
         added=$((added + 1))
     elif git -C "$dir" cat-file -p "$ref:$path" | cmp -s - "$file"; then
-        unchanged=$((unchanged + 1))
+        have="$(stat -c %a "$file")"
+        if [ -z "$want" ] || [ "$have" = "$want" ]; then
+            unchanged=$((unchanged + 1))
+            continue
+        fi
+        printf 'template: mode     %s (%s -> %s)\n' "$path" "$have" "$want"
+        fixed=$((fixed + 1))
+        $dry_run || chmod "$want" "$file"
         continue
     else
         printf 'template: differs  %s\n' "$path"
@@ -168,24 +182,25 @@ while IFS= read -r path; do
     mkdir -p "$(dirname "$file")"
     copy="$(mktemp "$target/.template-copy.XXXXXX")"
     git -C "$dir" cat-file -p "$ref:$path" > "$copy"
-    mode="$(git -C "$dir" ls-tree "$ref" -- "$path" | cut -d' ' -f1)"
-    chmod "${mode#100}" "$copy"
+    chmod "$want" "$copy"
     mv -f "$copy" "$file"
 done <<< "$list"
 
 if $dry_run; then
-    printf 'template: %d differ, %d missing, %d match\n' "$updated" "$added" "$unchanged"
-    if [ "$added" -gt 0 ] || [ "$updated" -gt 0 ]; then
-        printf 'template: run `make sync-template` to copy them\n'
+    printf 'template: %d differ, %d missing, %d mode fixed, %d match\n' \
+        "$updated" "$added" "$fixed" "$unchanged"
+    if [ "$added" -gt 0 ] || [ "$updated" -gt 0 ] || [ "$fixed" -gt 0 ]; then
+        printf 'template: run make sync-template to apply them\n'
     fi
 else
-    printf 'template: %d added, %d updated, %d unchanged\n' "$added" "$updated" "$unchanged"
+    printf 'template: %d added, %d updated, %d mode fixed, %d unchanged\n' \
+        "$added" "$updated" "$fixed" "$unchanged"
 fi
 
 makefile="$target/Makefile"
 if [ -f "$makefile" ]; then
     if ! grep -qx 'include template.mk' "$makefile"; then
-        printf 'template: Makefile has no `include template.mk` line; add it\n'
+        printf 'template: Makefile has no include template.mk line; add it\n'
     fi
     if [ -f "$target/template.mk" ]; then
         dupes="$(shared_targets "$target/template.mk" |

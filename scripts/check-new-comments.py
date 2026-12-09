@@ -35,6 +35,7 @@ STYLE_BY_INTERPRETER = {
 SKIP_DIRS = {"vendor", "node_modules", "dist", "build", "docs"}
 SKIP_EXTS = {".md", ".mdx", ".markdown", ".txt", ".rst", ".adoc"}
 SKIP_NAMES = ("*.min.*", "pnpm-lock.yaml")
+TEMPLATE_LIST = "scripts/template-files.txt"
 
 DIRECTIVES = re.compile(
     r"(?:"
@@ -55,11 +56,11 @@ class GuardError(Exception):
     pass
 
 
-def git(*args):
+def git(*args, ok=(0,)):
     result = subprocess.run(
         ["git", *args], capture_output=True, text=True, errors="replace"
     )
-    if result.returncode != 0:
+    if result.returncode not in ok:
         raise GuardError("git %s: %s" % (args[0], result.stderr.strip()))
     return result.stdout
 
@@ -74,27 +75,29 @@ def is_zero(sha):
     return not sha.strip("0")
 
 
-def default_branch(remotes):
-    for remote in remotes:
-        head = subprocess.run(
-            ["git", "symbolic-ref", "-q", "refs/remotes/%s/HEAD" % remote],
-            capture_output=True, text=True,
-        )
-        if head.returncode == 0 and head.stdout.strip():
-            return head.stdout.strip()
-        for name in ("main", "master"):
-            ref = "refs/remotes/%s/%s" % (remote, name)
-            if git_ok("rev-parse", "--verify", "-q", ref):
-                return ref
-    raise GuardError("no default branch to compare a new branch with")
-
-
-def base_for(remotes, local_sha, remote_sha):
+def base_for(local_sha, remote_sha):
+    args = ["rev-list", "--parents", local_sha, "--not", "--remotes"]
     if not is_zero(remote_sha) and git_ok(
         "cat-file", "-e", remote_sha + "^{commit}"
     ):
-        return remote_sha
-    return git("merge-base", default_branch(remotes), local_sha).strip()
+        args.append(remote_sha)
+    rows = [line.split() for line in git(*args).splitlines()]
+    if not rows:
+        return None
+    added = {row[0] for row in rows}
+    edge = sorted({p for row in rows for p in row[1:] if p not in added})
+    if not edge:
+        raise GuardError(
+            "no default branch or other remote branch to compare a new "
+            "branch with"
+        )
+    tips = git("merge-base", "--independent", *edge).split()
+    if len(tips) == 1:
+        return tips[0]
+    if len(tips) == 2:
+        merged = git("merge-tree", "--write-tree", *tips, ok=(0, 1))
+        return merged.splitlines()[0]
+    raise GuardError("the push builds on %d unrelated remote tips" % len(tips))
 
 
 def is_skipped(path):
@@ -105,6 +108,30 @@ def is_skipped(path):
     if os.path.splitext(name)[1].lower() in SKIP_EXTS:
         return True
     return any(fnmatch.fnmatch(name, pattern) for pattern in SKIP_NAMES)
+
+
+def template_paths(local_sha):
+    blob = subprocess.run(
+        ["git", "cat-file", "blob", "%s:%s" % (local_sha, TEMPLATE_LIST)],
+        capture_output=True, text=True, errors="replace",
+    )
+    if blob.returncode != 0:
+        return set()
+    listed = []
+    for line in blob.stdout.splitlines():
+        path = line.split("#", 1)[0].strip()
+        if path:
+            listed.append(path)
+    if not listed:
+        return set()
+    listed.sort()
+    tree = subprocess.run(
+        ["git", "ls-tree", "--name-only", local_sha, "--", *listed],
+        capture_output=True, text=True, errors="replace",
+    )
+    if tree.returncode != 0:
+        return set()
+    return {line for line in tree.stdout.splitlines() if line}
 
 
 def shebang_style(local_sha, path):
@@ -205,15 +232,21 @@ def scan(diff, style_of):
     return found
 
 
-def diff_comments(remotes, local_sha, remote_sha):
-    base = base_for(remotes, local_sha, remote_sha)
+def diff_comments(local_sha, remote_sha):
+    base = base_for(local_sha, remote_sha)
+    if base is None:
+        return []
+    skip = template_paths(local_sha)
     diff = git(
         "-c", "core.quotePath=false", "-c", "diff.renames=true",
         "diff", "-U0", "--no-color",
         "--no-ext-diff", "--diff-filter=AMR",
         "--src-prefix=a/", "--dst-prefix=b/", base, local_sha,
     )
-    return scan(diff, lambda path: style_for(local_sha, path))
+    return scan(
+        diff,
+        lambda path: None if path in skip else style_for(local_sha, path),
+    )
 
 
 def parse_pushes(stream):
@@ -229,15 +262,11 @@ def parse_pushes(stream):
         yield local_sha, remote_sha
 
 
-def run(argv, stream):
-    remotes = []
-    if argv:
-        remotes.append(argv[0])
-    remotes.append("origin")
+def run(stream):
     flagged = []
     seen = set()
     for local_sha, remote_sha in parse_pushes(stream):
-        for item in diff_comments(remotes, local_sha, remote_sha):
+        for item in diff_comments(local_sha, remote_sha):
             if item not in seen:
                 seen.add(item)
                 flagged.append(item)
@@ -264,7 +293,7 @@ def run(argv, stream):
 
 def main():
     try:
-        return run(sys.argv[1:], sys.stdin)
+        return run(sys.stdin)
     except Exception as error:
         message = " ".join(str(error).split())
         sys.stderr.write(
