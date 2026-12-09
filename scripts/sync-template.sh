@@ -157,20 +157,24 @@ while IFS= read -r path; do
     mode="$(git -C "$dir" ls-tree "$ref" -- "$path" | cut -d' ' -f1)"
     want=""
     case "$mode" in
-        100644|100755) want="${mode#100}" ;;
+        100755) want=executable ;;
+        100644) want="not executable" ;;
     esac
     if [ ! -e "$file" ]; then
         printf 'template: missing  %s\n' "$path"
         added=$((added + 1))
     elif git -C "$dir" cat-file -p "$ref:$path" | cmp -s - "$file"; then
-        have="$(stat -c %a "$file")"
+        have="not executable"
+        if [ -x "$file" ]; then have=executable; fi
         if [ -z "$want" ] || [ "$have" = "$want" ]; then
             unchanged=$((unchanged + 1))
             continue
         fi
         printf 'template: mode     %s (%s -> %s)\n' "$path" "$have" "$want"
         fixed=$((fixed + 1))
-        $dry_run || chmod "$want" "$file"
+        if ! $dry_run; then
+            if [ "$want" = executable ]; then chmod +x "$file"; else chmod a-x "$file"; fi
+        fi
         continue
     else
         printf 'template: differs  %s\n' "$path"
@@ -182,7 +186,9 @@ while IFS= read -r path; do
     mkdir -p "$(dirname "$file")"
     copy="$(mktemp "$target/.template-copy.XXXXXX")"
     git -C "$dir" cat-file -p "$ref:$path" > "$copy"
-    chmod "$want" "$copy"
+    base=0666
+    if [ "$want" = executable ]; then base=0777; fi
+    chmod "$(printf '%o' $((base & ~$(umask))))" "$copy"
     mv -f "$copy" "$file"
 done <<< "$list"
 
