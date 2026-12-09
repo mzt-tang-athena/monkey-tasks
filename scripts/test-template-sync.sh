@@ -67,7 +67,7 @@ case "$out" in
     *) fail "dry run: did not name scripts/b.sh: $out" ;;
 esac
 case "$out" in
-    *'1 differ, 4 missing, 0 match'*) pass ;;
+    *'1 differ, 4 missing, 0 mode fixed, 0 match'*) pass ;;
     *) fail "dry run: wrong counts: $out" ;;
 esac
 case "$out" in
@@ -101,7 +101,7 @@ pass
 cmp -s "$template/template.mk" "$repo/template.mk" || fail "sync: template.mk not copied"
 pass
 case "$out" in
-    *'4 added, 1 updated, 0 unchanged'*) pass ;;
+    *'4 added, 1 updated, 0 mode fixed, 0 unchanged'*) pass ;;
     *) fail "sync: wrong counts: $out" ;;
 esac
 case "$out" in
@@ -114,7 +114,7 @@ run
 [ "$code" -eq 0 ] || fail "resync: expected exit 0, got $code: $out"
 pass
 case "$out" in
-    *'0 added, 0 updated, 5 unchanged'*) pass ;;
+    *'0 added, 0 updated, 0 mode fixed, 5 unchanged'*) pass ;;
     *) fail "resync: wrong counts: $out" ;;
 esac
 case "$out" in
@@ -124,6 +124,39 @@ esac
 case "$out" in
     *'also defines check-a'*) pass ;;
     *) fail "resync: lost the duplicate target warning: $out" ;;
+esac
+
+# Bytes that match but a mode that drifted is a repair, not a match. A hook
+# at mode 600 is ignored by git in silence, so a second sync must fix it.
+chmod 600 "$repo/hooks/pre-push"
+run --dry-run
+[ "$code" -eq 0 ] || fail "mode dry run: expected exit 0, got $code: $out"
+pass
+case "$out" in
+    *'mode     hooks/pre-push (600 -> 755)'*) pass ;;
+    *) fail "mode dry run: did not name the mode: $out" ;;
+esac
+case "$out" in
+    *'0 differ, 0 missing, 1 mode fixed, 4 match'*) pass ;;
+    *) fail "mode dry run: wrong counts: $out" ;;
+esac
+[ "$(stat -c %a "$repo/hooks/pre-push")" = 600 ] \
+    || fail "mode dry run: repaired the mode"
+pass
+run
+[ "$code" -eq 0 ] || fail "mode sync: expected exit 0, got $code: $out"
+pass
+case "$out" in
+    *'0 added, 0 updated, 1 mode fixed, 4 unchanged'*) pass ;;
+    *) fail "mode sync: wrong counts: $out" ;;
+esac
+[ "$(stat -c %a "$repo/hooks/pre-push")" = 755 ] \
+    || fail "mode sync: left the mode at $(stat -c %a "$repo/hooks/pre-push")"
+pass
+run
+case "$out" in
+    *'0 added, 0 updated, 0 mode fixed, 5 unchanged'*) pass ;;
+    *) fail "mode resync: repaired the same file twice: $out" ;;
 esac
 
 # A path the template lacks must not empty the repo's copy.
