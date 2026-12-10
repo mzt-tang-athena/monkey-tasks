@@ -40,13 +40,19 @@ This is an investigation. It decides; it builds nothing.
 
 ## Outcome
 
-ADR `20261210-how-the-app-writes-the-vault` picks intents in one
-outbox, applied by one writer. It rejects a queue per note, a
-replayed log, check-and-retry alone, writing CouchDB directly, and
-field patches alone.
+ADR `20261210-how-the-app-writes-the-vault` keeps the one vault queue
+and adds one lane under it for every note write. Each task patch
+reads, checks and retries. The app keeps each reminder press in a
+file until it lands.
+
+The first pick was an outbox of intents. Review showed its cost:
+lasting ids and a new store. It only saves a tap at a kill, and no
+past bug needed that. The ADR weighs five more models in its
+options table.
 
 - The map of write paths lives in `docs/write-paths.md`.
 - LiveSync's behaviour lives in `docs/livesync.md`.
-- Next: `20261210-one-outbox-for-vault-writes`, then the buttons,
-  every task write, and the Journal.
+- A comment on PR #295 lists the 26 past bugs.
+- Next: `20261210-one-lane-for-vault-writes` and
+  `20261210-task-patches-check-and-retry`.
 - Unmeasured: the phone's LiveSync settings and version.

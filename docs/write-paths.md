@@ -24,7 +24,8 @@ flowchart LR
   `inTurn` chain in `reminder-sync.ts`. That chain is not the vault
   queue. The Snooze sheet and the failure Retry use it too.
 - The two queues can write one note at the same time. The text check
-  before a write is the only thing between them.
+  guards only some writes: a tick, the presses, the editors and the
+  Journal. Untick, a field change, a reorder and a delete have no check.
 
 ## The text check
 
@@ -44,7 +45,7 @@ land between that read and the write. The window is one read long.
 | Editor save | `saveTaskEdit` | editor's text | text check | editor shows it |
 | Rename | `renameNote` | editor's text | check, then create | editor shows it |
 | Capture | `createNote` | nothing | provider adds `(1)` | capture bar |
-| Evergreen drop | `useCreateNote` | nothing | name claims | Retry |
+| Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
 | Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
 | Clear done | `useClearCompleted` | each note | still done? | Retry |
@@ -52,7 +53,9 @@ land between that read and the write. The window is one read long.
 | Didn't do | `performAlertPress` | note, folder | text check, skip if done | press record |
 | Later, Tomorrow | `performAlertPress` | note, folder | text check | press record |
 | Journal line | `editNote` | whole note | note must equal page | page keeps text |
-| Inbox note | `saveInboxNote` | editor's text | text check | editor shows it |
+| Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
+| Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
+| Daily note create | `editNote` | the folder | drops its own `(1)` copy | page keeps text |
 
 Notes on the table:
 

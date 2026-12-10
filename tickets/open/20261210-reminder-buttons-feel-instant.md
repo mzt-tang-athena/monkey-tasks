@@ -4,7 +4,7 @@ created: 2026-12-10
 priority: normal
 assignee:
 pr:
-depends: [20261210-one-outbox-for-vault-writes]
+depends: [20261210-one-lane-for-vault-writes]
 ---
 
 ## Spec
@@ -23,17 +23,31 @@ reading the vault, or the write.
   the app killed and with it open.
 - Dismiss the notification at once, and finish the write after.
 - A write that fails still posts its failure, as the ADR says.
-- Follow the write model the investigation ticket picks. ADR
-  `20261210-how-the-app-writes-the-vault` makes a press save an
-  intent into the outbox, clear the notification, and drain after.
-  The Snooze sheet and the failure Retry use the outbox too, so the
-  alarm chain stops writing notes.
+- Follow ADR `20261210-how-the-app-writes-the-vault`. A press goes
+  into its own file in the app's folder. Then the notification
+  clears, and the vault lane runs it.
+- Write the file under a temporary name, then move it into place.
+  The next start runs any press file left over and skips a torn
+  temporary file.
+- A press names the note, the action and the ring it answered. It
+  writes nothing when the note no longer rings at that time.
+- The file goes when the write lands or the app records its failure.
+- `lib/alerts/json-store.ts` writes the whole file in place, so a
+  kill mid-write empties the press records. Write a temporary file
+  and move it into place there too. expo-file-system deletes the
+  target before an overwrite move. A read then falls back to the
+  temporary file when the target is missing.
 
 ## Acceptance
 
 - [ ] The notification goes within 300 ms of the tap.
 - [ ] The note still changes, with the app killed or open.
 - [ ] A failed write still posts a notification and a Retry.
+- [ ] A press file left by a killed app runs on the next start.
+- [ ] A test runs one press file twice. The note changes once.
+- [ ] A test leaves a torn temporary file and a half-written store.
+      Every other press and record survives.
+- [ ] A press whose ring a later edit moved writes nothing.
 - [ ] Before and after timings, from the emulator.
 
 ## Outcome

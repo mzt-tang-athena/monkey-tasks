@@ -4,7 +4,7 @@ created: 2026-12-10
 priority: normal
 assignee:
 pr:
-depends: [20261210-one-outbox-for-vault-writes]
+depends: [20261210-one-lane-for-vault-writes]
 ---
 
 ## Spec
@@ -21,15 +21,16 @@ second can race with each other and with LiveSync.
 - A tap during the animation should not restart it. The row
   ends in the state of the last tap.
 - The note gets one write for the end state, not one per tap.
-- Follow the write model the investigation ticket picks. ADR
-  `20261210-how-the-app-writes-the-vault` makes a tick an end-state
-  intent that replaces the one before it. The outbox ticket brings
-  the single write. This ticket brings the animation.
+- Follow ADR `20261210-how-the-app-writes-the-vault`. A tick still
+  waiting in the vault lane gives way to a newer tick of its task.
+  It writes nothing. Its rows settle as the newer tick's.
+- A repeat's next note follows the last tap: at most one exists.
 
 ## Acceptance
 
 - [ ] Ten fast taps end with the row and the note in one state.
-- [ ] The note sees at most one write after the taps stop.
+- [ ] The note sees at most two writes: the one running, and the last.
+- [ ] Ten fast taps on a repeat leave at most one next note.
 - [ ] The animation plays once per state change, not once per tap.
 - [ ] Frames from the emulator show it.
 

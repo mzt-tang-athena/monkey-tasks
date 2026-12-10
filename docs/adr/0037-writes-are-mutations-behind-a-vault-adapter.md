@@ -181,9 +181,10 @@ expo-notifications, so the preview logs no error and no warning. We
 rejected a `Platform.OS` test in each function. The web bundle would
 still load the module, and the module warns as it loads.
 
-## Amendment, 2026-12-10: an outbox replaces the vault queue
+## Amendment, 2026-12-10: one lane under the vault queue
 
-ADR `20261210-how-the-app-writes-the-vault` replaces the one vault
-scope with an outbox of intents and one writer. The adapter port and
-the memory adapter stay. Until its step 3 lands, the vault queue
-still carries every write that has not moved.
+ADR `20261210-how-the-app-writes-the-vault` keeps this record's one
+vault scope, its read gate and its failure list. It adds one lane
+under the scope. The reminder presses share that lane, so a press and
+a tap never write at once. Every task patch also checks the note and
+retries. The adapter port and the memory adapter stay.

@@ -46,156 +46,225 @@ the app whether a file moved under it.
 
 ### What went wrong before
 
-We found 26 past write bugs in the tickets and the fixes. Four
-causes account for 17 of them:
+We found 26 past write bugs in the tickets and the fixes. The list,
+with each bug's cause and fix, is a
+[comment on PR #295](https://github.com/mzt-tang-athena/monkey-tasks/pull/295#issuecomment-7603855369).
+Four causes account for 17 of them:
 
-**A write from an old read** (5 bugs). Old text landed over a newer
-change.
+| Cause | Bugs | Example |
+| --- | --- | --- |
+| A write from an old read | 5 | old text over a new tick |
+| A lossy round trip | 5 | a quote gained a backslash |
+| The screen and the file disagreed | 4 | a drop flashed the old order |
+| One action ran twice | 3 | a second next note |
 
-**A lossy round trip** (5 bugs). A save changed bytes nobody edited,
-such as a quote that gained a backslash.
+Eight more had causes of their own, such as SAF's write that did not
+truncate. One came from another app writing at the same time:
+Obsidian edited a Journal line while the operator typed.
 
-**The screen and the file disagreed** (4 bugs). A tick or a drag
-landed in the wrong order.
-
-**One action ran twice** (3 bugs). A repeating tick made a second
-next note. A Journal line landed twice.
-
-Only one bug came from another app writing at the same time. Obsidian
-edited a Journal line while the operator typed.
+No bug came from two in-app writes racing. The one vault queue from
+ADR 0037 removed that shape. No bug came from a reminder button yet.
 
 ### What the app gets right, and what it lacks
 
-Most writes already read the note fresh. They change only the lines
-they touch, and many check the text before they write. What the app
-lacks is one shape that every write shares. Three gaps remain:
+Most writes already read the note fresh and change only the lines
+they touch. A tick already names its end state, `to: done` or
+`to: open`, and writes nothing when the note holds it. Four gaps
+remain:
 
-**A write is a step.** It names no end state. A tick says "flip
-it". Ten fast taps make ten writes. A repeating task makes and
-deletes its next note on each pair of taps.
+**Two queues write notes.** In-app writes share the vault queue.
+Reminder buttons, the Snooze sheet and the failure Retry use the alarm
+chain. Nothing orders a press against a tap on the same note.
 
-**Two queues write notes.** In-app writes share one queue. Reminder
-buttons, the Snooze sheet and the failure Retry use another. Only
-the text check stands between them.
+**Three writes skip the check.** Untick, a field change and a reorder
+read the note, then write with no check. They bury a LiveSync write
+that lands between the two. Delete reads right before it removes.
 
-**A queued write lives in memory.** A button press holds its
-notification until the whole write ends. The write is the only
-record of the press. A killed app loses what waited.
+**Fast taps each write.** Ten taps alternate done and open, so each
+one writes. A repeating task makes and deletes its next note in turn.
+
+**A press lives only in memory.** The notification is its one lasting
+record, so it stays up until the whole write ends.
 
 ## Decision
 
-The app writes **intents into one outbox**, and one writer applies
-them to the notes.
+All note writes run in **one lane**. Each write patches only its own
+lines, after a fresh read and a check. The app **keeps each reminder
+press in a file** until it lands.
 
 ```mermaid
 flowchart LR
-  tap[Tap] --> ob[Outbox in app storage]
-  button[Reminder button] --> ob
-  journal[Journal line] --> ob
-  ob --> w[One writer]
-  w -->|read, patch lines, check, write| note[Note file]
+  tap[Tap, Journal, Inbox] --> q[Vault queue, TanStack]
+  q --> lane[One vault lane]
+  button[Reminder button] --> kept[Kept press file]
+  kept --> lane
+  sheet[Snooze sheet, Retry] --> lane
+  lane -->|read, patch, check, retry| note[Note file]
   note --> ls[LiveSync, when Obsidian runs]
 ```
 
-**An intent is an end state.** "This task: done", "due: Friday",
-"this block holds these lines". Never "flip it", and never "write
-this whole text".
+**One lane.** A plain module in `lib/vault` runs note writes one at a
+time. It needs no screen. The vault queue's writes enter it: tasks,
+the Journal and the Inbox. The presses, the Snooze sheet and Retry
+enter it too. The vault queue stays for what it does well: the rows
+on screen, the read gate and the failure list.
 
-**One outbox.** It lives in the app's own folder, not in the vault.
-The app and the reminder buttons both add to it. Adding skips SAF.
-It writes one small file in the app's folder.
+**The lane has one owner.** Android runs a button press in the app's
+process. It starts the app's one React host, and an Activity that
+opens takes that host over. Source: `RNHeadlessAppLoader.kt` in
+expo-modules-core. A press and an open app share one JavaScript
+runtime, and one module holds the lane. Step 1 proves it on the
+emulator.
 
-**A newer intent replaces an older one.** Two intents for one field
-of one note keep only the last. Ten taps leave one intent. When it
-matches the note, the writer writes nothing.
+**Work in the lane never waits for the alarm chain.** A write leaves
+the lane before its alarms move. Otherwise a press that holds the
+alarm chain and a write that waits for it could block each other.
 
-**One writer.** It takes one note at a time. It reads the file,
-applies that note's intents as line patches, checks the file again,
-and writes once. A file that changed means read and apply again, up
-to three times.
+**Every patch reads, checks and retries.** One function patches a
+note. It reads the file and applies the change to that text. It
+writes only when the file still holds that text. A changed file means
+read and apply again, up to three times. Tick, untick, a field change,
+a reorder and its undo, and the presses all use it. Deletes keep their
+read right before the remove, since SAF has no checked delete.
 
-**An intent that already holds writes nothing.** A retry, a replayed
-button and a second tap are all safe.
+**A write states an end state.** "Done", "due: Friday", "order: 3".
+Never "flip it". A write whose end state already holds writes nothing,
+so a retry or a replayed press is safe.
 
-**The writer looks on disk before a side effect.** It looks for a
-repeat's next note by its `recurrence previous` link first.
+**A waiting tick gives way.** A tick still waiting in the lane writes
+nothing when a newer tick of the same task waits behind it. Ten fast
+taps then make at most two writes: the one already running, and the
+last. Only the tick gives way. The table below says why.
 
-**The app never writes a whole note from memory.** Only a new note
-and a restored note get whole text. The editor keeps its text check
-for the body. A body has no smaller field.
+**The app keeps a press until it lands.** The press goes into its own
+file in the app's folder. The app writes it under a temporary name,
+then moves it into place. The notification clears once the file is in
+place. The lane runs the press. The file goes when the write lands,
+or when the app records its failure. The next start runs any press
+file left over, and skips a torn temporary file.
 
-**The outbox survives a kill.** A button press saves its intent and
-clears the notification. The writer runs after. An intent a killed
-process left runs on the next start.
+**A kept press carries its base.** A press names the note, the action
+and the ring it answered. It writes nothing when the note no longer
+rings at that time: done, dropped, or moved. A press can outlive a
+later edit, and this stops it from undoing that edit.
 
-**The screen shows the last read plus the waiting intents.** That
-is what the optimistic step does today.
+**The Journal and the Inbox keep their rules.** A Journal save
+carries the whole note text the page planned it on. It stops when the
+file differs, or when its block has left the note (ADR
+`20261127-journal-tap-to-write`). That is this model's base rule
+already. Tests cover a replay that already landed
+(`format.test.ts:364`) and two appends (`format.test.ts:498`). The
+task editor and the Inbox editor keep their text check, because a
+body has no smaller field.
 
-The pick needs no product call. Every visible rule stays.
+### What each write is, and what it gives way to
+
+| Write | One unit | Notes it touches | Gives way to |
+| --- | --- | --- | --- |
+| Tick, untick | one tap | the task, its next note | a newer tick of it |
+| Field change | one change | the task | nothing |
+| Reorder drop | one drop | each moved note | nothing |
+| Clear done | one tap | each done note | nothing |
+| Delete, restore | one tap | one note | nothing |
+| Editor save, rename | one save | the note, or new and old | nothing |
+| Capture, evergreen, Inbox note | one note | a new note | nothing |
+| Journal save | one edit | the daily note | nothing |
+| Button, Snooze, Retry | one press | the task, its next note | nothing |
+
+- A unit touches its notes in one lane turn. A drop that fails part
+  way puts back what it wrote, as today. Clear done goes on past a
+  note it cannot remove, and lists that note.
+- Only the tick gives way. Fast taps are a real habit there, and each
+  pair of taps on a repeat makes and deletes a note.
+- A field change is one deliberate choice, so two in a row are rare.
+  Giving way there would save a write and add a rule.
+- A press never gives way. Each press is a button the user chose, and
+  the press key already stops one press from acting twice.
+
+### What stays
+
+- Lossy round trips stay the parser's job, with its own tests.
+- The screen-and-file bugs need rules for the rows on screen. The
+  settle step, the tick hold and the drop's rebase stay.
+- A kill loses a tap still waiting in the lane, as today. The screen
+  showed it, and the next start shows the file.
+- A write still waits for Obsidian to start before it syncs.
+- SAF has no atomic write, so a short gap stays between the check and
+  the write. The app buries a LiveSync write in that gap. The gap is
+  one read long.
 
 ## Options we weighed
 
-Each row says what the model would have stopped and what it costs.
-It also says how it meets LiveSync, and how far it sits from today's
-code.
+Each row says what the model stops, and what it leaves.
 
-| Model | Stops | Cost | With LiveSync | Distance |
+| Model | Stops | Leaves | Cost | Distance |
 | --- | --- | --- | --- | --- |
-| 1. Queue per note | double runs | a queue | no change | medium |
-| 2. Replayed log | double runs, kills | replay rules | log does not sync | far |
-| 3. Read, check, retry | old reads | small | stops old writes | near |
-| 4. CouchDB direct | LiveSync's late pickup | a sync client | Obsidian still writes | farthest |
-| 5. Patch own fields | clobbered lines | small | small merges | near |
-| **Intents in an outbox** | old reads, double runs, kills | one module | small, fresh writes | medium |
+| 1. Queue per note | nothing new | fast taps, presses | a queue per note | medium |
+| 2. Replayed log | double runs | lossy saves | replay rules | far |
+| 3. Check and retry | old reads | two queues, presses | small | near |
+| 4. CouchDB direct | late pickup | Obsidian still writes | a sync client | farthest |
+| 5. Patch own fields | clobbered lines | two queues, presses | small | near |
+| 6. Outbox of intents | old reads, double runs, lost presses, lost taps | lossy saves, screen order | a new store, lasting ids | far |
+| **7. One lane** | old reads, double runs, lost presses | lossy saves, screen order, a tap at a kill | a lane, a patch helper, a press file | near |
 
-**1. One write queue per note, with steps.** Per-note queues order
-the writes to one note. They do not stop ten taps from making ten
-writes, so a repeat still makes and deletes notes. ADR 0037 already
-rejected per-note queues: a tick and a drop touch more than one note.
-Offline it behaves as today. We keep one writer instead.
+**1. One write queue per note.** Per-note queues order the writes to
+one note. ADR 0037 already rejected them: a tick and a drop touch more
+than one note. They do not stop fast taps or keep a press.
 
 **2. An operation log that replays onto the note.** A log in the vault
 would sync, but Obsidian and the desktop cannot read it. A log in the
-app's folder is our outbox. Replay adds rules for order and for notes
-that changed, and the note stays the truth anyway. We keep the outbox
-and drop the replay.
+app's folder adds rules for order and for changed notes. The note
+stays the truth anyway.
 
 **3. Read, merge and check each write, with retry.** Most of this is
 already there in `writeNoteIfUnchanged`. It stops a write from an old
-read, which is LiveSync's one blind spot. A retry only works when the
-writer can plan the write again on new text. "Flip it" cannot. This
-model is one part of the pick.
+read, which is LiveSync's one blind spot. On its own it leaves two
+queues and a press held in memory. The pick includes it.
 
 **4. Talk to the LiveSync database.** It would fix the late pickup.
 The app would become a second LiveSync client. It must speak CouchDB
 replication, LiveSync's chunks and its end-to-end encryption, and
 work offline. Obsidian on the same phone would still write the file
-from the database. Two programs would still write one file. ADR
-0002 rejected this for the same cost.
+from the database. ADR 0002 rejected this for the same cost.
 
 **5. The app owns its fields and patches them.** The task writes
 already patch single frontmatter lines. Small patches give LiveSync's
-line merge its best chance. On its own, this leaves the two queues,
-the double runs and the lost presses.
+line merge its best chance. The pick includes it.
+
+**6. An outbox of intents, with one writer.** This was the first
+pick. Every write would go into a file in the app's folder, and one
+writer would drain it. A review found what that costs:
+
+- A file that two writers share, which a kill can truncate.
+- Lasting ids for rows that live only for one session. A rename is a
+  create and a delete, and a capture has no file yet.
+- A unit and a key for every write that touches many notes.
+- Moving the Journal and the Inbox.
+- Rebuilding the rows on screen and the failure list, which the
+  vault queue already gives.
+
+That cost buys one thing the lane does not: a tap that survives a
+kill while it waits. None of the 26 bugs came from that. The outbox
+seemed needed because a press runs with no screen, so its writer must
+live outside React. A plain module meets that. Only a press needs to
+outlive a kill, so the app keeps only presses.
+
+**7. One lane, end states, kept presses.** This is the pick. It keeps
+the vault queue and its tests, and adds a small lane, one patch
+function and a press file.
 
 ## Consequences
 
-- One write path to learn and test. A new feature adds an intent
-  kind, not a new set of rules.
-- Lossy round trips stay the parser's job, with its own tests.
-- Fast taps end in one write, or none.
+- One lane for every note write. A press and a tap on one note can no
+  longer run at once.
+- Every frontmatter patch checks and retries, so none writes from an
+  old read, apart from the SAF gap.
+- Fast taps on a tick end in at most two writes.
 - A reminder button can clear its notification at once.
-- The app never writes from an old read. LiveSync's blind spot
-  stays closed, apart from the gap below.
 - Each write is a small line change. When LiveSync later meets a
   change from another device, its merge most likely succeeds.
-- A write still waits for Obsidian to start before it syncs. This
-  record does not change that.
-- The outbox is a new file with its own format and tests. The failure
-  list reads from the outbox, not from TanStack's mutation cache.
-- SAF has no atomic write, so a short gap stays between the check and
-  the write. The app's write buries a LiveSync write that lands in
-  the gap. The gap is one read long.
+- A press file is new state with its own format and tests.
+- A kill loses a queued tap. Revisit if a lost tap shows up.
 
 The phone's LiveSync settings matter, and we could not read them.
 Two of them would change the picture:
@@ -207,22 +276,15 @@ Two of them would change the picture:
 
 Both are off by default. The operator should keep them off.
 
-The work runs in four steps, in order. Each names the tickets it
-unblocks.
+The work runs in four steps. Each ticket proves itself.
 
-| Step | Ticket | Unblocks |
+| Step | Ticket | Proof |
 | --- | --- | --- |
-| 1 | `20261210-one-outbox-for-vault-writes` | fast taps, buttons |
-| 2 | `20261210-reminder-buttons-feel-instant` | none |
-| 3 | `20261210-every-task-write-uses-the-outbox` | step 4 |
-| 4 | `20261210-journal-saves-use-the-outbox` | none |
+| 1 | `20261210-one-lane-for-vault-writes` | a press and a tap on one task |
+| 2 | `20261210-task-patches-check-and-retry` | a model test with an outside writer |
+| 3 | `20261210-fast-taps-on-a-tick` | ten taps, at most two writes |
+| 4 | `20261210-reminder-buttons-feel-instant` | a kill, and a press run twice |
 
-- Step 1 builds the outbox, the writer and the tick intent. It
-  unblocks `20261210-fast-taps-on-a-tick` and step 2.
-- Step 2 moves the buttons, the Snooze sheet and Retry onto the
-  outbox. The alarm chain stops writing notes.
-- Step 3 moves the other task writes and deletes the vault queue.
-  `0065-list-menu-actions` and `20261130-app-repeats-on-series` write
-  many notes, so they should land after it, as intents.
-- Step 4 moves Journal saves. Its stop rule for a block that another
-  app changed stays.
+- Step 2 does not need step 1. Steps 3 and 4 need step 1.
+- `0065-list-menu-actions` and `20261130-app-repeats-on-series` write
+  many notes. They should land after step 2 and use its patch function.
