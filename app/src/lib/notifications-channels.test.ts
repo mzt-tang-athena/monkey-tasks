@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
   made: [] as { id: string; options: Record<string, unknown> }[],
   deleted: [] as string[],
   granted: false,
+  exact: true,
   categories: new Map<string, { identifier: string; buttonTitle: string; options: { opensAppToForeground: boolean } }[]>(),
   armed: new Map<string, { content: Record<string, unknown>; trigger: Record<string, unknown> }>(),
 }));
@@ -22,6 +25,8 @@ vi.mock("expo-notifications", () => ({
     world.categories.set(id, actions);
   },
   getPermissionsAsync: async () => ({ granted: true }),
+  getExactAlarmPermissionsAsync: async () => ({ granted: world.exact }),
+  requestExactAlarmPermissionsAsync: async () => ({ granted: world.exact }),
   scheduleNotificationAsync: async (request: {
     identifier: string;
     content: Record<string, unknown>;
@@ -57,6 +62,7 @@ beforeEach(() => {
   world.made.length = 0;
   world.deleted.length = 0;
   world.granted = false;
+  world.exact = true;
   world.armed.clear();
   world.categories.clear();
   vi.resetModules();
@@ -82,6 +88,39 @@ function channelOf(id: string): unknown {
 }
 
 describe("the reminder channels", () => {
+  it("asks for the alarm clock path only for an alarm", async () => {
+    const { scheduleRing } = await channels();
+    await scheduleRing({ ...ALARM_RING, id: "alert:n:1", weight: "quiet" });
+    await scheduleRing(ALARM_RING);
+
+    expect(world.armed.get("alert:n:1")?.trigger).toMatchObject({
+      type: "date",
+      channelId: "reminder-normal",
+      delivery: "bestEffort",
+    });
+    expect(world.armed.get(ALARM_RING.id)?.trigger).toMatchObject({
+      type: "date",
+      channelId: "reminder-alarm",
+      delivery: "alarmClock",
+    });
+  });
+
+  it("reports the phone's grant for exact alarms", async () => {
+    const { exactAlarmState } = await channels();
+
+    world.exact = false;
+    expect(await exactAlarmState()).toBe(false);
+    world.exact = true;
+    expect(await exactAlarmState()).toBe(true);
+  });
+
+  it("declares the grant Android hands out at install, not one it asks for", () => {
+    const config = JSON.parse(
+      readFileSync(join(import.meta.dirname, "..", "..", "app.json"), "utf8"),
+    );
+
+    expect(config.expo.android.permissions).toContain("USE_EXACT_ALARM");
+  });
   it("makes a normal channel and an alarm channel without the bypass", async () => {
     const { ensureChannels } = await channels();
     await ensureChannels();
