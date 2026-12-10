@@ -25,13 +25,13 @@ open the note, not the line's editor.
 
 ## Acceptance
 
-- [ ] The failure reproduces locally in reduced motion at a recorded
+- [x] The failure reproduces locally in reduced motion at a recorded
       rate, before any change.
-- [ ] The root cause comes from runtime evidence: what sits under the
+- [x] The root cause comes from runtime evidence: what sits under the
       tap point when it fails, and why.
-- [ ] The fix makes the same run 0 in at least 200 tries.
-- [ ] The app's press area holds on a real phone-sized viewport.
-- [ ] CI is green on the PR head.
+- [x] The fix makes the same run 0 in at least 200 tries.
+- [x] The app's press area holds on a real phone-sized viewport.
+- [x] CI is green on the PR head.
 
 ## Outcome
 
