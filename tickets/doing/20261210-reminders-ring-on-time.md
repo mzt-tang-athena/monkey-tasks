@@ -2,7 +2,7 @@
 title: A reminder rings at its time, not 15 minutes late
 created: 2026-12-10
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: []
 ---
