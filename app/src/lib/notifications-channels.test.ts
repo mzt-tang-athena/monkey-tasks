@@ -121,6 +121,7 @@ describe("the reminder channels", () => {
 
     expect(config.expo.android.permissions).toContain("USE_EXACT_ALARM");
   });
+
   it("makes a normal channel and an alarm channel without the bypass", async () => {
     const { ensureChannels } = await channels();
     await ensureChannels();

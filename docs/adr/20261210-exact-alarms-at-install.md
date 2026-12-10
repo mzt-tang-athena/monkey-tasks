@@ -11,8 +11,9 @@ operator saw about 15 minutes.
 The manifest asked for `SCHEDULE_EXACT_ALARM`. Android 14 and later
 deny that permission to a new install. Nothing granted it, so the
 library fell back to `AlarmManager.setAndAllowWhileIdle`, an inexact
-alarm. While the phone sleeps, Android keeps an inexact alarm for a
-maintenance window. The ring then lands minutes past its minute.
+alarm. Android gives an inexact alarm a window to ring in. The
+window is about three quarters of the time until the ring, up to one
+hour. A reminder set 20 minutes ahead can ring 15 minutes late.
 
 Measured on the emulator, screen off and Doze forced on, with the
 release 1.5.0 APK. `dumpsys alarm` showed `window=+4m6s` and no
@@ -35,7 +36,8 @@ apply to it.
 ## Decision
 
 The manifest declares `USE_EXACT_ALARM`. Android grants it at install,
-for a new install and for an update, and the operator cannot revoke it.
+for a new install and for an update. On Android 13 and later the
+operator cannot revoke it.
 
 - The weight still picks the delivery. An alarm task uses
   `setAlarmClock`. A normal reminder uses `setExactAndAllowWhileIdle`.
