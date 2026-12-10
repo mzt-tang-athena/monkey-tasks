@@ -796,8 +796,12 @@ test("a reference link's press area covers its ruled line at 360", async ({
   expect(box).not.toBeNull();
   expect(box!.height).toBeGreaterThanOrEqual(27.5);
 
-  // The padded top edge is part of the press area.
-  await page.mouse.click(box!.x + 2, box!.y + 1);
+  // The page scrolls to its end as the done log lands, and it can still
+  // be moving when the box is read. The press goes through the locator,
+  // so Playwright waits for the link to hold still and checks that the
+  // link itself sits under the point. The padded top edge is part of
+  // the press area.
+  await link.click({ position: { x: 2, y: 1 } });
   await expect(
     page.getByRole("dialog", { name: "Reference: oatmeal" }),
   ).toBeVisible();
