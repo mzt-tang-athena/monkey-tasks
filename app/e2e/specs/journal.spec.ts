@@ -21,8 +21,8 @@ async function openJournal(page: Page) {
   await page.goto("/");
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   await expect(page.getByTestId("journal-screen")).toBeVisible();
-  // The log joins when the task store lands, and it moves the lines
-  // under it. A test that measures a line waits for it first.
+  // The done log moves the lines when it lands. The page can still be
+  // scrolling after this, so measure through a locator, not a box.
   await expect(
     page.getByTestId(`journal-done:${completedNotes.timed}`),
   ).toBeVisible();
@@ -796,8 +796,8 @@ test("a reference link's press area covers its ruled line at 360", async ({
   expect(box).not.toBeNull();
   expect(box!.height).toBeGreaterThanOrEqual(27.5);
 
-  // The padded top edge is part of the press area.
-  await page.mouse.click(box!.x + 2, box!.y + 1);
+  // The locator waits for the scroll to end and checks the link is under the point.
+  await link.click({ position: { x: 2, y: 1 } });
   await expect(
     page.getByRole("dialog", { name: "Reference: oatmeal" }),
   ).toBeVisible();
