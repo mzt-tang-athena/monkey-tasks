@@ -6,6 +6,12 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.1 - unreleased
+
+### Reminders
+
+- A reminder rings at its minute, with the phone asleep.
+
 ## 1.5.0 - 2026-12-08
 
 ### Quests
