@@ -21,8 +21,10 @@ They bury a LiveSync write that lands between the two.
   when the note already holds them.
 - Tick, untick, a field change, a reorder and its undo, and the
   reminder writes in `task-actions.ts` use it.
-- A lint rule or a test catches a raw `adapter.write` of a task
-  note. Only this function and the create paths may write.
+- Step 1's writer type keeps every note write in the lane. This
+  step narrows task notes further: inside the lane, only this
+  function and the create paths write a task note. A lint rule or
+  a test catches any other `write` of one.
 - Deletes keep their read right before the remove.
 
 ## Acceptance

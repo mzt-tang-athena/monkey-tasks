@@ -95,30 +95,55 @@ press in a file** until it lands.
 ```mermaid
 flowchart LR
   tap[Tap, Journal, Inbox] --> q[Vault queue, TanStack]
-  q --> lane[One vault lane]
-  button[Reminder button] --> kept[Kept press file]
+  q -->|newest tick per task| lane[One vault lane]
+  button[Button, Snooze sheet, Retry] --> kept[Press file]
   kept --> lane
-  sheet[Snooze sheet, Retry] --> lane
   lane -->|read, patch, check, retry| note[Note file]
+  gate[Read gate] -. waits for .-> q
+  gate -. waits for .-> lane
   note --> ls[LiveSync, when Obsidian runs]
 ```
 
 **One lane.** A plain module in `lib/vault` runs note writes one at a
-time. It needs no screen. The vault queue's writes enter it: tasks,
-the Journal and the Inbox. The presses, the Snooze sheet and Retry
-enter it too. The vault queue stays for what it does well: the rows
-on screen, the read gate and the failure list.
+time. It needs no screen. The vault queue's writes run their file work
+in it: tasks, the Journal and the Inbox. The presses run in it too.
+The vault queue stays for what it does well: tap order, the rows on
+screen and the failure list.
 
-**The lane has one owner.** Android runs a button press in the app's
-process. It starts the app's one React host, and an Activity that
-opens takes that host over. Source: `RNHeadlessAppLoader.kt` in
-expo-modules-core. A press and an open app share one JavaScript
-runtime, and one module holds the lane. Step 1 proves it on the
-emulator.
+**The lane has one owner.** Android runs every press in the app's
+process, in its one JavaScript runtime. Which code runs the press
+depends on the app's state:
+
+| App | What runs the press | Source |
+| --- | --- | --- |
+| Open, in front | the listener in `_layout.tsx` | `ExpoHandlingDelegate.kt:150-165` |
+| In the background | the headless task, in the running host | `RNHeadlessAppLoader.kt:34-51` |
+| Killed | the headless task, in a host it starts | the same lines |
+
+- With a screen in front, expo-notifications skips the headless task.
+- A screen that opens during a headless press takes its host over.
+  `RNHeadlessAppLoader.kt:61-69` keeps the host when a screen holds it.
+- Both files sit in `node_modules`: expo-notifications and
+  expo-modules-core.
+
+A press and a tap share one runtime in each case, and one module holds
+the lane. Step 1 proves each row on the emulator.
 
 **Work in the lane never waits for the alarm chain.** A write leaves
 the lane before its alarms move. Otherwise a press that holds the
 alarm chain and a write that waits for it could block each other.
+
+**The read gate sees the lane.** Today `vaultIdle` counts only vault
+mutations, and a press runs outside them. It also waits until the lane
+is empty. A lane job that starts while a read runs defers that read,
+as a vault mutation does. Opening the app mid-press then never reads a
+note mid-write.
+
+**Only the lane can write.** The adapter the app hands out can list
+and read, but cannot change the vault. A lane job gets the one handle
+with `write`, `create`, `remove` and `makeFolder`. A write outside the
+lane then fails to compile. A lint rule keeps the full adapter inside
+`lib/vault`. The one-writer rule rests on a type, not on each caller.
 
 **Every patch reads, checks and retries.** One function patches a
 note. It reads the file and applies the change to that text. It
@@ -131,17 +156,53 @@ read right before the remove, since SAF has no checked delete.
 Never "flip it". A write whose end state already holds writes nothing,
 so a retry or a replayed press is safe.
 
-**A waiting tick gives way.** A tick still waiting in the lane writes
-nothing when a newer tick of the same task waits behind it. Ten fast
-taps then make at most two writes: the one already running, and the
-last. Only the tick gives way. The table below says why.
+**A waiting tick gives way, in the vault queue.** Ticks wait in the
+vault queue, not in the lane. TanStack runs one mutation of the scope
+at a time, so the lane never holds more than one tick. TanStack keeps
+each waiting mutation in its cache, paused, with its variables
+(query-core 5.104.5, `mutationCache.ts:216-245`). When a tick's turn
+comes, its `run` looks there for a newer tick of the same task. If one
+waits, this tick writes nothing, and the newer tick carries the rows.
 
-**The app keeps a press until it lands.** The press goes into its own
-file in the app's folder. The app writes it under a temporary name,
-then moves it into place. The notification clears once the file is in
-place. The lane runs the press. The file goes when the write lands,
-or when the app records its failure. The next start runs any press
-file left over, and skips a torn temporary file.
+- Taps that land during one write make at most two writes: that
+  write, and the last tap.
+- Slower taps make one write per finished write, never one per tap.
+- The queue itself does not change. Only the tick's `run` and its
+  rows learn the rule.
+- Only the tick gives way. The table below says why.
+
+**The app keeps a press until it lands.** A button, the Snooze sheet
+and Retry each make a press. The press goes into its own file in the
+app's folder, named after its key. The app writes it under a temporary
+name, then moves it into place. The notification clears once the file
+is in place. The lane runs the press.
+
+The press file is the press's one lasting record. It replaces the
+claim file, `handled.ts`, so two records can never disagree. A press
+file holds one of two states:
+
+- **Waiting.** The press has not landed. Each JavaScript start runs
+  every waiting press, with the app killed or open.
+- **Landed.** The write and its alarms have landed. The file stays six
+  hours, so a repeat of the press does nothing. Then it goes.
+
+A press that fails records its failure, then its file goes. The same
+button then acts again, and Retry makes a new press. A press whose key
+already has a file adds nothing: the lane holds one job per key. Each
+state change is a temporary file moved into place.
+
+What a kill leaves behind:
+
+| Kill | On disk | Next start |
+| --- | --- | --- |
+| Before the file is in place | a temporary file, or nothing | drops it; the notification is still up |
+| After the file, before the write | waiting | runs the press |
+| During the write | waiting; the note old or new | runs it; the end state stops a second change |
+| After the write | waiting; the note new | writes nothing, moves the alarms, marks it landed |
+| After landed | landed | nothing |
+
+A kill inside SAF's own write can still tear the note, as for any
+write today. The rerun then fails and posts its failure.
 
 **A kept press carries its base.** A press names the note, the action
 and the ring it answered. It writes nothing when the note no longer
@@ -161,7 +222,7 @@ body has no smaller field.
 
 | Write | One unit | Notes it touches | Gives way to |
 | --- | --- | --- | --- |
-| Tick, untick | one tap | the task, its next note | a newer tick of it |
+| Tick, untick | one tap | the task, its next note | a newer waiting tick of it |
 | Field change | one change | the task | nothing |
 | Reorder drop | one drop | each moved note | nothing |
 | Clear done | one tap | each done note | nothing |
@@ -179,15 +240,15 @@ body has no smaller field.
 - A field change is one deliberate choice, so two in a row are rare.
   Giving way there would save a write and add a rule.
 - A press never gives way. Each press is a button the user chose, and
-  the press key already stops one press from acting twice.
+  its press file already stops it from acting twice.
 
 ### What stays
 
 - Lossy round trips stay the parser's job, with its own tests.
 - The screen-and-file bugs need rules for the rows on screen. The
   settle step, the tick hold and the drop's rebase stay.
-- A kill loses a tap still waiting in the lane, as today. The screen
-  showed it, and the next start shows the file.
+- A kill loses a tap still waiting in the vault queue, as today. The
+  screen showed it, and the next start shows the file.
 - A write still waits for Obsidian to start before it syncs.
 - SAF has no atomic write, so a short gap stays between the check and
   the write. The app buries a LiveSync write in that gap. The gap is
@@ -257,13 +318,19 @@ function and a press file.
 
 - One lane for every note write. A press and a tap on one note can no
   longer run at once.
+- Only the lane holds a handle that writes, so a new write path cannot
+  skip it.
+- The read gate waits for the lane, so a read never sees a press
+  mid-write.
 - Every frontmatter patch checks and retries, so none writes from an
   old read, apart from the SAF gap.
-- Fast taps on a tick end in at most two writes.
+- Fast taps on a tick that land during one write end in at most two
+  writes.
 - A reminder button can clear its notification at once.
 - Each write is a small line change. When LiveSync later meets a
   change from another device, its merge most likely succeeds.
-- A press file is new state with its own format and tests.
+- A press file is new state with its own format and tests. It
+  replaces the claim file, so the app keeps one record per press.
 - A kill loses a queued tap. Revisit if a lost tap shows up.
 
 The phone's LiveSync settings matter, and we could not read them.
@@ -276,15 +343,16 @@ Two of them would change the picture:
 
 Both are off by default. The operator should keep them off.
 
-The work runs in four steps. Each ticket proves itself.
+The work runs in five steps. Each ticket proves itself.
 
 | Step | Ticket | Proof |
 | --- | --- | --- |
-| 1 | `20261210-one-lane-for-vault-writes` | a press and a tap on one task |
+| 1 | `20261210-one-lane-for-vault-writes` | a press and a tap on one task, per runtime path |
 | 2 | `20261210-task-patches-check-and-retry` | a model test with an outside writer |
-| 3 | `20261210-fast-taps-on-a-tick` | ten taps, at most two writes |
-| 4 | `20261210-reminder-buttons-feel-instant` | a kill, and a press run twice |
+| 3 | `20261210-fast-taps-on-a-tick` | ten taps in one write, at most two writes |
+| 4 | `20261210-reminder-buttons-feel-instant` | a kill at each point, a press run twice |
+| 5 | `20261210-alert-stores-survive-a-kill` | a store torn mid-write |
 
-- Step 2 does not need step 1. Steps 3 and 4 need step 1.
+- Steps 2 and 5 need nothing. Steps 3 and 4 need step 1.
 - `0065-list-menu-actions` and `20261130-app-repeats-on-series` write
   many notes. They should land after step 2 and use its patch function.

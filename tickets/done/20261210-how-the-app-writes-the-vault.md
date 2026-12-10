@@ -53,6 +53,9 @@ options table.
 - The map of write paths lives in `docs/write-paths.md`.
 - LiveSync's behaviour lives in `docs/livesync.md`.
 - A comment on PR #295 lists the 26 past bugs.
-- Next: `20261210-one-lane-for-vault-writes` and
-  `20261210-task-patches-check-and-retry`.
+- A second review moved the tick's skip into the vault queue,
+  where waiting ticks sit. The press file replaces the claim file.
+- Next: `20261210-one-lane-for-vault-writes`,
+  `20261210-task-patches-check-and-retry` and
+  `20261210-alert-stores-survive-a-kill`.
 - Unmeasured: the phone's LiveSync settings and version.

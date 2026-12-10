@@ -187,4 +187,6 @@ ADR `20261210-how-the-app-writes-the-vault` keeps this record's one
 vault scope, its read gate and its failure list. It adds one lane
 under the scope. The reminder presses share that lane, so a press and
 a tap never write at once. Every task patch also checks the note and
-retries. The adapter port and the memory adapter stay.
+retries. The read gate waits for the lane too. The adapter port
+splits in two: a reader the app holds, and a writer only the lane
+holds. The memory adapter stays.

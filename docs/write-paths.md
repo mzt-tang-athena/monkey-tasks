@@ -11,7 +11,7 @@ flowchart LR
   tap[Tap in the app] --> vq[Vault queue]
   sheet[Snooze sheet] --> ac[Alarm chain]
   retry[Failure list Retry] --> ac
-  button[Reminder button, app killed] --> ac
+  button[Reminder button] --> ac
   vq --> saf[SAF file]
   ac --> saf
   saf --> ls[Obsidian and LiveSync]
@@ -23,6 +23,9 @@ flowchart LR
 - **Alarm chain.** A reminder button runs `performAlertPress` on the
   `inTurn` chain in `reminder-sync.ts`. That chain is not the vault
   queue. The Snooze sheet and the failure Retry use it too.
+- A press runs as Android's headless task when no screen is in
+  front. With the app in front, the listener in `_layout.tsx` runs
+  it. `claimPress` in `handled.ts` stops a press that arrives twice.
 - The two queues can write one note at the same time. The text check
   guards only some writes: a tick, the presses, the editors and the
   Journal. Untick, a field change, a reorder and a delete have no check.

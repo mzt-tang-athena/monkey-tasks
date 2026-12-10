@@ -702,6 +702,7 @@ The vault queue stays. `docs/write-paths.md` maps the writes. The steps:
 - `20261210-task-patches-check-and-retry`
 - `20261210-fast-taps-on-a-tick`, after the lane
 - `20261210-reminder-buttons-feel-instant`, after the lane
+- `20261210-alert-stores-survive-a-kill`
 
 Open feature tickets:
 
