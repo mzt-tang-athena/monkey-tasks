@@ -3,7 +3,7 @@ title: Decide how the app writes the vault next to LiveSync
 created: 2026-12-10
 priority: high
 assignee: omp
-pr:
+pr: 295
 depends: []
 ---
 
@@ -34,8 +34,19 @@ This is an investigation. It decides; it builds nothing.
 
 ## Acceptance
 
-- [ ] An ADR names the write model and the rejected ones.
-- [ ] The map of write paths lives in the ADR or beside it.
-- [ ] Each step of the plan names the tickets it unblocks.
+- [x] An ADR names the write model and the rejected ones.
+- [x] The map of write paths lives in the ADR or beside it.
+- [x] Each step of the plan names the tickets it unblocks.
 
 ## Outcome
+
+ADR `20261210-how-the-app-writes-the-vault` picks intents in one
+outbox, applied by one writer. It rejects a queue per note, a
+replayed log, check-and-retry alone, writing CouchDB directly, and
+field patches alone.
+
+- The map of write paths lives in `docs/write-paths.md`.
+- LiveSync's behaviour lives in `docs/livesync.md`.
+- Next: `20261210-one-outbox-for-vault-writes`, then the buttons,
+  every task write, and the Journal.
+- Unmeasured: the phone's LiveSync settings and version.
