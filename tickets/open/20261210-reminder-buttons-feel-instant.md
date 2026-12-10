@@ -4,7 +4,7 @@ created: 2026-12-10
 priority: normal
 assignee:
 pr:
-depends: [20261210-how-the-app-writes-the-vault]
+depends: [20261210-one-outbox-for-vault-writes]
 ---
 
 ## Spec
@@ -23,7 +23,11 @@ reading the vault, or the write.
   the app killed and with it open.
 - Dismiss the notification at once, and finish the write after.
 - A write that fails still posts its failure, as the ADR says.
-- Follow the write model the investigation ticket picks.
+- Follow the write model the investigation ticket picks. ADR
+  `20261210-how-the-app-writes-the-vault` makes a press save an
+  intent into the outbox, clear the notification, and drain after.
+  The Snooze sheet and the failure Retry use the outbox too, so the
+  alarm chain stops writing notes.
 
 ## Acceptance
 

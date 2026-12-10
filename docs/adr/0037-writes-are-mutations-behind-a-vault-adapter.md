@@ -180,3 +180,10 @@ where every call does nothing. The web bundle never loads
 expo-notifications, so the preview logs no error and no warning. We
 rejected a `Platform.OS` test in each function. The web bundle would
 still load the module, and the module warns as it loads.
+
+## Amendment, 2026-12-10: an outbox replaces the vault queue
+
+ADR `20261210-how-the-app-writes-the-vault` replaces the one vault
+scope with an outbox of intents and one writer. The adapter port and
+the memory adapter stay. Until its step 3 lands, the vault queue
+still carries every write that has not moved.

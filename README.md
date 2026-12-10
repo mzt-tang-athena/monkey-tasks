@@ -693,6 +693,15 @@ The feature queue:
   - pick one list in the editor, shipped in #155
 - 20261117 Phosphor glyphs and an icon-only nav, in review
 
+We decided the write model (ADR `20261210-how-the-app-writes-the-vault`).
+Every write becomes an end-state intent in one outbox, and one writer
+applies it. `docs/write-paths.md` maps the writes. The steps, in order:
+
+- `20261210-one-outbox-for-vault-writes`, with ticks first
+- `20261210-reminder-buttons-feel-instant`
+- `20261210-every-task-write-uses-the-outbox`
+- `20261210-journal-saves-use-the-outbox`
+
 Open feature tickets:
 
 - 0039 home screen widgets

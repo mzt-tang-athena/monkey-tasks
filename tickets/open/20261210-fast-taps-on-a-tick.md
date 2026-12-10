@@ -4,7 +4,7 @@ created: 2026-12-10
 priority: normal
 assignee:
 pr:
-depends: [20261210-how-the-app-writes-the-vault]
+depends: [20261210-one-outbox-for-vault-writes]
 ---
 
 ## Spec
@@ -21,7 +21,10 @@ second can race with each other and with LiveSync.
 - A tap during the animation should not restart it. The row
   ends in the state of the last tap.
 - The note gets one write for the end state, not one per tap.
-- Follow the write model the investigation ticket picks.
+- Follow the write model the investigation ticket picks. ADR
+  `20261210-how-the-app-writes-the-vault` makes a tick an end-state
+  intent that replaces the one before it. The outbox ticket brings
+  the single write. This ticket brings the animation.
 
 ## Acceptance
 
