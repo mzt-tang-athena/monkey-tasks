@@ -2,7 +2,7 @@
 title: Decide how the app writes the vault next to LiveSync
 created: 2026-12-10
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: []
 ---
