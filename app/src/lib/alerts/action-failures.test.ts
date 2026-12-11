@@ -75,4 +75,15 @@ describe("action failures", () => {
   it("names a record by its task and action", () => {
     expect(failureId(URI, { kind: "done" })).toBe(`${URI}|done`);
   });
+
+  it("keeps its records when a later write is torn", () => {
+    recordActionFailure(failure("a", URI, { kind: "done" }));
+
+    sharedFakeAppFiles.tearNextWrite();
+    expect(recordActionFailure(failure("b", OTHER, { kind: "done" }))).toBe(
+      false,
+    );
+
+    expect(loadActionFailures().map((entry) => entry.id)).toEqual(["a"]);
+  });
 });

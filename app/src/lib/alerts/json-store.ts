@@ -5,18 +5,59 @@ import { File, Paths } from "expo-file-system";
  * One small JSON value kept in the app's own folder, so it outlives the
  * process. The background task and the app read the same files. The web
  * preview keeps the value in local storage instead.
+ *
+ * A kill can land anywhere in a write, so the value lands in a
+ * temporary file first and is moved onto the target after. The move
+ * deletes the target before it renames, so a read that finds no target
+ * takes a whole temporary file and moves it onto the target, before a
+ * later write can empty it. A file that does not parse is dropped,
+ * never returned.
  */
-export function readJson(fileName: string, webKey: string): unknown {
+const TEMP = ".tmp";
+
+function documentFile(fileName: string): File {
+  return new File(Paths.document, fileName);
+}
+
+function parseFile(fileName: string): { value: unknown } | undefined {
   try {
-    if (Platform.OS === "web") {
-      const text = globalThis.localStorage?.getItem(webKey);
-      return text == null ? undefined : JSON.parse(text);
-    }
-    const file = new File(Paths.document, fileName);
-    return file.exists ? JSON.parse(file.textSync()) : undefined;
+    const file = documentFile(fileName);
+    return file.exists ? { value: JSON.parse(file.textSync()) } : undefined;
   } catch {
     return undefined;
   }
+}
+
+function readTemp(fileName: string): unknown {
+  const recovered = parseFile(fileName + TEMP);
+  if (!recovered) {
+    return undefined;
+  }
+  const target = documentFile(fileName);
+  if (!target.exists) {
+    try {
+      documentFile(fileName + TEMP).moveSync(target);
+    } catch {
+      return recovered.value;
+    }
+  }
+  return recovered.value;
+}
+
+export function readJson(fileName: string, webKey: string): unknown {
+  if (Platform.OS === "web") {
+    try {
+      const text = globalThis.localStorage?.getItem(webKey);
+      return text == null ? undefined : JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+  }
+  const target = parseFile(fileName);
+  if (target) {
+    return target.value;
+  }
+  return readTemp(fileName);
 }
 
 /** False when the value could not be kept. */
@@ -31,7 +72,9 @@ export function writeJson(
       globalThis.localStorage?.setItem(webKey, text);
       return true;
     }
-    new File(Paths.document, fileName).writeSync(text);
+    const temp = documentFile(fileName + TEMP);
+    temp.writeSync(text);
+    temp.moveSync(documentFile(fileName), { overwrite: true });
     return true;
   } catch {
     return false;
