@@ -3,7 +3,7 @@ title: Every task patch checks the note and retries
 created: 2026-12-10
 priority: high
 assignee: omp
-pr:
+pr: 301
 depends: [20261210-how-the-app-writes-the-vault]
 ---
 
@@ -84,3 +84,25 @@ They bury a LiveSync write that lands between the two.
 - [ ] The web suite passes.
 
 ## Outcome
+
+Landed in PR 301.
+
+- `patchTaskNote` and `patchTaskText` read, apply an end state, check
+  and retry three times. Tick, untick, field change, reorder and its
+  undo, and the reminder writes use them. A model test runs 10,000
+  rounds with an outside writer, and each write has its own retry test.
+- `settleTask` finds a next note by its `recurrence previous` link. It
+  replaces the `kept` option. Three paths end with one next note and
+  one row. They are a fresh tap after a restart, a retry after
+  `SuccessorKeptError`, and a tick after a kept untick.
+- `CompleteOptions.at` reaches the three day-picking reads. A tap
+  passes its tap time and a press its press time.
+- eslint catches the top-level `src/lib` adapter import, the dynamic
+  writer import, and aliased and qualified writer casts. A test keeps
+  raw writes out of stores, features and routes.
+
+Next: steps 3 to 5 of the ADR, `20261210-fast-taps-on-a-tick`,
+`20261210-alert-stores-survive-a-kill` and
+`20261210-reminder-buttons-feel-instant`. `0065-list-menu-actions` and
+`20261130-app-repeats-on-series` should use `patchTaskNote` when they
+land.
