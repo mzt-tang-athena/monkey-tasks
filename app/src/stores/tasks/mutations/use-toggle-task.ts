@@ -10,9 +10,11 @@ import { cachedRows } from "../query";
 import {
   PENDING,
   insertRow,
+  liveRowId,
   patchRow,
   pendingId,
   removeRow,
+  retireRow,
   rollbackRow,
   rowById,
   settleRow,
@@ -23,6 +25,7 @@ import {
   completeTask,
   messageOf,
   nextDue,
+  patchTaskNote,
   spawnInput,
   statusFor,
   tickedDue,
@@ -51,6 +54,8 @@ export type ToggleVariables = {
    * task goes to done and its rule has a next date (ADR 0027).
    */
   successorId?: string;
+  /** The tap's time, so a retry names the same next note. */
+  at: number;
 };
 
 type ToggleContext = RowStep & { successorText?: string };
@@ -79,6 +84,12 @@ function holds(task: TaskItem, to: ToggleVariables["to"]): boolean {
  * Make the next occurrence's row agree with its note. `shown` is the
  * text of the row the tap put up, when it put one up. `note` is the
  * note the tick made or kept, or undefined when no note exists.
+ *
+ * The note can already have a row, from a read before this tap. That
+ * row's id wins, and the pending row goes: a tap queued on the pending
+ * row lands on the survivor. A row with no note goes, whatever happened
+ * to it since; a row this tap did not put up belongs to a note, so it
+ * stays.
  */
 function placeSuccessor(
   rows: TaskItem[],
@@ -87,9 +98,14 @@ function placeSuccessor(
   note: TaskItem | undefined,
 ): TaskItem[] {
   if (note == null) {
-    // A row with no note goes, whatever happened to it since. A row
-    // this tap did not put up belongs to a note, so it stays.
     return shown == null ? rows : removeRow(rows, successorId);
+  }
+  const survivor = rows.find(
+    (row) => row.uri === note.uri && row.id !== successorId,
+  );
+  if (survivor != null) {
+    retireRow(successorId, survivor.id);
+    return removeRow(rows, successorId);
   }
   if (shown != null) {
     return settleRow(rows, successorId, shown, note);
@@ -99,7 +115,7 @@ function placeSuccessor(
 
 const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefined> = {
   label: "tick",
-  optimistic(rows, { id, to, successorId }) {
+  optimistic(rows, { id, to, successorId, at }) {
     const previous = rowById(rows, id);
     if (previous == null) {
       return { rows, context: undefined };
@@ -107,16 +123,17 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
     if (holds(previous, to)) {
       return { rows, context: { previous, text: previous.text } };
     }
+    const now = new Date(at);
     const updated = applyPatch(previous, {
       completed: to === "done" ? nowStamp() : null,
       status: statusFor(previous, to),
       // A quest tick writes the day it was ticked, before its next note.
       ...(to === "done" && isOptional(previous)
-        ? { due: tickedDue(previous) }
+        ? { due: tickedDue(previous, now) }
         : {}),
     });
     let next = patchRow(rows, id, () => updated);
-    const due = nextDue(previous);
+    const due = nextDue(previous, now);
     let successorText: string | undefined;
     // A retry can find the row of the next note its first try kept. It
     // puts up no second row with the same id.
@@ -125,7 +142,7 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
       due != null &&
       rowById(rows, successorId) == null
     ) {
-      const input = spawnInput(previous, due);
+      const input = spawnInput(previous, due, now);
       const taken = new Set(rows.map((row) => row.fileName));
       const successor = taskFromText(
         {
@@ -144,18 +161,18 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
     }
     return { rows: next, context: { previous, text: updated.text, successorText } };
   },
-  async run({ id, to, successorId }, io) {
+  async run({ id: tapped, to, successorId, at }, io) {
+    const id = liveRowId(tapped);
     const before = await readRow(io.adapter, requireRow(io.rows(), id));
     if (holds(before, to)) {
       // A later tap landed this state. A second tick would make a
       // second next occurrence, so the write does nothing.
       return { before, after: before };
     }
+    const now = new Date(at);
     if (to === "open") {
-      return reopen(before, io);
+      return reopen(before, io, now);
     }
-    const kept =
-      successorId == null ? undefined : rowById(io.rows(), successorId);
     return completeTask(io.adapter, before, {
       spawn: successorId != null,
       successorId,
@@ -165,16 +182,14 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
           .filter((row) => row.id !== successorId)
           .map((row) => row.fileName),
       ),
-      // A retry after a SuccessorKeptError. The first try made the next
-      // note and could not take it back, so this try keeps that note
-      // and only completes this one.
-      kept: kept != null && !kept.uri.startsWith(PENDING) ? kept : undefined,
+      at: now,
     });
   },
-  settle(rows, { id, successorId }, r, c, last) {
+  settle(rows, { id: tapped, successorId }, r, c, last) {
     if (c == null) {
       return rows;
     }
+    const id = liveRowId(tapped);
     let next = settleRow(rows, id, c.text, r.after);
     if (last) {
       // A Retry can run while another tap on the row is pending. That
@@ -191,11 +206,11 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
     }
     return r.removed == null ? next : removeRow(next, r.removed.id);
   },
-  rollback(rows, { id, successorId }, c, error) {
+  rollback(rows, { id: tapped, successorId }, c, error) {
     if (c == null) {
       return rows;
     }
-    let next = rollbackRow(rows, id, c.text, c.previous);
+    let next = rollbackRow(rows, liveRowId(tapped), c.text, c.previous);
     if (successorId != null) {
       // Only a SuccessorKeptError leaves a next note that this try made.
       next = placeSuccessor(
@@ -236,13 +251,14 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
 async function reopen(
   before: TaskItem,
   io: VaultIo,
+  at: Date,
 ): Promise<Toggled> {
-  const after = applyPatch(before, {
+  const written = await patchTaskNote(io.adapter, before, {
     completed: null,
     status: statusFor(before, "open"),
   });
-  await io.adapter.write(before.uri, after.text);
-  const due = nextDue(before);
+  const after = written.after;
+  const due = nextDue(before, at);
   if (due == null) {
     return { before, after };
   }
@@ -259,7 +275,7 @@ async function reopen(
   }
   try {
     const fresh = taskFromText(spawn, await io.adapter.read(spawn.uri));
-    if (fresh == null || !isUntouchedSpawn(fresh, spawnInput(before, due))) {
+    if (fresh == null || !isUntouchedSpawn(fresh, spawnInput(before, due, at))) {
       return {
         before,
         after,
@@ -298,6 +314,7 @@ export function useToggleTask(): (task: TaskItem) => Promise<void> {
         id: current.id,
         to,
         successorId,
+        at: Date.now(),
       }).catch(() => undefined);
       // A Done press that failed, then a tick in the list: the failure
       // it reported is now done, so its record and notice go.

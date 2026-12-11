@@ -1,4 +1,5 @@
 import path from "node:path";
+import fs from "node:fs";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
@@ -153,5 +154,31 @@ describe("a reader cast to the writer", () => {
     );
 
     expect(ruleIds(results)).toContain("no-restricted-syntax");
+  });
+});
+
+describe("a task note's writes", () => {
+  function sources(dir: string): string[] {
+    return fs
+      .readdirSync(path.join(app, dir), { recursive: true })
+      .map((entry) => path.join(app, dir, String(entry)))
+      .filter(
+        (file) =>
+          (file.endsWith(".ts") || file.endsWith(".tsx")) &&
+          !file.endsWith(".test.ts") &&
+          !file.endsWith(".test.tsx"),
+      );
+  }
+
+  it("goes through the patch function or a create, never a raw write", () => {
+    const files = [
+      ...sources("src/stores"),
+      ...sources("src/features"),
+      ...sources("src/app"),
+    ];
+    const raw = files.filter((file) =>
+      /\.write\(/.test(fs.readFileSync(file, "utf8")),
+    );
+    expect(raw.map((file) => path.relative(app, file))).toEqual([]);
   });
 });

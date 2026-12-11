@@ -61,6 +61,7 @@ function SnoozeSheet({
       action: { kind: "reschedule", target },
       name: request.name,
       key: `${request.key}|${id}`,
+      at: request.at,
     }).then(() => client.invalidateQueries({ queryKey: [TASKS_KEY] }));
   };
 

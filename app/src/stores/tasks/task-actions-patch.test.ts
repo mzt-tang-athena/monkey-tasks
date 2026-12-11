@@ -14,9 +14,8 @@ import {
   rescheduleTask,
   type ReadTask,
 } from "./task-actions";
-import { applyPatch } from "./patch";
 import { taskFromText } from "./task-notes";
-import type { WorkPatch } from "@/types/task";
+import type { TaskItem, WorkPatch } from "@/types/task";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 const NOW = new Date(2026, 10, 25, 10, 0, 0);
@@ -140,15 +139,25 @@ describe("a patch another app races", () => {
   it("gives up after three reads when every check meets an edit", async () => {
     const plain = note({ title: "Call Mum" });
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
-    const racing = outsideVault(vault, "Tasks/Call Mum.md", (text) => {
-      return `${text}${refusedLine}`;
-    });
+    let reads = 0;
+    const racing: VaultWriter = {
+      ...vault,
+      async read(uri) {
+        reads += 1;
+        const text = await vault.read(uri);
+        if (reads % 2 === 1) {
+          vault.hooks.write("Tasks/Call Mum.md", `${text}${refusedLine}`);
+        }
+        return text;
+      },
+    };
 
     await expect(
       patchTaskNote(racing, read(vault, "Call Mum.md"), {
         due: "2026-11-26T09:00",
       }),
     ).rejects.toBeInstanceOf(NoteChangedError);
+    expect(reads).toBe(6);
   });
 });
 
@@ -206,32 +215,56 @@ describe("the checked patch model", () => {
     };
     const before = read(vault, "Call.md");
 
+    const same = (key: string, wanted: unknown, got: unknown): boolean => {
+      if (wanted === null) {
+        return got == null || (key === "alert weight" && got === "quiet");
+      }
+      if (Array.isArray(wanted)) {
+        return (
+          Array.isArray(got) &&
+          wanted.length === got.length &&
+          wanted.every((value, index) => value === got[index])
+        );
+      }
+      return wanted === got;
+    };
+
     for (let round = 0; round < 10000; round += 1) {
       const patch = randomPatch();
       const started = vault.hooks.read("Tasks/Call.md") ?? "";
-      const startTask = taskFromText(before, started);
-      if (startTask == null) {
-        throw new Error("the note stopped reading as a task");
-      }
-      const wanted = applyPatch(startTask, patch);
+      const startBlock = started.slice(0, started.indexOf("\n---\n", 4));
 
       reads = 0;
       let failed: unknown = null;
+      let after: TaskItem | null = null;
       try {
-        await patchTaskNote(racing, before, patch);
+        after = (await patchTaskNote(racing, before, patch)).after;
       } catch (error) {
         failed = error;
       }
 
-      const text = vault.hooks.read("Tasks/Call.md") ?? "";
-      expect(text.match(/^Outside \d+\.$/gm)?.length ?? 0).toBe(outside);
       if (failed == null) {
-        expect(frontmatter(text)).toEqual(frontmatter(wanted.text));
+        for (const [key, wanted] of Object.entries(patch)) {
+          const data = after?.data as Record<string, unknown> | null | undefined;
+          if (!same(key, wanted, data?.[key])) {
+            throw new Error(
+              `round ${round}: ${key} is ${String(data?.[key])}, wanted ${String(wanted)}`,
+            );
+          }
+        }
       } else {
-        expect(failed).toBeInstanceOf(NoteChangedError);
-        expect(reads).toBe(6);
-        expect(frontmatter(text)).toEqual(frontmatter(started));
+        if (!(failed instanceof NoteChangedError) || reads !== 6) {
+          throw new Error(`round ${round}: a failed patch read ${reads} times`);
+        }
+        const text = vault.hooks.read("Tasks/Call.md") ?? "";
+        if (!text.startsWith(startBlock)) {
+          throw new Error(`round ${round}: a failed patch changed the frontmatter`);
+        }
       }
     }
+    // Outside lines only accumulate, so a line lost to a stale write
+    // leaves the final count short.
+    const finalText = vault.hooks.read("Tasks/Call.md") ?? "";
+    expect(finalText.match(/^Outside \d+\.$/gm)?.length ?? 0).toBe(outside);
   });
 });

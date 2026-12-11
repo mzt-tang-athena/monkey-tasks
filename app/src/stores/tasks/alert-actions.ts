@@ -42,6 +42,8 @@ export type AlertPress = {
   name: string;
   /** Names the press, so a repeat of it does nothing. */
   key: string;
+  /** The press's time, so a replay names the same next note. */
+  at?: number;
 };
 
 /**
@@ -64,6 +66,7 @@ export function pressOf(
         action,
         name: response.name,
         key: response.key,
+        at: now.getTime(),
       };
 }
 
@@ -132,18 +135,20 @@ export async function applyAlertAction(
   adapter: VaultWriter,
   uri: string,
   action: AlertAction,
+  at: number = Date.now(),
 ): Promise<Applied | null> {
   const { task, taken } = await readTask(adapter, uri);
   if (taskIsDone(task.data) || taskIsDropped(task.data)) {
     return null;
   }
+  const when = new Date(at);
   switch (action.kind) {
     case "reschedule":
       return rescheduleTask(adapter, task, action.target);
     case "drop":
-      return dropTask(adapter, task, { spawn: true, taken });
+      return dropTask(adapter, task, { spawn: true, taken, at: when });
     case "done":
-      return completeTask(adapter, task, { spawn: true, taken });
+      return completeTask(adapter, task, { spawn: true, taken, at: when });
   }
 }
 
@@ -227,7 +232,7 @@ export function performAlertPress(
   const write = runInLane(
     `press ${press.action.kind}`,
     adapter,
-    (vault) => applyAlertAction(vault, press.uri, press.action),
+    (vault) => applyAlertAction(vault, press.uri, press.action, press.at),
     { defersTaskRead: true },
   );
   return write.then(

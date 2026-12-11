@@ -53,6 +53,7 @@ export function useActionFailures(): VaultFailure[] {
               action: record.action,
               name: record.name,
               key: `retry|${record.id}|${Date.now()}`,
+              at: record.at,
             },
             { retry: true },
           ).then(() => client.invalidateQueries({ queryKey: [TASKS_KEY] }));

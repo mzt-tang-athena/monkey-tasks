@@ -16,6 +16,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 - A reminder rings at its minute, with the phone asleep.
 
+### Tasks
+
+- A tick finds the next note it made, so a restart adds none.
+
 ## 1.5.0 - 2026-12-08
 
 ### Quests

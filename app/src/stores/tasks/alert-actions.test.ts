@@ -703,12 +703,14 @@ describe("pressOf", () => {
   const base = { uri: "u", name: "Call Mum", key: "k" };
 
   it("reads the Done button", () => {
-    expect(pressOf({ ...base, button: "done", base: 5 })).toEqual({
+    const at = new Date(1795600800000);
+    expect(pressOf({ ...base, button: "done", base: 5 }, at)).toEqual({
       uri: "u",
       base: 5,
       action: { kind: "done" },
       name: "Call Mum",
       key: "k",
+      at: at.getTime(),
     });
   });
 

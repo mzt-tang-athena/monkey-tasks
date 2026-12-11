@@ -28,6 +28,32 @@ export function rowById(
   return rows.find((row) => row.id === id);
 }
 
+/**
+ * Rows a write retired in favour of another, by id. A tap that queued on
+ * a pending row still lands on the row that survived in its place.
+ */
+const retired = new Map<string, string>();
+
+/** Send every later use of `from` to `to`. One row's id won. */
+export function retireRow(from: string, to: string): void {
+  retired.set(from, to);
+}
+
+/** The id that holds this row now, after a retired one gave way. */
+export function liveRowId(id: string): string {
+  const seen = new Set<string>();
+  let next = id;
+  while (!seen.has(next)) {
+    seen.add(next);
+    const after = retired.get(next);
+    if (after == null) {
+      return next;
+    }
+    next = after;
+  }
+  return next;
+}
+
 /** Change one row. The list keeps its identity when nothing changes. */
 export function patchRow(
   rows: TaskItem[],
