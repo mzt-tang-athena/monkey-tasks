@@ -272,8 +272,10 @@ if ! grep -q '^completed:' <<<"$(note_text "$back_name")"; then
     fail "no row to tick again for $back_name"
   "$drive" tap "$back_name" >/dev/null || fail "could not tick $back_name again"
 fi
+log=$(grab_log back-steps)
+"$drive" dump back-after-tick >/dev/null || true
+"$drive" shot back-after-tick >/dev/null || true
 check_next_note "$back_name" back
-log=$(grab_log back)
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the background log"
 [[ $(grep -c 'breadcrumb lane .* press done' "$log") -eq 1 ]] ||
