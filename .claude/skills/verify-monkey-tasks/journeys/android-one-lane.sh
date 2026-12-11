@@ -266,8 +266,9 @@ fi
 # row has already moved under Completed and the tap was an untick. Tick
 # it again, and one next note is left.
 if ! grep -q '^completed:' <<<"$(note_text "$back_name")"; then
-  "$drive" scroll-to "task-row:$back_name" up >/dev/null ||
-    "$drive" scroll-to "task-row:$back_name" down >/dev/null ||
+  # The untick put it back in Today, which is where a user would tick it.
+  "$drive" tap Today >/dev/null
+  "$drive" wait "task-row:$back_name" 20 >/dev/null ||
     fail "no row to tick again for $back_name"
   "$drive" tap "$back_name" >/dev/null || fail "could not tick $back_name again"
 fi
