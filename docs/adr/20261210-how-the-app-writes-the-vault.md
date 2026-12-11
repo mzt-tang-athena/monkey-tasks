@@ -116,11 +116,14 @@ depends on the app's state:
 
 | App | What runs the press | Source |
 | --- | --- | --- |
-| Open, in front | the listener in `_layout.tsx` | `ExpoHandlingDelegate.kt:150-165` |
-| In the background | the headless task, in the running host | `RNHeadlessAppLoader.kt:34-51` |
-| Killed | the headless task, in a host it starts | the same lines |
+| Open, in front | the listener in `_layout.tsx` | `ExpoHandlingDelegate.kt:150-177` |
+| In the background | the headless task, and the listener, in the running host | `RNHeadlessAppLoader.kt:34-51`, `ExpoHandlingDelegate.kt:160-177` |
+| Killed | the headless task, in a host it starts | `RNHeadlessAppLoader.kt:34-51` |
 
 - With a screen in front, expo-notifications skips the headless task.
+- In the background, one press reaches both the headless task and
+  the live listener. Each makes the same press, and a key holds one
+  press file, so the second adds nothing. The press acts once.
 - A screen that opens during a headless press takes its host over.
   `RNHeadlessAppLoader.kt:61-69` keeps the host when a screen holds it.
 - Both files sit in `node_modules`: expo-notifications and
@@ -135,15 +138,30 @@ alarm chain and a write that waits for it could block each other.
 
 **The read gate sees the lane.** Today `vaultIdle` counts only vault
 mutations, and a press runs outside them. It also waits until the lane
-is empty. A lane job that starts while a read runs defers that read,
-as a vault mutation does. Opening the app mid-press then never reads a
-note mid-write.
+is empty. Opening the app mid-press then never reads a note mid-write.
+
+A read can also be past the gate already when a press starts. The
+lane has no query client, so it cannot defer that read itself. It
+tells listeners when a job starts and when it goes idle. The app adds
+one listener where it makes its query client:
+
+- A press starting defers the task read, with `deferRead`.
+- The lane going idle, with no vault mutation pending, runs the
+  deferred reads.
+- A vault-queue write keeps its own `deferRead` in `onMutate`.
+- A headless host with no screen has no reads, so no listener.
+
+No wait can loop. A read waits for the lane. The lane waits only for
+its own file work. The listener calls `deferRead` and does not await
+it, because a press puts nothing in the cache. A vault-queue write
+awaits its cancel in `onMutate`, before it enters the lane.
 
 **Only the lane can write.** The adapter the app hands out can list
 and read, but cannot change the vault. A lane job gets the one handle
-with `write`, `create`, `remove` and `makeFolder`. A write outside the
-lane then fails to compile. A lint rule keeps the full adapter inside
-`lib/vault`. The one-writer rule rests on a type, not on each caller.
+with `write`, `create`, `remove` and `makeFolder`. Code that holds the
+reader cannot call `write`: tsc stops it. A lint rule stops any import
+of the writer outside `lib/vault`. Together they keep every write in
+the lane.
 
 **Every patch reads, checks and retries.** One function patches a
 note. It reads the file and applies the change to that text. It
@@ -156,13 +174,42 @@ read right before the remove, since SAF has no checked delete.
 Never "flip it". A write whose end state already holds writes nothing,
 so a retry or a replayed press is safe.
 
+**A tick's end state includes its next note.** A tick on a repeat
+makes the next note first, then marks the task done. A kill between
+the two leaves the next note and an open task. A replay, or a fresh
+tap after the restart, would then make a second next note.
+
+Before it makes one, the tick looks for a next note that links back
+to the task, by its `recurrence previous` link. When it finds one, it
+keeps it, and only marks the task done. It reads only the notes under
+the next note's name, so the look costs a read or two. A quest's next
+day counts from its tick. A press carries its press time, so a replay
+names the same note.
+
+This one rule lives in `settleTask`, so it covers a press replay, the
+in-app tick, and Didn't do. It replaces the `kept` option, because a
+retry after `SuccessorKeptError` finds its note the same way. One
+corner stays. Say a kill lands in that window, and the quest gets
+ticked again in the app on a later day. That tick names a new day and
+makes a second note.
+
+We weighed the other order: done first, then the next note. A kill
+between them leaves a done task with no next note. A replay sees
+"done" and stops, and a lost tap has no replay, so the series ends.
+ADR 0027 picked the order that never loses a series. We keep it.
+
 **A waiting tick gives way, in the vault queue.** Ticks wait in the
 vault queue, not in the lane. TanStack runs one mutation of the scope
-at a time, so the lane never holds more than one tick. TanStack keeps
-each waiting mutation in its cache, paused, with its variables
-(query-core 5.104.5, `mutationCache.ts:216-245`). When a tick's turn
-comes, its `run` looks there for a newer tick of the same task. If one
-waits, this tick writes nothing, and the newer tick carries the rows.
+at a time, so the lane never holds more than one tick. The others wait
+paused, with their variables (query-core 5.104.5, `types.ts:1829`).
+The queue runs with `networkMode: "always"`, so paused means only
+waiting its turn.
+
+When a tick's turn comes, its `run` asks the cache, with
+`getMutationCache().findAll({ mutationKey: [VAULT_SCOPE, "tick"] })`,
+for a paused tick of the same task. Every paused tick sits behind this
+one in the queue, so it came later. Order needs no other check. If one waits, this
+tick writes nothing, and the newer tick carries the rows.
 
 - Taps that land during one write make at most two writes: that
   write, and the last tap.
@@ -188,15 +235,20 @@ file holds one of two states:
 
 A press that fails records its failure, then its file goes. The same
 button then acts again, and Retry makes a new press. A press whose key
-already has a file adds nothing: the lane holds one job per key. Each
-state change is a temporary file moved into place.
+already has a file adds nothing: the lane holds one job per key.
+
+Each state change is a temporary file moved into place. The alert
+stores need the same write, so step 4 builds it once. Its read has
+one rule. A missing target falls back to a whole temporary file, and
+a torn one goes. The press file uses that helper.
 
 What a kill leaves behind:
 
 | Kill | On disk | Next start |
 | --- | --- | --- |
-| Before the file is in place | a temporary file, or nothing | drops it; the notification is still up |
+| Before the file is in place | a temporary file, or nothing | a whole one is the press and runs; a torn one goes; the notification is still up |
 | After the file, before the write | waiting | runs the press |
+| A repeat, after its next note, before done | waiting; a next note, the task open | runs it; finds that next note by its link, keeps it, marks the task done |
 | During the write | waiting; the note old or new | runs it; the end state stops a second change |
 | After the write | waiting; the note new | writes nothing, moves the alarms, marks it landed |
 | After landed | landed | nothing |
@@ -320,6 +372,8 @@ function and a press file.
   longer run at once.
 - Only the lane holds a handle that writes, so a new write path cannot
   skip it.
+- A tick on a repeat makes at most one next note, even across a kill
+  and a replay.
 - The read gate waits for the lane, so a read never sees a press
   mid-write.
 - Every frontmatter patch checks and retries, so none writes from an
@@ -350,9 +404,11 @@ The work runs in five steps. Each ticket proves itself.
 | 1 | `20261210-one-lane-for-vault-writes` | a press and a tap on one task, per runtime path |
 | 2 | `20261210-task-patches-check-and-retry` | a model test with an outside writer |
 | 3 | `20261210-fast-taps-on-a-tick` | ten taps in one write, at most two writes |
-| 4 | `20261210-reminder-buttons-feel-instant` | a kill at each point, a press run twice |
-| 5 | `20261210-alert-stores-survive-a-kill` | a store torn mid-write |
+| 4 | `20261210-alert-stores-survive-a-kill` | a store torn mid-write |
+| 5 | `20261210-reminder-buttons-feel-instant` | a kill at each point, a press run twice |
 
-- Steps 2 and 5 need nothing. Steps 3 and 4 need step 1.
+- Steps 2 and 4 need nothing. Step 3 needs step 1.
+- Step 5 needs steps 1, 2 and 4. They bring the lane, the next-note
+  lookup and the file write the press file uses.
 - `0065-list-menu-actions` and `20261130-app-repeats-on-series` write
   many notes. They should land after step 2 and use its patch function.

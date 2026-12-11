@@ -32,8 +32,18 @@ write one note at once. `docs/write-paths.md` maps them.
     only a lane job receives.
 - A lint rule keeps the writer's import inside `lib/vault`.
 - The read gate sees the lane. `vaultIdle` waits until the vault
-  queue and the lane are both empty. A lane job that starts while a
-  read runs defers that read, as `deferRead` does for a mutation.
+  queue and the lane are both empty.
+- The lane has no query client, so it tells listeners when a job
+  starts and when it goes idle. One listener, added where the app
+  makes its query client, bridges them:
+  - a press starting calls `deferRead` on the task read, and does
+    not await it;
+  - the lane idle, with no vault mutation pending, runs
+    `runDeferredReads`.
+- A vault-queue write keeps its own `deferRead` in `onMutate`,
+  before it enters the lane.
+- The lane never awaits a read or the listener. Reads wait for the
+  lane, so no wait can loop.
 - The vault queue, `VAULT_SCOPE` and the failure list stay.
 - The lane leaves a breadcrumb per job with a running number. A
   crash log then shows one sequence for presses and taps.
@@ -43,10 +53,16 @@ write one note at once. `docs/write-paths.md` maps them.
 
 - [ ] A unit test runs a press and a tick on one note, with a slow
       memory adapter. The two writes never overlap.
-- [ ] tsc fails on an `adapter.write` outside a lane job. A test file
-      with `@ts-expect-error` proves it.
+- [ ] A test file with `@ts-expect-error` proves the reader from
+      `useVault()` and `defaultAdapter()` has no `write`. It proves
+      that and nothing more.
+- [ ] A lint test: a file outside `lib/vault` that imports the
+      writer fails eslint.
 - [ ] A unit test starts a press, then a read. The read waits until
       the press leaves the lane.
+- [ ] A unit test starts a read past the gate, then a press. The
+      press cancels the read, and it runs again once the lane is idle. Its
+      rows show the press.
 - [ ] Emulator, app open and in front. Press Done on a repeating
       task's reminder, then tick it in Lists. This proves the
       `_layout.tsx` listener path. One next note results, and the
@@ -54,6 +70,8 @@ write one note at once. `docs/write-paths.md` maps them.
 - [ ] Emulator, app in the background. Press Done, then bring the
       app forward and tick at once. This proves the headless task in
       the running host. One next note, one sequence.
+- [ ] The same background press also reaches the live listener.
+      The breadcrumbs show both callers and one lane job.
 - [ ] Emulator, app killed. Press a button and open the app at once.
       This proves the headless host that a screen takes over. One
       write lands, in one sequence. The first list read waits for the

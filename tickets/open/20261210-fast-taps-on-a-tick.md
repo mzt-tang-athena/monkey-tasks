@@ -20,13 +20,17 @@ second can race with each other and with LiveSync.
 - Record what each tap writes to the note.
 - A tap during the animation should not restart it. The row
   ends in the state of the last tap.
-- Follow ADR `20261210-how-the-app-writes-the-vault`. The skip
+- Step 3 of ADR `20261210-how-the-app-writes-the-vault`. The skip
   lives in the vault queue, where waiting ticks queue. The lane
   never holds more than one tick, so it cannot skip one.
-- When a tick's turn comes, its `run` checks the mutation cache.
-  It looks for a newer tick of the same task that still waits.
-  TanStack keeps it there paused, with its variables. If one
-  waits, this tick writes nothing.
+- When a tick's turn comes, its `run` calls the public
+  `getMutationCache().findAll({ mutationKey: [VAULT_SCOPE, "tick"] })`.
+  It looks for a paused tick of the same task.
+- A scoped mutation waits paused while another runs (query-core
+  `types.ts:1829`). The queue uses `networkMode: "always"`, so
+  paused means only waiting. Every paused tick sits behind this
+  one in the queue, so it came later. Order needs no other check.
+- If one waits, this tick writes nothing.
 - A skipped tick's rows settle as the newer tick's. Its own next
   note row goes.
 - A newer tick that fails rolls its row back to the file. The

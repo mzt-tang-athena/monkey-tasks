@@ -4,7 +4,7 @@ created: 2026-12-10
 priority: normal
 assignee:
 pr:
-depends: [20261210-one-lane-for-vault-writes]
+depends: [20261210-one-lane-for-vault-writes, 20261210-task-patches-check-and-retry, 20261210-alert-stores-survive-a-kill]
 ---
 
 ## Spec
@@ -24,22 +24,30 @@ reading the vault, or the write.
   those numbers. Write both in Outcome before the change.
 - Dismiss the notification at once, and finish the write after.
 - A write that fails still posts its failure, as the ADR says.
-- Follow ADR `20261210-how-the-app-writes-the-vault`. A button,
+- Step 5 of ADR `20261210-how-the-app-writes-the-vault`. A button,
   the Snooze sheet and Retry each make a press. The press goes
   into its own file in the app's folder, named after its key. Then
   the notification clears, and the vault lane runs it.
 - The press file is the press's one record. It replaces
   `lib/alerts/handled.ts` and its claim. Delete `claimPress`,
   `releasePress` and the `retry` option.
-- A press file is waiting or landed. Each change of state writes
-  a temporary file, then moves it into place.
-- Each JavaScript start runs every waiting press and drops a torn
-  temporary file. A landed file stays six hours, then goes.
+- A press file is waiting or landed. It uses step 4's helper: each
+  change of state writes a temporary file, then moves it into
+  place. A whole temporary file with no target is the press; a
+  torn one goes.
+- Each JavaScript start runs every waiting press. A landed file
+  stays six hours, then goes.
 - A press that fails records its failure, then its file goes.
 - A press whose key already has a file adds nothing. The lane
-  holds one job per key.
-- A press names the note, the action and the ring it answered. It
-  writes nothing when the note no longer rings at that time.
+  holds one job per key. In the background, the headless task and
+  the live listener both get one press; this rule makes it act
+  once.
+- A press names the note, the action, the ring it answered, and
+  its press time. It writes nothing when the note no longer rings
+  at that time. It passes the press time to `settleTask`, so a
+  replayed quest press names the same next note.
+- Update `docs/write-paths.md`: the press file replaces
+  `claimPress` there.
 
 ## Acceptance
 
@@ -48,11 +56,13 @@ reading the vault, or the write.
 - [ ] The note still changes, with the app killed or open.
 - [ ] A failed write still posts a notification and a Retry.
 - [ ] A test kills at each point the ADR's kill table names. Each
-      next start ends with the note changed once and no waiting file.
+      next start ends with the note changed once, exactly one next
+      note for a repeat, and no waiting file.
 - [ ] A test runs one press file twice. The note changes once.
 - [ ] A test fails a press, then presses again. The second press
       acts.
 - [ ] A press whose ring a later edit moved writes nothing.
+- [ ] `docs/write-paths.md` names no `claimPress`.
 - [ ] Before and after timings, from the emulator, both cases.
 
 ## Outcome
