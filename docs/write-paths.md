@@ -57,7 +57,16 @@ The listener covers the cached task read only. A press writes task
 notes. The task editor keeps its own text check. A save built on a
 stale draft refuses and says "The note changed on disk".
 
-## The text check
+## The checked patch
+
+`patchTaskNote` in `app/src/stores/tasks/task-actions.ts` is the one
+frontmatter write for a task note. It reads the file, applies an end
+state to that text, and writes with `writeNoteIfUnchanged`. A file
+another app changed between the read and the write means read and apply
+again, up to three tries. The third failure is the write's failure. A
+change the note already holds writes nothing, so a replay is safe. The
+tick, untick, field change, reorder and its undo, and the reminder
+writes all use it.
 
 `writeNoteIfUnchanged` in `app/src/lib/vault/notes.ts` reads the file
 and compares it with the text the caller started from. It writes only
@@ -70,10 +79,10 @@ Each path reads and writes inside the lane.
 
 | Write | Entry | Reads first | Stale guard | Retry |
 | --- | --- | --- | --- | --- |
-| Tick | `useToggleTask` | note, fresh | text check, skip if done | Retry reruns |
-| Untick | `reopen` | note, fresh | none | Retry reruns |
-| Field change | `usePatchTask` | note, fresh | none | Retry reruns |
-| Reorder | `useReorderSection` | each note | none | undo, then Retry |
+| Tick | `useToggleTask` | note, fresh | checked patch, skip if done | three tries |
+| Untick | `reopen` | note, fresh | checked patch | three tries |
+| Field change | `usePatchTask` | note, fresh | checked patch | three tries |
+| Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
 | Editor save | `saveTaskEdit` | editor's text | text check | editor shows it |
 | Rename | `renameNote` | editor's text | check, then create | editor shows it |
 | Capture | `createNote` | nothing | provider adds `(1)` | capture bar |
@@ -81,9 +90,9 @@ Each path reads and writes inside the lane.
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
 | Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
 | Clear done | `useClearCompleted` | each note | still done? | Retry |
-| Button Done | `performAlertPress` | note, folder | text check, skip if done | press record |
-| Didn't do | `performAlertPress` | note, folder | text check, skip if done | press record |
-| Later, Tomorrow | `performAlertPress` | note, folder | text check | press record |
+| Button Done | `performAlertPress` | note, folder | checked patch, skip if done | press record |
+| Didn't do | `performAlertPress` | note, folder | checked patch, skip if done | press record |
+| Later, Tomorrow | `performAlertPress` | note, folder | checked patch | press record |
 | Journal line | `editNote` | whole note | note must equal page | page keeps text |
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
 | Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
@@ -93,11 +102,15 @@ Notes on the table:
 
 - "Note, fresh" means the write reads the file inside the lane, then
   patches only the lines it changes. A change another app made before
-  that read survives.
+  that read survives. The checked patch reads again when one lands
+  between the read and the write.
 - A tick on a repeating task also creates the next note. Untick
   deletes that note when nobody edited it (ADR 0027).
 - The reminder writes are plain functions in `task-actions.ts`, so a
   tick and a button change a note the same way.
+- A fresh tap, a retry after `SuccessorKeptError`, and a tick after an
+  untick all need the same look. Each finds the kept note by its
+  `recurrence previous` link. One row survives for it.
 - The journal merges a block edit into the note's current bullets with
   the `from` lines. A changed note stops the save, and the page reads
   it again (ADR `20261127-journal-tap-to-write`).

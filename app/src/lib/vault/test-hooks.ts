@@ -44,6 +44,20 @@ export function testHooksOn(
   return dev || flag === "1";
 }
 
+/**
+ * How long an emulator build holds a tick between its next note and its
+ * completion, so a kill lands in that window.
+ * `EXPO_PUBLIC_TICK_PAUSE_MS` sets it, and the hooks gate it, so a
+ * release build never holds.
+ */
+export function tickPauseMs(
+  hooks: boolean = testHooksOn(),
+  value: string | undefined = process.env.EXPO_PUBLIC_TICK_PAUSE_MS,
+): number {
+  const ms = Number(value);
+  return hooks && Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
 export type VaultQuery = {
   /** The seed names, in order. Absent means the preview's own set. */
   seeds?: string[];

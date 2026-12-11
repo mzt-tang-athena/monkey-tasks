@@ -6,11 +6,11 @@ import { applyPatch } from "../patch";
 import { cachedRows } from "../query";
 import { patchRow, rollbackRow, rowById, settleRow } from "../rows";
 import {
-  readRow,
   requireRow,
   useVaultMutation,
   type VaultMutationSpec,
 } from "./use-vault-mutation";
+import { patchTaskNote } from "../task-actions";
 
 export type PatchVariables = { id: string; patch: WorkPatch };
 
@@ -34,10 +34,12 @@ const spec: VaultMutationSpec<PatchVariables, Written, RowStep | undefined> = {
     };
   },
   async run({ id, patch }, io) {
-    const before = await readRow(io.adapter, requireRow(io.rows(), id));
-    const after = applyPatch(before, patch);
-    await io.adapter.write(before.uri, after.text);
-    return { before, after };
+    const written = await patchTaskNote(
+      io.adapter,
+      requireRow(io.rows(), id),
+      patch,
+    );
+    return { before: written.before, after: written.after };
   },
   settle: (rows, { id }, r, c) =>
     c == null ? rows : settleRow(rows, id, c.text, r.after),

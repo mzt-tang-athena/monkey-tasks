@@ -45,13 +45,22 @@ const writerPath = {
   message:
     'Only the vault lane holds the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
 };
-// tsc stops a `.write` on a reader, not a cast back to the writer.
-const writerCastRule = {
-  selector:
-    "TSAsExpression > TSTypeReference > Identifier[name='VaultWriter']",
-  message:
-    'Only lib/vault casts a reader to the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
-};
+// tsc stops a `.write` on a reader, not a cast back to the writer. A
+// type alias hides the cast from the one selector, so the alias itself
+// is banned too. `as unknown as` still gets past any lint.
+const writerCastRules = [
+  {
+    selector: 'TSAsExpression TSTypeReference Identifier[name="VaultWriter"]',
+    message:
+      'Only lib/vault casts a reader to the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
+  },
+  {
+    selector:
+      'TSTypeAliasDeclaration > TSTypeReference > Identifier[name="VaultWriter"]',
+    message:
+      'Only lib/vault names the writer type. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
+  },
+];
 // The palette reaches a component through the provider, never as a
 // module constant (ADR 20261111-runtime-theme-provider). A baked sheet
 // cannot repaint.
@@ -211,7 +220,7 @@ module.exports = defineConfig([
         'error',
         marginRule,
         workletDefaultRule,
-        writerCastRule,
+        ...writerCastRules,
       ],
     },
   },
@@ -261,12 +270,16 @@ module.exports = defineConfig([
               target: [
                 './src/!(lib)/**/!(*.test).ts',
                 './src/!(lib)/**/!(*.test).tsx',
+                './src/lib/!(*.test).{ts,tsx}',
                 './src/lib/!(vault)/**/!(*.test).ts',
                 './src/lib/!(vault)/**/!(*.test).tsx',
               ],
-              from: path.join(__dirname, 'src/lib/vault/adapters/*'),
+              from: [
+                path.join(__dirname, 'src/lib/vault/adapters/*'),
+                path.join(__dirname, 'src/lib/vault/writer.*'),
+              ],
               message:
-                'Only lib/vault and its tests import a vault adapter. Use the reader from useVault() (ADR 20261210-how-the-app-writes-the-vault).',
+                'Only lib/vault and its tests import a vault adapter or the writer, static or dynamic. Use the reader from useVault() (ADR 20261210-how-the-app-writes-the-vault).',
             },
           ],
         },
@@ -288,7 +301,7 @@ module.exports = defineConfig([
         workletDefaultRule,
         ...motionSyntaxRules,
         touchListenerRule,
-        writerCastRule,
+        ...writerCastRules,
       ],
     },
   },
@@ -331,7 +344,7 @@ module.exports = defineConfig([
         marginRule,
         workletDefaultRule,
         ...motionSyntaxRules,
-        writerCastRule,
+        ...writerCastRules,
       ],
     },
   },

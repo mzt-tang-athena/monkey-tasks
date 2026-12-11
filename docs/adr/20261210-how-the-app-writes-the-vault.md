@@ -175,7 +175,8 @@ and read, but cannot change the vault. A lane job gets the one handle
 with `write`, `create`, `remove` and `makeFolder`. Code that holds the
 reader cannot call `write`: tsc stops it. A lint rule stops any import
 of the writer outside `lib/vault`. Together they keep every write in
-the lane.
+the lane. The lint has known limits: `as unknown as`,
+`adapter["write"]` and a destructured `write` still get past it.
 
 **Every patch reads, checks and retries.** One function patches a
 note. It reads the file and applies the change to that text. It

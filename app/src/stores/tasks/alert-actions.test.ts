@@ -555,6 +555,20 @@ describe("a failed write", () => {
     ]);
   });
 
+  it("keeps the press's time on the failure", async () => {
+    const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
+    await arm(vault, "Call Mum");
+    vault.hooks.failNext("write", "Call Mum.md");
+    const at = new Date(2026, 10, 25, 9, 59, 0).getTime();
+
+    await performAlertPress(vault, {
+      ...press("Call Mum", { kind: "done" }, "ring-1|done"),
+      at,
+    });
+
+    expect(loadActionFailures()).toMatchObject([{ at }]);
+  });
+
   it("keeps a reschedule's chosen moment for the retry", async () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
     await arm(vault, "Call Mum");
@@ -703,12 +717,14 @@ describe("pressOf", () => {
   const base = { uri: "u", name: "Call Mum", key: "k" };
 
   it("reads the Done button", () => {
-    expect(pressOf({ ...base, button: "done", base: 5 })).toEqual({
+    const at = new Date(1795600800000);
+    expect(pressOf({ ...base, button: "done", base: 5 }, at)).toEqual({
       uri: "u",
       base: 5,
       action: { kind: "done" },
       name: "Call Mum",
       key: "k",
+      at: at.getTime(),
     });
   });
 

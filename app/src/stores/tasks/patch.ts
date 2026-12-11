@@ -3,6 +3,25 @@ import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
 
 /**
+ * Apply a frontmatter patch to a note's text, with the same surgical
+ * edit the write performs. The fields are set, never flipped.
+ */
+export function applyPatchText(text: string, patch: WorkPatch): string {
+  let next = text;
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) {
+      continue;
+    }
+    next = updateProperty(
+      next,
+      key,
+      value as string | string[] | number | null,
+    );
+  }
+  return healDeedKind(next);
+}
+
+/**
  * Apply a frontmatter patch in memory, with the same surgical edit the
  * write performs. The local text moves with the change, so the next tap
  * builds on this one instead of overwriting it, and the row can render
@@ -15,17 +34,12 @@ export function applyPatch(task: TaskItem, patch: WorkPatch): TaskItem {
   if (task.data == null) {
     return task;
   }
-  let text = task.text;
+  const text = applyPatchText(task.text, patch);
   const data: Record<string, unknown> = { ...task.data };
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) {
       continue;
     }
-    text = updateProperty(
-      text,
-      key,
-      value as string | string[] | number | null,
-    );
     if (value === null) {
       delete data[key];
     } else {
@@ -34,7 +48,7 @@ export function applyPatch(task: TaskItem, patch: WorkPatch): TaskItem {
   }
   return {
     ...task,
-    text: healDeedKind(text),
+    text,
     data: data as WorkData,
   };
 }

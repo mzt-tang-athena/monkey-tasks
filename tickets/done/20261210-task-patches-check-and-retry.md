@@ -2,8 +2,8 @@
 title: Every task patch checks the note and retries
 created: 2026-12-10
 priority: high
-assignee:
-pr:
+assignee: omp
+pr: 301
 depends: [20261210-how-the-app-writes-the-vault]
 ---
 
@@ -59,28 +59,50 @@ They bury a LiveSync write that lands between the two.
 
 ## Acceptance
 
-- [ ] A model test runs random patches and a fake outside writer
+- [x] A model test runs random patches and a fake outside writer
       that edits other lines between each read and write. Every
       outside line survives, and every patch lands or fails after
       three tries. It passes 10,000 rounds.
-- [ ] A unit test per write shows the write reads a changed note
+- [x] A unit test per write shows the write reads a changed note
       again and keeps the outside line.
-- [ ] A unit test makes the next note, stops before done, then
+- [x] A unit test makes the next note, stops before done, then
       ticks again. The task ends done with exactly one next note.
-- [ ] The same for Didn't do.
-- [ ] A quest: call `completeTask` with a fixed `at`, stop before
+- [x] The same for Didn't do.
+- [x] A quest: call `completeTask` with a fixed `at`, stop before
       done, then call it a day later with the same `at`. One next
       note, named for that `at`.
-- [ ] A kept next note settles with a tap queued on its pending
+- [x] A kept next note settles with a tap queued on its pending
       row. The tap lands on the surviving row, with no failure.
-- [ ] A look that meets a candidate linked to another task skips
+- [x] A look that meets a candidate linked to another task skips
       it and makes the next counter.
-- [ ] A fresh tap after a restart, with rows read from disk,
+- [x] A fresh tap after a restart, with rows read from disk,
       leaves one next note and one row for it.
-- [ ] A tap again after `SuccessorKeptError` leaves one next note
+- [x] A tap again after `SuccessorKeptError` leaves one next note
       and one row for it.
-- [ ] An untick that keeps an edited next note, then a tick, leaves
+- [x] An untick that keeps an edited next note, then a tick, leaves
       one next note and one row for it.
-- [ ] The web suite passes.
+- [x] The web suite passes.
 
 ## Outcome
+
+Landed in PR 301.
+
+- `patchTaskNote` and `patchTaskText` read, apply an end state, check
+  and retry three times. Tick, untick, field change, reorder and its
+  undo, and the reminder writes use them. A model test runs 10,000
+  rounds with an outside writer, and each write has its own retry test.
+- `settleTask` finds a next note by its `recurrence previous` link. It
+  replaces the `kept` option. Three paths end with one next note and
+  one row. They are a fresh tap after a restart, a retry after
+  `SuccessorKeptError`, and a tick after a kept untick.
+- `CompleteOptions.at` reaches the three day-picking reads. A tap
+  passes its tap time and a press its press time.
+- eslint catches the top-level `src/lib` adapter import, the dynamic
+  writer import, and aliased and qualified writer casts. A test keeps
+  raw writes out of stores, features and routes.
+
+Next: steps 3 to 5 of the ADR, `20261210-fast-taps-on-a-tick`,
+`20261210-alert-stores-survive-a-kill` and
+`20261210-reminder-buttons-feel-instant`. `0065-list-menu-actions` and
+`20261130-app-repeats-on-series` should use `patchTaskNote` when they
+land.

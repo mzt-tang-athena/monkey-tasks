@@ -1,13 +1,14 @@
 import type { TaskStatus } from "@monkey-tasks/schemas";
 import { monthEndRule, nextAfter } from "@/lib/recurrence";
-import type { VaultWriter } from "@/lib/vault/adapter";
+import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
-import { createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
+import { NoteChangedError, createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
+import { tickPauseMs } from "@/lib/vault/test-hooks";
 import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/dates";
-import { isOptional, rulesOf } from "@/lib/work-rules";
+import { isOptional, kindOf, rulesOf } from "@/lib/work-rules";
 import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
-import { applyPatch } from "./patch";
+import { applyPatchText } from "./patch";
 import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
 import { taskFromText } from "./task-notes";
 
@@ -21,8 +22,84 @@ import { taskFromText } from "./task-notes";
 /** A task whose frontmatter read. */
 export type ReadTask = TaskItem & { data: WorkData };
 
+/** A write's fresh read, and the note it left behind. Equal when it wrote nothing. */
+export type PatchedTask = { before: ReadTask; after: TaskItem };
+
+/** How many times a patch reads a note again before it gives up. */
+export const PATCH_TRIES = 3;
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** One task note's text, read as the patch's base row. */
+function taskIn(base: TaskItem, text: string): ReadTask {
+  const fresh = taskFromText(base, text);
+  if (fresh?.data == null) {
+    throw new Error(`${base.fileName} has no readable frontmatter`);
+  }
+  return { ...fresh, data: fresh.data };
+}
+
+/**
+ * Read the note, apply a change to that text, and write only while the
+ * file still holds the text read. Another app can land between the read
+ * and the write, and the check sees it. The change is applied again to
+ * the new text, up to three tries, and the third failure is the
+ * write's failure. A change that leaves the text as it was writes
+ * nothing, so a replay is safe.
+ */
+export async function patchTaskText(
+  adapter: VaultWriter,
+  base: TaskItem,
+  change: (task: ReadTask) => string | null,
+): Promise<PatchedTask> {
+  for (let attempt = 1; attempt <= PATCH_TRIES; attempt += 1) {
+    const before = taskIn(base, await adapter.read(base.uri));
+    const next = change(before);
+    if (next == null || next === before.text) {
+      return { before, after: before };
+    }
+    try {
+      await writeNoteIfUnchanged(adapter, base.uri, before.text, next);
+      return { before, after: taskFromText(before, next) ?? { ...before, text: next } };
+    } catch (error) {
+      if (!(error instanceof NoteChangedError) || attempt === PATCH_TRIES) {
+        throw error;
+      }
+    }
+  }
+  throw new Error("the patch made no attempt");
+}
+
+/**
+ * Patch a task note's frontmatter with an end state. Every field is set,
+ * never flipped, so a retry or a replayed press writes the same note.
+ * This is the one write for a task note's frontmatter. A failed try
+ * costs no parse, because the patch is applied to the text alone.
+ */
+export async function patchTaskNote(
+  adapter: VaultWriter,
+  base: TaskItem,
+  patch: WorkPatch,
+): Promise<PatchedTask> {
+  for (let attempt = 1; attempt <= PATCH_TRIES; attempt += 1) {
+    const text = await adapter.read(base.uri);
+    const next = applyPatchText(text, patch);
+    if (next === text) {
+      const task = taskIn(base, text);
+      return { before: task, after: task };
+    }
+    try {
+      await writeNoteIfUnchanged(adapter, base.uri, text, next);
+      return { before: taskIn(base, text), after: taskIn(base, next) };
+    } catch (error) {
+      if (!(error instanceof NoteChangedError) || attempt === PATCH_TRIES) {
+        throw error;
+      }
+    }
+  }
+  throw new Error("the patch made no attempt");
 }
 
 /**
@@ -98,7 +175,11 @@ function shiftedReminders(
 }
 
 /** Everything the next occurrence of `task` keeps, due on `due`. */
-export function spawnInput(task: TaskItem, due: string): SpawnInput {
+export function spawnInput(
+  task: TaskItem,
+  due: string,
+  now: Date = new Date(),
+): SpawnInput {
   const data = task.data;
   const series =
     data != null && "series" in data
@@ -106,7 +187,7 @@ export function spawnInput(task: TaskItem, due: string): SpawnInput {
       : null;
   // A quest's rule follows the day it was ticked, because the tick
   // moved its due there. A task's follows its stored due.
-  const anchor = isOptional(task) ? tickedDue(task) : (data?.due ?? null);
+  const anchor = isOptional(task) ? tickedDue(task, now) : (data?.due ?? null);
   return {
     title: data?.title ?? task.name,
     previous: task.fileName.replace(/\.md$/, ""),
@@ -177,11 +258,8 @@ export type CompleteOptions = {
   successorId?: string;
   /** File names already in the task's folder. */
   taken: ReadonlySet<string>;
-  /**
-   * The next note a failed first try made and could not take back. This
-   * try keeps it and only completes the task.
-   */
-  kept?: TaskItem;
+  /** The moment the tick counts from. Defaults to now. */
+  at?: Date;
 };
 
 /** A task the operator gave up on: its status is dropped. */
@@ -202,15 +280,18 @@ export function completeTask(
   before: ReadTask,
   options: CompleteOptions,
 ): Promise<Completion> {
+  const at = options.at ?? new Date();
   // A quest tick writes the day it was ticked before the next note is
   // made, so a skipped weekly quest lands on today and spawns next
-  // week's.
-  const moved = isOptional(before) ? { due: tickedDue(before) } : {};
+  // week's. An evergreen is optional too, but it has no due to move.
+  const moved =
+    kindOf(before) === "quests" ? { due: tickedDue(before, at) } : {};
   return settleTask(
     adapter,
     before,
     { completed: nowStamp(), status: statusFor(before, "done"), ...moved },
     options,
+    at,
   );
 }
 
@@ -232,7 +313,76 @@ export function dropTask(
     rulesOf(before)?.ends === "status"
       ? { status: "[[dropped]]" }
       : { kind: "[[deeds]]", status: "[[dropped]]" };
-  return settleTask(adapter, before, patch, options);
+  return settleTask(adapter, before, patch, options, options.at ?? new Date());
+}
+
+/** The counter a next note's file name holds, or null for another name. */
+function counterOf(name: string, stem: string): number | null {
+  if (name === `${stem}.md`) {
+    return 1;
+  }
+  if (!name.startsWith(`${stem} `)) {
+    return null;
+  }
+  const match = /^(\d+)\.md$/.exec(name.slice(stem.length + 1));
+  if (match == null) {
+    return null;
+  }
+  const counter = Number(match[1]);
+  return counter >= 2 ? counter : null;
+}
+
+/**
+ * The next note this tick already made, or null, beside the names a
+ * create has to avoid. A kill can leave that note beside an open task,
+ * so the tick looks before it makes one.
+ */
+async function findNextNote(
+  adapter: VaultReader,
+  task: TaskItem,
+  input: SpawnInput,
+): Promise<{ found: TaskItem | null; names: ReadonlySet<string> }> {
+  const first = spawnFileName(input.title, input.due, new Set());
+  const stem = first.slice(0, -".md".length);
+  const folder = adapter.parentOf(task.uri);
+  const entries = await adapter.list(folder);
+  const names = new Set(entries.map((entry) => entry.name));
+  const candidates = entries
+    .flatMap((entry) => {
+      const counter = entry.isFolder ? null : counterOf(entry.name, stem);
+      return counter == null ? [] : [{ entry, counter }];
+    })
+    .sort((a, b) => a.counter - b.counter)
+    .map(({ entry }) => entry);
+  const link = `[[${task.fileName.replace(/\.md$/, "")}]]`;
+  for (const entry of candidates) {
+    let text: string;
+    try {
+      text = await adapter.read(entry.uri);
+    } catch (error) {
+      // The list that named it can be stale. Only a file the folder no
+      // longer has is a skip; any other read error must reach the tick.
+      if ((await adapter.list(folder)).some((it) => it.name === entry.name)) {
+        throw error;
+      }
+      continue;
+    }
+    const found = taskFromText(
+      { id: entry.uri, uri: entry.uri, fileName: entry.name, name: stem },
+      text,
+    );
+    if (found?.data?.["recurrence previous"] === link) {
+      return { found, names };
+    }
+  }
+  return { found: null, names };
+}
+
+async function holdBeforeCompletion(): Promise<void> {
+  const ms = tickPauseMs();
+  if (ms > 0) {
+    await new Promise<void>((resolve) => setTimeout(resolve, ms));
+  }
 }
 
 async function settleTask(
@@ -240,24 +390,24 @@ async function settleTask(
   before: ReadTask,
   patch: WorkPatch,
   options: CompleteOptions,
+  at: Date,
 ): Promise<Completion> {
-  const after = applyPatch(before, patch);
-  const due = options.spawn ? nextDue(before) : null;
-  const writeCompletion = () =>
-    writeNoteIfUnchanged(adapter, before.uri, before.text, after.text);
+  const due = options.spawn ? nextDue(before, at) : null;
   if (due == null) {
-    await writeCompletion();
-    return { before, after };
+    const written = await patchTaskNote(adapter, before, patch);
+    return { before: written.before, after: written.after };
   }
-  if (options.kept != null) {
-    await writeCompletion();
-    return { before, after, successor: options.kept };
+  const input = spawnInput(before, due, at);
+  const { found, names } = await findNextNote(adapter, before, input);
+  if (found != null) {
+    const written = await patchTaskNote(adapter, before, patch);
+    return { before: written.before, after: written.after, successor: found };
   }
-  const input = spawnInput(before, due);
+  const taken = new Set([...options.taken, ...names]);
   const created = await createNote(
     adapter,
     adapter.parentOf(before.uri),
-    spawnFileName(input.title, due, options.taken),
+    spawnFileName(input.title, due, taken),
     spawnContent(input, nowStamp()),
     input.title,
   );
@@ -273,8 +423,10 @@ async function settleTask(
   if (successor == null) {
     throw new Error("the next occurrence did not read as a task");
   }
+  await holdBeforeCompletion();
   try {
-    await writeCompletion();
+    const written = await patchTaskNote(adapter, before, patch);
+    return { before: written.before, after: written.after, successor };
   } catch (error) {
     try {
       await adapter.remove(created.uri);
@@ -283,35 +435,33 @@ async function settleTask(
     }
     throw error;
   }
-  return { before, after, successor };
 }
 
 export type Rescheduled = { before: ReadTask; after: TaskItem };
 
 /**
  * Move a task to a target moment: `due` and its one reminder both go to
- * `target`, a stored datetime, so the alarm rings then. The write checks
- * the file still holds the text it was read from. A month-end rule keeps
- * its day with the new due (ADR 0042).
+ * `target`, a stored datetime, so the alarm rings then. The patch reads
+ * the note fresh and checks it. A month-end rule keeps its day with the
+ * new due (ADR 0042).
  */
-export async function rescheduleTask(
+export function rescheduleTask(
   adapter: VaultWriter,
   before: ReadTask,
   target: string,
 ): Promise<Rescheduled> {
-  let text = updateProperty(before.text, "due", target);
-  const { recurrence, due } = before.data;
-  if (recurrence != null) {
-    const moved = due?.slice(0, 10) !== target.slice(0, 10);
-    text = updateProperty(
-      text,
-      "recurrence",
-      monthEndRule(recurrence, target, moved),
-    );
-  }
-  text = setBlockList(text, "reminders", [target]);
-  text = healDeedKind(text);
-  await writeNoteIfUnchanged(adapter, before.uri, before.text, text);
-  const after = taskFromText(before, text) ?? { ...before, text };
-  return { before, after };
+  return patchTaskText(adapter, before, (task) => {
+    let text = updateProperty(task.text, "due", target);
+    const { recurrence, due } = task.data;
+    if (recurrence != null) {
+      const moved = due?.slice(0, 10) !== target.slice(0, 10);
+      text = updateProperty(
+        text,
+        "recurrence",
+        monthEndRule(recurrence, target, moved),
+      );
+    }
+    text = setBlockList(text, "reminders", [target]);
+    return healDeedKind(text);
+  });
 }

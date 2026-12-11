@@ -3,11 +3,11 @@ import type { TaskItem } from "@/types/task";
 import { applyPatch } from "../patch";
 import { patchRow, rollbackRow, rowById, settleRow } from "../rows";
 import {
-  readRow,
   requireRow,
   useVaultMutation,
   type VaultMutationSpec,
 } from "./use-vault-mutation";
+import { patchTaskNote } from "../task-actions";
 import type { RowStep } from "./use-patch-task";
 
 export type ReorderVariables = { changes: { id: string; order: number }[] };
@@ -36,21 +36,23 @@ const spec: VaultMutationSpec<ReorderVariables, Moved, Steps> = {
     const moved: (Moved[number] & { order: number | null | undefined })[] = [];
     try {
       for (const { id, order } of changes) {
-        const before = await readRow(io.adapter, requireRow(io.rows(), id));
-        const after = applyPatch(before, { order });
-        await io.adapter.write(before.uri, after.text);
-        moved.push({ id, after, order: before.data.order });
+        const written = await patchTaskNote(
+          io.adapter,
+          requireRow(io.rows(), id),
+          { order },
+        );
+        moved.push({
+          id,
+          after: written.after,
+          order: written.before.data.order,
+        });
       }
     } catch (error) {
       // A drop is one change: put back the numbers already written, as
       // far as that works, so the section never keeps mixed numbers.
       for (const { after, order } of moved.reverse()) {
         try {
-          const now = await readRow(io.adapter, after);
-          await io.adapter.write(
-            after.uri,
-            applyPatch(now, { order: order ?? null }).text,
-          );
+          await patchTaskNote(io.adapter, after, { order: order ?? null });
         } catch {
           // The note keeps the new number. The next read shows it.
         }
