@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { VaultAdapter } from "./adapter";
+import type { VaultReader } from "./adapter";
 import { defaultAdapter } from "./default-adapter";
 import { markOnce } from "@/lib/startup-marks";
 
@@ -9,7 +9,7 @@ import { markOnce } from "@/lib/startup-marks";
  * adapter. A test passes its own.
  */
 export type Vault = {
-  adapter: VaultAdapter;
+  adapter: VaultReader;
   /** The granted root, or null when there is none. */
   root: string | null;
   /** False until the saved root has been read. */
@@ -25,7 +25,7 @@ export function VaultProvider({
   children,
 }: {
   /** Read once, on mount. */
-  adapter?: VaultAdapter;
+  adapter?: VaultReader;
   children: React.ReactNode;
 }) {
   const [vault] = React.useState(() => adapter ?? defaultAdapter());

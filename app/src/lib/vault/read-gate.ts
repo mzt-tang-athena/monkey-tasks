@@ -1,12 +1,16 @@
 import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { recordBreadcrumb } from "@/lib/breadcrumbs";
+import { laneBusy, onLaneEvent } from "./lane";
 
 /**
- * How vault reads and vault writes take turns (ADR 0017, ADR 0037).
+ * How vault reads and vault writes take turns (ADR 0017, ADR 0037,
+ * ADR 20261210-how-the-app-writes-the-vault).
  *
  * A read never lands over a write. A read that starts while a write is
- * pending waits for the queue to drain. A write that starts while a
- * read runs cancels the read and marks it deferred, and the last write
- * to settle runs it again. No other read follows a write.
+ * pending waits for the vault queue and the lane to drain. A write that
+ * starts while a read runs cancels the read and marks it deferred, and
+ * the last write to settle runs it again. No other read follows a
+ * write.
  */
 
 /** The first part of every vault mutation key, and their one scope. */
@@ -19,10 +23,15 @@ function writing(client: QueryClient): boolean {
   return client.isMutating({ mutationKey: [VAULT_SCOPE] }) > 0;
 }
 
+/** A press runs outside the vault queue, so the lane counts too. */
+function busy(client: QueryClient): boolean {
+  return writing(client) || laneBusy();
+}
+
 /**
- * Resolve once no vault write is pending. A read awaits this before it
- * touches the vault. An aborted read stops waiting and rejects, so a
- * cancelled read never reads the vault at all.
+ * Resolve once no vault write is pending and the lane holds no job. A
+ * read awaits this before it touches the vault. An aborted read stops
+ * waiting and rejects, so a cancelled read never reads the vault at all.
  */
 export function vaultIdle(
   client: QueryClient,
@@ -31,24 +40,33 @@ export function vaultIdle(
   if (signal?.aborted) {
     return Promise.reject(signal.reason);
   }
-  if (!writing(client)) {
+  const lane = laneBusy();
+  if (!lane && !writing(client)) {
     return Promise.resolve();
   }
+  recordBreadcrumb(
+    "read",
+    lane ? "waited for the lane" : "waited for the vault queue",
+  );
   return new Promise<void>((resolve, reject) => {
     const stop = () => {
       unsubscribe();
+      stopLane();
       signal?.removeEventListener("abort", abort);
     };
     const abort = () => {
       stop();
       reject(signal?.reason);
     };
-    const unsubscribe = client.getMutationCache().subscribe(() => {
-      if (!writing(client)) {
+    const check = () => {
+      if (!busy(client)) {
         stop();
         resolve();
       }
-    });
+    };
+    const unsubscribe = client.getMutationCache().subscribe(check);
+    // A press is no vault mutation, so the lane says when it drains.
+    const stopLane = onLaneEvent(check);
     signal?.addEventListener("abort", abort);
   });
 }
@@ -82,6 +100,10 @@ export function runDeferredReads(client: QueryClient): void {
     return;
   }
   deferred.delete(client);
+  if (keys.size === 0) {
+    return;
+  }
+  recordBreadcrumb("read", "re-read after a write");
   for (const queryKey of keys.values()) {
     void client.refetchQueries({ queryKey, exact: true });
   }

@@ -11,6 +11,7 @@ import type { BrokenList, ListItem, TaskItem } from "@/types/task";
 import { tasksKey, tasksQueryOptions, type TaskListData } from "./query";
 import { clearCachedRows, readCachedRows, type CachedRows } from "./row-cache";
 import { useReminderSync } from "./reminder-sync";
+import { watchLaneForReads } from "./lane-bridge";
 import { messageOf } from "./mutations/use-vault-mutation";
 import {
   StoreMetaContext,
@@ -73,6 +74,15 @@ function TaskStore({ children }: { children: React.ReactNode }) {
   // A read from disk rebuilds every alarm. A write moves only its own
   // task's alarms.
   useReminderSync();
+
+  // A press outside the vault queue defers the task read while it
+  // writes, and the lane idle runs the read again. Mounted here once,
+  // at the app root, so a headless host with no screen has no listener
+  // and no read to defer (ADR 20261210-how-the-app-writes-the-vault).
+  React.useEffect(
+    () => watchLaneForReads(client, rootUri),
+    [client, rootUri],
+  );
 
   // Last session's rows, read once from app storage. They seed the
   // query under the granted root so the first frame draws rows instead

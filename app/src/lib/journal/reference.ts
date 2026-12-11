@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import { frontmatterSpan } from "@/lib/vault/frontmatter";
 
 /** The folder a `[[name]]` in the journal points at. */
@@ -10,7 +10,7 @@ export const REFERENCES_DIR = "References";
  * still finds its note, as Obsidian's links do.
  */
 export async function readReference(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string,
   name: string,
 ): Promise<string | null> {

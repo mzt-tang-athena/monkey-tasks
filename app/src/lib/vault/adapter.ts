@@ -3,6 +3,11 @@
  * goes through it. Android uses the SAF adapter. The web preview, the
  * component tests and Playwright use the memory adapter. A uri is
  * opaque outside the adapter that made it.
+ *
+ * The port has two halves (ADR 20261210-how-the-app-writes-the-vault).
+ * The app hands out a `VaultReader` and keeps the `VaultWriter` for the
+ * lane, so code that holds a reader cannot call `write`: tsc stops it.
+ * A lint rule stops any import of the writer outside `lib/vault`.
  */
 
 /**
@@ -11,7 +16,8 @@
  */
 export type VaultEntry = { uri: string; name: string; isFolder: boolean };
 
-export interface VaultAdapter {
+/** What every screen reads. It lists and reads, and changes nothing. */
+export interface VaultReader {
   readonly kind: "saf" | "memory";
   /** The root the user granted before, or null. */
   savedRoot(): Promise<string | null>;
@@ -25,8 +31,16 @@ export interface VaultAdapter {
    * with no extension, passes for a folder.
    */
   findFolder(parentUri: string, name: string): Promise<string | null>;
-  makeFolder(parentUri: string, name: string): Promise<string>;
   read(uri: string): Promise<string>;
+  parentOf(uri: string): string;
+}
+
+/**
+ * What only a lane job holds (ADR 20261210-how-the-app-writes-the-vault).
+ * It reads too, so a job reads and writes its note in one turn.
+ */
+export interface VaultWriter extends VaultReader {
+  makeFolder(parentUri: string, name: string): Promise<string>;
   /** Replace the text of a file that exists. */
   write(uri: string, text: string): Promise<void>;
   /** The provider may rename a taken name, for example "x (1).md". */
@@ -37,5 +51,4 @@ export interface VaultAdapter {
   ): Promise<{ uri: string; fileName: string }>;
   /** A file already gone is not an error. */
   remove(uri: string): Promise<void>;
-  parentOf(uri: string): string;
 }

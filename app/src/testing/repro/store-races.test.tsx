@@ -22,7 +22,7 @@ import {
 } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import {
   MEMORY_ROOT,
   createMemoryVault,
@@ -99,7 +99,7 @@ vi.mock("@/stores/tasks/load-vault", async (importOriginal) => {
     // returns. A gated read serves the files as they were when it
     // started, however long its gate holds it. A read with no gate runs
     // on the store's own vault, so a folder it makes stays.
-    loadVault: async (adapter: VaultAdapter, root: string) => {
+    loadVault: async (adapter: VaultWriter, root: string) => {
       const gate = loadGates.shift();
       if (gate == null) {
         return actual.loadVault(adapter, root);
@@ -145,7 +145,7 @@ async function hold(): Promise<void> {
 }
 
 /** The vault as the store sees it, with single calls held or failed. */
-function instrumented(inner: MemoryVault): VaultAdapter {
+function instrumented(inner: MemoryVault): VaultWriter {
   return {
     ...inner,
     savedRoot: async () => (noFolder ? null : inner.savedRoot()),

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
+import { runInLane } from "@/lib/vault/lane";
 import { useVault } from "@/lib/vault/vault-provider";
 import type { TaskItem, WorkData } from "@/types/task";
 import { cachedRows, tasksKey, type TaskListData } from "../query";
@@ -11,7 +12,7 @@ import { taskFromText } from "../task-notes";
 
 /** What a write can reach while it runs. */
 export type VaultIo = {
-  adapter: VaultAdapter;
+  adapter: VaultWriter;
   /** The granted folder, or null when there is none. */
   root: string | null;
   /** The rows in the cache when this is called. */
@@ -126,8 +127,16 @@ export function useVaultMutation<V, R, C = undefined>(
       await cancelled;
       return context;
     },
+    // The file work runs in the one lane, so a press and a tap on one
+    // note never write at once (ADR 20261210-how-the-app-writes-the-vault).
     mutationFn: (v) =>
-      spec.run(v, { adapter, root, rows: () => cachedRows(client, root) }),
+      runInLane(meta.label, adapter, (writer) =>
+        spec.run(v, {
+          adapter: writer,
+          root,
+          rows: () => cachedRows(client, root),
+        }),
+      ),
     onSuccess: (r, v, c) => {
       const { settle } = spec;
       if (settle != null) {
@@ -182,7 +191,7 @@ export function requireRow(rows: readonly TaskItem[], id: string): TaskItem {
  * whose frontmatter no longer parses cannot take the change.
  */
 export async function readRow(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   row: TaskItem,
 ): Promise<TaskItem & { data: WorkData }> {
   const fresh = taskFromText(row, await adapter.read(row.uri));

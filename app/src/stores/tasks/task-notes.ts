@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import { readNoteFiles, type NoteText } from "@/lib/vault/notes";
 import { keepsRow } from "@/lib/work-rules";
 import { hasStatus, healDeedKind, parseWorkNote } from "@/lib/work-note";
@@ -79,7 +79,7 @@ export function rowsFromNotes(
 }
 
 export async function loadTasks(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   dirUri: string | null,
   folder?: TaskItem["folder"],
 ): Promise<TaskItem[]> {

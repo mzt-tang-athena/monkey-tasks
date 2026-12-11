@@ -4,6 +4,7 @@ import { toInboxNote } from "@/lib/inbox-notes/model";
 import type { InboxRead } from "@/lib/inbox-notes/read-inbox";
 import { saveInboxNote } from "@/lib/inbox-notes/read-inbox";
 import { VAULT_SCOPE, deferRead, runDeferredReads } from "@/lib/vault/read-gate";
+import { runInLane } from "@/lib/vault/lane";
 import { useVault } from "@/lib/vault/vault-provider";
 import { inboxKey, withNote } from "../query";
 
@@ -38,7 +39,10 @@ export function useSaveNote(): (input: SaveNoteInput) => Promise<void> {
     onMutate: async () => {
       await deferRead(client, key);
     },
-    mutationFn: (input) => saveInboxNote(adapter, input),
+    mutationFn: (input) =>
+      runInLane("inbox note save", adapter, (vault) =>
+        saveInboxNote(vault, input),
+      ),
     onSuccess: (text, input) => {
       const note = toInboxNote(
         { uri: input.uri, fileName: input.fileName },

@@ -12,14 +12,14 @@ vi.mock("expo-file-system", async () => {
 });
 
 import { sharedFakeSaf as saf } from "@/testing/fake-saf";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { SAMPLE_DAY, sampleSeed } from "@/lib/vault/sample/seed";
 import { showsOn } from "@/lib/work-rules";
 import { captureFolder, loadVault } from "./load-vault";
 
-type Vault = { adapter: VaultAdapter; root: string };
+type Vault = { adapter: VaultWriter; root: string };
 
 const subjects: {
   name: string;

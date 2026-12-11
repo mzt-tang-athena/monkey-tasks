@@ -1,6 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { readDailyNote } from "@/lib/journal/daily-note";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import { vaultIdle } from "@/lib/vault/read-gate";
 
 /**
@@ -36,7 +36,7 @@ export function cachedNote(
 
 /** The read of one day. With no root there is nothing to read. */
 export function journalQueryOptions(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string | null,
   day: string,
   client: QueryClient,

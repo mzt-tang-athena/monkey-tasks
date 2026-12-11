@@ -22,6 +22,10 @@ const world = vi.hoisted(() => ({
   dismissed: [] as string[],
   posted: [] as { id: string; title: string; body: string; uri: string }[],
   cleared: [] as string[],
+  reconcileError: null as Error | null,
+  noticeHold: null as Promise<void> | null,
+  noticeHoldOn: null as string | null,
+  noticeHoldOnce: false,
 }));
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
@@ -74,11 +78,35 @@ vi.mock("@/lib/notifications", () => ({
     world.posted.push(input);
   },
   clearActionFailureNotice: async (id: string) => {
+    if (
+      world.noticeHold != null &&
+      world.noticeHoldOnce &&
+      id === world.noticeHoldOn
+    ) {
+      world.noticeHoldOnce = false;
+      await world.noticeHold;
+    }
     world.cleared.push(id);
   },
 }));
 
+vi.mock("./reminder-sync", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./reminder-sync")>();
+  return {
+    ...actual,
+    reconcileTask: async (
+      ...args: Parameters<typeof actual.reconcileTask>
+    ) => {
+      if (world.reconcileError != null) {
+        throw world.reconcileError;
+      }
+      return actual.reconcileTask(...args);
+    },
+  };
+});
+
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
+import { claimPress } from "@/lib/alerts/handled";
 import { alertRingId } from "@/lib/alerts/rings";
 import {
   loadActionFailures,
@@ -124,6 +152,16 @@ function when(stored: string): number {
   return parseStoredDate(stored)?.date.getTime() ?? Number.NaN;
 }
 
+async function until(check: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 500; turn += 1) {
+    if (check()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error("the note never reached the expected state");
+}
+
 function press(
   name: string,
   action: AlertPress["action"],
@@ -163,6 +201,10 @@ beforeEach(() => {
   world.dismissed.length = 0;
   world.posted.length = 0;
   world.cleared.length = 0;
+  world.reconcileError = null;
+  world.noticeHold = null;
+  world.noticeHoldOn = null;
+  world.noticeHoldOnce = false;
   sharedFakeAppFiles.reset();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -289,6 +331,72 @@ describe("Done", () => {
     ]);
 
     expect(Object.keys(vault.hooks.files())).toHaveLength(2);
+  });
+});
+
+describe("alarm order", () => {
+  it("runs a later press's alarm move after the first, even when the first notice is slow", async () => {
+    const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
+    await arm(vault, "Call Mum");
+    const noon = "2026-11-25T12:30";
+    const later = "2026-11-25T14:30";
+    const hold = Promise.withResolvers<void>();
+    world.noticeHold = hold.promise;
+    world.noticeHoldOn = `${TASKS}/Call Mum.md|reschedule`;
+    world.noticeHoldOnce = true;
+
+    // Snooze, then Snooze later: the first notice holds its alarm turn
+    // out of the chain, so the later turn takes it first without the fix.
+    const first = performAlertPress(
+      vault,
+      press("Call Mum", { kind: "reschedule", target: noon }),
+    );
+    await until(
+      () => frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").due === noon,
+    );
+
+    const second = performAlertPress(
+      vault,
+      press("Call Mum", { kind: "reschedule", target: later }, "later|snooze"),
+    );
+    await until(
+      () => frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").due === later,
+    );
+    // One macrotask lets the later press's alarm turn settle first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    hold.resolve();
+    await Promise.all([first, second]);
+
+    // A stale first turn would put the noon ring back.
+    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
+      when(later),
+    ]);
+  });
+});
+
+describe("a failed alarm move", () => {
+  it("reports it after the note landed, and gives the claim back", async () => {
+    const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
+    await arm(vault, "Call Mum");
+    world.reconcileError = new Error("alarm chain broke");
+
+    await expect(
+      performAlertPress(
+        vault,
+        press("Call Mum", { kind: "done" }, "ring-1|done"),
+      ),
+    ).resolves.toMatchObject({ after: { uri: `${TASKS}/Call Mum.md` } });
+
+    expect(
+      frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").completed,
+    ).toBe("2026-11-25T10:00:00");
+    expect(world.posted).toHaveLength(1);
+    expect(world.posted[0]).toMatchObject({
+      title: "Done did not save",
+      body: "Call Mum: alarm chain broke",
+    });
+    expect(claimPress("ring-1|done")).toBe(true);
   });
 });
 

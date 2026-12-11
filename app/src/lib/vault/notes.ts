@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "./adapter";
+import type { VaultReader, VaultWriter } from "./adapter";
 import { updateProperty } from "./frontmatter";
 import { settleLimited } from "@/utils/settle-limited";
 
@@ -20,7 +20,7 @@ export type NoteText = {
  * nothing.
  */
 export async function readNoteFiles(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   folder: string | null,
 ): Promise<NoteText[]> {
   if (folder == null) {
@@ -75,7 +75,7 @@ export class NoteUnreadableError extends Error {
  * two. A plain write would drop that change without a word.
  */
 export async function writeNoteIfUnchanged(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   uri: string,
   expected: string,
   next: string,
@@ -121,7 +121,7 @@ export function keepTypedName(
  * note it was told failed.
  */
 export async function createNote(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   folderUri: string,
   fileName: string,
   content: string,

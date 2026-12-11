@@ -1,10 +1,23 @@
 /**
  * The last actions the app ran, for the crash report. The ring lives
  * in memory only: a breadcrumb is context for the next crash, not a
- * log of its own. A detail is a task title or a list name, never a
- * note body.
+ * log of its own. A detail is a task title, a list name or a lane job
+ * number, never a note body.
+ *
+ * Each breadcrumb also goes to the app log, so a crash's context is
+ * readable from a release APK. `lane` is one vault write, numbered in
+ * order, `press` is who ran a reminder press, and `read` says a read
+ * waited for a write or ran again after one.
  */
-export type BreadcrumbKind = "tick" | "open" | "tab" | "drag-start" | "drag-drop";
+export type BreadcrumbKind =
+  | "tick"
+  | "open"
+  | "tab"
+  | "drag-start"
+  | "drag-drop"
+  | "lane"
+  | "press"
+  | "read";
 
 export type Breadcrumb = {
   at: string;
@@ -31,7 +44,11 @@ export function recordBreadcrumb(
   detail?: string,
   at: Date = new Date(),
 ): void {
-  ring.push({ at: at.toISOString(), kind, detail: clean(detail) });
+  const text = clean(detail);
+  ring.push({ at: at.toISOString(), kind, detail: text });
+  // The app log carries the same sequence, so a release APK's log
+  // shows the order even when no crash was caught.
+  console.log(`breadcrumb ${kind}${text == null ? "" : ` ${text}`}`);
   if (ring.length > BREADCRUMB_LIMIT) {
     ring.shift();
   }

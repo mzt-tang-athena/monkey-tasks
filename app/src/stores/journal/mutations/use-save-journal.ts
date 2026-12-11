@@ -4,6 +4,7 @@ import { editNote } from "@/lib/journal/daily-note";
 import type { JournalEdit } from "@/lib/journal/format";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { VAULT_SCOPE, runDeferredReads } from "@/lib/vault/read-gate";
+import { runInLane } from "@/lib/vault/lane";
 import { useVault } from "@/lib/vault/vault-provider";
 import { cachedNote, journalKey } from "../query";
 
@@ -54,7 +55,9 @@ export function useSaveJournal(
       if (root == null) {
         throw new Error("connect a vault folder first");
       }
-      return editNote(adapter, root, { day, base, edit });
+      return runInLane("journal edit", adapter, (vault) =>
+        editNote(vault, root, { day, base, edit }),
+      );
     },
     onSuccess: (result) => {
       // While another vault write waits behind this one the cache may

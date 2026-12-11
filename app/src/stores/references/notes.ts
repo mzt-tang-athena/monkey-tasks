@@ -1,6 +1,6 @@
 import { parseFrontmatter } from "@monkey-tasks/schemas";
 import { linkTarget, linkWords } from "@/lib/references/links";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import type { ReferenceNote } from "@/types/reference";
 
 /** The folder under the granted root that holds the reference notes. */
@@ -60,7 +60,7 @@ export function referenceOf(
  * is a convenience, not a gate on the task.
  */
 export async function loadReferences(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string | null,
 ): Promise<ReferenceNote[]> {
   if (root == null) {

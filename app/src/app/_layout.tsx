@@ -28,6 +28,7 @@ import { SNOOZE_BUTTON } from "@/lib/alerts/actions";
 import { requestSnooze } from "@/lib/alerts/snooze-request";
 import { SnoozeHost } from "@/features/snooze/snooze-sheet";
 import { performAlertPress, pressOf } from "@/stores/tasks/alert-actions";
+import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { TASKS_KEY } from "@/stores/tasks/query";
 import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { markOnce } from "@/lib/startup-marks";
@@ -60,6 +61,8 @@ function useAlertResponses(queryClient: QueryClient): void {
       if (alert.button != null) {
         const press = pressOf(alert);
         if (press != null) {
+          // The app is in front, so this listener runs the press.
+          recordBreadcrumb("press", "listener");
           void performAlertPress(defaultAdapter(), press).then(() =>
             queryClient.invalidateQueries({ queryKey: [TASKS_KEY] }),
           );

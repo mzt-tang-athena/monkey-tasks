@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import {
   NoteChangedError,
   createNote,
@@ -24,7 +24,7 @@ export function dailyPath(day: string): string {
 }
 
 async function findNote(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   folder: string,
   fileName: string,
 ): Promise<string | null> {
@@ -36,7 +36,7 @@ async function findNote(
 
 /** The note's whole text, or "" when the note or its folders are missing. */
 export async function readDailyNote(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string,
   day: string,
 ): Promise<string> {
@@ -57,7 +57,7 @@ export async function readDailyNote(
  * did, so a retry whose first try landed writes nothing.
  */
 export async function editNote(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   root: string,
   { day, base, edit }: { day: string; base: string; edit: JournalEdit },
 ): Promise<{ text: string; outcome: "written" | "unchanged" | "stale" }> {

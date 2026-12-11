@@ -3,7 +3,7 @@ import {
   replaceEqualDeep,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import type { BrokenList, ListItem, TaskItem } from "@/types/task";
 import { loadVault } from "./load-vault";
 import { vaultIdle } from "@/lib/vault/read-gate";
@@ -56,7 +56,7 @@ export function cachedRows(
  * is nothing to read.
  */
 export function tasksQueryOptions(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string | null,
   client: QueryClient,
 ) {

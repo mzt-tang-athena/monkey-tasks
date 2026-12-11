@@ -13,7 +13,8 @@ import {
   postActionFailure,
   type AlertResponse,
 } from "@/lib/notifications";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
+import { runInLane } from "@/lib/vault/lane";
 import type { TaskItem } from "@/types/task";
 import {
   acknowledgeRingNow,
@@ -98,7 +99,7 @@ export type Applied = {
  * The folder listing gives the name, and the names taken beside it.
  */
 async function readTask(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   uri: string,
 ): Promise<{ task: ReadTask; taken: Set<string> }> {
   const entries = await adapter.list(adapter.parentOf(uri));
@@ -128,7 +129,7 @@ async function readTask(
  * it is, so a second press makes no second next occurrence.
  */
 export async function applyAlertAction(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   uri: string,
   action: AlertAction,
 ): Promise<Applied | null> {
@@ -202,34 +203,59 @@ async function reportFailure(
 }
 
 /**
- * Run one press: write the note, then move the alarms, as one turn so
- * two presses never overlap. Never throws: a failure is kept and shown.
+ * Run one press. The note write enters the lane at once, in press
+ * order, and leaves it before the alarms move: a write never waits for
+ * the alarm chain. The alarm turn is queued in the callback the lane
+ * resolves into, before any native call that could yield, so the
+ * presses keep their order. Two presses never move the alarms at once.
+ * Never throws: a failure is kept and shown.
  */
 export function performAlertPress(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   press: AlertPress,
   options: { retry?: boolean } = {},
 ): Promise<Applied | null> {
-  return inTurn(async () => {
-    const claimed = !options.retry && claimPress(press.key);
-    if (!options.retry && !claimed) {
-      return null;
-    }
-    const id = failureId(press.uri, press.action);
-    try {
-      const applied = await applyAlertAction(adapter, press.uri, press.action);
-      clearActionFailure(id);
-      await clearActionFailureNotice(id).catch(() => undefined);
-      await moveAlarms(applied, press);
-      return applied;
-    } catch (error) {
+  const claimed = !options.retry && claimPress(press.key);
+  if (!options.retry && !claimed) {
+    return Promise.resolve(null);
+  }
+  const id = failureId(press.uri, press.action);
+  // Entering the lane here, before the first await, is what queues two
+  // presses behind one read: the lane holds both, and the read it
+  // deferred runs once the queue drains (ADR
+  // 20261210-how-the-app-writes-the-vault).
+  const write = runInLane(
+    `press ${press.action.kind}`,
+    adapter,
+    (vault) => applyAlertAction(vault, press.uri, press.action),
+    { defersTaskRead: true },
+  );
+  return write.then(
+    (applied) =>
+      inTurn(async () => {
+        try {
+          clearActionFailure(id);
+          await clearActionFailureNotice(id).catch(() => undefined);
+          await moveAlarms(applied, press);
+        } catch (error) {
+          // The note landed, so a retry only moves the alarms again.
+          // The claim goes back for that retry, and the failure is
+          // reported, never thrown.
+          if (claimed) {
+            releasePress(press.key);
+          }
+          await reportFailure(press, error).catch(() => undefined);
+        }
+        return applied;
+      }),
+    async (error: unknown) => {
       // The press did not land, so its claim goes: a second press on
       // the same reminder must act, not fall through as a repeat.
       if (claimed) {
         releasePress(press.key);
       }
-      await reportFailure(press, error);
+      await inTurn(() => reportFailure(press, error)).catch(() => undefined);
       return null;
-    }
-  });
+    },
+  );
 }

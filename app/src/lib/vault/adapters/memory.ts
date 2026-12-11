@@ -1,4 +1,4 @@
-import type { VaultAdapter, VaultEntry } from "../adapter";
+import type { VaultEntry, VaultWriter } from "../adapter";
 
 /**
  * A vault held in memory: the web preview, the component tests and
@@ -46,7 +46,7 @@ export type VaultTestHooks = {
   failNext(op: VaultOp, name: string): void;
 };
 
-export type MemoryVault = VaultAdapter & { readonly hooks: VaultTestHooks };
+export type MemoryVault = VaultWriter & { readonly hooks: VaultTestHooks };
 
 type Node = { kind: "file"; text: string } | { kind: "folder" };
 

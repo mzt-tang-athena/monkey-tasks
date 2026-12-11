@@ -35,7 +35,22 @@ const workletDefaultRule = {
 const fileSystemPath = {
   name: 'expo-file-system/legacy',
   message:
-    'Only src/lib/vault/adapters/saf.ts imports it. Use the VaultAdapter from useVault() (ADR 0037).',
+    'Only src/lib/vault/adapters/saf.ts imports it. Use the reader from useVault() (ADR 0037, ADR 20261210-how-the-app-writes-the-vault).',
+};
+// Only the vault lane may hold the writer (ADR
+// 20261210-how-the-app-writes-the-vault). A reader cannot call `write`,
+// and this keeps a file from importing the writer to get around it.
+const writerPath = {
+  group: ['@/lib/vault/writer', '**/vault/writer'],
+  message:
+    'Only the vault lane holds the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
+};
+// tsc stops a `.write` on a reader, not a cast back to the writer.
+const writerCastRule = {
+  selector:
+    "TSAsExpression > TSTypeReference > Identifier[name='VaultWriter']",
+  message:
+    'Only lib/vault casts a reader to the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
 };
 // The palette reaches a component through the provider, never as a
 // module constant (ADR 20261111-runtime-theme-provider). A baked sheet
@@ -127,10 +142,20 @@ const featurePattern = {
 };
 
 /** The `no-restricted-imports` options for one folder. */
-function importBans({ fileSystem = true, internal = true, worklets = true, feature = null }) {
+function importBans({
+  fileSystem = true,
+  internal = true,
+  worklets = true,
+  feature = null,
+  writer = true,
+}) {
   const paths = [colorsPath, ...oldMotionPaths];
   if (fileSystem) {
     paths.push(fileSystemPath);
+  }
+  const patterns = [];
+  if (writer) {
+    patterns.push(writerPath);
   }
   // A feature bans every gesture handler export but Pressable, which
   // covers the builder and the hooks, so each banned import reports once.
@@ -142,7 +167,6 @@ function importBans({ fileSystem = true, internal = true, worklets = true, featu
       paths.push(...workletPaths);
     }
   }
-  const patterns = [];
   if (internal) {
     patterns.push(internalPattern);
   }
@@ -183,7 +207,12 @@ module.exports = defineConfig([
       // Spacing ownership (docs/adr/0012): a child never declares
       // spacing outside itself, so no style sets a margin on any side.
       // The container owns the gaps: a `gap`, or symmetric padding.
-      'no-restricted-syntax': ['error', marginRule, workletDefaultRule],
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        writerCastRule,
+      ],
     },
   },
   {
@@ -225,6 +254,20 @@ module.exports = defineConfig([
               from: ['./src/components', './src/hooks', './src/stores'],
               message: 'lib, utils, types and theme sit at the bottom (ADR 0039).',
             },
+            {
+              // The adapter is typed as the writer, so a file that
+              // imports it can write without the lane. Tests build the
+              // memory vault, so they keep the import.
+              target: [
+                './src/!(lib)/**/!(*.test).ts',
+                './src/!(lib)/**/!(*.test).tsx',
+                './src/lib/!(vault)/**/!(*.test).ts',
+                './src/lib/!(vault)/**/!(*.test).tsx',
+              ],
+              from: path.join(__dirname, 'src/lib/vault/adapters/*'),
+              message:
+                'Only lib/vault and its tests import a vault adapter. Use the reader from useVault() (ADR 20261210-how-the-app-writes-the-vault).',
+            },
           ],
         },
       ],
@@ -239,13 +282,33 @@ module.exports = defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': importBans({}),
-      'no-restricted-syntax': ['error', marginRule, workletDefaultRule, ...motionSyntaxRules, touchListenerRule],
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        touchListenerRule,
+        writerCastRule,
+      ],
+    },
+  },
+  {
+    files: ['src/lib/vault/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': importBans({ writer: false }),
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        touchListenerRule,
+      ],
     },
   },
   {
     files: ['src/lib/vault/adapters/saf.ts'],
     rules: {
-      'no-restricted-imports': importBans({ fileSystem: false }),
+      'no-restricted-imports': importBans({ fileSystem: false, writer: false }),
     },
   },
   {
@@ -263,7 +326,13 @@ module.exports = defineConfig([
   {
     files: ['src/components/motion/scroll-view.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', marginRule, workletDefaultRule, ...motionSyntaxRules],
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        writerCastRule,
+      ],
     },
   },
   {

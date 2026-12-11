@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { InboxRead } from "@/lib/inbox-notes/read-inbox";
 import { loadInbox } from "@/lib/inbox-notes/read-inbox";
 import { sortInboxNotes, type InboxNote } from "@/lib/inbox-notes/model";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import { vaultIdle } from "@/lib/vault/read-gate";
 
 /**
@@ -30,7 +30,7 @@ export function cachedInbox(
 
 /** The read of one granted root. With no root there is nothing to read. */
 export function inboxQueryOptions(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string | null,
   client: QueryClient,
 ) {

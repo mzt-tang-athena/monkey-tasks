@@ -2,8 +2,8 @@
 title: One lane for every vault write
 created: 2026-12-10
 priority: high
-assignee:
-pr:
+assignee: omp
+pr: 299
 depends: [20261210-how-the-app-writes-the-vault]
 ---
 
@@ -93,3 +93,26 @@ write one note at once. `docs/write-paths.md` maps them.
 - [ ] The web suite and the emulator tick journey pass.
 
 ## Outcome
+
+Step 1 of the ADR landed in #299.
+
+- `lib/vault/lane.ts` runs every note write one job at a time. It runs
+  outside React. Each job leaves a numbered breadcrumb, and the lane
+  tells listeners when a job starts and when it drains.
+- `VaultReader` and `VaultWriter` split the port. `useVault()` and
+  `defaultAdapter()` hand out a reader. Only a lane job gets the
+  writer. An eslint rule keeps the writer's import inside `lib/vault`.
+- The four vault-queue write files and `performAlertPress` run their
+  file work in `runInLane`. A press enters the lane before the alarm
+  turn, so a write never waits for the alarm chain.
+- `vaultIdle` waits for the lane. One listener in the tasks store
+  defers the cached task read for a press. It runs the read when the
+  lane drains with no vault mutation pending.
+- Proof: unit tests (overlap, reader type, lint rule, read gate, two
+  queued presses, stale editor save). Emulator journey
+  `journeys/android-one-lane.sh` on a release APK: press and tick on
+  one task with the app in front, background and killed. Each path
+  leaves one next note and one lane sequence; the killed path opens on
+  a done row.
+- Next: step 2, `20261210-task-patches-check-and-retry`, builds the
+  checked patch helper on this lane.
