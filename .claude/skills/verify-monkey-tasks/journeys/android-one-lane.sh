@@ -220,7 +220,12 @@ wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
 start_app
 wait_app_focus
+# The launcher's exit animation runs after the focus comes back.
+sleep 0.6
 tap_at "$tick"
+sleep 1
+"$drive" dump back-after-tap >/dev/null || true
+"$drive" shot back-after-tap >/dev/null || true
 check_next_note "$back_name" back
 [[ $(completed_count) -eq $((score + 1)) ]] ||
   fail "the background tap marked another note done"
