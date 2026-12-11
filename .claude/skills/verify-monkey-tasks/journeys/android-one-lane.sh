@@ -15,8 +15,7 @@
 #           once. Bring the app forward and tick the row at once.
 #   killed  the app is killed. Press Done and wait for the headless host
 #           to enter the lane, then open the app. The screen takes the
-#           host over, the first read waits for the lane, and it shows
-#           the changed note.
+#           host over and its first read shows the changed note.
 #
 # Needs an instance from android-launch.sh. The vault keeps its probe
 # notes, so a second run starts from a clean tray.
@@ -308,6 +307,10 @@ check_next_note "$back_name" back
   fail "the background tap marked another note done"
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the background log"
+# The press starts in the live host, and the task read it meets waits
+# for the lane instead of reading mid-write.
+grep -q 'breadcrumb read waited for the lane' "$log" ||
+  fail "the background read never waited for the lane"
 [[ $(grep -c 'breadcrumb lane .* press done' "$log") -eq 1 ]] ||
   fail "the background press ran more than one lane job"
 jobs=$(lane_lines "$log" | wc -l | tr -d ' ')
@@ -316,8 +319,10 @@ expect_sequence "$log" "$jobs" back
 "$drive" shot back-after >/dev/null
 
 # Phase 3: the app killed. The headless host runs the press first, and
-# the screen that opens takes it over. One write lands, the first read
-# waits for the lane, and it shows the changed note.
+# the screen that opens takes it over. One write lands, and the first
+# read shows the changed note. The app takes about two seconds to open,
+# so that read lands after this press; the background phase is the one
+# where a read meets the lane.
 killed_name="Probe Lane Killed $tag"
 begin_phase "$killed_name"
 kill_app
@@ -344,9 +349,6 @@ start_app
 check_next_note "$killed_name" killed
 log=$(grab_log killed)
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the killed log"
-# The first read met the lane, so it either waited or ran again after.
-grep -qE 'breadcrumb read (waited for the lane|re-read after a write)' "$log" ||
-  fail "the killed app's first read never met the lane"
 # Opening the app can hand the same stored press to the listener. The
 # claim file stops it, so the lane still holds one job for the press.
 expect_sequence "$log" 1 killed
