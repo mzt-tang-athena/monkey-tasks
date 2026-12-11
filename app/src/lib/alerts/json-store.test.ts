@@ -81,3 +81,64 @@ describe("a torn store", () => {
     expect(readJson("monkey-tasks-test-other.json", "monkey-tasks.other")).toEqual({ n: 2 });
   });
 });
+
+describe("a kill in a write", () => {
+  type Step = {
+    where: string;
+    kill: () => void;
+    /** What the read must find after the kill. */
+    state: unknown;
+  };
+
+  const steps: Step[] = [
+    {
+      where: "before the temporary file takes a byte",
+      kill: () => sharedFakeAppFiles.failWrites(),
+      state: { n: 1 },
+    },
+    {
+      where: "half way through the temporary file",
+      kill: () => sharedFakeAppFiles.tearNextWrite(),
+      state: { n: 1 },
+    },
+    {
+      where: "after the temporary file, before the move",
+      kill: () => sharedFakeAppFiles.killBeforeMove(),
+      state: { n: 1 },
+    },
+    {
+      where: "inside the move, after the target goes",
+      kill: () => sharedFakeAppFiles.killDuringMove(),
+      state: { n: 2 },
+    },
+  ];
+
+  for (const step of steps) {
+    it(`keeps a whole state when the app dies ${step.where}`, () => {
+      writeJson(FILE, WEB_KEY, { n: 1 });
+
+      step.kill();
+      expect(writeJson(FILE, WEB_KEY, { n: 2 })).toBe(false);
+
+      expect(readJson(FILE, WEB_KEY)).toEqual(step.state);
+    });
+  }
+
+  it("keeps the new state when the app dies after the move", () => {
+    writeJson(FILE, WEB_KEY, { n: 1 });
+    expect(writeJson(FILE, WEB_KEY, { n: 2 })).toBe(true);
+
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 2 });
+    expect(sharedFakeAppFiles.files.has(TEMP)).toBe(false);
+  });
+
+  it("writes again after a kill in the move", () => {
+    writeJson(FILE, WEB_KEY, { n: 1 });
+    sharedFakeAppFiles.killDuringMove();
+    expect(writeJson(FILE, WEB_KEY, { n: 2 })).toBe(false);
+
+    expect(writeJson(FILE, WEB_KEY, { n: 3 })).toBe(true);
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 3 });
+    expect(sharedFakeAppFiles.files.size).toBe(1);
+  });
+});
