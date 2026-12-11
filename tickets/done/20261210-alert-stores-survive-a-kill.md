@@ -41,12 +41,14 @@ press claims.
 
 `lib/alerts/json-store.ts` writes a temporary file, then moves it onto
 the target. When the target is missing, the read takes a whole
-temporary file. The acked alerts, the action failures and the press
-claims all use it. Step 5's press file takes the same write.
+temporary file and moves it onto the target. The acked alerts, the
+action failures and the press claims all use it. Step 5's press file
+takes the same write.
 
 - `json-store.test.ts` covers a second write and a torn write. It
   covers a torn temp, a torn target and two keys. Every step of a
-  write has a kill test.
+  write has a kill test, and a kill in the move followed by a torn
+  write.
 - Each store keeps its records through a torn write, in its own test.
 - Emulator: a tick wrote the acked store as temp then move. The
   inotify trace shows it. The app found a whole temp with no target.

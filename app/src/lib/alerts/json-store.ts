@@ -9,8 +9,9 @@ import { File, Paths } from "expo-file-system";
  * A kill can land anywhere in a write, so the value lands in a
  * temporary file first and is moved onto the target after. The move
  * deletes the target before it renames, so a read that finds no target
- * falls back to a whole temporary file. A file that does not parse is
- * dropped, never returned.
+ * takes a whole temporary file and moves it onto the target, before a
+ * later write can empty it. A file that does not parse is dropped,
+ * never returned.
  */
 const TEMP = ".tmp";
 
@@ -27,6 +28,22 @@ function parseFile(fileName: string): { value: unknown } | undefined {
   }
 }
 
+function readTemp(fileName: string): unknown {
+  const recovered = parseFile(fileName + TEMP);
+  if (!recovered) {
+    return undefined;
+  }
+  const target = documentFile(fileName);
+  if (!target.exists) {
+    try {
+      documentFile(fileName + TEMP).moveSync(target);
+    } catch {
+      return recovered.value;
+    }
+  }
+  return recovered.value;
+}
+
 export function readJson(fileName: string, webKey: string): unknown {
   if (Platform.OS === "web") {
     try {
@@ -40,7 +57,7 @@ export function readJson(fileName: string, webKey: string): unknown {
   if (target) {
     return target.value;
   }
-  return parseFile(fileName + TEMP)?.value;
+  return readTemp(fileName);
 }
 
 /** False when the value could not be kept. */
