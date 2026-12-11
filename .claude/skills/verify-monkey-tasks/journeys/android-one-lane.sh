@@ -160,7 +160,12 @@ begin_phase() {
   adb shell "rm -f $tasks/Probe*"
   seed "$name" >/dev/null
   "$drive" restart >/dev/null
-  "$drive" scroll-to "task-row:$name" >/dev/null || fail "the app shows no row for $name"
+  "$drive" tap Today >/dev/null
+  if ! "$drive" wait "task-row:$name" 30 >/dev/null; then
+    "$drive" dump "no-row-$name" >/dev/null 2>&1 || true
+    fail "the app shows no row for $name"
+  fi
+  "$drive" scroll-to "task-row:$name" >/dev/null || fail "no row for $name"
   sleep 6
   "$drive" shot "$name-before" >/dev/null
 }
