@@ -37,7 +37,7 @@ function readTemp(fileName: string): unknown {
         tempFile.delete();
       }
     } catch {
-      // A file that will not delete still reads as nothing.
+      return undefined;
     }
     return undefined;
   }
@@ -89,11 +89,6 @@ export function writeJson(
   }
 }
 
-/**
- * Every value a store wrote under a file-name prefix. A temporary
- * file counts, with or without its target, so a kill before the move
- * still shows the value. One key comes back once.
- */
 export function listJson(prefix: string): string[] {
   const names = new Set<string>();
   if (Platform.OS === "web") {
@@ -114,15 +109,13 @@ export function listJson(prefix: string): string[] {
   return [...names];
 }
 
-/** Remove a key's value, target and temporary file alike. */
 export function deleteJson(fileName: string, webKey: string): void {
   if (Platform.OS === "web") {
     try {
       globalThis.localStorage?.removeItem(webKey);
     } catch {
-      // Nothing kept is the same as nothing removed.
+      return;
     }
-    return;
   }
   for (const name of [fileName, fileName + TEMP]) {
     try {
@@ -131,7 +124,7 @@ export function deleteJson(fileName: string, webKey: string): void {
         file.delete();
       }
     } catch {
-      // A file that will not delete still reads as nothing.
+      continue;
     }
   }
 }

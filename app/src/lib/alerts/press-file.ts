@@ -1,7 +1,6 @@
 import type { AlertAction } from "./actions";
 import { deleteJson, listJson, readJson, writeJson } from "./json-store";
 
-/** One press on a reminder, as the app keeps it. */
 export type Press = {
   uri: string;
   /** The alarm minute the pressed ring belongs to. */
@@ -15,32 +14,20 @@ export type Press = {
   at: number;
 };
 
-/**
- * One press's file. The press is waiting until its write and its
- * alarms land; then it is landed, and the file stays a while so a
- * replay of the same press adds nothing.
- */
 type KeptPress = {
   press: Press;
   state: "waiting" | "landed";
   landedAt?: number;
 };
 
-/** How long a landed press keeps its file. */
 export const PRESS_KEEP_MS = 6 * 60 * 60_000;
 
 const PREFIX = "monkey-tasks-press-";
 
-/** A file name for one key: the same key always names the same file. */
 export function pressFileName(key: string): string {
   return `${PREFIX}${fingerprint(key)}.json`;
 }
 
-/**
- * Two FNV-1a passes over the key, so a name stays short and a
- * document provider takes it. A key carries a whole uri, too long
- * and too full of punctuation for a file name.
- */
 function fingerprint(key: string): string {
   let first = 0x811c9dc5;
   let second = 0x01000193;
@@ -113,12 +100,7 @@ function parseKept(value: unknown): KeptPress | null {
   return null;
 }
 
-/**
- * Keep a press until it lands. False means the key already has a file,
- * so this delivery adds nothing. True means the press should run, even
- * when the file could not be written: a full disk must not eat the tap,
- * and a write states its end state, so a repeat still acts once.
- */
+/** False when the key already has a file. A full disk still runs it. */
 export function keepPress(press: Press, now: number = Date.now()): boolean {
   const name = pressFileName(press.key);
   const raw = readJson(name, name);
@@ -133,16 +115,11 @@ export function keepPress(press: Press, now: number = Date.now()): boolean {
     }
     deleteJson(name, name);
   }
-  // A full disk must not eat the tap: the press runs without a file,
-  // and a write states its end state, so a repeat still acts once.
   writeJson(name, name, { press, state: "waiting" } satisfies KeptPress);
   return true;
 }
 
-/**
- * Every press still waiting, and a cleanup of the rest: a landed press
- * past its keep goes, and a file that does not read as a press goes.
- */
+/** Every press still waiting. Also drops what no longer reads as one. */
 export function listWaiting(now: number = Date.now()): Press[] {
   const waiting: Press[] = [];
   for (const name of listJson(PREFIX)) {
@@ -163,7 +140,6 @@ export function listWaiting(now: number = Date.now()): Press[] {
   return waiting;
 }
 
-/** Record that a press's write and alarms have landed. */
 export function markPressLanded(press: Press, now: number = Date.now()): void {
   writeJson(pressFileName(press.key), pressFileName(press.key), {
     press,
@@ -172,7 +148,6 @@ export function markPressLanded(press: Press, now: number = Date.now()): void {
   } satisfies KeptPress);
 }
 
-/** Drop a press that failed, so the same button acts again. */
 export function forgetPress(key: string): void {
   const name = pressFileName(key);
   deleteJson(name, name);
