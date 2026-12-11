@@ -62,3 +62,22 @@ ADR 0036 moves the tick to the UI thread, and ticket 0060 builds it.
   it, because a hold lasts a third of a second.
 - Sections carry stable keys (ticket 0055), so the end of a hold no
   longer remounts the rows below.
+
+## Amendment, 2026-12-11: a fast run of taps plays one tick
+
+Fast taps on one row replayed the wash and kept the hold alive
+(ticket `20261210-fast-taps-on-a-tick`).
+
+A tick's clock now runs one way. A tap that lands while it plays
+re-arms it from where it stands. The wash keeps falling and the circle
+does not pop again. Only the end of the run moves later. The completion
+still ends the hold, now 320 ms after the last tap. An untick hides the
+wash without rewinding the clock, so the next tick does not replay it.
+
+Two things follow:
+
+- The tick plays once per run of taps.
+- The row stays under the finger until the run ends.
+
+A run that ends and then meets a new tick starts a fresh one. A change
+after the play ended gets its own play.
