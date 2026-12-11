@@ -8,6 +8,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.1 - unreleased
 
+### Journal
+
+- The Journal opens at its end, no slide as Done today loads.
+
 ### Reminders
 
 - A reminder rings at its minute, with the phone asleep.

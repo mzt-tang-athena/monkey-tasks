@@ -14,6 +14,7 @@ import { AddButton } from "@/components/bottom-bar/add-button";
 import { Pressable } from "@/components/ui/pressable";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { useBarSpace } from "@/components/bottom-bar/bar-space";
+import { useLessMotion } from "@/components/motion/less-motion";
 import { MotionScrollView, type MotionScrollRef } from "@/components/motion/scroll-view";
 import { ErrorState, LoadingState } from "@/components/ui/list-states";
 import { Toast } from "@/components/ui/toast";
@@ -38,6 +39,7 @@ import { JournalHeading } from "./components/journal-heading";
 import { JournalPaper } from "./components/journal-paper";
 import { ReferenceSheet } from "./components/reference-sheet";
 import { useJournalWriting } from "./hooks/use-journal-writing";
+import { growthScroll } from "./lib/follow";
 import { STICK_SLOP } from "./lib/page-grid";
 
 /** The heading's height, so the page knows where its rules start. */
@@ -111,14 +113,11 @@ export default function JournalScreen() {
     }
   }, [refresh]);
 
-  // The page follows its end only while the reader is there. The first
-  // content size jumps without motion; a written line scrolls with it.
-  // A reader who scrolled up is never yanked by a read that landed
-  // behind them.
   const scroller = React.useRef<MotionScrollRef>(null);
   const stick = React.useRef(true);
-  const first = React.useRef(true);
   const size = React.useRef({ height: 0, view: 0 });
+  const reduced = useLessMotion();
+  const line = writing.editor != null;
 
   const scrollToEnd = React.useCallback((animated: boolean) => {
     scroller.current?.scrollToEnd({ animated });
@@ -127,16 +126,16 @@ export default function JournalScreen() {
   const onContentSizeChange = React.useCallback(
     (_width: number, height: number) => {
       size.current.height = height;
-      if (first.current) {
-        first.current = false;
-        scrollToEnd(false);
-        return;
-      }
-      if (stick.current) {
-        scrollToEnd(true);
+      const growth = growthScroll({
+        atEnd: stick.current,
+        lineOpen: line,
+        reducedMotion: reduced,
+      });
+      if (growth !== "none") {
+        scrollToEnd(growth === "slide");
       }
     },
-    [scrollToEnd],
+    [scrollToEnd, line, reduced],
   );
 
   const onScroll = React.useCallback(
@@ -157,8 +156,8 @@ export default function JournalScreen() {
       return;
     }
     const y = Math.max(0, HEADING + editorY - journal.line * 2);
-    scroller.current?.scrollTo({ y, animated: true });
-  }, [keyboard, editorY]);
+    scroller.current?.scrollTo({ y, animated: !reduced });
+  }, [keyboard, editorY, reduced]);
 
   // The keyboard going down ends the session and saves the rest. A
   // field that grows can read the keyboard as gone for a frame, so a
