@@ -63,10 +63,10 @@ Before: ten taps during one write made 10 writes, and the wash rose
 again on every second tap. After: 2 writes, the wash only falls.
 
 - Unit: `use-toggle-task.test.tsx`, `task-row.test.tsx`.
-- Emulator, 11 taps 260 ms apart: 11 tick breadcrumbs name the row
-  and none names another. 1 note write, row and note both done. Ten
-  taps: 10 name it, 2 writes. The row and the note stay open, since
-  each tap toggles and the last one unticked.
+- Emulator, 11 taps 260 ms apart: 11 ticks on the row.
+- No tick on another row. 1 write, row and note done.
+- Ten taps: 10 ticks, 2 writes. Row and note stay open.
+- Each tap toggles, so the last one sets the end state.
 - The row is the only row of a planner day before today. Lists passes
   the tap on when its held row leaves (ticket
   `20261211-a-leaving-row-passes-taps-on`).

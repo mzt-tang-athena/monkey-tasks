@@ -43,8 +43,7 @@ keeps the user's target under the thumb. Pick one before the fix.
 - [ ] ADR 0034's amendment says which rule the app takes.
 - [ ] A test puts a tap on a leaving row's place and names the row
       it ticks.
-- [ ] A burst with one pause longer than the hold ticks no other
-      row.
+- [ ] A burst ticks no other row, under the rule the app takes.
 
 ## Outcome
 (filled in before moving to done/)

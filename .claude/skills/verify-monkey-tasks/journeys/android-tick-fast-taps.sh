@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Ten fast taps on one tick, the way a thumb does it: a touch down and
-# up written to the touchscreen node, 60 ms apart. `input tap` costs
-# 0.3 s on this host, longer than the tick's own 320 ms.
+# Ten fast taps on one tick, the way a thumb does it: a touch down,
+# 60 ms of finger, then up, written to the touchscreen node. Taps land
+# about 260 ms apart. `input tap` costs 0.3 s, longer than the tick.
 #
 #   journeys/android-tick-fast-taps.sh [taps]
 #
@@ -170,7 +170,7 @@ echo "evidence: $run"
 [[ "$others" -eq 0 ]] || fail "a tap landed on another row"
 [[ "$ticks" -gt 0 ]] || fail "no tap landed on '$row'"
 [[ "$ticks" -ge $((taps / 2)) ]] || fail "only $ticks of $taps taps landed"
-[[ "$writes" -lt "$taps" ]] || fail "$writes writes for $taps taps: the burst did not settle"
+[[ "$writes" -le 2 ]] || fail "$writes writes for $taps taps: the burst did not settle"
 
 # An odd run ends done; put the note back so the journey can run again.
 if [[ "$after" == *"completed:"* ]]; then
