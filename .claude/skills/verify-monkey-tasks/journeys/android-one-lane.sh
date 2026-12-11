@@ -13,9 +13,10 @@
 #   back    the app sits behind the launcher. Press Done. The headless
 #           task and the live listener each get the press, and it acts
 #           once. Bring the app forward and tick the row at once.
-#   killed  the app is killed. Press Done, then open the app at once. The
-#           headless host starts, a screen takes it over, and the first
-#           list read already shows the changed note.
+#   killed  the app is killed. Press Done and wait for the headless host
+#           to enter the lane, then open the app. The screen takes the
+#           host over, the first read waits for the lane, and it shows
+#           the changed note.
 #
 # Needs an instance from android-launch.sh. The vault keeps its probe
 # notes, so a second run starts from a clean tray.
@@ -314,17 +315,34 @@ jobs=$(lane_lines "$log" | wc -l | tr -d ' ')
 expect_sequence "$log" "$jobs" back
 "$drive" shot back-after >/dev/null
 
-# Phase 3: the app killed. The headless host starts, and the screen that
-# opens takes it over. One write lands, and the first read shows it.
+# Phase 3: the app killed. The headless host runs the press first, and
+# the screen that opens takes it over. One write lands, the first read
+# waits for the lane, and it shows the changed note.
 killed_name="Probe Lane Killed $tag"
 begin_phase "$killed_name"
 kill_app
 wait_reminder "$killed_name"
 "$press" "$killed_name" Done killed >/dev/null || fail "could not press Done on $killed_name"
+
+# Open the app only after the headless host has entered the lane, so
+# this is the path the ADR names. Opening at once starts a fresh main
+# first, and the press runs through its listener instead.
+headless=$((SECONDS + 60))
+until adb logcat -d | grep -q 'breadcrumb lane .* press done'; do
+  ((SECONDS < headless)) ||
+    fail "the headless host never entered the lane for $killed_name"
+  sleep 0.5
+done
+adb logcat -d | grep -q 'breadcrumb press headless' ||
+  fail "the headless task never ran the killed press"
+
 start_app
 check_next_note "$killed_name" killed
 log=$(grab_log killed)
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the killed log"
+# The first read met the lane, so it either waited or ran again after.
+grep -qE 'breadcrumb read (waited for the lane|re-read after a write)' "$log" ||
+  fail "the killed app's first read never met the lane"
 # Opening the app can hand the same stored press to the listener. The
 # claim file stops it, so the lane still holds one job for the press.
 expect_sequence "$log" 1 killed
