@@ -32,7 +32,9 @@ source "$(dirname "$0")/../scripts/android-env.sh"
 tasks="$VAULT_DIR/Tasks"
 run=$("$drive" new-run)
 tag=$(adb shell date +%H%M | tr -d '\r')
-animations 0
+for key in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$key" 0
+done
 trap 'animations 1' EXIT
 
 fail() { echo "FAIL: $*" >&2; echo "evidence: $run" >&2; exit 1; }
