@@ -326,6 +326,31 @@ describe("a tick that finds its next note", () => {
     expect(vault.hooks.read("Tasks/Water.md")).toContain("completed:");
   });
 
+  it("leaves one next note and one row after a fresh tap", async () => {
+    vault.hooks.write("Tasks/Water.md", WATER_TEXT);
+    await mount();
+    failures.push({ op: "write", name: "Water.md" });
+    failures.push({ op: "remove", name: "Water 2026-10-27.md" });
+    await act(async () => {
+      await store().toggle(taskRow(WATER));
+    });
+    await flush(8);
+    expect(rowsAt(NEXT)).toHaveLength(1);
+
+    await act(async () => {
+      await store().toggle(taskRow(WATER));
+    });
+    await flush(10);
+
+    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(
+      Object.keys(vault.hooks.files()).filter((path) =>
+        path.startsWith("Tasks/Water "),
+      ),
+    ).toEqual(["Tasks/Water 2026-10-27.md"]);
+    expect(vault.hooks.read("Tasks/Water.md")).toContain("completed:");
+  });
+
   it("keeps one next note and one row after an untick that kept it", async () => {
     vault.hooks.write("Tasks/Water.md", WATER_TEXT);
     await mount();
