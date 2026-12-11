@@ -248,21 +248,26 @@ sleep 1
 "$drive" dump back-after-tap >/dev/null || true
 "$drive" shot back-after-tap >/dev/null || true
 if ! adb logcat -d | grep -q "breadcrumb tick $back_name"; then
-  # The tap came before the list took input. Tap the row where it sits.
+  # The tap came before the list took input. Tick the row on Main, where
+  # the completed ones sit under their own header.
   "$drive" wait "~task-row:" 30 >/dev/null || fail "back's app never came forward"
-  if ! "$drive" has "task-row:$back_name"; then
-    "$drive" scroll-to "~COMPLETED" down >/dev/null
-    "$drive" tap "~COMPLETED" >/dev/null
+  "$drive" tap Main >/dev/null
+  if ! "$drive" scroll-to "task-row:$back_name" up >/dev/null; then
+    "$drive" scroll-to "~COMPLETED" down >/dev/null ||
+      fail "back shows no Completed header"
+    "$drive" has "task-row:$back_name" || "$drive" tap "~COMPLETED" >/dev/null
+    "$drive" scroll-to "task-row:$back_name" down >/dev/null ||
+      fail "no row for $back_name after the press"
   fi
-  "$drive" scroll-to "task-row:$back_name" down >/dev/null ||
-    fail "no row for $back_name after the press"
   "$drive" tap "$back_name" >/dev/null || fail "no row for $back_name after the press"
 fi
 # On this emulator the press lands before the screen returns, so the
-# row has already moved under Completed and the tick was an untick.
-# Tick it again, and one next note is left.
+# row has already moved under Completed and the tap was an untick. Tick
+# it again, and one next note is left.
 if ! grep -q '^completed:' <<<"$(note_text "$back_name")"; then
-  "$drive" wait "task-row:$back_name" 30 >/dev/null || true
+  "$drive" scroll-to "task-row:$back_name" up >/dev/null ||
+    "$drive" scroll-to "task-row:$back_name" down >/dev/null ||
+    fail "no row to tick again for $back_name"
   "$drive" tap "$back_name" >/dev/null || fail "could not tick $back_name again"
 fi
 check_next_note "$back_name" back
