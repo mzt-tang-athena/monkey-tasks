@@ -113,10 +113,6 @@ export default function JournalScreen() {
     }
   }, [refresh]);
 
-  // The page follows its end only while the reader is there. A page no
-  // line has touched lands at its end in one frame, so a log that lands
-  // after it lays out without a slide (`growthScroll`). A reader who
-  // scrolled up is never yanked by a read that landed behind them.
   const scroller = React.useRef<MotionScrollRef>(null);
   const stick = React.useRef(true);
   const size = React.useRef({ height: 0, view: 0 });
@@ -131,9 +127,9 @@ export default function JournalScreen() {
     (_width: number, height: number) => {
       size.current.height = height;
       const growth = growthScroll({
-        stick: stick.current,
-        line,
-        reduced,
+        atEnd: stick.current,
+        lineOpen: line,
+        reducedMotion: reduced,
       });
       if (growth !== "none") {
         scrollToEnd(growth === "slide");

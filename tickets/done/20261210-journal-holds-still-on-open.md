@@ -35,12 +35,11 @@ motion setting with `animated: !reduced`.
 
 Fixed in PR #298. A growth of the page lands it at its end in one
 frame while no line is open. A done log that lands after the first
-layout no longer slides the page. A written line still
-follows its end,
-and reduced motion makes that follow a jump. The rule is
-`growthScroll`, with a unit test. An e2e opens the Journal before the
-task store reads. ADR `20261127-journal-tap-to-write` carries the
-amendment.
+layout no longer slides the page. A written line still follows its
+end, and reduced motion makes that follow a jump. The rule is
+`growthScroll`, with a unit test. An e2e opens the Journal before
+the task store reads. ADR `20261127-journal-tap-to-write` carries
+the amendment.
 
 Before: 140 px over 210 ms on the web at 360 by 640, in both motion
 projects. The emulator moved 221 px across 4 frames. After: one frame

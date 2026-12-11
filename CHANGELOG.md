@@ -10,7 +10,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 ### Journal
 
-- The Journal opens at its end without sliding as the log lands.
+- The Journal opens at its end, no slide as Done today loads.
 
 ### Reminders
 

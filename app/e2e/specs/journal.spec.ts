@@ -287,11 +287,7 @@ test("an open line holds still with no ticks at all", async ({ page }) => {
 test("a Journal opened before the task read holds still as the log lands", async ({
   page,
 }) => {
-  // A small window, so the day's page is longer than its view and the
-  // log's landing moves the page.
   await page.setViewportSize({ width: 360, height: 640 });
-  // The vault answers late, as a phone's disk does on a cold start, so
-  // the page lays out before the task store reads its rows.
   await page.goto("/journal?latency=500");
   await expect(page.getByTestId("journal-screen")).toBeVisible();
 
@@ -314,22 +310,17 @@ test("a Journal opened before the task read holds still as the log lands", async
   await expect(
     page.getByTestId(`journal-done:${completedNotes.timed}`),
   ).toBeVisible();
-  // A slide runs for about 200 ms. A second of frames holds every place
-  // the title took, with or without reduced motion.
-  await page.waitForTimeout(1000);
+  const holdMs = 1000;
+  await page.waitForTimeout(holdMs);
 
   const rows = await page.evaluate(
     () =>
       (window as unknown as { __journalTops: { top: number; done: number }[] })
         .__journalTops,
   );
-  // The page was on screen before the store's rows: the log landed after.
   expect(rows[0].done).toBe(0);
   expect(rows[rows.length - 1].done).toBeGreaterThan(0);
 
-  // A page no line has touched never slides. Its title steps to the
-  // page's end in one frame, so every place it took is one of the two
-  // ends, to the pixel.
   const first = rows[0].top;
   const last = rows[rows.length - 1].top;
   expect(last).toBeLessThan(first);

@@ -31,10 +31,12 @@ source "$here/../scripts/android-env.sh"
 
 fail=0
 day=$(adb shell date +%F | tr -d '\r')
+day_title=$(date -d "$day" "+%A %-d")
 note="Journal/Daily/$day.md"
 run=$("$drive" new-run)
 echo "run: $run"
 echo "day: $day"
+echo "day title: $day_title"
 
 "$drive" restart >/dev/null 2>&1
 "$drive" wait "~task-row:" 60 >/dev/null || { echo "no task row" >&2; exit 1; }
@@ -90,7 +92,7 @@ top_y() {
     }' | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
 }
 
-title=$(top_y "Tuesday 8" "$run/01-both.xml")
+title=$(top_y "$day_title" "$run/01-both.xml")
 group=$(top_y "DONE TODAY" "$run/01-both.xml")
 dated=$(top_y "Buy stamps, done today" "$run/01-both.xml")
 first=$(top_y "8:05" "$run/01-both.xml")
