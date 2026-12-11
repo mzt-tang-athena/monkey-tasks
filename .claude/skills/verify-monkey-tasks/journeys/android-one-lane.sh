@@ -110,6 +110,24 @@ tap_at() {
   adb shell input tap "$x" "$y"
 }
 
+# A tap sent while the shade closes is dropped. Wait for the app to hold
+# the focus again, which the closing panel gives back, and tap then.
+wait_app_focus() {
+  local limit=$((SECONDS + 10))
+  until adb shell dumpsys window | grep -q "mCurrentFocus=.*$PKG"; do
+    ((SECONDS < limit)) || fail "the app never took the focus back"
+    sleep 0.2
+  done
+  # The panel's close animation swallows a tap sent in its last frames.
+  sleep 0.25
+}
+
+# How many notes the vault holds as done, to catch a tap that lands on
+# another row.
+completed_count() {
+  adb shell "grep -l '^completed:' $tasks/*.md 2>/dev/null | wc -l" | tr -d '\r '
+}
+
 begin_phase() {
   local name=$1
   adb logcat -c
@@ -175,11 +193,15 @@ check_completed_row() {
 open_name="Probe Lane Open $tag"
 begin_phase "$open_name"
 tick=$(row_point "$open_name")
+score=$(completed_count)
 wait_reminder "$open_name"
 "$press" "$open_name" Done open >/dev/null || fail "could not press Done on $open_name"
 adb shell cmd statusbar collapse
+wait_app_focus
 tap_at "$tick"
 check_next_note "$open_name" open
+[[ $(completed_count) -eq $((score + 1)) ]] ||
+  fail "the open tap marked another note done"
 log=$(grab_log open)
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the open log"
 grep -q 'breadcrumb press headless' "$log" && fail "a headless press ran with a screen in front"
@@ -192,13 +214,16 @@ expect_sequence "$log" 2 open
 back_name="Probe Lane Back $tag"
 begin_phase "$back_name"
 tick=$(row_point "$back_name")
+score=$(completed_count)
 home_app
 wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
 start_app
-"$drive" wait "~task-row:" 30 >/dev/null || fail "back's app never came forward"
+wait_app_focus
 tap_at "$tick"
 check_next_note "$back_name" back
+[[ $(completed_count) -eq $((score + 1)) ]] ||
+  fail "the background tap marked another note done"
 log=$(grab_log back)
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the background log"
