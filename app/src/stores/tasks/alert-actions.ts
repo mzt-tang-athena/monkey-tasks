@@ -231,9 +231,18 @@ export function performAlertPress(
   );
   return write.then(
     async (applied) => {
-      clearActionFailure(id);
-      await clearActionFailureNotice(id).catch(() => undefined);
-      await inTurn(() => moveAlarms(applied, press));
+      try {
+        clearActionFailure(id);
+        await clearActionFailureNotice(id).catch(() => undefined);
+        await inTurn(() => moveAlarms(applied, press));
+      } catch (error) {
+        // The note landed, so its press is spent; an alarm move that
+        // failed is reported, never thrown.
+        if (claimed) {
+          releasePress(press.key);
+        }
+        await inTurn(() => reportFailure(press, error)).catch(() => undefined);
+      }
       return applied;
     },
     async (error: unknown) => {
@@ -242,7 +251,7 @@ export function performAlertPress(
       if (claimed) {
         releasePress(press.key);
       }
-      await inTurn(() => reportFailure(press, error));
+      await inTurn(() => reportFailure(press, error)).catch(() => undefined);
       return null;
     },
   );
