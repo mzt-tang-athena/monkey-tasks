@@ -191,27 +191,27 @@ check_next_note() {
 
 # The app opened mid-press: its first read must already show the tick.
 check_completed_row() {
-  local name=$1 phase=$2 hdr row
+  local name=$1 phase=$2 found=""
   # The screen opened during the press, so the app's first read is the
-  # one under test: it must already show the tick, with no second read.
-  # A completed row sits under the Completed header, so its line in the
-  # screen tree comes after the header's.
+  # one under test: it must already hold the tick. The row's checkbox
+  # says checked, wherever its section scrolled to.
   "$drive" wait "~task-row:" 120 >/dev/null || fail "$phase's app never drew a row"
   "$drive" tap Main >/dev/null
-  "$drive" scroll-to "~COMPLETED" down >/dev/null || fail "$phase's list never showed Completed"
-  if ! "$drive" has "task-row:$name"; then
+  for try in 1 2 3; do
+    if "$drive" scroll-to "task-row:$name" down >/dev/null 2>&1; then
+      found=1
+      break
+    fi
+    "$drive" scroll-to "~COMPLETED" down >/dev/null ||
+      fail "$phase's list never showed Completed"
     "$drive" tap "~COMPLETED" >/dev/null
-  fi
-  if ! "$drive" has "task-row:$name"; then
-    "$drive" tap "~COMPLETED" >/dev/null
-  fi
+  done
+  [[ -n "$found" ]] || fail "$phase's first read did not show $name"
   "$drive" dump "$phase-state" >/dev/null
-  hdr=$(grep -ni 'completed' "$run/$phase-state.txt" | head -1 | cut -d: -f1)
-  row=$(grep -n "$name" "$run/$phase-state.txt" | head -1 | cut -d: -f1)
-  [[ -n "$hdr" && -n "$row" && "$row" -gt "$hdr" ]] ||
-    fail "$phase's first read showed $name outside Completed"
-  "$drive" scroll-to "task-row:$name" down >/dev/null ||
-    fail "$phase's first read did not show $name under Completed"
+  if ! grep -o "<node[^>]*CheckBox[^>]*content-desc=\"$name\"[^>]*>" \
+    "$run/$phase-state.xml" | grep -q 'checked="true"'; then
+    fail "$phase's first read showed $name as open"
+  fi
   "$drive" shot "$phase-completed" >/dev/null
 }
 
