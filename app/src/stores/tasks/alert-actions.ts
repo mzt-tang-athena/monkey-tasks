@@ -10,8 +10,8 @@ import {
 import {
   forgetPress,
   keepPress,
-  listWaiting,
   markPressLanded,
+  sweepPresses,
   type Press,
 } from "@/lib/alerts/press-file";
 import {
@@ -32,6 +32,7 @@ import {
 import {
   completeTask,
   dropTask,
+  findSuccessor,
   messageOf,
   rescheduleTask,
   SuccessorKeptError,
@@ -40,9 +41,6 @@ import {
 } from "./task-actions";
 import { taskFromText } from "./task-notes";
 
-/** One press on a reminder's button, and the file that keeps it. */
-export type AlertPress = Press;
-
 /**
  * The press behind a tap on a button, or null for a tap on the
  * notification itself, on Snooze, or on a button this build lacks.
@@ -50,7 +48,7 @@ export type AlertPress = Press;
 export function pressOf(
   response: AlertResponse,
   now: Date = new Date(),
-): AlertPress | null {
+): Press | null {
   if (response.button == null) {
     return null;
   }
@@ -87,9 +85,9 @@ export function clearDropFailure(uri: string): void {
   clearSpentFailures(uri, "drop");
 }
 
-/** What a press changed. Absent when the note already held the state. */
+/** What a press wrote, or the end state a replay found on disk. */
 export type Applied = {
-  before: ReadTask;
+  before: ReadTask | null;
   after: TaskItem;
   successor?: TaskItem;
 };
@@ -124,17 +122,40 @@ async function readTask(
   };
 }
 
+function holdsEndState(task: ReadTask, press: Press): boolean {
+  switch (press.action.kind) {
+    case "reschedule":
+      return task.data?.due === press.action.target;
+    case "done":
+      return taskIsDone(task.data);
+    case "drop":
+      return taskIsDropped(task.data);
+  }
+}
+
 /**
  * Write what a button asks for. A note already done or dropped stays as
  * it is, so a second press makes no second next occurrence. A note that
  * no longer rings at the pressed minute stays too: a later edit moved
- * the ring, and the press must not undo it.
+ * the ring, and the press must not undo it. A note that already holds
+ * the end state returns its state, so the press can arm what it moved.
  */
 export async function applyAlertAction(
   adapter: VaultWriter,
-  press: AlertPress,
+  press: Press,
 ): Promise<Applied | null> {
   const { task, taken } = await readTask(adapter, press.uri);
+  if (holdsEndState(task, press)) {
+    return {
+      before: null,
+      after: task,
+      successor:
+        press.action.kind === "reschedule"
+          ? undefined
+          : ((await findSuccessor(adapter, task, new Date(press.at))) ??
+            undefined),
+    };
+  }
   if (taskIsDone(task.data) || taskIsDropped(task.data)) {
     return null;
   }
@@ -152,7 +173,7 @@ export async function applyAlertAction(
   }
 }
 
-async function moveAlarms(applied: Applied | null, press: AlertPress) {
+async function moveAlarms(applied: Applied | null, press: Press) {
   if (press.base != null) {
     // The pressed group leaves the tray and the schedule first, so a
     // moved task never keeps the ring it just answered.
@@ -177,7 +198,7 @@ async function moveAlarms(applied: Applied | null, press: AlertPress) {
  * opens, and the press can be tried again from there.
  */
 async function reportFailure(
-  press: AlertPress,
+  press: Press,
   error: unknown,
 ): Promise<void> {
   const id = failureId(press.uri, press.action);
@@ -190,7 +211,7 @@ async function reportFailure(
     action: press.action,
     message,
     // A replay passes the press's time, so the failure keeps it too.
-    at: press.at ?? Date.now(),
+    at: press.at,
   });
   if (error instanceof SuccessorKeptError) {
     // The next note is on disk and open, so it needs its alarm now.
@@ -218,13 +239,11 @@ async function reportFailure(
  */
 function runPress(
   adapter: VaultReader,
-  press: AlertPress,
+  press: Press,
 ): Promise<Applied | null> {
   const id = failureId(press.uri, press.action);
-  // Entering the lane here, before the first await, is what queues two
-  // presses behind one read: the lane holds both, and the read it
-  // deferred runs once the queue drains (ADR
-  // 20261210-how-the-app-writes-the-vault).
+  // The lane holds both presses, so the task read they deferred runs
+  // once the queue drains (ADR 20261210-how-the-app-writes-the-vault).
   const write = runInLane(
     `press ${press.action.kind}`,
     adapter,
@@ -248,9 +267,7 @@ function runPress(
         return applied;
       }),
     async (error: unknown) => {
-      // The press did not land. Its failure is kept, so the app can
-      // list it and Retry, and its file goes so the same button acts
-      // again.
+      // Its file goes, so the same button acts again.
       await inTurn(() => reportFailure(press, error)).catch(() => undefined);
       forgetPress(press.key);
       return null;
@@ -259,13 +276,12 @@ function runPress(
 }
 
 /**
- * Run one press from a button, the Snooze sheet, or Retry. Its file is
- * the press's one record, so a delivery of the same press adds nothing.
- * The notification goes once the file is kept, and the write follows.
+ * Its file is the press's one record, so a delivery of the same press
+ * adds nothing.
  */
 export async function performAlertPress(
   adapter: VaultReader,
-  press: AlertPress,
+  press: Press,
 ): Promise<Applied | null> {
   if (!keepPress(press)) {
     return null;
@@ -286,7 +302,7 @@ export async function performAlertPress(
 export async function resumePresses(
   adapter: VaultReader,
 ): Promise<(Applied | null)[]> {
-  const waiting = listWaiting();
+  const waiting = sweepPresses();
   await Promise.all(
     waiting.map((press) =>
       press.base == null

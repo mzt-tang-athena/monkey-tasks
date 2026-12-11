@@ -124,8 +124,9 @@ vi.mock("./reminder-sync", async (importOriginal) => {
 
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
 import {
-  listWaiting,
+  sweepPresses,
   pressFileName,
+  type Press,
 } from "@/lib/alerts/press-file";
 import { alertRingId } from "@/lib/alerts/rings";
 import {
@@ -140,7 +141,6 @@ import {
   performAlertPress,
   pressOf,
   resumePresses,
-  type AlertPress,
 } from "./alert-actions";
 import { syncReminders } from "./reminder-sync";
 import { taskFromText } from "./task-notes";
@@ -185,10 +185,10 @@ async function until(check: () => boolean): Promise<void> {
 
 function press(
   name: string,
-  action: AlertPress["action"],
+  action: Press["action"],
   key = `${name}|${action.kind}`,
   folder = "Tasks",
-): AlertPress {
+): Press {
   return {
     uri: `${MEMORY_ROOT}/${folder}/${name}.md`,
     base: when(DUE),
@@ -429,7 +429,7 @@ describe("a failed alarm move", () => {
       title: "Done did not save",
       body: "Call Mum: alarm chain broke",
     });
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 });
 
@@ -656,7 +656,7 @@ describe("a failed write", () => {
 
     await performAlertPress(vault, same);
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(plain);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
 
     await performAlertPress(vault, same);
 
@@ -684,7 +684,7 @@ describe("a press file", () => {
 
   /** Plant the file a kill left, target or temporary, waiting or landed. */
   function plant(
-    entry: AlertPress,
+    entry: Press,
     state: "waiting" | "landed" = "waiting",
     temp = false,
   ): void {
@@ -749,7 +749,7 @@ describe("a press file", () => {
       "Tasks/Stretch 2026-11-26.md",
       "Tasks/Stretch.md",
     ]);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
   it("hands every waiting press to the lane in one start", async () => {
@@ -770,7 +770,7 @@ describe("a press file", () => {
     expect(
       frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").completed,
     ).toBe(DONE);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
   it("runs a whole temporary file with no target, and lands it", async () => {
@@ -788,7 +788,7 @@ describe("a press file", () => {
         `file:///documents/${pressFileName(entry.key)}.tmp`,
       ),
     ).toBe(false);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
   it("drops a torn temporary file and writes nothing", async () => {
@@ -811,7 +811,77 @@ describe("a press file", () => {
     await resumePresses(vault);
 
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(done);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
+  });
+
+  it("arms the next occurrence's alarm when a replay finds the note done", async () => {
+    const next = note(
+      {
+        title: "Stretch",
+        due: "2026-11-26T10:30",
+        recurrence: "FREQ=DAILY",
+        "recurrence previous": '"[[Stretch]]"',
+      },
+      ["2026-11-26T10:30"],
+    );
+    const done = daily.replace("due:", `completed: ${DONE}\ndue:`);
+    const vault = createMemoryVault({
+      "Tasks/Stretch.md": done,
+      "Tasks/Stretch 2026-11-26.md": next,
+    });
+    plant(press("Stretch", { kind: "done" }, "ring-1|done"));
+
+    await resumePresses(vault);
+
+    expect(vault.hooks.read("Tasks/Stretch.md")).toBe(done);
+    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
+      when("2026-11-26T10:30"),
+    ]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
+  });
+
+  it("arms a skipped next occurrence's alarm when a replay finds the note dropped", async () => {
+    const next = note(
+      {
+        title: "Stretch",
+        due: "2026-11-26T10:30",
+        recurrence: "FREQ=DAILY",
+        "recurrence previous": '"[[Stretch]]"',
+      },
+      ["2026-11-26T10:30"],
+    );
+    const dropped = daily.replace(
+      "due:",
+      'status: "[[dropped]]"\ndue:',
+    );
+    const vault = createMemoryVault({
+      "Tasks/Stretch.md": dropped,
+      "Tasks/Stretch 2026-11-26.md": next,
+    });
+    plant(press("Stretch", { kind: "drop" }, "ring-1|didnt"));
+
+    await resumePresses(vault);
+
+    expect(vault.hooks.read("Tasks/Stretch.md")).toBe(dropped);
+    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
+      when("2026-11-26T10:30"),
+    ]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
+  });
+
+  it("arms the moved ring when a replay finds the new due on disk", async () => {
+    const target = "2026-11-25T12:30";
+    const moved = note({ title: "Call Mum", due: target }, [target]);
+    const vault = createMemoryVault({ "Tasks/Call Mum.md": moved });
+    plant(press("Call Mum", { kind: "reschedule", target }, "ring-1|snooze"));
+
+    await resumePresses(vault);
+
+    expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(moved);
+    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
+      when(target),
+    ]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
   it("keeps a next note a killed repeat already made", async () => {
@@ -840,7 +910,7 @@ describe("a press file", () => {
       frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").completed,
     ).toBe(DONE);
     expect(vault.hooks.read("Tasks/Stretch 2026-11-26.md")).toBe(next);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
   it("does nothing for a landed file", async () => {
@@ -853,25 +923,16 @@ describe("a press file", () => {
   });
 
   it("replays a quest press a day later with the press's own day", async () => {
-    const next = note(
-      {
-        title: "Stretch",
-        due: "2026-11-26T10:30",
-        recurrence: "FREQ=DAILY",
-        "recurrence previous": '"[[Stretch]]"',
-      },
-      ["2026-11-26T10:30"],
-    );
-    const vault = createMemoryVault({
-      "Tasks/Stretch.md": daily,
-      "Tasks/Stretch 2026-11-26.md": next,
-    });
+    const quest = note(
+      { title: "Stretch", due: "2026-11-25", recurrence: "FREQ=DAILY" },
+      ["2026-11-25T10:30"],
+    ).replace('kind: "[[tasks]]"', 'kind: "[[quests]]"');
+    const vault = createMemoryVault({ "Tasks/Stretch.md": quest });
     plant(press("Stretch", { kind: "done" }, "ring-1|done"));
     vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0));
 
     await resumePresses(vault);
 
-    // One next note, the one the press's day names, not the replay's.
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
       "Tasks/Stretch.md",
@@ -879,7 +940,7 @@ describe("a press file", () => {
     expect(
       frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").completed,
     ).toBe("2026-11-26T10:00:00");
-    expect(listWaiting(Date.now())).toEqual([]);
+    expect(sweepPresses(Date.now())).toEqual([]);
   });
 
   it("writes nothing when a later edit moved the ring", async () => {
@@ -893,7 +954,7 @@ describe("a press file", () => {
     await resumePresses(vault);
 
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(moved);
-    expect(listWaiting(NOW.getTime())).toEqual([]);
+    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 });
 

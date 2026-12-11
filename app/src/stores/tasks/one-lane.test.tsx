@@ -15,7 +15,7 @@ import {
 } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AlertPress } from "@/stores/tasks/alert-actions";
+import type { Press } from "@/lib/alerts/press-file";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import {
   MEMORY_ROOT,
@@ -211,7 +211,7 @@ async function mount(): Promise<void> {
 
 let key = 0;
 
-function press(overrides: Partial<AlertPress> = {}): AlertPress {
+function press(overrides: Partial<Press> = {}): Press {
   key += 1;
   return {
     uri: CALL,
@@ -223,7 +223,7 @@ function press(overrides: Partial<AlertPress> = {}): AlertPress {
   };
 }
 
-async function runPress(press: AlertPress): Promise<void> {
+async function runPress(press: Press): Promise<void> {
   const { performAlertPress } = await import("./alert-actions");
   const adapter = instrumented(vault);
   await performAlertPress(adapter, press);

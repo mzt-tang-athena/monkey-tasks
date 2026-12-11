@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
+import { recordBreadcrumb } from "@/lib/breadcrumbs";
 
 /**
  * One small JSON value kept in the app's own folder, so it outlives the
@@ -101,10 +102,15 @@ export function listJson(prefix: string): string[] {
     }
     return [...names];
   }
-  for (const entry of new Directory(Paths.document).list()) {
-    if (entry instanceof File && entry.name.startsWith(prefix)) {
-      names.add(entry.name.replace(/\.tmp$/, ""));
+  try {
+    for (const entry of new Directory(Paths.document).list()) {
+      if (entry instanceof File && entry.name.startsWith(prefix)) {
+        names.add(entry.name.replace(/\.tmp$/, ""));
+      }
     }
+  } catch {
+    recordBreadcrumb("read", `store list ${prefix} failed`);
+    return [];
   }
   return [...names];
 }
@@ -113,6 +119,7 @@ export function deleteJson(fileName: string, webKey: string): void {
   if (Platform.OS === "web") {
     try {
       globalThis.localStorage?.removeItem(webKey);
+      return;
     } catch {
       return;
     }

@@ -117,8 +117,7 @@ export function keepPress(press: Press, now: number = Date.now()): boolean {
   return true;
 }
 
-/** Every press still waiting. Also drops what no longer reads as one. */
-export function listWaiting(now: number = Date.now()): Press[] {
+export function sweepPresses(now: number = Date.now()): Press[] {
   const waiting: Press[] = [];
   for (const name of listJson(PREFIX)) {
     const kept = parseKept(readJson(name, name));

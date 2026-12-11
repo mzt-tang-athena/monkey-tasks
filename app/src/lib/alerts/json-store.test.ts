@@ -1,6 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+const platform = vi.hoisted(() => ({ os: "android" }));
+vi.mock("react-native", () => ({
+  Platform: {
+    get OS() {
+      return platform.os;
+    },
+  },
+}));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
   return {
@@ -11,6 +18,7 @@ vi.mock("expo-file-system", async () => {
 });
 
 import { deleteJson, listJson, readJson, writeJson } from "./json-store";
+import { readBreadcrumbs, resetBreadcrumbs } from "@/lib/breadcrumbs";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 
 const FILE = "monkey-tasks-test-store.json";
@@ -20,6 +28,13 @@ const TEMP = `${TARGET}.tmp`;
 
 beforeEach(() => {
   sharedFakeAppFiles.reset();
+  resetBreadcrumbs();
+  platform.os = "android";
+});
+
+afterEach(() => {
+  platform.os = "android";
+  vi.unstubAllGlobals();
 });
 
 describe("a store written twice", () => {
@@ -194,5 +209,50 @@ describe("a store of one file per key", () => {
     deleteJson(B, "web.b");
 
     expect(readJson(A, "web.a")).toEqual({ n: 1 });
+  });
+});
+
+describe("a listing that fails", () => {
+  it("returns no keys and leaves a breadcrumb", () => {
+    sharedFakeAppFiles.failNextList();
+
+    expect(listJson("monkey-tasks-test-")).toEqual([]);
+    expect(readBreadcrumbs()).toEqual([
+      {
+        at: expect.any(String),
+        kind: "read",
+        detail: "store list monkey-tasks-test- failed",
+      },
+    ]);
+  });
+});
+
+describe("a web store", () => {
+  const storage = {
+    values: new Map<string, string>(),
+    getItem: (key: string) => storage.values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      storage.values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      storage.values.delete(key);
+    },
+    clear: () => storage.values.clear(),
+  };
+
+  beforeEach(() => {
+    platform.os = "web";
+    storage.clear();
+    vi.stubGlobal("localStorage", storage);
+  });
+
+  it("deletes the key and leaves the device files alone", () => {
+    storage.setItem(WEB_KEY, '{"n":1}');
+    sharedFakeAppFiles.files.set(TARGET, '{"n":1}');
+
+    deleteJson(FILE, WEB_KEY);
+
+    expect(storage.getItem(WEB_KEY)).toBeNull();
+    expect(sharedFakeAppFiles.files.get(TARGET)).toBe('{"n":1}');
   });
 });

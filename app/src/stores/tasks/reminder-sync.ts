@@ -253,11 +253,6 @@ function everyRing(task: TaskItem | null): AlertRing[] {
   return ringsFor(task, Number.NEGATIVE_INFINITY);
 }
 
-/**
- * True when the task still makes a ring at that alarm minute. A press
- * written before a later edit names its ring, and this tells it
- * whether that ring still stands.
- */
 export function ringsAt(task: TaskItem | null, base: number): boolean {
   return everyRing(task).some((ring) => ring.base === base);
 }
@@ -336,8 +331,6 @@ export async function acknowledgeRingNow(
 
 /**
  * Dismiss one ring group from the tray, and leave its schedule alone.
- * A press calls this once its file is kept, before its write starts,
- * so the notification goes at once.
  */
 export async function dismissRingNow(
   ring: Pick<AlertRing, "uri" | "base">,

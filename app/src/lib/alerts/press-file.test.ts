@@ -14,7 +14,7 @@ import {
   PRESS_KEEP_MS,
   forgetPress,
   keepPress,
-  listWaiting,
+  sweepPresses,
   markPressLanded,
   pressFileName,
   type Press,
@@ -66,7 +66,7 @@ describe("keeping a press", () => {
 
     expect(keepPress(entry, NOW)).toBe(true);
     expect(keepPress(entry, NOW)).toBe(false);
-    expect(listWaiting(NOW)).toEqual([entry]);
+    expect(sweepPresses(NOW)).toEqual([entry]);
   });
 
   it("keeps two keys apart", () => {
@@ -76,7 +76,7 @@ describe("keeping a press", () => {
     expect(keepPress(first, NOW)).toBe(true);
     expect(keepPress(second, NOW)).toBe(true);
 
-    expect(listWaiting(NOW).map((entry) => entry.key).sort()).toEqual([
+    expect(sweepPresses(NOW).map((entry) => entry.key).sort()).toEqual([
       first.key,
       second.key,
     ]);
@@ -91,7 +91,7 @@ describe("keeping a press", () => {
 
     keepPress(entry, NOW);
 
-    expect(listWaiting(NOW)).toEqual([entry]);
+    expect(sweepPresses(NOW)).toEqual([entry]);
   });
 
   it("keeps a whole temporary file with no target as the press", () => {
@@ -101,7 +101,7 @@ describe("keeping a press", () => {
       state: "waiting",
     }));
 
-    expect(listWaiting(NOW)).toEqual([entry]);
+    expect(sweepPresses(NOW)).toEqual([entry]);
   });
 
   it("drops a torn temporary file", () => {
@@ -109,7 +109,7 @@ describe("keeping a press", () => {
     const temp = `${targetOf(entry)}.tmp`;
     sharedFakeAppFiles.files.set(temp, '{"press":');
 
-    expect(listWaiting(NOW)).toEqual([]);
+    expect(sweepPresses(NOW)).toEqual([]);
     expect(sharedFakeAppFiles.files.has(temp)).toBe(false);
   });
 });
@@ -120,7 +120,7 @@ describe("a landed press", () => {
     keepPress(entry, NOW);
     markPressLanded(entry, NOW);
 
-    expect(listWaiting(NOW + HOUR)).toEqual([]);
+    expect(sweepPresses(NOW + HOUR)).toEqual([]);
     expect(keepPress(entry, NOW + HOUR)).toBe(false);
   });
 
@@ -129,7 +129,7 @@ describe("a landed press", () => {
     keepPress(entry, NOW);
     markPressLanded(entry, NOW);
 
-    expect(listWaiting(NOW + PRESS_KEEP_MS + 1)).toEqual([]);
+    expect(sweepPresses(NOW + PRESS_KEEP_MS + 1)).toEqual([]);
     expect(sharedFakeAppFiles.files.has(targetOf(entry))).toBe(false);
   });
 
@@ -139,14 +139,14 @@ describe("a landed press", () => {
     markPressLanded(entry, NOW);
 
     expect(keepPress(entry, NOW + PRESS_KEEP_MS + 1)).toBe(true);
-    expect(listWaiting(NOW + PRESS_KEEP_MS + 1)).toEqual([entry]);
+    expect(sweepPresses(NOW + PRESS_KEEP_MS + 1)).toEqual([entry]);
   });
 
   it("keeps a waiting press as long as it waits, however old", () => {
     const entry = press({ at: NOW - 25 * HOUR });
     keepPress(entry, NOW - 25 * HOUR);
 
-    expect(listWaiting(NOW)).toEqual([entry]);
+    expect(sweepPresses(NOW)).toEqual([entry]);
   });
 });
 
@@ -160,7 +160,7 @@ describe("forgetting a press", () => {
 
     expect(sharedFakeAppFiles.files.has(targetOf(entry))).toBe(false);
     expect(sharedFakeAppFiles.files.has(`${targetOf(entry)}.tmp`)).toBe(false);
-    expect(listWaiting(NOW)).toEqual([]);
+    expect(sweepPresses(NOW)).toEqual([]);
   });
 });
 
@@ -172,7 +172,7 @@ describe("a press record that does not parse as one", () => {
       state: "waiting",
     }));
 
-    expect(listWaiting(NOW)).toEqual([]);
+    expect(sweepPresses(NOW)).toEqual([]);
     expect(sharedFakeAppFiles.files.has(targetOf(entry))).toBe(false);
   });
 });

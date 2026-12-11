@@ -378,6 +378,19 @@ async function findNextNote(
   return { found: null, names };
 }
 
+export async function findSuccessor(
+  adapter: VaultReader,
+  task: TaskItem,
+  at: Date,
+): Promise<TaskItem | null> {
+  const due = nextDue(task, at);
+  if (due == null) {
+    return null;
+  }
+  const { found } = await findNextNote(adapter, task, spawnInput(task, due, at));
+  return found;
+}
+
 async function holdBeforeCompletion(): Promise<void> {
   const ms = tickPauseMs();
   if (ms > 0) {
