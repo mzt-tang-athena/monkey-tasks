@@ -47,7 +47,6 @@ const TEXT =
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** A writer that records the calls that change the vault. */
 function counting(vault: MemoryVault): { writer: VaultWriter; log: string[] } {
   const log: string[] = [];
   const writer: VaultWriter = {

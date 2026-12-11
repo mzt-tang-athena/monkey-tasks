@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# Ten fast taps on one tick, about 0.1 s apart, the way a thumb does it.
-# `input tap` costs about 0.3 s on this host, which is slower than the
-# tick's own 320 ms, so the taps go in as touch events: one 192-byte
-# tap file written to the touchscreen node, in a loop on the device
-# (ticket 20261210-fast-taps-on-a-tick).
+# Ten fast taps on one tick, the way a thumb does it: touch events
+# written straight to the touchscreen node, because `input tap` costs
+# about 0.3 s on this host, longer than the tick's own 320 ms.
 #
 #   journeys/android-tick-fast-taps.sh [row name] [taps]
 #
-# Records the burst's frames, the app log's lane and write breadcrumbs,
-# and the note before and after. The row defaults to the first task row
-# on screen. Needs an instance from android-launch.sh; the shell on that
-# instance is root, which `/dev/input` needs.
+# Records the frames, the lane and write breadcrumbs, and the note
+# before and after (ticket 20261210-fast-taps-on-a-tick). Needs an
+# instance from android-launch.sh, whose shell is root, as `/dev/input`
+# needs.
 set -euo pipefail
 here="$(dirname "$0")"
 drive="$here/../scripts/android-drive.sh"

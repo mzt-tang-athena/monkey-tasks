@@ -95,7 +95,6 @@ export async function writeNoteIfUnchanged(
   await adapter.write(uri, next);
 }
 
-/** The last path part of a uri: the note's file name. */
 function fileNameOf(uri: string): string {
   return uri.slice(uri.lastIndexOf("/") + 1);
 }
