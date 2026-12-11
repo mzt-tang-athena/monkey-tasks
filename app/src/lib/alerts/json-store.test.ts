@@ -122,6 +122,22 @@ describe("a kill in a write", () => {
     expect(sharedFakeAppFiles.files.has(TEMP)).toBe(false);
   });
 
+  it("keeps the state through a kill in the move and a torn next write", () => {
+    writeJson(FILE, WEB_KEY, { n: 1 });
+    sharedFakeAppFiles.killDuringMove();
+    expect(writeJson(FILE, WEB_KEY, { n: 2 })).toBe(false);
+    expect(sharedFakeAppFiles.files.has(TARGET)).toBe(false);
+
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 2 });
+    expect(sharedFakeAppFiles.files.get(TARGET)).toBe('{"n":2}');
+    expect(sharedFakeAppFiles.files.has(TEMP)).toBe(false);
+
+    sharedFakeAppFiles.tearNextWrite();
+    expect(writeJson(FILE, WEB_KEY, { n: 3 })).toBe(false);
+
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 2 });
+  });
+
   it("writes again after a kill in the move", () => {
     writeJson(FILE, WEB_KEY, { n: 1 });
     sharedFakeAppFiles.killDuringMove();
