@@ -327,13 +327,17 @@ wait_reminder "$killed_name"
 # Open the app only after the headless host has entered the lane, so
 # this is the path the ADR names. Opening at once starts a fresh main
 # first, and the press runs through its listener instead.
+live="$run/killed-live.log"
 headless=$((SECONDS + 60))
-until adb logcat -d | grep -q 'breadcrumb lane .* press done'; do
+# Read into a file: a piped grep -q can close the pipe early, and
+# pipefail would then fail the loop on a line it just found.
+until adb logcat -d -t 500 >"$live" 2>/dev/null &&
+  grep -q 'breadcrumb lane .* press done' "$live"; do
   ((SECONDS < headless)) ||
     fail "the headless host never entered the lane for $killed_name"
   sleep 0.5
 done
-adb logcat -d | grep -q 'breadcrumb press headless' ||
+grep -q 'breadcrumb press headless' "$live" ||
   fail "the headless task never ran the killed press"
 
 start_app
