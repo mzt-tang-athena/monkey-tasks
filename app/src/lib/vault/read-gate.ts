@@ -1,4 +1,5 @@
 import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { laneBusy, onLaneEvent } from "./lane";
 
 /**
@@ -39,9 +40,16 @@ export function vaultIdle(
   if (signal?.aborted) {
     return Promise.reject(signal.reason);
   }
-  if (!busy(client)) {
+  const lane = laneBusy();
+  if (!lane && !writing(client)) {
     return Promise.resolve();
   }
+  // A read that meets a write is the proof the gate held. A press is
+  // no vault mutation, so the lane is what it waits for.
+  recordBreadcrumb(
+    "read",
+    lane ? "waited for the lane" : "waited for the vault queue",
+  );
   return new Promise<void>((resolve, reject) => {
     const stop = () => {
       unsubscribe();
@@ -94,6 +102,10 @@ export function runDeferredReads(client: QueryClient): void {
     return;
   }
   deferred.delete(client);
+  if (keys.size === 0) {
+    return;
+  }
+  recordBreadcrumb("read", "re-read after a write");
   for (const queryKey of keys.values()) {
     void client.refetchQueries({ queryKey, exact: true });
   }
