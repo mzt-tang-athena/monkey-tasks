@@ -4,7 +4,7 @@ import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { NoteChangedError, createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/dates";
-import { isOptional, rulesOf } from "@/lib/work-rules";
+import { isOptional, kindOf, rulesOf } from "@/lib/work-rules";
 import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
 import { applyPatchText } from "./patch";
@@ -282,8 +282,9 @@ export function completeTask(
   const at = options.at ?? new Date();
   // A quest tick writes the day it was ticked before the next note is
   // made, so a skipped weekly quest lands on today and spawns next
-  // week's.
-  const moved = isOptional(before) ? { due: tickedDue(before, at) } : {};
+  // week's. An evergreen is optional too, but it has no due to move.
+  const moved =
+    kindOf(before) === "quests" ? { due: tickedDue(before, at) } : {};
   return settleTask(
     adapter,
     before,
