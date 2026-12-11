@@ -2,7 +2,7 @@
 title: The alert stores survive a kill
 created: 2026-12-10
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261210-how-the-app-writes-the-vault]
 ---
