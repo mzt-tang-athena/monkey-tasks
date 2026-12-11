@@ -46,10 +46,17 @@ in_tray() { adb shell dumpsys notification --noredact | grep -c "NotificationRec
 
 start_app() {
   collapse_shade
-  # -W waits for the first frame, so a tap after it is not swallowed by
-  # the launcher's exit.
-  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1 ||
-    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+}
+
+# Open the app and tap the row in one device-side turn. The window takes
+# about 0.6 s to accept a touch, and an adb round trip between the two
+# would put the tap past the press's first read.
+start_and_tap() {
+  local at=$1 x y
+  read -r x y _ <"$at"
+  collapse_shade
+  adb shell "monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 0.6; input tap $x $y"
 }
 
 home_app() {
@@ -237,9 +244,7 @@ score=$(completed_count)
 home_app
 wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
-start_app
-wait_panel_gone
-tap_at "$tick"
+start_and_tap "$tick"
 sleep 1
 "$drive" dump back-after-tap >/dev/null || true
 "$drive" shot back-after-tap >/dev/null || true
