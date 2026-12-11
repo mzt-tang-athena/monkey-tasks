@@ -158,11 +158,10 @@ describe("the task editor and a press", () => {
       await screen.findByText(
         "The note changed on disk. Retry writes this change onto it.",
         undefined,
-        { timeout: 4000 },
       ),
     ).toBeTruthy();
     const text = vault.hooks.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
     expect(text).not.toContain("due:");
-  }, 15000);
+  });
 });
