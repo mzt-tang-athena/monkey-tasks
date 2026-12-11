@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "./adapter";
+import type { VaultWriter } from "./adapter";
 import { NoteChangedError, createNote } from "./notes";
 
 /**
@@ -11,7 +11,7 @@ import { NoteChangedError, createNote } from "./notes";
  * the old note rather than a half-written copy of it.
  */
 export async function renameNote(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   oldUri: string,
   fileName: string,
   text: string,

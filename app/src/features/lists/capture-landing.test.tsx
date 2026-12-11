@@ -14,7 +14,7 @@ vi.mock("@/lib/notifications", () => ({
   cancelScheduled: async () => undefined,
 }));
 
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import { Landing } from "@/components/motion/landing";
 import { makeQueryClient } from "@/lib/react-query";
 import { createMemoryVault } from "@/lib/vault/adapters/memory";
@@ -79,7 +79,7 @@ async function mount(): Promise<VoidFunction> {
   const gate = new Promise<void>((resolve) => {
     releaseCreate = resolve;
   });
-  const adapter: VaultAdapter = {
+  const adapter: VaultWriter = {
     ...inner,
     async create(folder, fileName, text) {
       await gate;

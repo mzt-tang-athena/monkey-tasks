@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "./adapter";
+import type { VaultReader } from "./adapter";
 import { safAdapter } from "./adapters/saf";
 
 /**
@@ -6,6 +6,6 @@ import { safAdapter } from "./adapters/saf";
  * web build resolves `default-adapter.web.ts` instead, so the memory
  * adapter and the sample notes never ship in the APK.
  */
-export function defaultAdapter(): VaultAdapter {
+export function defaultAdapter(): VaultReader {
   return safAdapter;
 }

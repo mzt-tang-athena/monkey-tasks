@@ -35,7 +35,15 @@ const workletDefaultRule = {
 const fileSystemPath = {
   name: 'expo-file-system/legacy',
   message:
-    'Only src/lib/vault/adapters/saf.ts imports it. Use the VaultAdapter from useVault() (ADR 0037).',
+    'Only src/lib/vault/adapters/saf.ts imports it. Use the reader from useVault() (ADR 0037, ADR 20261210-how-the-app-writes-the-vault).',
+};
+// Only the vault lane may hold the writer (ADR
+// 20261210-how-the-app-writes-the-vault). A reader cannot call `write`,
+// and this keeps a file from importing the writer to get around it.
+const writerPath = {
+  group: ['@/lib/vault/writer', '**/vault/writer'],
+  message:
+    'Only the vault lane holds the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
 };
 // The palette reaches a component through the provider, never as a
 // module constant (ADR 20261111-runtime-theme-provider). A baked sheet
@@ -127,10 +135,20 @@ const featurePattern = {
 };
 
 /** The `no-restricted-imports` options for one folder. */
-function importBans({ fileSystem = true, internal = true, worklets = true, feature = null }) {
+function importBans({
+  fileSystem = true,
+  internal = true,
+  worklets = true,
+  feature = null,
+  writer = true,
+}) {
   const paths = [colorsPath, ...oldMotionPaths];
   if (fileSystem) {
     paths.push(fileSystemPath);
+  }
+  const patterns = [];
+  if (writer) {
+    patterns.push(writerPath);
   }
   // A feature bans every gesture handler export but Pressable, which
   // covers the builder and the hooks, so each banned import reports once.
@@ -142,7 +160,6 @@ function importBans({ fileSystem = true, internal = true, worklets = true, featu
       paths.push(...workletPaths);
     }
   }
-  const patterns = [];
   if (internal) {
     patterns.push(internalPattern);
   }
@@ -243,9 +260,15 @@ module.exports = defineConfig([
     },
   },
   {
+    files: ['src/lib/vault/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': importBans({ writer: false }),
+    },
+  },
+  {
     files: ['src/lib/vault/adapters/saf.ts'],
     rules: {
-      'no-restricted-imports': importBans({ fileSystem: false }),
+      'no-restricted-imports': importBans({ fileSystem: false, writer: false }),
     },
   },
   {

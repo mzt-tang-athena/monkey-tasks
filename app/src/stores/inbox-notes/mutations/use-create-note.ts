@@ -6,6 +6,7 @@ import {
   type InboxRead,
 } from "@/lib/inbox-notes/read-inbox";
 import { VAULT_SCOPE, deferRead, runDeferredReads } from "@/lib/vault/read-gate";
+import { runInLane } from "@/lib/vault/lane";
 import { useVault } from "@/lib/vault/vault-provider";
 import { inboxKey, withNote } from "../query";
 
@@ -37,7 +38,9 @@ export function useCreateNote(): (draft: NoteDraft) => Promise<InboxNote> {
       if (root == null) {
         throw new Error("connect a vault folder first");
       }
-      return createInboxNote(adapter, root, draft);
+      return runInLane("inbox note", adapter, (vault) =>
+        createInboxNote(vault, root, draft),
+      );
     },
     onSuccess: (created) => {
       client.setQueryData<InboxRead>(key, (old) =>

@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader } from "@/lib/vault/adapter";
 import { loadReferences } from "./notes";
 
 /** The first part of the reference list key. */
@@ -20,7 +20,7 @@ export function referencesKey(
  * writes this folder, so nothing else has to invalidate it.
  */
 export function referencesQueryOptions(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string | null,
 ) {
   return queryOptions({

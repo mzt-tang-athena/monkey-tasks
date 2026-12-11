@@ -13,11 +13,11 @@ vi.mock("expo-file-system", async () => {
 });
 
 import { sharedFakeSaf as saf } from "@/testing/fake-saf";
-import type { VaultAdapter } from "../adapter";
+import type { VaultWriter } from "../adapter";
 import { createMemoryVault } from "./memory";
 import { safAdapter } from "./saf";
 
-type Opened = { adapter: VaultAdapter; root: string };
+type Opened = { adapter: VaultWriter; root: string };
 
 const subjects: { name: string; open(): Promise<Opened> }[] = [
   {
@@ -36,7 +36,7 @@ const subjects: { name: string; open(): Promise<Opened> }[] = [
   },
 ];
 
-async function granted(adapter: VaultAdapter): Promise<string> {
+async function granted(adapter: VaultWriter): Promise<string> {
   const root = await adapter.requestRoot();
   if (root == null) {
     throw new Error("the adapter granted no root");
@@ -45,7 +45,7 @@ async function granted(adapter: VaultAdapter): Promise<string> {
 }
 
 describe.each(subjects)("the $name adapter", (subject) => {
-  let adapter: VaultAdapter;
+  let adapter: VaultWriter;
   let root: string;
 
   beforeEach(async () => {

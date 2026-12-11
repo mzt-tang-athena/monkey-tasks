@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { writeNoteIfUnchanged } from "@/lib/vault/notes";
 import {
   INBOX_FOLDER,
@@ -24,7 +24,7 @@ export type InboxRead = {
  * load.
  */
 export async function loadInbox(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string,
 ): Promise<InboxRead> {
   const folder = await adapter.findFolder(root, INBOX_FOLDER);
@@ -57,7 +57,7 @@ export async function loadInbox(
 
 /** The Inbox folder, or a new one. A write calls this; a read does not. */
 export function ensureInboxFolder(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   root: string,
 ): Promise<string> {
   return adapter
@@ -71,7 +71,7 @@ export function ensureInboxFolder(
  * truth. The body is written exactly as typed, with no frontmatter.
  */
 export async function createInboxNote(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   root: string,
   draft: NoteDraft,
   at: Date = new Date(),
@@ -97,7 +97,7 @@ export async function createInboxNote(
  * the text the editor saw.
  */
 export async function saveInboxNote(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   input: {
     uri: string;
     head: string;

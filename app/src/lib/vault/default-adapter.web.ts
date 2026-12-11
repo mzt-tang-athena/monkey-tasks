@@ -1,5 +1,5 @@
 import { todayIso } from "@/utils/dates";
-import type { VaultAdapter } from "./adapter";
+import type { VaultReader } from "./adapter";
 import { createMemoryVault } from "./adapters/memory";
 import { PREVIEW_SEEDS, sampleSeed } from "./sample/seed";
 import { installTestHooks, parseVaultQuery, testHooksOn } from "./test-hooks";
@@ -10,7 +10,7 @@ import { installTestHooks, parseVaultQuery, testHooksOn } from "./test-hooks";
  * the page query picks the seed, the latency and one failure, and the
  * vault is on `globalThis.__vault` (ticket 0051).
  */
-export function defaultAdapter(): VaultAdapter {
+export function defaultAdapter(): VaultReader {
   const hooks = testHooksOn();
   const query = hooks ? parseVaultQuery(globalThis.location?.search ?? "") : {};
   const seedOf = (names: string[]) => sampleSeed(names, todayIso());

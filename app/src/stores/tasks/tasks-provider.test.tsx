@@ -103,7 +103,7 @@ vi.mock("@/lib/notifications", () => ({
 }));
 
 import { makeQueryClient } from "@/lib/react-query";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import {
   MEMORY_ROOT,
   createMemoryVault,
@@ -147,7 +147,7 @@ function doneVault(): VaultSeed {
 let vault: MemoryVault;
 
 /** The memory vault, with each call counted, held or failed. */
-function instrumented(inner: MemoryVault): VaultAdapter {
+function instrumented(inner: MemoryVault): VaultWriter {
   return {
     ...inner,
     async write(uri, text) {

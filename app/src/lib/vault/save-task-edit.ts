@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import { keepTypedName, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import {
   replaceBody,
@@ -35,7 +35,7 @@ function recurrenceToWrite(item: TaskItem, edit: TaskEdit): string | null {
  * survives; only the body is replaced wholesale.
  */
 export async function saveTaskEdit(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   item: TaskItem,
   edit: TaskEdit,
   expected: string = item.text,

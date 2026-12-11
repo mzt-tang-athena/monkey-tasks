@@ -1,4 +1,4 @@
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { readNoteFiles } from "@/lib/vault/notes";
 import { listsFromNotes, type ListRead } from "./list-notes";
 import type { BrokenList, ListItem, TaskItem } from "@/types/task";
@@ -58,7 +58,7 @@ function mergeListReads(reads: ListRead[]): ListRead {
  * to `Notes/`, so they show nowhere.
  */
 export async function loadVault(
-  adapter: VaultAdapter,
+  adapter: VaultReader,
   root: string,
 ): Promise<{
   tasksDir: string | null;
@@ -101,7 +101,7 @@ export async function loadVault(
  * The app never makes Dock itself.
  */
 export async function captureFolder(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   root: string,
 ): Promise<string> {
   const dock = await adapter.findFolder(root, DOCK_FOLDER);

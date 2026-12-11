@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { performAlertPress, pressOf } from "./alert-actions";
 import { defaultAdapter } from "@/lib/vault/default-adapter";
+import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import {
   isButtonPayload,
   postActionFailure,
@@ -22,6 +23,8 @@ if (Platform.OS === "android") {
     if (response != null) {
       const press = pressOf(response);
       if (press != null) {
+        // The headless task starts a host when no screen is up.
+        recordBreadcrumb("press", "headless");
         await performAlertPress(defaultAdapter(), press);
       }
       return;

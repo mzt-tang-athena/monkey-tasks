@@ -1,6 +1,6 @@
 import type { TaskStatus } from "@monkey-tasks/schemas";
 import { monthEndRule, nextAfter } from "@/lib/recurrence";
-import type { VaultAdapter } from "@/lib/vault/adapter";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/dates";
@@ -198,7 +198,7 @@ export function taskIsDropped(data: WorkData): boolean {
  * occurrences, never a lost series (ADR 0027).
  */
 export function completeTask(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   before: ReadTask,
   options: CompleteOptions,
 ): Promise<Completion> {
@@ -224,7 +224,7 @@ export function completeTask(
  * occurrence never ends the series (ADR 20261125-reminder-actions).
  */
 export function dropTask(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   before: ReadTask,
   options: CompleteOptions,
 ): Promise<Completion> {
@@ -236,7 +236,7 @@ export function dropTask(
 }
 
 async function settleTask(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   before: ReadTask,
   patch: WorkPatch,
   options: CompleteOptions,
@@ -295,7 +295,7 @@ export type Rescheduled = { before: ReadTask; after: TaskItem };
  * its day with the new due (ADR 0042).
  */
 export async function rescheduleTask(
-  adapter: VaultAdapter,
+  adapter: VaultWriter,
   before: ReadTask,
   target: string,
 ): Promise<Rescheduled> {

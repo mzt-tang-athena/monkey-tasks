@@ -1,6 +1,6 @@
 import { File, FileMode } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
-import type { VaultAdapter, VaultEntry } from "../adapter";
+import type { VaultEntry, VaultWriter } from "../adapter";
 
 const { StorageAccessFramework } = FileSystem;
 
@@ -100,7 +100,7 @@ async function remove(uri: string): Promise<void> {
   await FileSystem.deleteAsync(uri, { idempotent: true });
 }
 
-export const safAdapter: VaultAdapter = {
+export const safAdapter: VaultWriter = {
   kind: "saf",
 
   async savedRoot() {
