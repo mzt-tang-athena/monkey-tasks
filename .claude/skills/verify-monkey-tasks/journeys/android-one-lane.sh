@@ -197,6 +197,7 @@ check_completed_row() {
   # A completed row sits under the Completed header, so its line in the
   # screen tree comes after the header's.
   "$drive" wait "~task-row:" 120 >/dev/null || fail "$phase's app never drew a row"
+  "$drive" tap Main >/dev/null
   "$drive" scroll-to "~COMPLETED" down >/dev/null || fail "$phase's list never showed Completed"
   if ! "$drive" has "task-row:$name"; then
     "$drive" tap "~COMPLETED" >/dev/null
