@@ -106,14 +106,21 @@ seed() {
   echo "$due"
 }
 
-# The row's tick target, found on screen before the shade covers the
-# app, so the tap lands without waiting for a dump. On Today a press on
-# the row's circle ticks it (android-today-tick.sh does the same).
+# The row's tick target, found before the shade covers the app, so the
+# tap lands without waiting for a dump. On Today a press on the row's
+# circle ticks it (android-today-tick.sh does the same). The row can sit
+# at the list's end, under the bottom bar's margin, so this takes the
+# first point it can reach rather than insisting on scroll-to's clearance.
 row_point() {
-  local name=$1
-  "$drive" scroll-to "task-row:$name" >/dev/null || fail "no row for $name"
-  "$drive" bounds "$name" >"$run/tick-$name.txt" ||
-    fail "no tick target on $name"
+  local name=$1 x y
+  "$drive" wait "task-row:$name" 30 >/dev/null || fail "no row for $name"
+  read -r x y _ < <("$drive" bounds "$name") || fail "no tick target on $name"
+  if (( y > 2090 )); then
+    adb shell input swipe 540 1900 540 1500 300
+    sleep 0.5
+    read -r x y _ < <("$drive" bounds "$name") || true
+  fi
+  printf '%s %s\n' "$x" "$y" >"$run/tick-$name.txt"
   echo "$run/tick-$name.txt"
 }
 
@@ -165,7 +172,6 @@ begin_phase() {
     "$drive" dump "no-row-$name" >/dev/null 2>&1 || true
     fail "the app shows no row for $name"
   fi
-  "$drive" scroll-to "task-row:$name" >/dev/null || fail "no row for $name"
   sleep 6
   "$drive" shot "$name-before" >/dev/null
 }
