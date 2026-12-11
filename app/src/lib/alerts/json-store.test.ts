@@ -20,6 +20,8 @@ import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 const FILE = "monkey-tasks-test-store.json";
 const WEB_KEY = "monkey-tasks.test-store";
 const TARGET = `file:///documents/${FILE}`;
+/** The temporary file a write lands in before it is moved into place. */
+const TEMP = `${TARGET}.tmp`;
 
 beforeEach(() => {
   sharedFakeAppFiles.reset();
@@ -37,5 +39,45 @@ describe("a store written twice", () => {
     // The target arrives by a rename, so no write ever truncates it.
     expect(sharedFakeAppFiles.writes).not.toContain(TARGET);
     expect(sharedFakeAppFiles.moves).toHaveLength(2);
+  });
+});
+
+describe("a torn store", () => {
+  it("keeps the last whole state when a write stops half way", () => {
+    writeJson(FILE, WEB_KEY, { n: 1 });
+
+    sharedFakeAppFiles.tearNextWrite();
+    expect(writeJson(FILE, WEB_KEY, { n: 2 })).toBe(false);
+
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 1 });
+    expect(sharedFakeAppFiles.files.get(TARGET)).toBe('{"n":1}');
+  });
+
+  it("finds a whole temporary file when the target is missing", () => {
+    // What a kill inside the move leaves: the target gone, the whole
+    // temporary file beside it.
+    sharedFakeAppFiles.files.set(TEMP, '{"n":2}');
+
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 2 });
+  });
+
+  it("drops a temporary file that does not parse", () => {
+    sharedFakeAppFiles.files.set(TEMP, '{"n":');
+
+    expect(readJson(FILE, WEB_KEY)).toBeUndefined();
+  });
+
+  it("drops a target that does not parse", () => {
+    sharedFakeAppFiles.files.set(TARGET, '{"n":');
+
+    expect(readJson(FILE, WEB_KEY)).toBeUndefined();
+  });
+
+  it("keeps two keys in two files", () => {
+    expect(writeJson(FILE, WEB_KEY, { n: 1 })).toBe(true);
+    expect(writeJson("monkey-tasks-test-other.json", "monkey-tasks.other", { n: 2 })).toBe(true);
+
+    expect(readJson(FILE, WEB_KEY)).toEqual({ n: 1 });
+    expect(readJson("monkey-tasks-test-other.json", "monkey-tasks.other")).toEqual({ n: 2 });
   });
 });
