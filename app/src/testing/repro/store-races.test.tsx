@@ -37,6 +37,7 @@ import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
 import type { TaskItem } from "@/types/task";
 import { reorderItems } from "@/features/lists/lib/reorder";
 import { parseCapture } from "@/features/capture/parse";
+import { alertRingId } from "@/lib/alerts/rings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -79,6 +80,8 @@ let createCalls = 0;
 let fullSyncs = 0;
 /** The alarm times the store asked the OS for. */
 const scheduledAt: number[] = [];
+/** The ids the OS was asked to replace. A repeat of one id replaces. */
+const scheduledIds: string[] = [];
 /** A phone with no folder granted: the vault has no saved root. */
 let noFolder = false;
 
@@ -116,8 +119,9 @@ vi.mock("@/stores/tasks/load-vault", async (importOriginal) => {
 vi.mock("@/lib/notifications", () => ({
   ensureNotificationPermission: async () => true,
   ensureChannels: async () => undefined,
-  scheduleRing: async (ring: { when: number }) => {
+  scheduleRing: async (ring: { when: number; id: string }) => {
     scheduledAt.push(ring.when);
+    scheduledIds.push(ring.id);
     return "alarm";
   },
   cancelScheduled: async () => undefined,
@@ -286,6 +290,7 @@ beforeEach(() => {
   createCalls = 0;
   fullSyncs = 0;
   scheduledAt.length = 0;
+  scheduledIds.length = 0;
   noFolder = false;
   onRender = null;
   latest = null;
@@ -547,7 +552,7 @@ describe("store races (ticket 0052)", () => {
 
   // The tick failed after it made the next note, and the delete of that
   // note failed too. The note stays, so its alarm must ring.
-  it("schedules the alarm of a successor kept after a failed tick", async () => {
+  it("re-schedules a kept alarm under the same id, so one ring remains", async () => {
     disk.set(
       WATER,
       '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ndue: 2099-01-01T09:00\nrecurrence: FREQ=DAILY\n---\n',
@@ -563,12 +568,19 @@ describe("store races (ticket 0052)", () => {
     expect(successor).toBeDefined();
     // The rollback leaves the parent open at its own timed due, which
     // rings too; the kept successor is the second alarm minute. The
-    // failed tick asks for a read, and a read rebuilds every alarm, so
-    // the same minutes are scheduled again.
+    // failed tick asks for a read, and a read rebuilds every alarm.
+    // Each ring's id is the task minute, so the rebuild asks the OS to
+    // replace the ring it already holds and the same minutes stand.
     const parentMinute = new Date(2099, 0, 1, 9, 0).getTime();
     const successorMinute = new Date(2099, 0, 2, 9, 0).getTime();
     expect(new Set(scheduledAt)).toEqual(
       new Set([parentMinute, successorMinute]),
+    );
+    expect(new Set(scheduledIds)).toEqual(
+      new Set([
+        alertRingId(WATER, parentMinute),
+        alertRingId(successor!, successorMinute),
+      ]),
     );
   });
 

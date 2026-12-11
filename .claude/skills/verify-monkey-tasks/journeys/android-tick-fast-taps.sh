@@ -1,59 +1,92 @@
 #!/usr/bin/env bash
-# Ten fast taps on one tick, the way a thumb does it: touch events
-# written straight to the touchscreen node, because `input tap` costs
-# about 0.3 s on this host, longer than the tick's own 320 ms.
+# Ten fast taps on one tick, the way a thumb does it: a touch down and
+# up written to the touchscreen node, 60 ms apart. `input tap` costs
+# 0.3 s on this host, longer than the tick's own 320 ms.
 #
-#   journeys/android-tick-fast-taps.sh [row name] [taps]
+#   journeys/android-tick-fast-taps.sh [taps]
 #
-# Records the frames, the lane and write breadcrumbs, and the note
-# before and after (ticket 20261210-fast-taps-on-a-tick). Needs an
-# instance from android-launch.sh, whose shell is root, as `/dev/input`
-# needs.
+# The row is the only row of a planner day before today that does not
+# repeat, and a done row keeps its place there (ticket
+# 20261210-fast-taps-on-a-tick). Lists passes a late tap to the row below
+# (ticket 20261211-a-leaving-row-passes-taps-on). Needs an
+# android-launch.sh instance, root for `/dev/input`. Evidence: frames,
+# lane, per-row tick and write breadcrumbs, note before and after.
 set -euo pipefail
 here="$(dirname "$0")"
 drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
 
-want=${1:-}
-taps=${2:-10}
+taps=${1:-10}
 touch=/dev/input/event2
 width=1080
 height=2400
 run=$("$drive" new-run)
 
 fail() { echo "FAIL: $*" >&2; echo "evidence: $run" >&2; exit 1; }
+state_of() {
+  if [[ "$1" == *"completed:"* ]]; then echo "done"; else echo "open"; fi
+}
+tick_details() {
+  awk '/breadcrumb tick /{ sub(/^.*breadcrumb tick /, ""); print }' "$1"
+}
+write_details() {
+  awk '/breadcrumb write /{ sub(/^.*breadcrumb write /, ""); print }' "$1"
+}
+count_one() {
+  awk -v want="$2" '$0 == want { n++ } END { print n+0 }' <<<"$1"
+}
 
-# The first task row on screen, and its tick.
-# A plain start: `restart` waits for a row, and Today can hold none.
 collapse_shade
 adb shell am force-stop "$PKG"
 adb shell "monkey -p $PKG -c android.intent.category.LAUNCHER 1" >/dev/null 2>&1
 sleep 3
-# Today can hold nothing due; Main holds a row most days.
-"$drive" tap "Main" >/dev/null 2>&1 || true
-"$drive" dump tick >/dev/null
-if [[ -z "$want" ]]; then
-  want=$(node "$UI" "$UIXML" list |
-    grep -o 'id="task-row:[^"]*"' |
-    head -1 |
-    sed 's/^id="task-row://; s/"$//')
+"$drive" tap Planner >/dev/null || fail "the Planner tab did not open"
+"$drive" wait "~resize timeline" 20 >/dev/null ||
+  fail "the planner day view did not open"
+# A hidden task half has no row to reach, and the split persists.
+if ! "$drive" has "~task source:"; then
+  "$drive" tap "~resize timeline" >/dev/null
 fi
-[[ -n "$want" ]] || fail "no task row on screen"
-# The tick's label is the task's own name, inside the row's bounds.
-bounds=$(node "$UI" "$UIXML" find "task-row:$want>>$want" 2>/dev/null) ||
-  fail "no tick on the row '$want'"
-read -r x y _ <<<"$bounds"
+"$drive" wait "~task source:" 20 >/dev/null ||
+  fail "the planner's task half did not show"
 
-file=$(adb shell "find '$VAULT_DIR' -name '$want.md'" | tr -d '\r' | head -1)
-[[ -n "$file" ]] || fail "no note named '$want.md' in the vault"
+row=""
+file=""
+for _ in $(seq 12); do
+  "$drive" dump day >/dev/null
+  mapfile -t shown < <(
+    grep -o 'id="task-row:[^"]*"' "$UIXML" | sed 's/^id="task-row://; s/"$//'
+  )
+  if [[ ${#shown[@]} -eq 1 ]]; then
+    found=$(adb shell "find '$VAULT_DIR' -name '${shown[0]}.md'" |
+      tr -d '\r' | head -1)
+    if [[ -n "$found" ]] &&
+      ! adb shell "grep -q '^recurrence:' '$found'" >/dev/null; then
+      row=${shown[0]}
+      file=$found
+      break
+    fi
+  fi
+  "$drive" swipe day-heading 600 0 300 >/dev/null ||
+    fail "the day page did not turn"
+  sleep 1
+done
+[[ -n "$row" ]] || fail "no day with a single plain task row after twelve turns"
+
+name=$(basename "$file")
+rel=${file#"$VAULT_DIR"/}
 before=$(adb shell "cat '$file'" | tr -d '\r')
+before_notes=$(adb shell "find '$VAULT_DIR' -name '$row*'" | tr -d '\r' | wc -l | tr -d ' ')
+"$drive" note "$rel" before >/dev/null
+bounds=$(node "$UI" "$UIXML" find "task-row:$row>>$row" 2>/dev/null) ||
+  fail "no tick on the row '$row'"
+read -r x y _ <<<"$bounds"
 "$drive" shot before >/dev/null
 
-# One tap as a binary touch down and up, scaled to the device's input
-# range. A file write per tap beats a process start per event.
-node --input-type=module -e '
-  import { writeFileSync } from "node:fs";
-  const [x, y, w, h, out] = process.argv.slice(1);
+# Octal escapes let the device shell's own printf write each frame; a
+# `dd` per frame puts 300 ms between taps on this host.
+frames=$(node --input-type=module -e '
+  const [x, y, w, h] = process.argv.slice(1);
   const event = (type, code, value) => {
     const buf = Buffer.alloc(24);
     buf.writeUInt16LE(type, 16);
@@ -63,13 +96,17 @@ node --input-type=module -e '
   };
   const dx = Math.round((Number(x) * 32767) / Number(w));
   const dy = Math.round((Number(y) * 32767) / Number(h));
-  writeFileSync(out, Buffer.concat([
+  const octal = (buf) =>
+    [...buf].map((b) => `\\${b.toString(8).padStart(3, "0")}`).join("");
+  const down = octal(Buffer.concat([
     event(3, 47, 0), event(3, 57, 7), event(3, 53, dx), event(3, 54, dy),
     event(3, 58, 60), event(0, 0, 0),
-    event(3, 57, -1), event(0, 0, 0),
   ]));
-' "$x" "$y" "$width" "$height" /tmp/opencode/tap.bin
-adb push /tmp/opencode/tap.bin /data/local/tmp/fast-tap.bin >/dev/null
+  const up = octal(Buffer.concat([event(3, 57, -1), event(0, 0, 0)]));
+  process.stdout.write(`${down}\n${up}\n`);
+' "$x" "$y" "$width" "$height")
+down=${frames%%$'\n'*}
+up=${frames#*$'\n'}
 
 adb logcat -c
 remote="/data/local/tmp/verify-fast-taps.raw"
@@ -77,7 +114,13 @@ adb shell "screenrecord --output-format=frames --size 270x600 '$remote'" &
 recorder=$!
 sleep 1
 start=$(date +%s%N)
-adb shell "for i in \$(seq $taps); do dd if=/data/local/tmp/fast-tap.bin of=$touch bs=192 count=1 2>/dev/null; sleep 0.005; done"
+adb shell "exec 3>'$touch'
+for _ in \$(seq $taps); do
+  printf '%b' '$down' >&3
+  sleep 0.06
+  printf '%b' '$up' >&3
+  sleep 0.02
+done"
 spent=$(( ($(date +%s%N) - start) / 1000000 ))
 sleep 2
 adb shell pkill -INT screenrecord || true
@@ -92,24 +135,50 @@ rm -f "$frames_dir/frames.raw"
 
 sleep 2
 after=$(adb shell "cat '$file'" | tr -d '\r')
+"$drive" note "$rel" after >/dev/null
 "$drive" log fast-taps >/dev/null
 log="$run/fast-taps.log"
-lanes=$(grep -c 'breadcrumb lane' "$log" || true)
-writes=$(grep -c 'breadcrumb write' "$log" || true)
-ticks=$(grep -c 'breadcrumb tick' "$log" || true)
 "$drive" dump after >/dev/null
 "$drive" shot after >/dev/null
-notes=$(adb shell "find '$VAULT_DIR' -name '$want*'" | tr -d '\r' | wc -l | tr -d ' ')
+"$drive" has "task-row:$row" && row_after=shows || row_after=left
 
-echo "row:      $want"
+rows=$(tick_details "$log")
+wrote=$(write_details "$log")
+ticks=$(count_one "$rows" "$row")
+others=$(awk -v want="$row" '$0 != want { n++ } END { print n+0 }' <<<"$rows")
+writes=$(count_one "$wrote" "$name")
+lanes=$(grep -c 'breadcrumb lane' "$log" || true)
+notes=$(adb shell "find '$VAULT_DIR' -name '$row*'" | tr -d '\r' | wc -l | tr -d ' ')
+
+echo "row:      $row (the day's only row, so nothing sits below it)"
 echo "taps:     $taps"
 echo "burst:    ${spent} ms, $((spent / taps)) ms per tap"
-echo "ticks:    $ticks breadcrumbs"
+echo "ticks on '$row': $ticks"
+echo "ticks on other rows: $others"
 echo "lane:     $lanes jobs"
-echo "writes:   $writes file writes"
-echo "notes:    $notes files named '$want*'"
-echo "note before: $before"
-echo "note after:  $after"
-[[ "$after" == *"completed:"* ]] && echo "state: done" || echo "state: open"
+echo "writes to '$name': $writes"
+echo "lane and write breadcrumbs by name:"
+awk '/breadcrumb tick /{ sub(/^.*breadcrumb tick /, ""); print "  tick  " $0 }
+     /breadcrumb write /{ sub(/^.*breadcrumb write /, ""); print "  write " $0 }' "$log" |
+  sort | uniq -c
+echo "row after:  $row_after"
+echo "note:     $(state_of "$before") -> $(state_of "$after")"
+echo "notes:    $before_notes files named '$row*' before, $notes after"
 echo "frames:   $frames_dir/sheet.png"
 echo "evidence: $run"
+
+[[ "$others" -eq 0 ]] || fail "a tap landed on another row"
+[[ "$ticks" -gt 0 ]] || fail "no tap landed on '$row'"
+[[ "$ticks" -ge $((taps / 2)) ]] || fail "only $ticks of $taps taps landed"
+[[ "$writes" -lt "$taps" ]] || fail "$writes writes for $taps taps: the burst did not settle"
+
+# An odd run ends done; put the note back so the journey can run again.
+if [[ "$after" == *"completed:"* ]]; then
+  read -r x y _ <<<"$("$drive" bounds "task-row:$row>>$row")"
+  adb shell input tap "$x" "$y"
+  sleep 2
+  restored=$(adb shell "cat '$file'" | tr -d '\r')
+  [[ "$restored" != *"completed:"* ]] || fail "the untick left the note done"
+  echo "note back to open"
+fi
+echo "pass: $ticks of $taps taps landed on '$row', no other row was ticked, $writes writes to its note"

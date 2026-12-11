@@ -95,8 +95,20 @@ export async function writeNoteIfUnchanged(
   await adapter.write(uri, next);
 }
 
+/**
+ * The note's file name, for the log. A SAF document id holds the
+ * folder path with its slashes written as `%2F`, so the URI's own last
+ * slash is not the one before the name.
+ */
 function fileNameOf(uri: string): string {
-  return uri.slice(uri.lastIndexOf("/") + 1);
+  let path = uri;
+  try {
+    path = decodeURIComponent(uri);
+  } catch {
+    // A URI with a stray `%` keeps its raw text. The log still names
+    // the file the last slash sees.
+  }
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 /**
