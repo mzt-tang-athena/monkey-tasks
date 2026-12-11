@@ -91,15 +91,12 @@ export function createFakeAppFiles() {
     files,
     writes,
     moves,
-    /** The next write lands half its text, then the process dies. */
     tearNextWrite(): void {
       tearWrite = true;
     },
-    /** The next move dies before it renames, so the source stays. */
     killBeforeMove(): void {
       moveKill = "before";
     },
-    /** The next move deletes the target, then dies before the rename. */
     killDuringMove(): void {
       moveKill = "during";
     },

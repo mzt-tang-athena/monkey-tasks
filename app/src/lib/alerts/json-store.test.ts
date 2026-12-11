@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The alert stores keep one small JSON value each, in the app's own
-// folder. A kill can land anywhere in a write, so the file must never
-// hold a half-written value. These tests drive the file API the way
-// Android app storage behaves, with the target and a temporary file.
-
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
@@ -20,7 +15,6 @@ import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 const FILE = "monkey-tasks-test-store.json";
 const WEB_KEY = "monkey-tasks.test-store";
 const TARGET = `file:///documents/${FILE}`;
-/** The temporary file a write lands in before it is moved into place. */
 const TEMP = `${TARGET}.tmp`;
 
 beforeEach(() => {
@@ -36,7 +30,6 @@ describe("a store written twice", () => {
     expect(sharedFakeAppFiles.files.size).toBe(1);
     expect(readJson(FILE, WEB_KEY)).toEqual({ at: 1 });
 
-    // The target arrives by a rename, so no write ever truncates it.
     expect(sharedFakeAppFiles.writes).not.toContain(TARGET);
     expect(sharedFakeAppFiles.moves).toHaveLength(2);
   });
@@ -54,8 +47,6 @@ describe("a torn store", () => {
   });
 
   it("finds a whole temporary file when the target is missing", () => {
-    // What a kill inside the move leaves: the target gone, the whole
-    // temporary file beside it.
     sharedFakeAppFiles.files.set(TEMP, '{"n":2}');
 
     expect(readJson(FILE, WEB_KEY)).toEqual({ n: 2 });
@@ -86,7 +77,6 @@ describe("a kill in a write", () => {
   type Step = {
     where: string;
     kill: () => void;
-    /** What the read must find after the kill. */
     state: unknown;
   };
 

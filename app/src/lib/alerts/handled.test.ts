@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// A press is claimed in a file so a repeat of it does nothing. Android
-// can hand one press to two places, so a lost claim would run it twice.
-
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");

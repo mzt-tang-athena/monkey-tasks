@@ -18,7 +18,6 @@ function documentFile(fileName: string): File {
   return new File(Paths.document, fileName);
 }
 
-/** The value in one file, or undefined when the file is missing or torn. */
 function parseFile(fileName: string): { value: unknown } | undefined {
   try {
     const file = documentFile(fileName);
