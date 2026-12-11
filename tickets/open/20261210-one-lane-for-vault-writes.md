@@ -46,10 +46,12 @@ write one note at once. `docs/write-paths.md` maps them.
   before it enters the lane.
 - The lane never awaits a read or the listener. Reads wait for the
   lane, so no wait can loop.
-- The bridge covers the cached task reads only. The note editor
-  reads through `vaultIdle` and `adapter.read`, with no `deferRead`
-  key. A press that starts with the editor open meets the save's
-  text check, which shows "This note changed". Keep that check.
+- The bridge covers the cached task reads only. A press writes only
+  task notes. A press can start with the task editor open. The
+  editor's text check then shows "The note changed on disk".
+  Keep that check.
+- Mount the listener once, at the app root, with the tasks store's
+  provider. Never per screen.
 - The vault queue, `VAULT_SCOPE` and the failure list stay.
 - The lane leaves a breadcrumb per job with a running number. A
   crash log then shows one sequence for presses and taps.
@@ -72,9 +74,9 @@ write one note at once. `docs/write-paths.md` maps them.
 - [ ] A unit test queues two presses behind a read past the gate.
       The deferred read runs once, after the second press, and
       never between the two.
-- [ ] A unit test opens the note editor, runs a press on its note,
-      then saves. The save shows "This note changed", and the
-      note keeps the press.
+- [ ] A unit test opens the task editor, runs a press on its task,
+      then saves. The save shows "The note changed on disk", and
+      the note keeps the press.
 - [ ] Emulator, app open and in front. Press Done on a repeating
       task's reminder, then tick it in Lists. This proves the
       `_layout.tsx` listener path. One next note results, and the

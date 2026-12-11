@@ -38,13 +38,16 @@ They bury a LiveSync write that lands between the two.
 - When a row already holds the kept note's uri, that row's id wins
   and the pending row goes. Fix `placeSuccessor` in
   `use-toggle-task.ts`, which today inserts a second row.
+- A tap can queue on the pending row before it goes. That tap
+  lands on the surviving row. It never posts "the task is no longer
+  in the list".
 - Add `CompleteOptions.at`, the time a tick counts from. An in-app
-  tick passes its tap time. It reaches all three clock reads in
-  `task-actions.ts`:
+  tick passes its tap time. It reaches the three reads that pick a
+  day in `task-actions.ts`:
   - `completeTask`'s moved due, `tickedDue(before, at)`;
   - `settleTask`'s `nextDue(before, at)`;
   - `spawnInput`'s anchor, `tickedDue(task, at)`.
-- The ADR lists two known limits. Each makes a second note, as
+- The ADR lists three known limits. Two make a second note, as
   today:
   - a quest ticked again on a later day;
   - a next note renamed in Obsidian after a kill, then replayed.
@@ -65,9 +68,11 @@ They bury a LiveSync write that lands between the two.
 - [ ] A unit test makes the next note, stops before done, then
       ticks again. The task ends done with exactly one next note.
 - [ ] The same for Didn't do.
-- [ ] A quest: call `settleTask` with a fixed `at`, stop before
+- [ ] A quest: call `completeTask` with a fixed `at`, stop before
       done, then call it a day later with the same `at`. One next
       note, named for that `at`.
+- [ ] A kept next note settles with a tap queued on its pending
+      row. The tap lands on the surviving row, with no failure.
 - [ ] A look that meets a candidate linked to another task skips
       it and makes the next counter.
 - [ ] A fresh tap after a restart, with rows read from disk,

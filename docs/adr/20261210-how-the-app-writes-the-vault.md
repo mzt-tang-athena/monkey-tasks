@@ -151,16 +151,19 @@ store adds one listener. It knows the vault root that
 - The lane going idle, with no vault mutation pending, runs the
   deferred reads. Two queued presses run them once, after both.
 - A vault-queue write keeps its own `deferRead` in `onMutate`.
-- A headless host with no screen has no reads, so no listener.
+- The listener mounts once, at the app root, with the tasks
+  store's provider. A headless host with no screen has no reads,
+  so no listener.
 
-The bridge covers the cached task reads. The note editor reads on
-its own: it waits for `vaultIdle`, then calls `adapter.read`, with no
-`deferRead` key. Its first read waits for the lane like any other.
-A press can still change the note under it. That press starts while
-the editor is open, or just after its gate. The editor's save carries the
-text it read, so it meets the change and shows "This note changed".
-The press lands, and the draft waits for the user. The app loses
-neither.
+The bridge covers the cached task reads. A press writes only task
+notes. The task editor takes its text from the row of the task
+read. A press can change the note while the editor is open. The
+editor's save carries the text it started from. It meets the change
+and shows "The note changed on disk", with a Retry. The press
+lands, and the draft waits for the user. The app loses neither.
+The Inbox editor reads on its own through `vaultIdle`. No press
+touches an Inbox note. Only another app can change one under it.
+The editor's own text check covers that.
 
 No wait can loop. A read waits for the lane. The lane waits only for
 its own file work. The listener calls `deferRead` and does not await
@@ -422,7 +425,7 @@ function and a press file.
   it. That holds across a kill and a replay, apart from the look's
   known limits.
 - The read gate waits for the lane. A cached task read never sees
-  a press mid-write. The note editor leans on its save check.
+  a press mid-write. The task editor leans on its save check.
 - Every frontmatter patch checks and retries, so none writes from an
   old read, apart from the SAF gap.
 - Fast taps on a tick that land during one write end in at most two

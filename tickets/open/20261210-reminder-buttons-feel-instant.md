@@ -35,7 +35,9 @@ reading the vault, or the write.
   change of state writes a temporary file, then moves it into
   place. A whole temporary file with no target is the press; a
   torn one goes.
-- Each JavaScript start runs every waiting press. A landed file
+- Each JavaScript start hands every waiting press to the lane at
+  once, and the lane orders them. The lane stays busy across them,
+  so the deferred read runs once, after the last. A landed file
   stays six hours, then goes.
 - A press that fails records its failure, then its file goes.
 - A press whose key already has a file adds nothing. The lane
