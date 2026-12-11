@@ -624,6 +624,38 @@ describe("a tick that already made its next note", () => {
   });
 });
 
+describe("a tick on an evergreen", () => {
+  it("writes completed and no due, and the note still reads", async () => {
+    const series = note({
+      title: "Study an artist",
+      makes: '"[[tasks]]"',
+    }).replace('kind: "[[tasks]]"', 'kind: "[[series]]"');
+    const vault = createMemoryVault({ "Dock/Study an artist.md": series });
+    const uri = `${MEMORY_ROOT}/Dock/Study an artist.md`;
+    const before = taskFromText(
+      {
+        id: uri,
+        uri,
+        fileName: "Study an artist.md",
+        name: "Study an artist",
+      },
+      series,
+    ) as ReadTask;
+
+    await completeTask(vault, before, { spawn: false, taken: new Set() });
+
+    const written = vault.hooks.read("Dock/Study an artist.md") ?? "";
+    expect(written).toContain("completed:");
+    expect(written).not.toContain("due:");
+    expect(
+      taskFromText(
+        { id: uri, uri, fileName: "Study an artist.md", name: "Study an artist" },
+        written,
+      )?.data?.completed,
+    ).toBe("2026-11-25T10:00:00");
+  });
+});
+
 describe("a tick's time", () => {
   it("names the same quest day on a retry a day later", async () => {
     const quest = questNote({
