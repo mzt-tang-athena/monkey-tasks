@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Native check on the emulator: every vault write runs in one lane, so a
+# reminder press and a tap on one task never write at once, per runtime
+# path (ADR 20261210-how-the-app-writes-the-vault, step 1).
+#
+# Each phase seeds a repeating task due in three minutes, waits for its
+# reminder, presses Done, and checks one next note and one numbered lane
+# sequence in the app log. The log line is `breadcrumb lane #N ...`; a
+# press caller leaves `breadcrumb press listener` or `press headless`.
+#
+#   open    the app is in front. Press Done, then tick the row in Lists
+#           at once. The `_layout.tsx` listener runs the press.
+#   back    the app sits behind the launcher. Press Done. The headless
+#           task and the live listener each get the press, and it acts
+#           once. Bring the app forward and tick the row at once.
+#   killed  the app is killed. Press Done, then open the app at once. The
+#           headless host starts, a screen takes it over, and the first
+#           list read already shows the changed note.
+#
+# Needs an instance from android-launch.sh. The vault keeps its probe
+# notes, so a second run starts from a clean tray.
+#
+#   journeys/android-one-lane.sh
+#
+# Evidence lands in a new run folder: a shot at each step, the app log
+# with the lane sequence, and the notes before and after each press.
+set -euo pipefail
+drive="$(dirname "$0")/../scripts/android-drive.sh"
+press="$(dirname "$0")/../scripts/android-press.sh"
+source "$(dirname "$0")/../scripts/android-env.sh"
+
+tasks="$VAULT_DIR/Tasks"
+run=$("$drive" new-run)
+tag=$(adb shell date +%H%M | tr -d '\r')
+
+fail() { echo "FAIL: $*" >&2; echo "evidence: $run" >&2; exit 1; }
+device_date() { adb shell date -d "@$1" +%Y-%m-%dT%H:%M | tr -d '\r'; }
+note_text() { adb shell "cat '$tasks/$1.md'" | tr -d '\r'; }
+note_exists() { adb shell "test -f '$tasks/$1.md' && echo yes || echo no" | tr -d '\r'; }
+note_count() { adb shell ls "$tasks" | tr -d '\r' | grep -c "^$1" || true; }
+in_tray() { adb shell dumpsys notification --noredact | grep -c "NotificationRecord(.*${1// /%2520}.md:" || true; }
+
+start_app() {
+  collapse_shade
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+}
+
+home_app() {
+  adb shell cmd statusbar collapse
+  adb shell input keyevent HOME
+  sleep 2
+  adb shell dumpsys activity activities | grep -q "topResumedActivity.*nexuslauncher" ||
+    fail "the launcher never came to the front"
+}
+
+kill_app() {
+  home_app
+  adb shell am kill "$PKG"
+  sleep 2
+  [[ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ]] || fail "the app survived am kill"
+}
+
+grab_log() {
+  "$drive" log "$1" >/dev/null
+  echo "$run/$1.log"
+}
+
+# The lane's numbered breadcrumbs in this phase's log, one per job.
+lane_lines() { grep -o 'breadcrumb lane #[0-9]*' "$1" || true; }
+
+expect_sequence() {
+  local log=$1 jobs=$2 phase=$3 got
+  got=$(lane_lines "$log" | wc -l | tr -d ' ')
+  [[ "$got" -eq "$jobs" ]] || fail "$phase left $got lane jobs, wanted $jobs"
+  local last=0 n
+  while read -r n; do
+    [[ -n "$n" ]] || continue
+    ((n == last + 1)) || fail "$phase's lane numbers jump: $n after $last"
+    last=$n
+  done < <(lane_lines "$log" | sed 's/.*#//')
+}
+
+seed() {
+  local name=$1 file="$run/seed-$1.md"
+  local due
+  due=$(device_date $(( $(adb shell date +%s | tr -d '\r') + 180 )))
+  {
+    printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-25\ntitle: %s\ndue: %s\nrecurrence: FREQ=DAILY\n' "$name" "$due"
+    printf 'reminders:\n  - %s\n---\nProbe body.\n' "$due"
+  } >"$file"
+  adb push "$file" "$tasks/$name.md" >/dev/null
+  echo "$due"
+}
+
+# The row's toggle, found on screen before the shade covers the app, so
+# the tap lands without waiting for a dump.
+row_toggle() {
+  local name=$1
+  "$drive" scroll-to "task-row:$name" >/dev/null || fail "no row for $name"
+  "$drive" bounds "task-row:$name>>mark done" >"$run/toggle-$name.txt" ||
+    fail "no mark done handle on $name"
+  echo "$run/toggle-$name.txt"
+}
+
+tap_at() {
+  local at
+  read -r at <"$1"
+  read -r x y _ <<<"$at"
+  adb shell input tap "$x" "$y"
+}
+
+begin_phase() {
+  local name=$1
+  adb logcat -c
+  adb shell "rm -f $tasks/Probe*"
+  seed "$name" >/dev/null
+  "$drive" restart >/dev/null
+  "$drive" scroll-to "task-row:$name" >/dev/null || fail "the app shows no row for $name"
+  sleep 6
+  "$drive" shot "$name-before" >/dev/null
+}
+
+wait_reminder() {
+  local name=$1 limit=$((SECONDS + 420))
+  until [[ $(in_tray "$name") -gt 0 ]]; do
+    ((SECONDS < limit)) || fail "no reminder for $name"
+    sleep 5
+  done
+}
+
+# One press done, and the repeat's one next note.
+check_next_note() {
+  local name=$1 phase=$2 next limit=$((SECONDS + 240))
+  until [[ "$(note_text "$name")" == *completed:* ]]; do
+    ((SECONDS < limit)) || fail "$phase never completed $name"
+    sleep 2
+  done
+  next=$(adb shell ls "$tasks" | tr -d '\r' | grep "^$name " | head -1)
+  [[ -n "$next" ]] || fail "$phase made no next note"
+  "$drive" note "Tasks/$name.md" "$phase-done" >/dev/null
+  "$drive" note "Tasks/$next" "$phase-next" >/dev/null
+  grep -q '^completed:' "$run/note-$phase-done.md" || fail "$phase did not complete $name"
+  grep -q "^recurrence previous: \"\?\[\[$name\]\]\"\?$" "$run/note-$phase-next.md" ||
+    fail "$phase's next note does not link back to $name"
+}
+
+# The app opened mid-press: its first read must already show the tick.
+check_completed_row() {
+  local name=$1 phase=$2
+  # The screen opened during the press, so the app's first read is the
+  # one under test: it must already show the tick, with no second read.
+  "$drive" wait "~task-row:" 120 >/dev/null || fail "$phase's app never drew a row"
+  "$drive" wait "~COMPLETED" 60 >/dev/null || fail "$phase's list never showed Completed"
+  "$drive" tap "~COMPLETED" >/dev/null
+  "$drive" scroll-to "task-row:$name" >/dev/null ||
+    fail "$phase's first read did not show $name under Completed"
+  if ! "$drive" has "task-row:$name>>mark not done"; then
+    fail "$phase's first read showed $name as still open"
+  fi
+  "$drive" shot "$phase-completed" >/dev/null
+}
+
+# Phase 1: a screen in front. The listener runs the press, and the tap
+# lands in the same second.
+open_name="Probe Lane Open $tag"
+begin_phase "$open_name"
+toggle=$(row_toggle "$open_name")
+wait_reminder "$open_name"
+"$press" "$open_name" Done open >/dev/null || fail "could not press Done on $open_name"
+adb shell cmd statusbar collapse
+tap_at "$toggle"
+check_next_note "$open_name" open
+log=$(grab_log open)
+grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the open log"
+grep -q 'breadcrumb press headless' "$log" && fail "a headless press ran with a screen in front"
+grep -q 'breadcrumb lane' "$log" || fail "no lane job in the open log"
+expect_sequence "$log" 2 open
+"$drive" shot open-after >/dev/null
+
+# Phase 2: the app in the background. Both the headless task and the
+# live listener get the press; the claim file lets it act once.
+back_name="Probe Lane Back $tag"
+begin_phase "$back_name"
+toggle=$(row_toggle "$back_name")
+home_app
+wait_reminder "$back_name"
+"$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
+start_app
+tap_at "$toggle"
+check_next_note "$back_name" back
+log=$(grab_log back)
+grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
+grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the background log"
+[[ $(grep -c 'breadcrumb lane .* press done' "$log") -eq 1 ]] ||
+  fail "the background press ran more than one lane job"
+expect_sequence "$log" 2 back
+"$drive" shot back-after >/dev/null
+
+# Phase 3: the app killed. The headless host starts, and the screen that
+# opens takes it over. One write lands, and the first read shows it.
+killed_name="Probe Lane Killed $tag"
+begin_phase "$killed_name"
+kill_app
+wait_reminder "$killed_name"
+"$press" "$killed_name" Done killed >/dev/null || fail "could not press Done on $killed_name"
+start_app
+check_next_note "$killed_name" killed
+log=$(grab_log killed)
+grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the killed log"
+grep -q 'breadcrumb press listener' "$log" && fail "a listener press ran with the app killed"
+expect_sequence "$log" 1 killed
+check_completed_row "$killed_name" killed
+
+echo "pass: press and tick on one task per runtime path, one next note, one lane sequence"
+echo "evidence: $run"

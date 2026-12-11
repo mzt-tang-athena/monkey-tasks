@@ -227,6 +227,7 @@ export function performAlertPress(
     `press ${press.action.kind}`,
     adapter,
     (vault) => applyAlertAction(vault, press.uri, press.action),
+    { defersTaskRead: true },
   );
   return write.then(
     async (applied) => {

@@ -80,6 +80,24 @@ describe("the vault lane", () => {
     expect(laneBusy()).toBe(false);
   });
 
+  it("marks a press so the bridge defers the task read", async () => {
+    const vault = createMemoryVault();
+    const seen: boolean[] = [];
+    const stop = onLaneEvent((event) => {
+      if (event.state === "start") {
+        seen.push(event.defersTaskRead);
+      }
+    });
+
+    await runInLane("tick", vault, async () => undefined);
+    await runInLane("press done", vault, async () => undefined, {
+      defersTaskRead: true,
+    });
+    stop();
+
+    expect(seen).toEqual([false, true]);
+  });
+
   it("leaves one breadcrumb per job with a running number", async () => {
     const vault = createMemoryVault();
 
