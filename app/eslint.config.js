@@ -45,6 +45,13 @@ const writerPath = {
   message:
     'Only the vault lane holds the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
 };
+// tsc stops a `.write` on a reader, not a cast back to the writer.
+const writerCastRule = {
+  selector:
+    "TSAsExpression > TSTypeReference > Identifier[name='VaultWriter']",
+  message:
+    'Only lib/vault casts a reader to the writer. Run the write as a lane job (ADR 20261210-how-the-app-writes-the-vault).',
+};
 // The palette reaches a component through the provider, never as a
 // module constant (ADR 20261111-runtime-theme-provider). A baked sheet
 // cannot repaint.
@@ -200,7 +207,12 @@ module.exports = defineConfig([
       // Spacing ownership (docs/adr/0012): a child never declares
       // spacing outside itself, so no style sets a margin on any side.
       // The container owns the gaps: a `gap`, or symmetric padding.
-      'no-restricted-syntax': ['error', marginRule, workletDefaultRule],
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        writerCastRule,
+      ],
     },
   },
   {
@@ -242,6 +254,22 @@ module.exports = defineConfig([
               from: ['./src/components', './src/hooks', './src/stores'],
               message: 'lib, utils, types and theme sit at the bottom (ADR 0039).',
             },
+            {
+              // The adapter is typed as the writer, so code that imports
+              // it can write without the lane (ADR
+              // 20261210-how-the-app-writes-the-vault). The targets are
+              // every source file outside lib/vault, except tests, which
+              // build the memory vault.
+              target: [
+                './src/!(lib)/**/!(*.test).ts',
+                './src/!(lib)/**/!(*.test).tsx',
+                './src/lib/!(vault)/**/!(*.test).ts',
+                './src/lib/!(vault)/**/!(*.test).tsx',
+              ],
+              from: path.join(__dirname, 'src/lib/vault/adapters/*'),
+              message:
+                'Only lib/vault and its tests import a vault adapter. Use the reader from useVault() (ADR 20261210-how-the-app-writes-the-vault).',
+            },
           ],
         },
       ],
@@ -256,13 +284,29 @@ module.exports = defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': importBans({}),
-      'no-restricted-syntax': ['error', marginRule, workletDefaultRule, ...motionSyntaxRules, touchListenerRule],
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        touchListenerRule,
+        writerCastRule,
+      ],
     },
   },
   {
+    // The lane, the writer and the adapters live here. Only this folder
+    // holds the writer, so its cast is allowed.
     files: ['src/lib/vault/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': importBans({ writer: false }),
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        touchListenerRule,
+      ],
     },
   },
   {
@@ -286,7 +330,13 @@ module.exports = defineConfig([
   {
     files: ['src/components/motion/scroll-view.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', marginRule, workletDefaultRule, ...motionSyntaxRules],
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        writerCastRule,
+      ],
     },
   },
   {
