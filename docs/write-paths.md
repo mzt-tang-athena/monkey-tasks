@@ -1,43 +1,72 @@
 # How the app writes the vault today
 
-This map lists every path that writes a note, as of 2026-12-10. ADR
-`20261210-how-the-app-writes-the-vault` decides what replaces it.
-Keep this file current when a write path changes.
+This map lists every path that writes a note, as of 2026-12-11. ADR
+`20261210-how-the-app-writes-the-vault` decides the model. Keep this
+file current when a write path changes.
 
-## Two queues
+## One lane
 
 ```mermaid
 flowchart LR
-  tap[Tap in the app] --> vq[Vault queue]
-  sheet[Snooze sheet] --> ac[Alarm chain]
-  retry[Failure list Retry] --> ac
-  button[Reminder button] --> ac
-  vq --> saf[SAF file]
-  ac --> saf
-  saf --> ls[Obsidian and LiveSync]
+  tap[Tap, Journal, Inbox] --> vq[Vault queue, TanStack]
+  vq --> lane[One vault lane]
+  button[Button, Snooze sheet, Retry] --> lane
+  lane -->|read, patch, check| note[Note file]
+  gate[Read gate] -. waits for .-> vq
+  gate -. waits for .-> lane
+  note --> ls[Obsidian and LiveSync]
 ```
 
 - **Vault queue.** Every in-app write is a TanStack mutation in one
-  scope, `VAULT_SCOPE`. Writes run one at a time, in tap order
-  (ADR 0037).
-- **Alarm chain.** A reminder button runs `performAlertPress` on the
-  `inTurn` chain in `reminder-sync.ts`. That chain is not the vault
-  queue. The Snooze sheet and the failure Retry use it too.
-- A press runs as Android's headless task when no screen is in
-  front. With the app in front, the listener in `_layout.tsx` runs
-  it. `claimPress` in `handled.ts` stops a press that arrives twice.
-- The two queues can write one note at the same time. The text check
-  guards only some writes: a tick, the presses, the editors and the
-  Journal. Untick, a field change, a reorder and a delete have no check.
+  scope, `VAULT_SCOPE`. It keeps tap order, the rows on screen and the
+  failure list (ADR 0037).
+- **Lane.** One plain module, `app/src/lib/vault/lane.ts`, runs each
+  note write one job at a time. It needs no React and no query client.
+- **One owner.** The vault queue's file work, the Journal, the Inbox
+  and every reminder press run in the lane. A press and a tap can no
+  longer write one note at once.
+- A write leaves the lane before its alarms move, so no write waits for
+  the alarm chain in `reminder-sync.ts`.
+
+## Reader and writer
+
+`app/src/lib/vault/adapter.ts` splits the port in two:
+
+- **Reader.** `list`, `read`, the folder lookups and the granted root.
+  `useVault()` and `defaultAdapter()` hand out a reader, and tsc stops
+  a `write` call on it.
+- **Writer.** `write`, `create`, `remove` and `makeFolder`. Only a lane
+  job holds it, through `runInLane`.
+- A lint rule keeps the writer's import inside `lib/vault`. Together
+  they keep every write in the lane.
+
+## The read gate
+
+`vaultIdle` in `read-gate.ts` waits for the vault queue and the lane.
+It resolves when both are empty. A read awaits it before it touches the
+folder.
+
+A press runs outside the vault queue. The lane tells listeners when a
+job starts and when its queue drains. One listener, mounted once in
+`tasks-provider.tsx`, bridges the two:
+
+- a start calls `deferRead` on the task read and does not await it;
+- an idle with no vault mutation pending runs the deferred reads.
+
+The listener covers the cached task read only. A press writes task
+notes. The task editor keeps its own text check. A save built on a
+stale draft refuses and says "The note changed on disk".
 
 ## The text check
 
-`writeNoteIfUnchanged` in `app/src/lib/vault/notes.ts` reads the file,
-compares it with the text the caller started from, and writes only on
-a match. SAF has no atomic compare-and-write, so a writer can still
+`writeNoteIfUnchanged` in `app/src/lib/vault/notes.ts` reads the file
+and compares it with the text the caller started from. It writes only
+on a match. SAF has no atomic compare-and-write, so a writer can still
 land between that read and the write. The window is one read long.
 
 ## Every write
+
+Each path reads and writes inside the lane.
 
 | Write | Entry | Reads first | Stale guard | Retry |
 | --- | --- | --- | --- | --- |
@@ -62,7 +91,7 @@ land between that read and the write. The window is one read long.
 
 Notes on the table:
 
-- "Note, fresh" means the write reads the file inside the queue, then
+- "Note, fresh" means the write reads the file inside the lane, then
   patches only the lines it changes. A change another app made before
   that read survives.
 - A tick on a repeating task also creates the next note. Untick
@@ -72,6 +101,8 @@ Notes on the table:
 - The journal merges a block edit into the note's current bullets with
   the `from` lines. A changed note stops the save, and the page reads
   it again (ADR `20261127-journal-tap-to-write`).
+- Each lane job leaves a numbered breadcrumb. The app log carries the
+  same line, so one crash log holds one sequence for presses and taps.
 
 ## What each write sends
 
@@ -88,6 +119,8 @@ Notes on the table:
 - The vault queue: `0037-writes-are-mutations-behind-a-vault-adapter`.
 - Truncating writes: `0045-saf-write-truncates`.
 - Repeating notes: `0027-recurring-occurrences-are-notes`.
+- The one lane and the kept press:
+  `20261210-how-the-app-writes-the-vault`.
 - Buttons: `20261125-reminder-actions` and
   `20261125-reminder-buttons-run-in-the-background`.
 - Drops: `20261124-a-drop-rebases-on-the-rows-it-shows` and
