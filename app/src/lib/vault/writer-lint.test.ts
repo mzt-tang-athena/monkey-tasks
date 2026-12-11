@@ -72,6 +72,37 @@ describe("an adapter's import", () => {
 
     expect(ruleIds(results)).not.toContain("import/no-restricted-paths");
   });
+
+  it("fails eslint in a top-level file of lib", async () => {
+    const results = await lint(
+      'import { safAdapter } from "@/lib/vault/adapters/saf";\nvoid safAdapter;\n',
+      "src/lib/adapter-probe.ts",
+    );
+
+    expect(ruleIds(results)).toContain("import/no-restricted-paths");
+  });
+});
+
+describe("the writer's dynamic import", () => {
+  it("fails eslint in a file outside lib/vault", async () => {
+    const results = await lint(
+      'export async function load() {\n' +
+        '  return import("@/lib/vault/writer");\n' +
+        "}\n",
+      "src/stores/dynamic-writer-probe.ts",
+    );
+
+    expect(ruleIds(results)).toContain("import/no-restricted-paths");
+  });
+
+  it("allows the lane inside lib/vault to import it", async () => {
+    const results = await lint(
+      'export async function load() {\n  return import("./writer");\n}\n',
+      "src/lib/vault/lane.ts",
+    );
+
+    expect(ruleIds(results)).not.toContain("import/no-restricted-paths");
+  });
 });
 
 describe("a reader cast to the writer", () => {
@@ -97,5 +128,30 @@ describe("a reader cast to the writer", () => {
     );
 
     expect(ruleIds(results)).not.toContain("no-restricted-syntax");
+  });
+
+  it("fails eslint through a type alias outside lib/vault", async () => {
+    const results = await lint(
+      'import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";\n' +
+        "type Writer = VaultWriter;\n" +
+        "export function remove(reader: VaultReader) {\n" +
+        '  return (reader as Writer).remove("memory://vault/Tasks/Call.md");\n' +
+        "}\n",
+      "src/stores/alias-cast-probe.ts",
+    );
+
+    expect(ruleIds(results)).toContain("no-restricted-syntax");
+  });
+
+  it("fails eslint through a qualified type outside lib/vault", async () => {
+    const results = await lint(
+      'import type * as Vault from "@/lib/vault/adapter";\n' +
+        "export function remove(reader: Vault.VaultReader) {\n" +
+        '  return (reader as Vault.VaultWriter).remove("memory://vault/Tasks/Call.md");\n' +
+        "}\n",
+      "src/stores/qualified-cast-probe.ts",
+    );
+
+    expect(ruleIds(results)).toContain("no-restricted-syntax");
   });
 });

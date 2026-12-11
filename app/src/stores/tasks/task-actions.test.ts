@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { load } from "js-yaml";
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
-import { NoteChangedError } from "@/lib/vault/notes";
 import {
   SuccessorKeptError,
   completeTask,
@@ -281,10 +280,9 @@ describe("completeTask", () => {
     const retry = await completeTask(vault, read(vault, "Stretch.md"), {
       spawn: true,
       taken: new Set(),
-      kept: first.successor,
     });
 
-    expect(retry.successor).toBe(first.successor);
+    expect(retry.successor?.uri).toBe(first.successor?.uri);
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
       "Tasks/Stretch.md",
@@ -305,17 +303,21 @@ describe("completeTask", () => {
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(plain);
   });
 
-  it("keeps a write another app made after the read", async () => {
+  it("keeps a write another app made after the read, by reading again", async () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
     const before = read(vault, "Call Mum.md");
     const elsewhere = `${plain}Edited elsewhere.\n`;
     vault.hooks.write("Tasks/Call Mum.md", elsewhere);
 
-    await expect(
-      completeTask(vault, before, { spawn: true, taken: new Set() }),
-    ).rejects.toBeInstanceOf(NoteChangedError);
+    const done = await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(),
+    });
 
-    expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(elsewhere);
+    const written = vault.hooks.read("Tasks/Call Mum.md") ?? "";
+    expect(written).toBe(done.after.text);
+    expect(written).toContain("Edited elsewhere.\n");
+    expect(frontmatter(written).completed).toBe("2026-11-25T10:00:00");
   });
 
   it("keeps a write another app made while the next note was made", async () => {
@@ -324,12 +326,19 @@ describe("completeTask", () => {
     const elsewhere = `${daily}Edited elsewhere.\n`;
     vault.hooks.write("Tasks/Stretch.md", elsewhere);
 
-    await expect(
-      completeTask(vault, before, { spawn: true, taken: new Set() }),
-    ).rejects.toBeInstanceOf(NoteChangedError);
+    const done = await completeTask(vault, before, {
+      spawn: true,
+      taken: new Set(),
+    });
 
-    expect(vault.hooks.read("Tasks/Stretch.md")).toBe(elsewhere);
-    expect(Object.keys(vault.hooks.files())).toEqual(["Tasks/Stretch.md"]);
+    const written = vault.hooks.read("Tasks/Stretch.md") ?? "";
+    expect(written).toBe(done.after.text);
+    expect(written).toContain("Edited elsewhere.\n");
+    expect(frontmatter(written).completed).toBe("2026-11-25T10:00:00");
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Stretch 2026-11-26.md",
+      "Tasks/Stretch.md",
+    ]);
   });
 
   it("takes the next note back when the completion fails", async () => {
@@ -492,18 +501,17 @@ describe("rescheduleTask", () => {
     expect(moved.recurrence).toBe("FREQ=MONTHLY");
   });
 
-  it("refuses a note another app changed since it was read", async () => {
+  it("keeps a note another app changed since it was read, by reading again", async () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
     const before = read(vault, "Call Mum.md");
     vault.hooks.write("Tasks/Call Mum.md", `${plain}\nEdited elsewhere.\n`);
 
-    await expect(
-      rescheduleTask(vault, before, "2026-11-26T09:00"),
-    ).rejects.toBeInstanceOf(NoteChangedError);
+    const moved = await rescheduleTask(vault, before, "2026-11-26T09:00");
 
-    expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(
-      `${plain}\nEdited elsewhere.\n`,
-    );
+    const written = vault.hooks.read("Tasks/Call Mum.md") ?? "";
+    expect(written).toBe(moved.after.text);
+    expect(written).toContain("Edited elsewhere.\n");
+    expect(frontmatter(written).due).toBe("2026-11-26T09:00");
   });
 
   it("leaves the note as it was when the write fails", async () => {
@@ -515,5 +523,142 @@ describe("rescheduleTask", () => {
     ).rejects.toThrow("write failed: Call Mum.md");
 
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(plain);
+  });
+});
+
+describe("a tick that already made its next note", () => {
+  it("finds that note instead of making a second one", async () => {
+    const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
+    const first = await completeTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(),
+    });
+    // A kill between the next note and the completion leaves the task
+    // open on disk with its next note beside it.
+    vault.hooks.write("Tasks/Stretch.md", daily);
+
+    const second = await completeTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(),
+    });
+
+    expect(second.successor?.uri).toBe(first.successor?.uri);
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Stretch 2026-11-26.md",
+      "Tasks/Stretch.md",
+    ]);
+    expect(frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").completed).toBe(
+      "2026-11-25T10:00:00",
+    );
+  });
+
+  it("finds it for a dropped task too", async () => {
+    const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
+    const first = await dropTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(),
+    });
+    vault.hooks.write("Tasks/Stretch.md", daily);
+
+    const second = await dropTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(),
+    });
+
+    expect(second.successor?.uri).toBe(first.successor?.uri);
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Stretch 2026-11-26.md",
+      "Tasks/Stretch.md",
+    ]);
+    expect(frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").status).toBe(
+      "[[dropped]]",
+    );
+  });
+
+  it("skips a candidate linked to another task and makes the next counter", async () => {
+    const other = note({
+      title: "Stretch",
+      due: "2026-11-26T08:00",
+      recurrence: "FREQ=DAILY",
+      "recurrence previous": '"[[Other]]"',
+    });
+    const vault = createMemoryVault({
+      "Tasks/Stretch.md": daily,
+      "Tasks/Stretch 2026-11-26.md": other,
+    });
+
+    const done = await completeTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(["Stretch.md"]),
+    });
+
+    expect(done.successor?.fileName).toBe("Stretch 2026-11-26 2.md");
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Stretch 2026-11-26 2.md",
+      "Tasks/Stretch 2026-11-26.md",
+      "Tasks/Stretch.md",
+    ]);
+  });
+
+  it("keeps the first counter match when a hand copy carries the link", async () => {
+    const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
+    const first = await completeTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(),
+    });
+    const copied = `${first.successor?.text ?? ""}`;
+    vault.hooks.write("Tasks/Stretch 2026-11-26 2.md", copied);
+    vault.hooks.write("Tasks/Stretch.md", daily);
+
+    const second = await completeTask(vault, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(),
+    });
+
+    expect(second.successor?.fileName).toBe("Stretch 2026-11-26.md");
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Stretch 2026-11-26 2.md",
+      "Tasks/Stretch 2026-11-26.md",
+      "Tasks/Stretch.md",
+    ]);
+  });
+});
+
+describe("a tick's time", () => {
+  it("names the same quest day on a retry a day later", async () => {
+    const quest = questNote({
+      title: "Figure drawing",
+      due: "2026-11-18T19:00",
+      recurrence: "FREQ=WEEKLY",
+    });
+    const vault = createMemoryVault({ "Dock/Figure drawing.md": quest });
+    const uri = `${MEMORY_ROOT}/Dock/Figure drawing.md`;
+    const readQuest = () =>
+      taskFromText(
+        { id: uri, uri, fileName: "Figure drawing.md", name: "Figure drawing" },
+        vault.hooks.read("Dock/Figure drawing.md") ?? "",
+      ) as ReadTask;
+    const at = new Date(2026, 10, 25, 19, 0);
+
+    const first = await completeTask(vault, readQuest(), {
+      spawn: true,
+      taken: new Set(),
+      at,
+    });
+    vault.hooks.write("Dock/Figure drawing.md", quest);
+    vi.setSystemTime(new Date(2026, 10, 26, 9, 0));
+
+    const second = await completeTask(vault, readQuest(), {
+      spawn: true,
+      taken: new Set(),
+      at,
+    });
+
+    expect(first.successor?.fileName).toBe("Figure drawing 2026-12-02.md");
+    expect(second.successor?.fileName).toBe("Figure drawing 2026-12-02.md");
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Dock/Figure drawing 2026-12-02.md",
+      "Dock/Figure drawing.md",
+    ]);
   });
 });
