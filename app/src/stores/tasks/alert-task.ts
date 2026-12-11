@@ -11,9 +11,10 @@ import {
 } from "@/lib/notifications";
 
 /**
- * Runs a Done or Reschedule press when no screen is open. Android loads
- * the app's bundle without a UI for it, and this file is one of the
- * first things the entry file imports, so the task is defined by then.
+ * Runs a Done or Reschedule press on Android. A killed app starts a
+ * host with no screen for it, and a live host already has this file
+ * loaded, so the task runs in either case. The entry file imports this
+ * file first, so the task is defined before Android asks for it.
  */
 export const ALERT_ACTION_TASK = "monkey-tasks-alert-action";
 
@@ -23,7 +24,6 @@ if (Platform.OS === "android") {
     if (response != null) {
       const press = pressOf(response);
       if (press != null) {
-        // The headless task starts a host when no screen is up.
         recordBreadcrumb("press", "headless");
         await performAlertPress(defaultAdapter(), press);
       }

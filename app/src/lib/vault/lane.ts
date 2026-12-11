@@ -3,17 +3,6 @@ import type { VaultReader, VaultWriter } from "./adapter";
 import { writerOf } from "./writer";
 
 /**
- * The one lane for note writes (ADR
- * 20261210-how-the-app-writes-the-vault). Every vault write runs here,
- * one job at a time, in call order, whichever queue asked for it: the
- * vault queue's mutations, the Journal, the Inbox and the reminder
- * presses. It needs no React and no query client, so a press on a
- * killed app writes through the same lane a tap does.
- *
- * The lane never waits for a read or for a listener. A read waits for
- * the lane instead, and the listener only defers a read, so no wait can
- * loop.
- *
  * A job never starts another job: a nested job would wait behind the
  * one that awaits it.
  */
