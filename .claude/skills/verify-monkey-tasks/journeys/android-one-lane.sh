@@ -254,6 +254,8 @@ if ! adb logcat -d | grep -q "breadcrumb tick $back_name"; then
     "$drive" scroll-to "~COMPLETED" down >/dev/null
     "$drive" tap "~COMPLETED" >/dev/null
   fi
+  "$drive" scroll-to "task-row:$back_name" down >/dev/null ||
+    fail "no row for $back_name after the press"
   "$drive" tap "$back_name" >/dev/null || fail "no row for $back_name after the press"
 fi
 # On this emulator the press lands before the screen returns, so the
