@@ -105,4 +105,13 @@ describe("the stored file", () => {
     recordAcks([], NOW);
     expect(sharedFakeAppFiles.writes).toEqual([]);
   });
+
+  it("keeps its groups when a later write is torn", () => {
+    recordAcks([{ uri: URI, base: 1 }], NOW);
+
+    sharedFakeAppFiles.tearNextWrite();
+    recordAcks([{ uri: URI, base: 2 }], NOW);
+
+    expect(loadAcked(NOW)).toEqual({ [ackKey(URI, 1)]: NOW });
+  });
 });
