@@ -205,9 +205,10 @@ async function reportFailure(
 /**
  * Run one press. The note write enters the lane at once, in press
  * order, and leaves it before the alarms move: a write never waits for
- * the alarm chain. The alarms then move in their own turn, so two
- * presses never move them at once. Never throws: a failure is kept and
- * shown.
+ * the alarm chain. The alarm turn is queued in the callback the lane
+ * resolves into, before any native call that could yield, so the
+ * presses keep their order. Two presses never move the alarms at once.
+ * Never throws: a failure is kept and shown.
  */
 export function performAlertPress(
   adapter: VaultReader,
@@ -230,21 +231,23 @@ export function performAlertPress(
     { defersTaskRead: true },
   );
   return write.then(
-    async (applied) => {
-      try {
-        clearActionFailure(id);
-        await clearActionFailureNotice(id).catch(() => undefined);
-        await inTurn(() => moveAlarms(applied, press));
-      } catch (error) {
-        // The note landed, so its press is spent; an alarm move that
-        // failed is reported, never thrown.
-        if (claimed) {
-          releasePress(press.key);
+    (applied) =>
+      inTurn(async () => {
+        try {
+          clearActionFailure(id);
+          await clearActionFailureNotice(id).catch(() => undefined);
+          await moveAlarms(applied, press);
+        } catch (error) {
+          // The note landed, so a retry only moves the alarms again.
+          // The claim goes back for that retry, and the failure is
+          // reported, never thrown.
+          if (claimed) {
+            releasePress(press.key);
+          }
+          await reportFailure(press, error).catch(() => undefined);
         }
-        await inTurn(() => reportFailure(press, error)).catch(() => undefined);
-      }
-      return applied;
-    },
+        return applied;
+      }),
     async (error: unknown) => {
       // The press did not land, so its claim goes: a second press on
       // the same reminder must act, not fall through as a repeat.
