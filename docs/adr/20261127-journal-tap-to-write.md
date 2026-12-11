@@ -362,3 +362,37 @@ The rejected model wrote the other app's text into the field. It needs
 the app to know when the field holds that text. Android has no such
 signal. RN's event count is not exact either: a write is a
 fire-and-forget native command. A refused write reports nothing.
+
+## Amendment, 2026-12-11: the page lands at its end, and only a written line follows
+
+Opening the app and tapping Journal at once showed a page that laid
+out, then moved. The task store's done log landed after the first
+layout. Every growth after that first one slid the page to its end. On
+the web at 360 by 640 the page grew 140 px and slid that far over about
+210 ms. The slide animated with reduced motion on.
+
+The page now holds still until a line is open. A content growth lands
+the page at its end in one frame, with no scroll animation. A line the
+reader writes follows its end as before, because the writing flow wants
+the new block in view. The system's motion setting decides whether that
+follow animates; reduced motion makes it a jump. The page also reads
+that setting before the keyboard scrolls a line clear of itself.
+
+The rule lives in `growthScroll`, so a test reads it without a render.
+An untouched page is not a page the reader is reading: nothing on it
+should move on its own.
+
+Rejected alternatives:
+
+- Keep the slide and only gate it on reduced motion. The page still
+  slides for everyone else, and a page's own first frames are not an
+  interaction.
+- Keep a nudge for a tick or a refresh that lands while the reader
+  rests at the end. A reader at the end is not asking for motion, and
+  the row that arrives is above them either way.
+- Anchor the layout so the page never scrolls. The scroller has one
+  offset, and a page longer than its view must sit at its end somehow.
+
+The page still follows only while the reader is at its end. A read that
+landed behind a reader who scrolled up never moves them. The log held
+under an open line stays put.
