@@ -72,3 +72,29 @@ reading the vault, or the write.
 - [ ] Before and after timings, from the emulator, both cases.
 
 ## Outcome
+
+### Before the change
+
+Measured on the release APK, 1.5.0, on the port 5584 emulator (API
+35). The tap time is the system's `notification_action_clicked`
+event. The gone time is `notification_canceled`. Both come from the
+events log, so no adb round trip enters a number. The write time is
+the pressed note's mtime. The vault held the sample notes and the
+probe notes.
+
+| Case | Tap to gone | Tap to the write |
+| --- | --- | --- |
+| App open | 1.14, 1.18, 1.20 s | 1.02, 1.13, 1.14 s |
+| App killed | 2.47, 3.53, 4.75 s | 2.42, 3.42, 4.32 s |
+
+A quiet-vault run measured 0.30 s open and 2.64 s killed. In every
+run the notification left 0.04 to 0.44 s after the note write. It
+waited for the write. With the app killed, the JS start alone took
+2.1 to 2.4 s. That is the gap between the tap and the press.
+
+### Targets
+
+- Open: the notification goes within 0.4 s of the tap.
+- Killed: within 3.0 s, since the JS start costs 2.1 to 2.4 s.
+- Both: the notification goes before the write ends, whatever the
+  write costs.
