@@ -693,6 +693,17 @@ The feature queue:
   - pick one list in the editor, shipped in #155
 - 20261117 Phosphor glyphs and an icon-only nav, in review
 
+We decided the write model (ADR `20261210-how-the-app-writes-the-vault`).
+Every note write runs in one lane. Each patch reads, checks and
+retries. The app keeps each reminder press in a file until it lands.
+The vault queue stays. `docs/write-paths.md` maps the writes. The steps:
+
+- `20261210-one-lane-for-vault-writes`
+- `20261210-task-patches-check-and-retry`
+- `20261210-fast-taps-on-a-tick`, after the lane
+- `20261210-reminder-buttons-feel-instant`, after the lane
+- `20261210-alert-stores-survive-a-kill`
+
 Open feature tickets:
 
 - 0039 home screen widgets

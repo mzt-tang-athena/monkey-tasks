@@ -2,8 +2,8 @@
 title: Decide how the app writes the vault next to LiveSync
 created: 2026-12-10
 priority: high
-assignee:
-pr:
+assignee: omp
+pr: 295
 depends: []
 ---
 
@@ -34,8 +34,28 @@ This is an investigation. It decides; it builds nothing.
 
 ## Acceptance
 
-- [ ] An ADR names the write model and the rejected ones.
-- [ ] The map of write paths lives in the ADR or beside it.
-- [ ] Each step of the plan names the tickets it unblocks.
+- [x] An ADR names the write model and the rejected ones.
+- [x] The map of write paths lives in the ADR or beside it.
+- [x] Each step of the plan names the tickets it unblocks.
 
 ## Outcome
+
+ADR `20261210-how-the-app-writes-the-vault` keeps the one vault queue
+and adds one lane under it for every note write. Each task patch
+reads, checks and retries. The app keeps each reminder press in a
+file until it lands.
+
+The first pick was an outbox of intents. Review showed its cost:
+lasting ids and a new store. It only saves a tap at a kill, and no
+past bug needed that. The ADR weighs five more models in its
+options table.
+
+- The map of write paths lives in `docs/write-paths.md`.
+- LiveSync's behaviour lives in `docs/livesync.md`.
+- A comment on PR #295 lists the 26 past bugs.
+- A second review moved the tick's skip into the vault queue,
+  where waiting ticks sit. The press file replaces the claim file.
+- Next: `20261210-one-lane-for-vault-writes`,
+  `20261210-task-patches-check-and-retry` and
+  `20261210-alert-stores-survive-a-kill`.
+- Unmeasured: the phone's LiveSync settings and version.
