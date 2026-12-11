@@ -1,5 +1,5 @@
 import * as React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TaskFrontmatter } from "@monkey-tasks/schemas";
 import type { TaskItem } from "@/types/task";
@@ -24,6 +24,23 @@ function task(name: string, extra: Partial<TaskFrontmatter> = {}): TaskItem {
 }
 
 const completed = "2026-10-25T10:00:00";
+
+const wait = (ms: number) =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+/** The tick's wash: the one absolute box over the row with a colour. */
+function washOpacity(container: HTMLElement): number {
+  const row = container.querySelector('[data-testid="task-row:Buy milk"]')!;
+  const wash = [...row.querySelectorAll<HTMLElement>("*")].find(
+    (element) =>
+      element.style.position === "absolute" &&
+      element.style.backgroundColor !== "",
+  );
+  if (wash == null) {
+    throw new Error("the row has no wash");
+  }
+  return Number.parseFloat(wash.style.opacity === "" ? "0" : wash.style.opacity);
+}
 
 describe("TaskRow", () => {
   it("opens the task from the body and still toggles from the circle", () => {
@@ -157,5 +174,40 @@ describe("TaskRow", () => {
     expect(
       screen.getByRole("button", { name: "Buy oats, oatmeal" }),
     ).toBeTruthy();
+  });
+
+  it("does not restart the tick when a tap lands while it plays", async () => {
+    // A tap that lands mid-tick re-arms the run from where it stands, so
+    // the wash keeps falling. A restart would jump it back up, and the
+    // row would hold for another third of a second.
+    const { container, rerender } = render(
+      <TaskRow task={task("Buy milk")} onToggle={vi.fn()} />,
+    );
+    rerender(<TaskRow task={task("Buy milk", { completed })} onToggle={vi.fn()} />);
+    await wait(40);
+    const before = washOpacity(container);
+    expect(before).toBeGreaterThan(0);
+
+    rerender(<TaskRow task={task("Buy milk")} onToggle={vi.fn()} />);
+    await wait(20);
+    rerender(<TaskRow task={task("Buy milk", { completed })} onToggle={vi.fn()} />);
+    await wait(10);
+
+    expect(washOpacity(container)).toBeLessThan(before);
+  });
+
+  it("plays the tick again for a change after it ended", async () => {
+    const { container, rerender } = render(
+      <TaskRow task={task("Buy milk")} onToggle={vi.fn()} />,
+    );
+    rerender(<TaskRow task={task("Buy milk", { completed })} onToggle={vi.fn()} />);
+    await wait(400);
+    expect(washOpacity(container)).toBe(0);
+
+    rerender(<TaskRow task={task("Buy milk")} onToggle={vi.fn()} />);
+    rerender(<TaskRow task={task("Buy milk", { completed })} onToggle={vi.fn()} />);
+    await wait(4);
+
+    expect(washOpacity(container)).toBeGreaterThan(0.4);
   });
 });
