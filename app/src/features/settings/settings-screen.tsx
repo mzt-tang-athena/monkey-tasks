@@ -295,8 +295,8 @@ export default function SettingsScreen() {
               <View style={styles.field}>
                 <Text style={styles.fieldHint}>
                   {exactAlarms
-                    ? "Granted. An alarm rings at its minute."
-                    : "Until you grant this, the phone may ring an alarm late."}
+                    ? "Granted. A reminder rings at its minute."
+                    : "Until you grant this, the phone may ring a reminder late."}
                 </Text>
               </View>
             </Section>
