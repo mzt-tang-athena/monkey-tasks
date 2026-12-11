@@ -44,8 +44,6 @@ export function vaultIdle(
   if (!lane && !writing(client)) {
     return Promise.resolve();
   }
-  // A read that meets a write is the proof the gate held. A press is
-  // no vault mutation, so the lane is what it waits for.
   recordBreadcrumb(
     "read",
     lane ? "waited for the lane" : "waited for the vault queue",

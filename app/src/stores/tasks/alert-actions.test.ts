@@ -345,9 +345,8 @@ describe("alarm order", () => {
     world.noticeHoldOn = `${TASKS}/Call Mum.md|reschedule`;
     world.noticeHoldOnce = true;
 
-    // Snooze, then Snooze later. The first write lands, then its notice
-    // holds it out of the alarm turn. The later write lands and takes
-    // its turn first unless the press queues the turn with its write.
+    // Snooze, then Snooze later: the first notice holds its alarm turn
+    // out of the chain, so the later turn takes it first without the fix.
     const first = performAlertPress(
       vault,
       press("Call Mum", { kind: "reschedule", target: noon }),
@@ -363,15 +362,13 @@ describe("alarm order", () => {
     await until(
       () => frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").due === later,
     );
-    // The later press's alarm turn is all microtasks, so one macrotask
-    // lets it settle before the first notice clears.
+    // One macrotask lets the later press's alarm turn settle first.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     hold.resolve();
     await Promise.all([first, second]);
 
-    // The later Snooze owns the note. A stale first turn would cancel
-    // its ring and put the noon one back.
+    // A stale first turn would put the noon ring back.
     expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
       when(later),
     ]);

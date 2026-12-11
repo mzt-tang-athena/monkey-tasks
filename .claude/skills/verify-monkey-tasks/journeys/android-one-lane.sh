@@ -307,8 +307,7 @@ check_next_note "$back_name" back
   fail "the background tap marked another note done"
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the background log"
-# The press starts in the live host, and the task read it meets waits
-# for the lane instead of reading mid-write.
+# The press starts in the live host; the task read it meets waits.
 grep -q 'breadcrumb read waited for the lane' "$log" ||
   fail "the background read never waited for the lane"
 [[ $(grep -c 'breadcrumb lane .* press done' "$log") -eq 1 ]] ||
@@ -320,9 +319,9 @@ expect_sequence "$log" "$jobs" back
 
 # Phase 3: the app killed. The headless host runs the press first, and
 # the screen that opens takes it over. One write lands, and the first
-# read shows the changed note. The app takes about two seconds to open,
-# so that read lands after this press; the background phase is the one
-# where a read meets the lane.
+# read shows the changed note. The app takes about two seconds to open
+# and the press finishes in one, so the background phase is where a
+# read meets the lane.
 killed_name="Probe Lane Killed $tag"
 begin_phase "$killed_name"
 kill_app

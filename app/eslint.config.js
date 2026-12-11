@@ -255,11 +255,9 @@ module.exports = defineConfig([
               message: 'lib, utils, types and theme sit at the bottom (ADR 0039).',
             },
             {
-              // The adapter is typed as the writer, so code that imports
-              // it can write without the lane (ADR
-              // 20261210-how-the-app-writes-the-vault). The targets are
-              // every source file outside lib/vault, except tests, which
-              // build the memory vault.
+              // The adapter is typed as the writer, so a file that
+              // imports it can write without the lane. Tests build the
+              // memory vault, so they keep the import.
               target: [
                 './src/!(lib)/**/!(*.test).ts',
                 './src/!(lib)/**/!(*.test).tsx',
@@ -295,8 +293,6 @@ module.exports = defineConfig([
     },
   },
   {
-    // The lane, the writer and the adapters live here. Only this folder
-    // holds the writer, so its cast is allowed.
     files: ['src/lib/vault/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': importBans({ writer: false }),
