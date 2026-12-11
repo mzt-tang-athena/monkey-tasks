@@ -5,18 +5,27 @@ import { describe, expect, it } from "vitest";
 // Only the lane may hold the writer (ADR
 // 20261210-how-the-app-writes-the-vault). tsc stops a `.write` call on
 // the reader the app hands out; this lint rule stops a file from
-// importing the writer at all. The probe file is linted by text, so no
+// importing the writer at all. The probes are linted by text, so no
 // violation ever sits in the tree.
 
-const app = path.resolve(import.meta.dirname, "../..");
+const app = path.resolve(import.meta.dirname, "../../..");
+
+function lint(text: string, fileName: string) {
+  const eslint = new ESLint({ cwd: app });
+  return eslint.lintText(text, { filePath: path.join(app, fileName) });
+}
+
+function ruleIds(results: { messages: { ruleId: string | null }[] }[]) {
+  return results.flatMap((result) =>
+    result.messages.map((message) => message.ruleId),
+  );
+}
 
 describe("the writer's import", () => {
   it("fails eslint in a file outside lib/vault that imports it", async () => {
-    const eslint = new ESLint({ cwd: app });
-
-    const [outside] = await eslint.lintText(
+    const [outside] = await lint(
       'import { writerOf } from "@/lib/vault/writer";\nvoid writerOf;\n',
-      { filePath: path.join(app, "src/stores/writer-probe.ts") },
+      "src/stores/writer-probe.ts",
     );
 
     expect(outside.messages.map((message) => message.ruleId)).toContain(
@@ -25,15 +34,68 @@ describe("the writer's import", () => {
   });
 
   it("allows the lane inside lib/vault to import it", async () => {
-    const eslint = new ESLint({ cwd: app });
-
-    const [inside] = await eslint.lintText(
+    const [inside] = await lint(
       'import { writerOf } from "./writer";\nvoid writerOf;\n',
-      { filePath: path.join(app, "src/lib/vault/lane.ts") },
+      "src/lib/vault/lane.ts",
     );
 
     expect(inside.messages.map((message) => message.ruleId)).not.toContain(
       "no-restricted-imports",
     );
+  });
+});
+
+describe("an adapter's import", () => {
+  it("fails eslint in app code outside lib/vault", async () => {
+    const results = await lint(
+      'import { safAdapter } from "@/lib/vault/adapters/saf";\nvoid safAdapter;\n',
+      "src/stores/adapter-probe.ts",
+    );
+
+    expect(ruleIds(results)).toContain("import/no-restricted-paths");
+  });
+
+  it("allows a test to build the memory vault", async () => {
+    const results = await lint(
+      'import { createMemoryVault } from "@/lib/vault/adapters/memory";\nvoid createMemoryVault;\n',
+      "src/stores/adapter-probe.test.ts",
+    );
+
+    expect(ruleIds(results)).not.toContain("import/no-restricted-paths");
+  });
+
+  it("allows the lane inside lib/vault to import an adapter", async () => {
+    const results = await lint(
+      'import { createMemoryVault } from "./adapters/memory";\nvoid createMemoryVault;\n',
+      "src/lib/vault/lane.ts",
+    );
+
+    expect(ruleIds(results)).not.toContain("import/no-restricted-paths");
+  });
+});
+
+describe("a reader cast to the writer", () => {
+  it("fails eslint outside lib/vault", async () => {
+    const results = await lint(
+      'import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";\n' +
+        "export function remove(reader: VaultReader) {\n" +
+        '  return (reader as VaultWriter).remove("memory://vault/Tasks/Call.md");\n' +
+        "}\n",
+      "src/stores/cast-probe.ts",
+    );
+
+    expect(ruleIds(results)).toContain("no-restricted-syntax");
+  });
+
+  it("allows the lane inside lib/vault", async () => {
+    const results = await lint(
+      'import type { VaultReader, VaultWriter } from "./adapter";\n' +
+        "export function remove(reader: VaultReader) {\n" +
+        '  return (reader as VaultWriter).remove("memory://vault/Tasks/Call.md");\n' +
+        "}\n",
+      "src/lib/vault/lane.ts",
+    );
+
+    expect(ruleIds(results)).not.toContain("no-restricted-syntax");
   });
 });
