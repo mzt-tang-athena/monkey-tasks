@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 
 /**
  * One small JSON value kept in the app's own folder, so it outlives the
@@ -29,8 +29,16 @@ function parseFile(fileName: string): { value: unknown } | undefined {
 }
 
 function readTemp(fileName: string): unknown {
+  const tempFile = documentFile(fileName + TEMP);
   const recovered = parseFile(fileName + TEMP);
   if (!recovered) {
+    if (tempFile.exists) {
+      try {
+        tempFile.delete();
+      } catch {
+        // A file that will not delete still reads as nothing.
+      }
+    }
     return undefined;
   }
   const target = documentFile(fileName);
@@ -78,5 +86,52 @@ export function writeJson(
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Every value a store wrote under a file-name prefix. A temporary
+ * file counts, with or without its target, so a kill before the move
+ * still shows the value. One key comes back once.
+ */
+export function listJson(prefix: string): string[] {
+  const names = new Set<string>();
+  if (Platform.OS === "web") {
+    const store = globalThis.localStorage;
+    for (let index = 0; index < (store?.length ?? 0); index += 1) {
+      const key = store?.key(index);
+      if (key != null && key.startsWith(prefix)) {
+        names.add(key);
+      }
+    }
+    return [...names];
+  }
+  for (const entry of new Directory(Paths.document).list()) {
+    if (entry instanceof File && entry.name.startsWith(prefix)) {
+      names.add(entry.name.replace(/\.tmp$/, ""));
+    }
+  }
+  return [...names];
+}
+
+/** Remove a key's value, target and temporary file alike. */
+export function deleteJson(fileName: string, webKey: string): void {
+  if (Platform.OS === "web") {
+    try {
+      globalThis.localStorage?.removeItem(webKey);
+    } catch {
+      // Nothing kept is the same as nothing removed.
+    }
+    return;
+  }
+  for (const name of [fileName, fileName + TEMP]) {
+    try {
+      const file = documentFile(name);
+      if (file.exists) {
+        file.delete();
+      }
+    } catch {
+      // A file that will not delete still reads as nothing.
+    }
   }
 }
