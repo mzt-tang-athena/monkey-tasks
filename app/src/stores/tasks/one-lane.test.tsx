@@ -218,6 +218,7 @@ function press(overrides: Partial<AlertPress> = {}): AlertPress {
     action: { kind: "done" },
     name: "Call",
     key: `press-${key}`,
+    at: Date.now(),
     ...overrides,
   };
 }
@@ -225,7 +226,7 @@ function press(overrides: Partial<AlertPress> = {}): AlertPress {
 async function runPress(press: AlertPress): Promise<void> {
   const { performAlertPress } = await import("./alert-actions");
   const adapter = instrumented(vault);
-  await performAlertPress(adapter, press, { retry: true });
+  await performAlertPress(adapter, press);
 }
 
 async function release(): Promise<void> {
@@ -267,7 +268,6 @@ describe("one lane for vault writes", () => {
       void performAlertPress(
         instrumented(vault),
         press({ action: { kind: "reschedule", target: "2026-10-26T09:00" } }),
-        { retry: true },
       );
       void store().toggle(row());
     });

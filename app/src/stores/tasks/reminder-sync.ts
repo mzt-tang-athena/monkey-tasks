@@ -254,6 +254,15 @@ function everyRing(task: TaskItem | null): AlertRing[] {
 }
 
 /**
+ * True when the task still makes a ring at that alarm minute. A press
+ * written before a later edit names its ring, and this tells it
+ * whether that ring still stands.
+ */
+export function ringsAt(task: TaskItem | null, base: number): boolean {
+  return everyRing(task).some((ring) => ring.base === base);
+}
+
+/**
  * Clear every ring of one task: remember each group as acknowledged, so
  * a later rebuild cannot ring it, then cancel what is scheduled and
  * dismiss what the tray shows.
@@ -323,6 +332,25 @@ export async function acknowledgeRingNow(
     await cancelScheduled(entry.id);
   }
   await dismissDelivered(delivered.map((entry) => entry.id));
+}
+
+/**
+ * Dismiss one ring group from the tray, and leave its schedule alone.
+ * A press calls this once its file is kept, before its write starts,
+ * so the notification goes at once.
+ */
+export async function dismissRingNow(
+  ring: Pick<AlertRing, "uri" | "base">,
+): Promise<void> {
+  if (Platform.OS === "web") {
+    return;
+  }
+  const delivered = (await listDeliveredDetailed()).filter(
+    (entry) => entry.data?.uri === ring.uri && entry.data.base === ring.base,
+  );
+  if (delivered.length > 0) {
+    await dismissDelivered(delivered.map((entry) => entry.id));
+  }
 }
 
 export function acknowledgeRing(

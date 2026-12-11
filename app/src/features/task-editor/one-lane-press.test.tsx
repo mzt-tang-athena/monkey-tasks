@@ -147,6 +147,7 @@ describe("the task editor and a press", () => {
         action: { kind: "done" },
         name: "Call",
         key: "press-done",
+        at: Date.now(),
       });
     });
     await flush();

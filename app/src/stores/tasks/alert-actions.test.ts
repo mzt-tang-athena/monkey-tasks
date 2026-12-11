@@ -26,12 +26,16 @@ const world = vi.hoisted(() => ({
   noticeHold: null as Promise<void> | null,
   noticeHoldOn: null as string | null,
   noticeHoldOnce: false,
+  reconciled: [] as string[],
+  reconcileInFlight: 0,
+  mostReconcile: 0,
 }));
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
   return {
+    Directory: sharedFakeAppFiles.Directory,
     File: sharedFakeAppFiles.File,
     Paths: { document: sharedFakeAppFiles.document },
   };
@@ -97,10 +101,23 @@ vi.mock("./reminder-sync", async (importOriginal) => {
     reconcileTask: async (
       ...args: Parameters<typeof actual.reconcileTask>
     ) => {
-      if (world.reconcileError != null) {
-        throw world.reconcileError;
+      world.reconcileInFlight += 1;
+      world.mostReconcile = Math.max(
+        world.mostReconcile,
+        world.reconcileInFlight,
+      );
+      try {
+        if (world.reconcileError != null) {
+          throw world.reconcileError;
+        }
+        // A longer turn widens the window two turns would overlap in.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        const applied = await actual.reconcileTask(...args);
+        world.reconciled.push(args[1]?.uri ?? args[0]?.uri ?? "");
+        return applied;
+      } finally {
+        world.reconcileInFlight -= 1;
       }
-      return actual.reconcileTask(...args);
     },
   };
 });
@@ -210,6 +227,9 @@ beforeEach(() => {
   world.noticeHold = null;
   world.noticeHoldOn = null;
   world.noticeHoldOnce = false;
+  world.reconciled.length = 0;
+  world.reconcileInFlight = 0;
+  world.mostReconcile = 0;
   sharedFakeAppFiles.reset();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -340,9 +360,13 @@ describe("Done", () => {
 });
 
 describe("alarm order", () => {
-  it("runs a later press's alarm move after the first, even when the first notice is slow", async () => {
-    const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
+  it("keeps press order when the first press's notice is slow", async () => {
+    const vault = createMemoryVault({
+      "Tasks/Call Mum.md": plain,
+      "Tasks/Pay Rent.md": plain.replace("Call Mum", "Pay Rent"),
+    });
     await arm(vault, "Call Mum");
+    await arm(vault, "Pay Rent");
     const noon = "2026-11-25T12:30";
     const later = "2026-11-25T14:30";
     const hold = Promise.withResolvers<void>();
@@ -350,8 +374,8 @@ describe("alarm order", () => {
     world.noticeHoldOn = `${TASKS}/Call Mum.md|reschedule`;
     world.noticeHoldOnce = true;
 
-    // Snooze, then Snooze later: the first notice holds its alarm turn
-    // out of the chain, so the later turn takes it first without the fix.
+    // Two Snoozes. The first holds its notice out of the alarm chain,
+    // so without the turn queue the second's alarm move runs first.
     const first = performAlertPress(
       vault,
       press("Call Mum", { kind: "reschedule", target: noon }),
@@ -362,21 +386,25 @@ describe("alarm order", () => {
 
     const second = performAlertPress(
       vault,
-      press("Call Mum", { kind: "reschedule", target: later }, "later|snooze"),
+      press("Pay Rent", { kind: "reschedule", target: later }, "b|snooze"),
     );
     await until(
-      () => frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").due === later,
+      () => frontmatter(vault.hooks.read("Tasks/Pay Rent.md") ?? "").due === later,
     );
-    // One macrotask lets the later press's alarm turn settle first.
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     hold.resolve();
     await Promise.all([first, second]);
 
-    // A stale first turn would put the noon ring back.
-    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
-      when(later),
+    expect(world.reconciled).toEqual([
+      `${TASKS}/Call Mum.md`,
+      `${TASKS}/Pay Rent.md`,
     ]);
+    expect(world.mostReconcile).toBe(1);
+    expect(
+      [...world.os.values()]
+        .map((entry) => entry.data.base)
+        .sort((a, b) => a - b),
+    ).toEqual([when(noon), when(later)].sort((a, b) => a - b));
   });
 });
 
@@ -734,13 +762,14 @@ describe("a press file", () => {
 
     await resumePresses(vault);
 
-    expect(
-      frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").completed,
-    ).toBe(DONE);
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Call Mum.md",
       "Tasks/Stretch 2026-11-26.md",
       "Tasks/Stretch.md",
     ]);
+    expect(
+      frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").completed,
+    ).toBe(DONE);
     expect(listWaiting(NOW.getTime())).toEqual([]);
   });
 
@@ -842,13 +871,14 @@ describe("a press file", () => {
 
     await resumePresses(vault);
 
+    // One next note, the one the press's day names, not the replay's.
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
       "Tasks/Stretch.md",
     ]);
     expect(
       frontmatter(vault.hooks.read("Tasks/Stretch.md") ?? "").completed,
-    ).toBe(DONE);
+    ).toBe("2026-11-26T10:00:00");
     expect(listWaiting(Date.now())).toEqual([]);
   });
 

@@ -29,15 +29,15 @@ function parseFile(fileName: string): { value: unknown } | undefined {
 }
 
 function readTemp(fileName: string): unknown {
-  const tempFile = documentFile(fileName + TEMP);
   const recovered = parseFile(fileName + TEMP);
   if (!recovered) {
-    if (tempFile.exists) {
-      try {
+    try {
+      const tempFile = documentFile(fileName + TEMP);
+      if (tempFile.exists) {
         tempFile.delete();
-      } catch {
-        // A file that will not delete still reads as nothing.
       }
+    } catch {
+      // A file that will not delete still reads as nothing.
     }
     return undefined;
   }
