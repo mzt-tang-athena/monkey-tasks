@@ -32,6 +32,8 @@ source "$(dirname "$0")/../scripts/android-env.sh"
 tasks="$VAULT_DIR/Tasks"
 run=$("$drive" new-run)
 tag=$(adb shell date +%H%M | tr -d '\r')
+animations 0
+trap 'animations 1' EXIT
 
 fail() { echo "FAIL: $*" >&2; echo "evidence: $run" >&2; exit 1; }
 device_date() { adb shell date -d "@$1" +%Y-%m-%dT%H:%M | tr -d '\r'; }
@@ -113,16 +115,28 @@ tap_at() {
   adb shell input tap "$x" "$y"
 }
 
-# A tap sent while the shade closes is dropped. Wait for the app to hold
-# the focus again, which the closing panel gives back, and tap then.
-wait_app_focus() {
-  local limit=$((SECONDS + 10))
-  until adb shell dumpsys window | grep -q "mCurrentFocus=.*$PKG"; do
-    ((SECONDS < limit)) || fail "the app never took the focus back"
-    sleep 0.2
+# A tap sent while the shade closes is dropped, and the app regains the
+# focus before the panel is gone. Wait for the panel's window to report
+# itself hidden, then tap.
+wait_panel_gone() {
+  local limit=$((SECONDS + 10)) visible
+  while :; do
+    visible=$(adb shell dumpsys window windows |
+      grep -A 30 'Window{.*NotificationShade}' |
+      grep -m1 'isVisible=' | tr -d '\r')
+    [[ -z "$visible" || "$visible" == *"isVisible=false"* ]] && return 0
+    ((SECONDS < limit)) || fail "the notification shade never closed"
+    sleep 0.1
   done
-  # The panel's close animation swallows a tap sent in its last frames.
-  sleep 0.25
+}
+
+# The shade's close animation is long enough to swallow the tap, so the
+# run turns window animation off and back on at the end.
+animations() {
+  local scale=$1 key
+  for key in window_animation_scale transition_animation_scale animator_duration_scale; do
+    adb shell settings put global "$key" "$scale"
+  done
 }
 
 # How many notes the vault holds as done, to catch a tap that lands on
@@ -200,7 +214,7 @@ score=$(completed_count)
 wait_reminder "$open_name"
 "$press" "$open_name" Done open >/dev/null || fail "could not press Done on $open_name"
 adb shell cmd statusbar collapse
-wait_app_focus
+wait_panel_gone
 tap_at "$tick"
 check_next_note "$open_name" open
 [[ $(completed_count) -eq $((score + 1)) ]] ||
@@ -222,7 +236,7 @@ home_app
 wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
 start_app
-wait_app_focus
+wait_panel_gone
 tap_at "$tick"
 sleep 1
 "$drive" dump back-after-tap >/dev/null || true
