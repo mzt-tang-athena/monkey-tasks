@@ -2,7 +2,7 @@
 title: One lane for every vault write
 created: 2026-12-10
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261210-how-the-app-writes-the-vault]
 ---
