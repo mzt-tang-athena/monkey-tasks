@@ -181,4 +181,38 @@ describe("fast taps on a tick", () => {
         .some((mutation) => mutation.state.status === "error"),
     ).toBe(true);
   });
+
+  it("ten fast taps on a repeat leave one next note", async () => {
+    const repeat =
+      '---\nkind: "[[tasks]]"\ncreated: 2026-10-26T09:00\n' +
+      'due: 2026-10-26T19:00\nrecurrence: FREQ=DAILY\ncompleted: 2026-10-26T10:00\n---\n';
+    const vault = createMemoryVault(
+      { "Tasks/Supplements.md": repeat },
+      { latencyMs: 40 },
+    );
+    const { client, toggle } = await setup(vault);
+    const rowOf = () =>
+      cachedRows(client, MEMORY_ROOT).find((item) =>
+        item.uri.endsWith("/Tasks/Supplements.md"),
+      );
+
+    const taps: Promise<void>[] = [];
+    for (let tap = 0; tap < 10; tap += 1) {
+      if (tap > 0) {
+        await sleep(15);
+      }
+      const tapped = rowOf();
+      if (tapped == null) {
+        throw new Error("the row left the cache");
+      }
+      taps.push(toggle.current(tapped));
+    }
+    await Promise.all(taps);
+
+    const next = Object.keys(vault.hooks.files()).filter((path) =>
+      path.startsWith("Tasks/Supplements "),
+    );
+    expect(next).toHaveLength(1);
+    expect(vault.hooks.read("Tasks/Supplements.md")).toContain("completed:");
+  });
 });

@@ -3,7 +3,7 @@ title: Fast taps on a tick settle at once
 created: 2026-12-10
 priority: normal
 assignee: omp
-pr:
+pr: 302
 depends: [20261210-one-lane-for-vault-writes]
 ---
 
@@ -41,12 +41,27 @@ second can race with each other and with LiveSync.
 
 ## Acceptance
 
-- [ ] A unit test uses a slow memory adapter. Ten taps during one
+- [x] A unit test uses a slow memory adapter. Ten taps during one
       write give at most two writes: the running one and the last.
-- [ ] Ten fast taps end with the row and the note in one state.
-- [ ] On the emulator, fewer writes than taps, logged per tap.
-- [ ] Ten fast taps on a repeat leave at most one next note.
-- [ ] The animation plays once per state change, not once per tap.
-- [ ] Frames from the emulator show it.
+- [x] Ten fast taps end with the row and the note in one state.
+- [x] On the emulator, fewer writes than taps, logged per tap.
+- [x] Ten fast taps on a repeat leave at most one next note.
+- [x] The animation plays once per state change, not once per tap.
+- [x] Frames from the emulator show it.
 
 ## Outcome
+
+Shipped in #302.
+
+A tick with a newer tap waiting behind it writes nothing. Ten fast
+taps make at most two writes. The row's tick runs one way. A tap
+during the play re-arms it. One run of taps plays once (ADR 0034,
+2026-12-11). A failed newer tick asks for a fresh read. The row then
+follows the file.
+
+Before: ten taps during one write made 10 writes, and the wash rose
+again on every second tap. After: 2 writes, the wash only falls.
+
+- Unit: `use-toggle-task.test.tsx`, `task-row.test.tsx`.
+- Emulator: 10 taps 90 ms apart, 8 landed, 8 lane jobs, 2 file writes.
+- `journeys/android-tick-fast-taps.sh` is the device proof.
