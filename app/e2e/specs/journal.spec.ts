@@ -284,6 +284,52 @@ test("an open line holds still with no ticks at all", async ({ page }) => {
   ]);
 });
 
+test("a Journal opened before the task read holds still as the log lands", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/journal?latency=500");
+  await expect(page.getByTestId("journal-screen")).toBeVisible();
+
+  const title = await page
+    .getByRole("heading", { name: "Monday 26" })
+    .elementHandle();
+  await page.evaluate((element) => {
+    const rows: { top: number; done: number }[] = [];
+    (window as unknown as { __journalTops: typeof rows }).__journalTops = rows;
+    const tick = () => {
+      rows.push({
+        top: Math.round(element!.getBoundingClientRect().top),
+        done: document.querySelectorAll('[data-testid^="journal-done:"]').length,
+      });
+      if (rows.length < 4000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, title);
+
+  await expect(
+    page.getByTestId(`journal-done:${completedNotes.timed}`),
+  ).toBeVisible();
+  const holdMs = 1000;
+  await page.waitForTimeout(holdMs);
+
+  const rows = await page.evaluate(
+    () =>
+      (window as unknown as { __journalTops: { top: number; done: number }[] })
+        .__journalTops,
+  );
+  expect(rows[0].done).toBe(0);
+  expect(rows[rows.length - 1].done).toBeGreaterThan(0);
+
+  const first = rows[0].top;
+  const last = rows[rows.length - 1].top;
+  expect(last).toBeLessThan(first);
+  const between = rows
+    .map((row) => row.top)
+    .filter((top) => Math.abs(top - first) > 2 && Math.abs(top - last) > 2);
+  expect(between).toEqual([]);
+});
+
 test("a tap on a tick opens the task editor, and an untick removes it", async ({
   page,
 }) => {
