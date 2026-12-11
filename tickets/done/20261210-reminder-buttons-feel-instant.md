@@ -3,7 +3,7 @@ title: A reminder's buttons feel instant
 created: 2026-12-10
 priority: normal
 assignee: omp
-pr:
+pr: 303
 depends: [20261210-one-lane-for-vault-writes, 20261210-task-patches-check-and-retry, 20261210-alert-stores-survive-a-kill]
 ---
 
