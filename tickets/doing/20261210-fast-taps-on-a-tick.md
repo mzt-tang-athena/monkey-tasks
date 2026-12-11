@@ -2,7 +2,7 @@
 title: Fast taps on a tick settle at once
 created: 2026-12-10
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261210-one-lane-for-vault-writes]
 ---
