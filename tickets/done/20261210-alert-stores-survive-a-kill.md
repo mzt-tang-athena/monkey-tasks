@@ -3,7 +3,7 @@ title: The alert stores survive a kill
 created: 2026-12-10
 priority: normal
 assignee: omp
-pr:
+pr: 300
 depends: [20261210-how-the-app-writes-the-vault]
 ---
 
@@ -29,12 +29,27 @@ press claims.
 
 ## Acceptance
 
-- [ ] A test stops a write while the temporary file is half
+- [x] A test stops a write while the temporary file is half
       written. The target's records survive.
-- [ ] A test removes the target, as an overwrite move does, and
+- [x] A test removes the target, as an overwrite move does, and
       leaves the temporary file. The read finds every record.
-- [ ] Every store left on `json-store.ts` gets the new write.
-- [ ] The helper takes a file name, so a store of one file per key
+- [x] Every store left on `json-store.ts` gets the new write.
+- [x] The helper takes a file name, so a store of one file per key
       can use it. A test writes and reads two keys.
 
 ## Outcome
+
+`lib/alerts/json-store.ts` writes a temporary file, then moves it onto
+the target. When the target is missing, the read takes a whole
+temporary file. The acked alerts, the action failures and the press
+claims all use it. Step 5's press file takes the same write.
+
+- `json-store.test.ts` covers a second write and a torn write. It
+  covers a torn temp, a torn target and two keys. Every step of a
+  write has a kill test.
+- Each store keeps its records through a torn write, in its own test.
+- Emulator: a tick wrote the acked store as temp then move. The
+  inotify trace shows it. The app found a whole temp with no target.
+  It dropped a torn temp. The store survived `kill -9`.
+- A real kill timed inside a write did not happen. The write takes
+  milliseconds, so the unit tests carry those steps.
