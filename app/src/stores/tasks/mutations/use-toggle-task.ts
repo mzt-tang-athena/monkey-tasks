@@ -30,7 +30,7 @@ import {
   statusFor,
   tickedDue,
 } from "../task-actions";
-import { isOptional } from "@/lib/work-rules";
+import { kindOf } from "@/lib/work-rules";
 import { taskFromText } from "../task-notes";
 import {
   readRow,
@@ -128,7 +128,8 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
       completed: to === "done" ? nowStamp() : null,
       status: statusFor(previous, to),
       // A quest tick writes the day it was ticked, before its next note.
-      ...(to === "done" && isOptional(previous)
+      // An evergreen is optional too, but it has no due to move.
+      ...(to === "done" && kindOf(previous) === "quests"
         ? { due: tickedDue(previous, now) }
         : {}),
     });

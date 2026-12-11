@@ -181,17 +181,34 @@ describe("the checked patch model", () => {
     ["alert weight", "harsh"],
   ];
 
-  function randomPatch(): WorkPatch {
+  function randomPatch(random: () => number): WorkPatch {
     const patch: Record<string, unknown> = {};
-    const count = 1 + Math.floor(Math.random() * 3);
+    const count = 1 + Math.floor(random() * 3);
     for (let n = 0; n < count; n += 1) {
-      const [key, value] = fields[Math.floor(Math.random() * fields.length)];
+      const [key, value] = fields[Math.floor(random() * fields.length)];
       patch[key] = value;
     }
     return patch as WorkPatch;
   }
 
+  /** A seeded random source, so a failing round prints a seed to replay. */
+  function seededRandom(seed: number): () => number {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   it("keeps every outside line, and lands or fails after three tries, 10,000 rounds", async () => {
+    const replay = Number(process.env.PATCH_MODEL_SEED);
+    const seed = Number.isFinite(replay)
+      ? replay
+      : Math.floor(Math.random() * 2 ** 32);
+    const random = seededRandom(seed);
     const base = note({ title: "Call Mum", due: "2026-11-25T11:00" }, [
       "2026-11-25T11:00",
     ]);
@@ -206,7 +223,7 @@ describe("the checked patch model", () => {
         // The patch's own read is the odd read of an attempt. The
         // outside writer lands right after it, between that read and
         // the write, so the check read has to see it.
-        if (reads % 2 === 1 && Math.random() < 0.5) {
+        if (reads % 2 === 1 && random() < 0.5) {
           outside += 1;
           vault.hooks.write("Tasks/Call.md", `${text}Outside ${outside}.\n`);
         }
@@ -229,8 +246,12 @@ describe("the checked patch model", () => {
       return wanted === got;
     };
 
+    const show = (message: string): never => {
+      console.error(`${message}. Replay with PATCH_MODEL_SEED=${seed}`);
+      throw new Error(`${message} (seed ${seed})`);
+    };
     for (let round = 0; round < 10000; round += 1) {
-      const patch = randomPatch();
+      const patch = randomPatch(random);
       const started = vault.hooks.read("Tasks/Call.md") ?? "";
       const startBlock = started.slice(0, started.indexOf("\n---\n", 4));
 
@@ -247,24 +268,27 @@ describe("the checked patch model", () => {
         for (const [key, wanted] of Object.entries(patch)) {
           const data = after?.data as Record<string, unknown> | null | undefined;
           if (!same(key, wanted, data?.[key])) {
-            throw new Error(
+            show(
               `round ${round}: ${key} is ${String(data?.[key])}, wanted ${String(wanted)}`,
             );
           }
         }
       } else {
         if (!(failed instanceof NoteChangedError) || reads !== 6) {
-          throw new Error(`round ${round}: a failed patch read ${reads} times`);
+          show(`round ${round}: a failed patch read ${reads} times`);
         }
         const text = vault.hooks.read("Tasks/Call.md") ?? "";
         if (!text.startsWith(startBlock)) {
-          throw new Error(`round ${round}: a failed patch changed the frontmatter`);
+          show(`round ${round}: a failed patch changed the frontmatter`);
         }
       }
     }
     // Outside lines only accumulate, so a line lost to a stale write
     // leaves the final count short.
     const finalText = vault.hooks.read("Tasks/Call.md") ?? "";
-    expect(finalText.match(/^Outside \d+\.$/gm)?.length ?? 0).toBe(outside);
+    const kept = finalText.match(/^Outside \d+\.$/gm)?.length ?? 0;
+    if (kept !== outside) {
+      show(`${outside - kept} outside lines were lost`);
+    }
   });
 });

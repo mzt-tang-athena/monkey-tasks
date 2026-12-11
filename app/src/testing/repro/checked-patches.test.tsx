@@ -38,6 +38,9 @@ const WATER_TEXT =
   '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: Water\ndue: 2026-10-20\nrecurrence: FREQ=WEEKLY\n---\n\nBody.\n';
 const NEXT_TEXT =
   '---\nkind: "[[tasks]]"\ncreated: 2026-10-26\ntitle: Water\ndue: 2026-10-27\nrecurrence: FREQ=WEEKLY\nreminders:\n  - 2026-10-27T09:00\nrecurrence previous: "[[Water]]"\n---\n\nBody.\n';
+const ARTIST = `${MEMORY_ROOT}/Dock/Study an artist.md`;
+const ARTIST_TEXT =
+  '---\nkind: "[[series]]"\ncreated: 2026-10-20\ntitle: Study an artist\nmakes: "[[tasks]]"\n---\n\nBody.\n';
 
 let vault: MemoryVault;
 let client: QueryClient | null = null;
@@ -414,6 +417,28 @@ describe("a tick that finds its next note", () => {
     expect(vault.hooks.read("Tasks/Water 2026-10-27.md")).toContain(
       "completed:",
     );
+  });
+});
+
+describe("an evergreen tick", () => {
+  it("shows no due while its write is held, and leaves none", async () => {
+    vault.hooks.write("Dock/Study an artist.md", ARTIST_TEXT);
+    await mount();
+    holdWrites = 1;
+    await act(async () => {
+      void store().toggle(taskRow(ARTIST));
+    });
+    await flush();
+
+    expect(taskRow(ARTIST).data?.completed).toBeDefined();
+    expect(taskRow(ARTIST).data?.due).toBeUndefined();
+
+    await release();
+    await flush(8);
+
+    expect(store().failures).toEqual([]);
+    expect(taskRow(ARTIST).data?.due).toBeUndefined();
+    expect(vault.hooks.read("Dock/Study an artist.md")).not.toContain("due:");
   });
 });
 

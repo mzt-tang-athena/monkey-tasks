@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryVault } from "./adapters/memory";
 import { defaultAdapter } from "./default-adapter.web";
-import { installTestHooks, parseVaultQuery, testHooksOn } from "./test-hooks";
+import { installTestHooks, parseVaultQuery, testHooksOn, tickPauseMs } from "./test-hooks";
 
 afterEach(() => {
   globalThis.__vault = undefined;
@@ -15,6 +15,16 @@ describe("testHooksOn", () => {
     expect(testHooksOn(false, "1")).toBe(true);
     expect(testHooksOn(false, undefined)).toBe(false);
     expect(testHooksOn(false, "true")).toBe(false);
+  });
+});
+
+describe("tickPauseMs", () => {
+  it("holds only with the hooks on", () => {
+    expect(tickPauseMs(true, "10000")).toBe(10000);
+    expect(tickPauseMs(false, "10000")).toBe(0);
+    expect(tickPauseMs(true, undefined)).toBe(0);
+    expect(tickPauseMs(true, "soon")).toBe(0);
+    expect(tickPauseMs(true, "-5")).toBe(0);
   });
 });
 

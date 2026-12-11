@@ -189,7 +189,8 @@ async function reportFailure(
     name,
     action: press.action,
     message,
-    at: Date.now(),
+    // A replay passes the press's time, so the failure keeps it too.
+    at: press.at ?? Date.now(),
   });
   if (error instanceof SuccessorKeptError) {
     // The next note is on disk and open, so it needs its alarm now.

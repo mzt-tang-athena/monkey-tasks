@@ -59,29 +59,29 @@ They bury a LiveSync write that lands between the two.
 
 ## Acceptance
 
-- [ ] A model test runs random patches and a fake outside writer
+- [x] A model test runs random patches and a fake outside writer
       that edits other lines between each read and write. Every
       outside line survives, and every patch lands or fails after
       three tries. It passes 10,000 rounds.
-- [ ] A unit test per write shows the write reads a changed note
+- [x] A unit test per write shows the write reads a changed note
       again and keeps the outside line.
-- [ ] A unit test makes the next note, stops before done, then
+- [x] A unit test makes the next note, stops before done, then
       ticks again. The task ends done with exactly one next note.
-- [ ] The same for Didn't do.
-- [ ] A quest: call `completeTask` with a fixed `at`, stop before
+- [x] The same for Didn't do.
+- [x] A quest: call `completeTask` with a fixed `at`, stop before
       done, then call it a day later with the same `at`. One next
       note, named for that `at`.
-- [ ] A kept next note settles with a tap queued on its pending
+- [x] A kept next note settles with a tap queued on its pending
       row. The tap lands on the surviving row, with no failure.
-- [ ] A look that meets a candidate linked to another task skips
+- [x] A look that meets a candidate linked to another task skips
       it and makes the next counter.
-- [ ] A fresh tap after a restart, with rows read from disk,
+- [x] A fresh tap after a restart, with rows read from disk,
       leaves one next note and one row for it.
-- [ ] A tap again after `SuccessorKeptError` leaves one next note
+- [x] A tap again after `SuccessorKeptError` leaves one next note
       and one row for it.
-- [ ] An untick that keeps an edited next note, then a tick, leaves
+- [x] An untick that keeps an edited next note, then a tick, leaves
       one next note and one row for it.
-- [ ] The web suite passes.
+- [x] The web suite passes.
 
 ## Outcome
 

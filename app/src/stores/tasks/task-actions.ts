@@ -3,6 +3,7 @@ import { monthEndRule, nextAfter } from "@/lib/recurrence";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { NoteChangedError, createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
+import { tickPauseMs } from "@/lib/vault/test-hooks";
 import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/dates";
 import { isOptional, kindOf, rulesOf } from "@/lib/work-rules";
 import { healDeedKind } from "@/lib/work-note";
@@ -332,13 +333,9 @@ function counterOf(name: string, stem: string): number | null {
 }
 
 /**
- * The next note this tick already made, or null. A kill between the
- * next note and the completion leaves the note and an open task, so a
- * replay or a fresh tap must find that note instead of making a second
- * one. The look lists the folder once, then reads the names in counter
- * order. A candidate that links back to another task belongs to another
- * series, so the look skips it. The first match wins, edited or not.
- * The listing also names the files a create has to avoid.
+ * The next note this tick already made, or null, beside the names a
+ * create has to avoid. A kill can leave that note beside an open task,
+ * so the tick looks before it makes one.
  */
 async function findNextNote(
   adapter: VaultReader,
@@ -347,7 +344,8 @@ async function findNextNote(
 ): Promise<{ found: TaskItem | null; names: ReadonlySet<string> }> {
   const first = spawnFileName(input.title, input.due, new Set());
   const stem = first.slice(0, -".md".length);
-  const entries = await adapter.list(adapter.parentOf(task.uri));
+  const folder = adapter.parentOf(task.uri);
+  const entries = await adapter.list(folder);
   const names = new Set(entries.map((entry) => entry.name));
   const candidates = entries
     .flatMap((entry) => {
@@ -361,7 +359,12 @@ async function findNextNote(
     let text: string;
     try {
       text = await adapter.read(entry.uri);
-    } catch {
+    } catch (error) {
+      // The list that named it can be stale. Only a file the folder no
+      // longer has is a skip; any other read error must reach the tick.
+      if ((await adapter.list(folder)).some((it) => it.name === entry.name)) {
+        throw error;
+      }
       continue;
     }
     const found = taskFromText(
@@ -375,13 +378,8 @@ async function findNextNote(
   return { found: null, names };
 }
 
-/**
- * An emulator build holds a tick between its next note and its
- * completion, so a kill lands in that window. `EXPO_PUBLIC_TICK_PAUSE_MS`
- * sets the hold; a release build leaves it unset.
- */
 async function holdBeforeCompletion(): Promise<void> {
-  const ms = Number(process.env.EXPO_PUBLIC_TICK_PAUSE_MS ?? 0);
+  const ms = tickPauseMs();
   if (ms > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, ms));
   }

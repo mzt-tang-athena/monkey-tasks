@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { load } from "js-yaml";
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
+import type { VaultWriter } from "@/lib/vault/adapter";
 import {
   SuccessorKeptError,
   completeTask,
@@ -595,6 +596,66 @@ describe("a tick that already made its next note", () => {
     expect(done.successor?.fileName).toBe("Stretch 2026-11-26 2.md");
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26 2.md",
+      "Tasks/Stretch 2026-11-26.md",
+      "Tasks/Stretch.md",
+    ]);
+  });
+
+  it("skips a candidate that vanished before its read", async () => {
+    const next = note({
+      title: "Stretch",
+      due: "2026-11-26T08:00",
+      recurrence: "FREQ=DAILY",
+      "recurrence previous": '"[[Stretch]]"',
+    });
+    const vault = createMemoryVault({
+      "Tasks/Stretch.md": daily,
+      "Tasks/Stretch 2026-11-26.md": "gone\n",
+      "Tasks/Stretch 2026-11-26 2.md": next,
+    });
+    let removed = false;
+    const racing: VaultWriter = {
+      ...vault,
+      async read(uri) {
+        if (!removed && uri.endsWith("/Stretch 2026-11-26.md")) {
+          removed = true;
+          await vault.remove(uri);
+        }
+        return vault.read(uri);
+      },
+    };
+
+    const done = await completeTask(racing, read(vault, "Stretch.md"), {
+      spawn: true,
+      taken: new Set(["Stretch.md"]),
+    });
+
+    expect(done.successor?.fileName).toBe("Stretch 2026-11-26 2.md");
+  });
+
+  it("reports a read that fails while the candidate is still there", async () => {
+    const vault = createMemoryVault({
+      "Tasks/Stretch.md": daily,
+      "Tasks/Stretch 2026-11-26.md": "candidate\n",
+    });
+    const failing: VaultWriter = {
+      ...vault,
+      async read(uri) {
+        if (uri.endsWith("/Stretch 2026-11-26.md")) {
+          throw new Error("SAF read failed");
+        }
+        return vault.read(uri);
+      },
+    };
+
+    await expect(
+      completeTask(failing, read(vault, "Stretch.md"), {
+        spawn: true,
+        taken: new Set(["Stretch.md"]),
+      }),
+    ).rejects.toThrow("SAF read failed");
+
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
       "Tasks/Stretch.md",
     ]);
