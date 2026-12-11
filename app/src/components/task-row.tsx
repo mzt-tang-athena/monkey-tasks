@@ -6,7 +6,7 @@ import Animated, {
 } from "react-native-reanimated";
 import type { TaskItem } from "@/types/task";
 import { useTickBurst } from "@/components/motion/celebration";
-import { useProgress } from "@/lib/motion/progress";
+import { timing } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
 import { taskIsDone } from "@monkey-tasks/schemas";
 import { spacing, type Palette } from "@/theme/tokens";
@@ -16,10 +16,11 @@ import { TaskRowFace, taskRowLabel, useTaskRowFace } from "./task-row-face";
 
 /**
  * The live task row: `TaskRowFace` with the toggle, the open press,
- * and the tick. The tick runs on `useProgress`, the one clock React
- * drives. Its completion ends the row's hold (ADR 0034), so no timer
- * runs beside the animation. A row already done at mount plays
- * nothing.
+ * and the tick. A tick plays once per burst: a tap during the run
+ * re-arms it from where it stands, so the wash keeps falling and its
+ * completion (which ends the row's hold, ADR 0034) lands 320 ms after
+ * the last tap. No two-way clock and no timer runs beside it. A row
+ * already done at mount plays nothing.
  *
  * A press on the open circle also asks for a burst at the circle's
  * place (ADR 20261116-completion-celebration). The press decides, not
@@ -61,30 +62,69 @@ function TaskRowBase({
   const done = task.data != null && taskIsDone(task.data);
   const { ref: tickRef, play: celebrate } = useTickBurst(done);
 
-  // `active` marks a tick that started after mount. It keeps an untick
-  // from playing the tick backwards, and keeps a row that mounts done
-  // at rest. It is a shared value, so the commit does not render for it.
+  // `active` gates the tick's styles: 1 while a run plays, 0 at rest.
+  // It keeps an untick from playing the tick backwards, and keeps a row
+  // that mounts done at rest. It is a shared value, so the commit does
+  // not render for it.
   const active = useSharedValue(0);
+  // The run's own clock, 0 to 1. A run only ever moves it forward, so
+  // the wash falls until the burst ends.
+  const tick = useSharedValue(0);
   const wasDone = React.useRef(done);
+  const run = React.useRef<number | null>(null);
+  const runs = React.useRef(0);
+  // The completion can land after a later render, so it reads the task
+  // and the callback current then.
+  const latest = React.useRef({ task, onTickSettled });
+  React.useLayoutEffect(() => {
+    latest.current = { task, onTickSettled };
+  });
+
+  const finish = React.useCallback(
+    (id: number) => {
+      if (run.current !== id) {
+        return;
+      }
+      run.current = null;
+      active.set(0);
+      // Clear the gate first, then the clock, so no frame shows the
+      // wash at full strength.
+      tick.set(0);
+      latest.current.onTickSettled?.(latest.current.task);
+    },
+    [active, tick],
+  );
+
   React.useLayoutEffect(() => {
     if (done && !wasDone.current) {
+      runs.current += 1;
+      const id = runs.current;
+      run.current = id;
       active.set(1);
+      // A run already playing gives way here: the clock starts from
+      // where it stands, never from 0, so a fast second tap does not
+      // replay the wash.
+      tick.set(timing(1, motion.ms.tickWash, () => finish(id)));
     }
     if (!done) {
       active.set(0);
     }
     wasDone.current = done;
-  }, [done, active]);
+  }, [done, active, tick, finish]);
 
-  const tick = useProgress(done, {
-    ms: motion.ms.tickWash,
-    onSettled: (at) => {
-      active.set(0);
-      if (at === 1) {
-        onTickSettled?.(task);
+  // A row that leaves mid-tick still ends its hold, as `useProgress`
+  // did.
+  React.useEffect(
+    () => () => {
+      if (run.current !== null) {
+        run.current = null;
+        active.set(0);
+        tick.set(0);
+        latest.current.onTickSettled?.(latest.current.task);
       }
     },
-  });
+    [active, tick],
+  );
 
   // The tick acknowledges the tap; it is not a colour change.
   const pop = useAnimatedStyle(() => ({

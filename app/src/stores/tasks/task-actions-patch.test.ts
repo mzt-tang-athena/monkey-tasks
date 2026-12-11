@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { load } from "js-yaml";
+
+// The model runs 10,000 rounds in the test's 5 s budget. Every landed
+// write also sends the app log a write breadcrumb, and 4,000 console
+// lines cost more than the model does. The log is not what this test
+// checks.
+vi.mock("@/lib/breadcrumbs", () => ({ recordBreadcrumb: () => undefined }));
 import type { VaultWriter } from "@/lib/vault/adapter";
 import {
   MEMORY_ROOT,

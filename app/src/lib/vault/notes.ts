@@ -1,4 +1,5 @@
 import type { VaultReader, VaultWriter } from "./adapter";
+import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { updateProperty } from "./frontmatter";
 import { settleLimited } from "@/utils/settle-limited";
 
@@ -89,7 +90,25 @@ export async function writeNoteIfUnchanged(
   if (current !== expected) {
     throw new NoteChangedError(uri);
   }
+  // The app log counts real file writes: a file name, never a body.
+  recordBreadcrumb("write", fileNameOf(uri));
   await adapter.write(uri, next);
+}
+
+/**
+ * The note's file name, for the log. A SAF document id holds the
+ * folder path with its slashes written as `%2F`, so the URI's own last
+ * slash is not the one before the name.
+ */
+function fileNameOf(uri: string): string {
+  let path = uri;
+  try {
+    path = decodeURIComponent(uri);
+  } catch {
+    // A URI with a stray `%` keeps its raw text. The log still names
+    // the file the last slash sees.
+  }
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 /**
@@ -129,11 +148,13 @@ export async function createNote(
 ): Promise<{ uri: string; fileName: string; text: string }> {
   const asked =
     title == null ? content : keepTypedName(content, fileName, title);
+  recordBreadcrumb("write", fileName);
   const created = await adapter.create(folderUri, fileName, asked);
   const text =
     title == null ? content : keepTypedName(content, created.fileName, title);
   if (text !== asked) {
     try {
+      recordBreadcrumb("write", created.fileName);
       await adapter.write(created.uri, text);
     } catch (error) {
       await adapter.remove(created.uri).catch(() => undefined);

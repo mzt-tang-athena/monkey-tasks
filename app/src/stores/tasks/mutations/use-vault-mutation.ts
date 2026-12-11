@@ -4,7 +4,12 @@ import { runInLane } from "@/lib/vault/lane";
 import { useVault } from "@/lib/vault/vault-provider";
 import type { TaskItem, WorkData } from "@/types/task";
 import { cachedRows, tasksKey, type TaskListData } from "../query";
-import { VAULT_SCOPE, deferRead, runDeferredReads } from "@/lib/vault/read-gate";
+import {
+  VAULT_SCOPE,
+  deferRead,
+  readWhenIdle,
+  runDeferredReads,
+} from "@/lib/vault/read-gate";
 import { clearDropFailure } from "../alert-actions";
 import { syncTaskReminders } from "../reminder-sync";
 import { PENDING, rowById } from "../rows";
@@ -17,6 +22,8 @@ export type VaultIo = {
   root: string | null;
   /** The rows in the cache when this is called. */
   rows(): TaskItem[];
+  /** The queue this write runs in, for the writes waiting behind it. */
+  client: QueryClient;
 };
 
 /** One task's alarms before and after a write, for `syncTaskReminders`. */
@@ -37,6 +44,12 @@ export type VaultMutationSpec<V, R, C> = {
    * and the editor do. Such a write still rejects its promise.
    */
   listed?: boolean;
+  /**
+   * Read the vault again once the queue drains after a failure, so a
+   * row a newer tap left on screen follows the file rather than the
+   * failed tap's rollback. The tick uses it.
+   */
+  refetchOnError?: boolean;
   /** Change the rows in the same frame as the tap. */
   optimistic?(rows: TaskItem[], v: V): { rows: TaskItem[]; context: C };
   /** The file work. It runs when the writes before it have settled. */
@@ -135,6 +148,7 @@ export function useVaultMutation<V, R, C = undefined>(
           adapter: writer,
           root,
           rows: () => cachedRows(client, root),
+          client,
         }),
       ),
     onSuccess: (r, v, c) => {
@@ -158,6 +172,12 @@ export function useVaultMutation<V, R, C = undefined>(
       const { rollback } = spec;
       if (rollback != null) {
         updateRows(client, root, (rows) => rollback(rows, v, c, error));
+      }
+      if (spec.refetchOnError === true) {
+        // The rows a later tap left up never met the file this write
+        // failed to move. Once the queue drains, the read gate runs the
+        // fresh read and the file wins.
+        readWhenIdle(client, tasksKey(root));
       }
       for (const [before, after] of spec.errorAlarms?.(error, v) ?? []) {
         void syncTaskReminders(before, after);

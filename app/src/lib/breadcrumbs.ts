@@ -6,8 +6,9 @@
  *
  * Each breadcrumb also goes to the app log, so a crash's context is
  * readable from a release APK. `lane` is one vault write, numbered in
- * order, `press` is who ran a reminder press, and `read` says a read
- * waited for a write or ran again after one.
+ * order, `press` is who ran a reminder press, `read` says a read
+ * waited for a write or ran again after one, and `write` names a note
+ * file the app wrote.
  */
 export type BreadcrumbKind =
   | "tick"
@@ -17,7 +18,8 @@ export type BreadcrumbKind =
   | "drag-drop"
   | "lane"
   | "press"
-  | "read";
+  | "read"
+  | "write";
 
 export type Breadcrumb = {
   at: string;

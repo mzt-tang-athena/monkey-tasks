@@ -482,24 +482,18 @@ describe("TasksProvider", () => {
     expect(loadCalls).toBe(booted + 2);
   });
 
-  it("chains two quick taps on one note, and lands the writes in order", async () => {
+  it("settles two quick taps on one note at once, and writes nothing when they end where the file is", async () => {
     await mount();
-    holdWrites = true;
 
     await act(async () => {
-      void store().toggle(row());
-      void store().toggle(row());
+      await Promise.all([store().toggle(row()), store().toggle(row())]);
     });
     await flush();
-    // The row already shows the second tap's result.
-    expect(row().data?.completed).toBeUndefined();
-    // Writes run one at a time: the second waits its turn.
-    expect(writes).toHaveLength(1);
-    expect(writes[0].text).toContain("completed:");
 
-    await release();
-    expect(writes).toHaveLength(2);
-    expect(writes[1].text).not.toContain("completed");
+    // The two taps land in one burst: the first gives way to the one
+    // waiting behind it, and the last finds the note already open.
+    expect(row().data?.completed).toBeUndefined();
+    expect(writes).toHaveLength(0);
     expect(vault.hooks.read("Tasks/Call.md")).toBe(CALL_TEXT);
     expect(loadCalls).toBe(1);
   });
@@ -996,7 +990,9 @@ describe("vault writes are mutations (ADR 0037)", () => {
     expect(failures()).toEqual([]);
     expect(row().data?.completed).toBeDefined();
     expect(vault.hooks.read("Tasks/Call.md")).toContain("completed:");
-    expect(loadCalls).toBe(1);
+    // The failed tick asked for one fresh read once the queue drained,
+    // so the row follows the file rather than the failed tap.
+    expect(loadCalls).toBe(2);
   });
 });
 

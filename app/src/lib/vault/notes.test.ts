@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { load } from "js-yaml";
+import type { VaultWriter } from "./adapter";
+import { resetBreadcrumbs } from "@/lib/breadcrumbs";
 import { serializeValue } from "@/utils/yaml";
 import { MEMORY_ROOT, createMemoryVault } from "./adapters/memory";
 import {
@@ -138,5 +140,37 @@ describe("writeNoteIfUnchanged", () => {
     ).rejects.toBeInstanceOf(NoteUnreadableError);
 
     expect(vault.hooks.files()).toEqual({ "Tasks/Bread.md": "bread" });
+  });
+
+  // The app log is the only place a release APK's writes are counted.
+  // A SAF document id holds its slashes as `%2F`, so the name after the
+  // URI's last slash is the whole id, not the file.
+  it("logs the note's file name, not a SAF document id", async () => {
+    const uri =
+      "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2Fobsidian-vault/document/primary%3ADocuments%2Fobsidian-vault%2FTasks%2FCall%20Mum.md";
+    const lines: string[] = [];
+    const log = vi
+      .spyOn(console, "log")
+      .mockImplementation((line: unknown) => {
+        lines.push(String(line));
+      });
+    resetBreadcrumbs();
+    const written: [string, string][] = [];
+    const adapter: VaultWriter = {
+      ...createMemoryVault(),
+      read: async () => "old",
+      write: async (target, text) => {
+        written.push([target, text]);
+      },
+    };
+
+    try {
+      await writeNoteIfUnchanged(adapter, uri, "old", "new");
+    } finally {
+      log.mockRestore();
+    }
+
+    expect(written).toEqual([[uri, "new"]]);
+    expect(lines).toContain("breadcrumb write Call Mum.md");
   });
 });

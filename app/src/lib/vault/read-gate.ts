@@ -90,6 +90,18 @@ export function deferRead(
 }
 
 /**
+ * Ask for a fresh read of `queryKey` once the vault queue and the lane
+ * drain. A failed write with no read in flight uses it, so the file
+ * wins over the rows the failure left. It registers only: nothing
+ * cancels, because there is no read to cancel.
+ */
+export function readWhenIdle(client: QueryClient, queryKey: QueryKey): void {
+  const keys = deferred.get(client) ?? new Map<string, QueryKey>();
+  keys.set(hashKey(queryKey), queryKey);
+  deferred.set(client, keys);
+}
+
+/**
  * Run again every read a write cancelled. Only the last vault write to
  * settle calls this. The read still waits for that write to leave the
  * pending state before it reads.
