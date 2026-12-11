@@ -15,6 +15,7 @@
       "versionCode": 7,
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
+        "USE_EXACT_ALARM",
         "ACCESS_NOTIFICATION_POLICY"
       ],
       "adaptiveIcon": {

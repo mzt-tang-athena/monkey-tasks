@@ -2,8 +2,8 @@
 title: A reminder rings at its time, not 15 minutes late
 created: 2026-12-10
 priority: high
-assignee:
-pr:
+assignee: omp
+pr: 297
 depends: []
 ---
 
@@ -29,9 +29,22 @@ first.
 
 ## Acceptance
 
-- [ ] An emulator run with Doze forced shows a ring within one
+- [x] An emulator run with Doze forced shows a ring within one
       minute of its time.
-- [ ] The same run on the old build shows the late ring.
-- [ ] Settings shows if Android allows exact rings.
+- [x] The same run on the old build shows the late ring.
+- [x] Settings shows if Android allows exact rings.
 
 ## Outcome
+
+1.5.0 asked for `SCHEDULE_EXACT_ALARM`, and Android 14 and later deny
+it at install. The library fell back to an inexact alarm, and Doze
+held it to a maintenance window. On the idle emulator the rings
+arrived 165 s, 217 s and 245 s late, with `window=+4m6s` in
+`dumpsys alarm`.
+
+The manifest now declares `USE_EXACT_ALARM`, which Android grants at
+install. The notifications library re-registers every stored ring
+when it replaces the package. That moved 1.5.0's rings to the exact
+path with the app never opened. The ring landed 139 ms after its
+minute, and a fresh ring landed 86 ms after. ADR
+`20261210-exact-alarms-at-install`. Proof lives in PR 297.
