@@ -6,9 +6,7 @@ export type Press = {
   /** The alarm minute the pressed ring belongs to. */
   base?: number;
   action: AlertAction;
-  /** The task's name, for a failure notice. */
   name: string;
-  /** Names the press, so a repeat of it does nothing. */
   key: string;
   /** The press's time, so a replay names the same next note. */
   at: number;

@@ -89,10 +89,6 @@ export function createFakeAppFiles() {
     }
   }
 
-  /**
-   * A directory over the fake's files. `list` returns the files whose
-   * uri sits directly inside it, as expo-file-system's does.
-   */
   class Directory {
     readonly uri: string;
 
