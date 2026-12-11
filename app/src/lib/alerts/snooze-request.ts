@@ -15,7 +15,7 @@ export type SnoozeRequest = {
   /** Names the press, so each choice claims its own key. */
   key: string;
   /** The time the Snooze button was pressed. */
-  at?: number;
+  at: number;
 };
 
 let current: SnoozeRequest | null = null;

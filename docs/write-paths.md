@@ -10,7 +10,8 @@ file current when a write path changes.
 flowchart LR
   tap[Tap, Journal, Inbox] --> vq[Vault queue, TanStack]
   vq --> lane[One vault lane]
-  button[Button, Snooze sheet, Retry] --> lane
+  button[Button, Snooze sheet, Retry] --> kept[Press file]
+  kept --> lane
   lane -->|read, patch, check| note[Note file]
   gate[Read gate] -. waits for .-> vq
   gate -. waits for .-> lane
@@ -27,6 +28,32 @@ flowchart LR
   longer write one note at once.
 - A write leaves the lane before its alarms move, so no write waits for
   the alarm chain in `reminder-sync.ts`.
+
+## A press is a file
+
+`app/src/lib/alerts/press-file.ts` keeps each reminder press in its own
+file, named after the press's key. The file is the press's one record,
+waiting or landed.
+
+- A button, the Snooze sheet and Retry each make a press. The press
+  names the note, the action, the ring it answered and its press time.
+- `keepPress` writes a temporary file, then moves it into place. A
+  key that already has a file adds nothing. The headless task and
+  the live listener then act on one press once.
+- The ring leaves the tray once that file is in place, before the
+  write starts. The lane runs the press after.
+- `markPressLanded` writes the landed state. A landed file stays six
+  hours, so a replay of the same press adds nothing.
+- A press that fails records its failure, then its file goes. The same
+  button acts again, and Retry makes a new press.
+- `resumePresses` runs at each JavaScript start, from
+  `app/src/stores/tasks/press-start.ts`. It hands every waiting press
+  to the lane at once, and the lane orders them.
+- `readJson` takes a whole temporary file with no target as the press,
+  and drops a torn one. `listJson` and `deleteJson` list and remove a
+  key's file and its temporary file.
+- A press writes nothing when its note no longer rings at the pressed
+  minute. A later edit is never undone.
 
 ## Reader and writer
 
@@ -90,9 +117,9 @@ Each path reads and writes inside the lane.
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
 | Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
 | Clear done | `useClearCompleted` | each note | still done? | Retry |
-| Button Done | `performAlertPress` | note, folder | checked patch, skip if done | press record |
-| Didn't do | `performAlertPress` | note, folder | checked patch, skip if done | press record |
-| Later, Tomorrow | `performAlertPress` | note, folder | checked patch | press record |
+| Button Done | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
+| Didn't do | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
+| Later, Tomorrow | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
 | Journal line | `editNote` | whole note | note must equal page | page keeps text |
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
 | Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
@@ -108,6 +135,8 @@ Notes on the table:
   deletes that note when nobody edited it (ADR 0027).
 - The reminder writes are plain functions in `task-actions.ts`, so a
   tick and a button change a note the same way.
+- "Moved" means the note no longer rings at the ring the press
+  answered. The press writes nothing, and its file lands.
 - A fresh tap, a retry after `SuccessorKeptError`, and a tick after an
   untick all need the same look. Each finds the kept note by its
   `recurrence previous` link. One row survives for it.

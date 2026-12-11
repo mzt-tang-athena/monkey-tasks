@@ -15,6 +15,7 @@ fails a bullet that wraps or runs past 64 characters.
 ### Reminders
 
 - A reminder rings at its minute, with the phone asleep.
+- A button clears its reminder at once, then writes the note.
 
 ### Tasks
 
