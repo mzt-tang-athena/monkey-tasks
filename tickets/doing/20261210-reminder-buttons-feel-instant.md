@@ -54,22 +54,22 @@ reading the vault, or the write.
 
 ## Acceptance
 
-- [ ] The notification goes within the open-app target and the
+- [x] The notification goes within the open-app target and the
       killed-app target from Outcome.
-- [ ] The note still changes, with the app killed or open.
-- [ ] A failed write still posts a notification and a Retry.
-- [ ] A test kills at each point the ADR's kill table names. Each
+- [x] The note still changes, with the app killed or open.
+- [x] A failed write still posts a notification and a Retry.
+- [x] A test kills at each point the ADR's kill table names. Each
       next start ends with the note changed once, exactly one next
       note for a repeat, and no waiting file.
-- [ ] A test runs one press file twice. The note changes once.
-- [ ] A test kills a quest press after its next note, then
+- [x] A test runs one press file twice. The note changes once.
+- [x] A test kills a quest press after its next note, then
       replays it a day later. The task ends done with exactly one next note,
       the one the press time names.
-- [ ] A test fails a press, then presses again. The second press
+- [x] A test fails a press, then presses again. The second press
       acts.
-- [ ] A press whose ring a later edit moved writes nothing.
-- [ ] `docs/write-paths.md` names no `claimPress`.
-- [ ] Before and after timings, from the emulator, both cases.
+- [x] A press whose ring a later edit moved writes nothing.
+- [x] `docs/write-paths.md` names no `claimPress`.
+- [x] Before and after timings, from the emulator, both cases.
 
 ## Outcome
 
@@ -98,3 +98,42 @@ waited for the write. With the app killed, the JS start alone took
 - Killed: within 3.0 s, since the JS start costs 2.1 to 2.4 s.
 - Both: the notification goes before the write ends, whatever the
   write costs.
+
+### After the change
+
+Same APK, emulator and method, on the next device day. The press
+writes its file, clears the ring, then runs the write.
+
+| Case | Tap to gone | Tap to the write |
+| --- | --- | --- |
+| App open | 0.17, 0.27, 0.36 s | 1.25, 1.77, 2.37 s |
+| App killed | 2.04, 2.06, 2.74 s | 2.95, 3.14, 3.34 s |
+
+Both targets hold. The ring left 0.6 to 2.1 s before the write ended.
+Before, it waited for the write. Open fell from 1.14-1.20 s to
+0.17-0.36 s. Killed fell from 2.47-4.75 s to 2.04-2.74 s. The rest of
+that time is the JS start.
+
+Two more proofs on the emulator:
+
+- Killed mid-press. A tap, then `pkill` 2.4 s later: the ring was
+  already gone and the note still open. The next app start ran the
+  press file, and the first read waited for the lane. The note ended
+  done, with no second press.
+- A failed press. I removed the note, then pressed Done. A "Done did
+  not save" notice posted, naming the gone note. The list
+  shows its Retry from `use-action-failures`.
+
+### What landed
+
+- `lib/alerts/press-file.ts` keeps one press per key in its own file,
+  waiting or landed, through the step 4 helper.
+- `lib/alerts/json-store.ts` lists a prefix and deletes a key's file
+  and temp (`listJson`, `deleteJson`), and removes a torn lone temp.
+- `performAlertPress` keeps the file, clears the ring, then runs the
+  lane write. `resumePresses` hands every waiting press to the lane at
+  each JS start, from `stores/tasks/press-start.ts`.
+- `applyAlertAction` writes nothing when the note no longer rings at
+  the press's minute.
+- The app drops `claimPress`, `releasePress`, `handled.ts` and the
+  `retry` option.
