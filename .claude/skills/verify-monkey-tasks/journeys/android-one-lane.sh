@@ -92,14 +92,15 @@ seed() {
   echo "$due"
 }
 
-# The row's toggle, found on screen before the shade covers the app, so
-# the tap lands without waiting for a dump.
-row_toggle() {
+# The row's tick target, found on screen before the shade covers the
+# app, so the tap lands without waiting for a dump. On Today a press on
+# the row's circle ticks it (android-today-tick.sh does the same).
+row_point() {
   local name=$1
   "$drive" scroll-to "task-row:$name" >/dev/null || fail "no row for $name"
-  "$drive" bounds "task-row:$name>>mark done" >"$run/toggle-$name.txt" ||
-    fail "no mark done handle on $name"
-  echo "$run/toggle-$name.txt"
+  "$drive" bounds "$name" >"$run/tick-$name.txt" ||
+    fail "no tick target on $name"
+  echo "$run/tick-$name.txt"
 }
 
 tap_at() {
@@ -146,17 +147,26 @@ check_next_note() {
 
 # The app opened mid-press: its first read must already show the tick.
 check_completed_row() {
-  local name=$1 phase=$2
+  local name=$1 phase=$2 hdr row
   # The screen opened during the press, so the app's first read is the
   # one under test: it must already show the tick, with no second read.
+  # A completed row sits under the Completed header, so its line in the
+  # screen tree comes after the header's.
   "$drive" wait "~task-row:" 120 >/dev/null || fail "$phase's app never drew a row"
-  "$drive" wait "~COMPLETED" 60 >/dev/null || fail "$phase's list never showed Completed"
-  "$drive" tap "~COMPLETED" >/dev/null
-  "$drive" scroll-to "task-row:$name" >/dev/null ||
-    fail "$phase's first read did not show $name under Completed"
-  if ! "$drive" has "task-row:$name>>mark not done"; then
-    fail "$phase's first read showed $name as still open"
+  "$drive" scroll-to "~COMPLETED" down >/dev/null || fail "$phase's list never showed Completed"
+  if ! "$drive" has "task-row:$name"; then
+    "$drive" tap "~COMPLETED" >/dev/null
   fi
+  if ! "$drive" has "task-row:$name"; then
+    "$drive" tap "~COMPLETED" >/dev/null
+  fi
+  "$drive" scroll-to "task-row:$name" down >/dev/null ||
+    fail "$phase's first read did not show $name under Completed"
+  "$drive" dump "$phase-state" >/dev/null
+  hdr=$(grep -ni 'completed' "$run/$phase-state.txt" | head -1 | cut -d: -f1)
+  row=$(grep -n "$name" "$run/$phase-state.txt" | head -1 | cut -d: -f1)
+  [[ -n "$hdr" && -n "$row" && "$row" -gt "$hdr" ]] ||
+    fail "$phase's first read showed $name outside Completed"
   "$drive" shot "$phase-completed" >/dev/null
 }
 
@@ -164,11 +174,11 @@ check_completed_row() {
 # lands in the same second.
 open_name="Probe Lane Open $tag"
 begin_phase "$open_name"
-toggle=$(row_toggle "$open_name")
+tick=$(row_point "$open_name")
 wait_reminder "$open_name"
 "$press" "$open_name" Done open >/dev/null || fail "could not press Done on $open_name"
 adb shell cmd statusbar collapse
-tap_at "$toggle"
+tap_at "$tick"
 check_next_note "$open_name" open
 log=$(grab_log open)
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the open log"
@@ -181,12 +191,13 @@ expect_sequence "$log" 2 open
 # live listener get the press; the claim file lets it act once.
 back_name="Probe Lane Back $tag"
 begin_phase "$back_name"
-toggle=$(row_toggle "$back_name")
+tick=$(row_point "$back_name")
 home_app
 wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
 start_app
-tap_at "$toggle"
+"$drive" wait "~task-row:" 30 >/dev/null || fail "back's app never came forward"
+tap_at "$tick"
 check_next_note "$back_name" back
 log=$(grab_log back)
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
