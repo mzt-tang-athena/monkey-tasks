@@ -46,17 +46,13 @@ export function useActionFailures(): VaultFailure[] {
           void clearActionFailureNotice(record.id).catch(() => undefined);
         };
         const retry = () => {
-          void performAlertPress(
-            defaultAdapter(),
-            {
-              uri: record.uri,
-              action: record.action,
-              name: record.name,
-              key: `retry|${record.id}|${Date.now()}`,
-              at: record.at,
-            },
-            { retry: true },
-          ).then(() => client.invalidateQueries({ queryKey: [TASKS_KEY] }));
+          void performAlertPress(defaultAdapter(), {
+            uri: record.uri,
+            action: record.action,
+            name: record.name,
+            key: `retry|${record.id}|${Date.now()}`,
+            at: record.at,
+          }).then(() => client.invalidateQueries({ queryKey: [TASKS_KEY] }));
         };
         return {
           key: record.id,

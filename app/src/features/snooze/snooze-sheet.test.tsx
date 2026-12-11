@@ -51,6 +51,7 @@ const request = {
   base: 1234,
   name: "Call Mum",
   key: "alert:x|snooze",
+  at: NOW.getTime(),
 };
 
 async function finishMotion() {
@@ -112,6 +113,7 @@ describe("the Snooze sheet", () => {
       action: { kind: "reschedule", target: "2026-11-26T11:05" },
       name: "Call Mum",
       key: "alert:x|snooze|later",
+      at: NOW.getTime(),
     });
     expect(spy.open).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
