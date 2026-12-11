@@ -340,6 +340,8 @@ describe("store races (ticket 0052)", () => {
 
   // Finding 3. A second tap before the first lands spawns a second
   // successor, which the compensation deletes, and reports an error.
+  // The two taps now land in one burst: the first gives way to the one
+  // waiting behind it, and the last finds the note already open.
   it("takes a double tap on a recurring task without an error", async () => {
     disk.set(WATER, WATER_TEXT);
     await mount();
@@ -349,7 +351,7 @@ describe("store races (ticket 0052)", () => {
       void store().toggle(water);
     });
     await flush(8);
-    expect(createCalls).toBe(1);
+    expect(createCalls).toBe(0);
     expect(store().failures).toEqual([]);
   });
 
@@ -560,17 +562,19 @@ describe("store races (ticket 0052)", () => {
     const successor = [...disk.keys()].find((uri) => uri.includes("2099-01-02"));
     expect(successor).toBeDefined();
     // The rollback leaves the parent open at its own timed due, which
-    // rings too; the kept successor is the second alarm minute.
+    // rings too; the kept successor is the second alarm minute. The
+    // failed tick asks for a read, and a read rebuilds every alarm, so
+    // the same minutes are scheduled again.
     const parentMinute = new Date(2099, 0, 1, 9, 0).getTime();
     const successorMinute = new Date(2099, 0, 2, 9, 0).getTime();
-    expect(scheduledAt).toHaveLength(2);
-    expect(scheduledAt).toContain(parentMinute);
-    expect(scheduledAt).toContain(successorMinute);
+    expect(new Set(scheduledAt)).toEqual(
+      new Set([parentMinute, successorMinute]),
+    );
   });
 
   // A Retry runs while another tap on the same row is still pending.
-  // That tap fails and rolls the row back, and the Retry then writes the
-  // note. The row must show what the note holds.
+  // The tap gives way to the Retry, which writes the note, so the row
+  // must show what the note holds.
   it("shows a retried tick as done after the tap before it failed", async () => {
     await mount();
     failAfter = 0;
@@ -581,8 +585,7 @@ describe("store races (ticket 0052)", () => {
     expect(store().failures).toHaveLength(1);
     expect(row().data?.completed).toBeUndefined();
 
-    // The next tap fails too, while the Retry waits behind it.
-    failAfter = 0;
+    // The tap gives way to the Retry waiting behind it.
     await act(async () => {
       void store().toggle(row());
       const [failure] = store().failures;

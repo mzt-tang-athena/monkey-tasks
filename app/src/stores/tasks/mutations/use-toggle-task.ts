@@ -1,8 +1,9 @@
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { taskIsDone } from "@monkey-tasks/schemas";
 import { clearDoneFailure } from "../alert-actions";
 import { useVault } from "@/lib/vault/vault-provider";
+import { VAULT_SCOPE } from "@/lib/vault/read-gate";
 import { nowStamp } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import { applyPatch } from "../patch";
@@ -113,8 +114,28 @@ function placeSuccessor(
   return rowById(rows, successorId) == null ? insertRow(rows, note) : rows;
 }
 
+/**
+ * Whether a newer tick of this row waits in the vault queue. TanStack
+ * runs one scoped vault mutation at a time, so a tick is paused only
+ * while it waits its turn, and every paused tick sits behind the one
+ * asking. Order needs no other check.
+ */
+function newerTickWaits(client: QueryClient, id: string): boolean {
+  return client
+    .getMutationCache()
+    .findAll({ mutationKey: [VAULT_SCOPE, "tick"] })
+    .some((mutation) => {
+      if (!mutation.state.isPaused) {
+        return false;
+      }
+      const waiting = mutation.state.variables as ToggleVariables | undefined;
+      return waiting != null && liveRowId(waiting.id) === id;
+    });
+}
+
 const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefined> = {
   label: "tick",
+  refetchOnError: true,
   optimistic(rows, { id, to, successorId, at }) {
     const previous = rowById(rows, id);
     if (previous == null) {
@@ -164,6 +185,14 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
   },
   async run({ id: tapped, to, successorId, at }, io) {
     const id = liveRowId(tapped);
+    if (newerTickWaits(io.client, id)) {
+      // A newer tap of this row carries the rows and the note. This one
+      // writes nothing and settles as it stands: no read, no write.
+      const cached = rowById(io.rows(), id);
+      if (cached != null) {
+        return { before: cached, after: cached };
+      }
+    }
     const before = await readRow(io.adapter, requireRow(io.rows(), id));
     if (holds(before, to)) {
       // A later tap landed this state. A second tick would make a
