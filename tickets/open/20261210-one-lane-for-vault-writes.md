@@ -34,8 +34,10 @@ write one note at once. `docs/write-paths.md` maps them.
 - The read gate sees the lane. `vaultIdle` waits until the vault
   queue and the lane are both empty.
 - The lane has no query client, so it tells listeners when a job
-  starts and when it goes idle. One listener, added where the app
-  makes its query client, bridges them:
+  starts and when it goes idle. Idle means the lane's queue is
+  empty: no job runs and none waits.
+- One listener bridges them. It needs the vault root for
+  `tasksKey(root)`, so it lives in the tasks store:
   - a press starting calls `deferRead` on the task read, and does
     not await it;
   - the lane idle, with no vault mutation pending, runs
@@ -44,6 +46,10 @@ write one note at once. `docs/write-paths.md` maps them.
   before it enters the lane.
 - The lane never awaits a read or the listener. Reads wait for the
   lane, so no wait can loop.
+- The bridge covers the cached task reads only. The note editor
+  reads through `vaultIdle` and `adapter.read`, with no `deferRead`
+  key. A press that starts with the editor open meets the save's
+  text check, which shows "This note changed". Keep that check.
 - The vault queue, `VAULT_SCOPE` and the failure list stay.
 - The lane leaves a breadcrumb per job with a running number. A
   crash log then shows one sequence for presses and taps.
@@ -61,8 +67,14 @@ write one note at once. `docs/write-paths.md` maps them.
 - [ ] A unit test starts a press, then a read. The read waits until
       the press leaves the lane.
 - [ ] A unit test starts a read past the gate, then a press. The
-      press cancels the read, and it runs again once the lane is idle. Its
-      rows show the press.
+      press cancels the read, and it runs again once the lane is
+      idle. Its rows show the press.
+- [ ] A unit test queues two presses behind a read past the gate.
+      The deferred read runs once, after the second press, and
+      never between the two.
+- [ ] A unit test opens the note editor, runs a press on its note,
+      then saves. The save shows "This note changed", and the
+      note keeps the press.
 - [ ] Emulator, app open and in front. Press Done on a repeating
       task's reminder, then tick it in Lists. This proves the
       `_layout.tsx` listener path. One next note results, and the

@@ -44,8 +44,9 @@ reading the vault, or the write.
   once.
 - A press names the note, the action, the ring it answered, and
   its press time. It writes nothing when the note no longer rings
-  at that time. It passes the press time to `settleTask`, so a
-  replayed quest press names the same next note.
+  at that time. It passes the press time as step 2's
+  `CompleteOptions.at`, so a replayed quest press names the same
+  next note.
 - Update `docs/write-paths.md`: the press file replaces
   `claimPress` there.
 
@@ -59,6 +60,9 @@ reading the vault, or the write.
       next start ends with the note changed once, exactly one next
       note for a repeat, and no waiting file.
 - [ ] A test runs one press file twice. The note changes once.
+- [ ] A test kills a quest press after its next note, then
+      replays it a day later. The task ends done with exactly one next note,
+      the one the press time names.
 - [ ] A test fails a press, then presses again. The second press
       acts.
 - [ ] A press whose ring a later edit moved writes nothing.

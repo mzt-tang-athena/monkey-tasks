@@ -142,14 +142,25 @@ is empty. Opening the app mid-press then never reads a note mid-write.
 
 A read can also be past the gate already when a press starts. The
 lane has no query client, so it cannot defer that read itself. It
-tells listeners when a job starts and when it goes idle. The app adds
-one listener where it makes its query client:
+tells listeners when a job starts and when it goes idle. Idle means
+the lane's queue is empty: no job runs and none waits. The tasks
+store adds one listener. It knows the vault root that
+`tasksKey(root)` needs:
 
 - A press starting defers the task read, with `deferRead`.
 - The lane going idle, with no vault mutation pending, runs the
-  deferred reads.
+  deferred reads. Two queued presses run them once, after both.
 - A vault-queue write keeps its own `deferRead` in `onMutate`.
 - A headless host with no screen has no reads, so no listener.
+
+The bridge covers the cached task reads. The note editor reads on
+its own: it waits for `vaultIdle`, then calls `adapter.read`, with no
+`deferRead` key. Its first read waits for the lane like any other.
+A press can still change the note under it. That press starts while
+the editor is open, or just after its gate. The editor's save carries the
+text it read, so it meets the change and shows "This note changed".
+The press lands, and the draft waits for the user. The app loses
+neither.
 
 No wait can loop. A read waits for the lane. The lane waits only for
 its own file work. The listener calls `deferRead` and does not await
@@ -180,18 +191,53 @@ the two leaves the next note and an open task. A replay, or a fresh
 tap after the restart, would then make a second next note.
 
 Before it makes one, the tick looks for a next note that links back
-to the task, by its `recurrence previous` link. When it finds one, it
-keeps it, and only marks the task done. It reads only the notes under
-the next note's name, so the look costs a read or two. A quest's next
-day counts from its tick. A press carries its press time, so a replay
-names the same note.
+to the task:
+
+- It lists the task's folder once. The candidates are the next
+  note's name, `<title> <day>.md`, then `<title> <day> 2.md`, `3`
+  and up, in the order `spawnFileName` counts them.
+- It reads each candidate in turn. One whose `recurrence previous`
+  link names this task is its next note. One whose link differs
+  belongs to another series, and the look skips it.
+- It keeps the first match, edited or not, and only marks the task
+  done. An edit there is the user's, so the tick leaves it alone.
+
+The look costs one list and a read or two.
+
+**The row follows the note.** The note the look finds can already
+have a row. After a restart, each row's id is its uri. When a row
+holds that uri, its id wins, and the tap's pending row goes. Three
+paths reach this:
+
+- a fresh tap after a restart;
+- a tap again after `SuccessorKeptError`;
+- a tick after an untick that left an edited next note.
+
+**The tick names its time.** A quest's next day counts from its tick.
+`CompleteOptions.at` carries that time. An in-app tick passes its tap
+time. A press passes its press time, so a replay names the same note.
+Three places in `task-actions.ts` read the clock today, and
+each takes `at`:
+
+- `completeTask`'s moved due, `tickedDue(before, at)`;
+- `settleTask`'s `nextDue(before, at)`;
+- `spawnInput`'s anchor, `tickedDue(task, at)`.
 
 This one rule lives in `settleTask`, so it covers a press replay, the
 in-app tick, and Didn't do. It replaces the `kept` option, because a
-retry after `SuccessorKeptError` finds its note the same way. One
-corner stays. Say a kill lands in that window, and the quest gets
-ticked again in the app on a later day. That tick names a new day and
-makes a second note.
+retry after `SuccessorKeptError` finds its note the same way.
+
+The look has known limits:
+
+- A kill lands in that window, and the quest gets ticked again in
+  the app on a later day. That tick names a new day and makes a
+  second note.
+- A kill lands in that window, and the user renames the next note
+  in Obsidian before the press replays. The look reads only the
+  names it computes, so it misses the note and makes a second one.
+- The user copies the next note by hand under a counter name. The
+  copy carries the same link. The look keeps the first in counter
+  order and makes nothing. The copy stays as the user left it.
 
 We weighed the other order: done first, then the next note. A kill
 between them leaves a done task with no next note. A replay sees
@@ -372,10 +418,11 @@ function and a press file.
   longer run at once.
 - Only the lane holds a handle that writes, so a new write path cannot
   skip it.
-- A tick on a repeat makes at most one next note, even across a kill
-  and a replay.
-- The read gate waits for the lane, so a read never sees a press
-  mid-write.
+- A tick on a repeat makes at most one next note and one row for
+  it. That holds across a kill and a replay, apart from the look's
+  known limits.
+- The read gate waits for the lane. A cached task read never sees
+  a press mid-write. The note editor leans on its save check.
 - Every frontmatter patch checks and retries, so none writes from an
   old read, apart from the SAF gap.
 - Fast taps on a tick that land during one write end in at most two

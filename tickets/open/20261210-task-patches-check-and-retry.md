@@ -27,16 +27,29 @@ They bury a LiveSync write that lands between the two.
   a test catches any other `write` of one.
 - Deletes keep their read right before the remove.
 - A tick's end state includes its next note. Before `settleTask`
-  makes one, it looks for a note that links back by its
-  `recurrence previous` link. It reads only the notes the folder
-  holds under the next note's name and its counters, `spawnFileName`
-  with nothing taken. It keeps a note it finds, and writes only the
+  makes one, it looks for a note that links back to the task.
+- The look lists the task's folder once. Its candidates are
+  `<title> <day>.md`, then `<title> <day> 2.md`, `3` and up, in the
+  order `spawnFileName` counts them.
+- It reads each in turn. A candidate whose `recurrence previous`
+  link differs belongs to another series, and the look skips it.
+- It keeps the first match, edited or not, and writes only the
   completion.
-- A quest's next day counts from the tick. A press passes its press
-  time, so a replay names the same next note as the first try.
-- One corner stays: a quest ticked again in the app on a later day,
-  after a kill in that window. Its next day differs, so it makes a
-  second note, as today.
+- When a row already holds the kept note's uri, that row's id wins
+  and the pending row goes. Fix `placeSuccessor` in
+  `use-toggle-task.ts`, which today inserts a second row.
+- Add `CompleteOptions.at`, the time a tick counts from. An in-app
+  tick passes its tap time. It reaches all three clock reads in
+  `task-actions.ts`:
+  - `completeTask`'s moved due, `tickedDue(before, at)`;
+  - `settleTask`'s `nextDue(before, at)`;
+  - `spawnInput`'s anchor, `tickedDue(task, at)`.
+- The ADR lists two known limits. Each makes a second note, as
+  today:
+  - a quest ticked again on a later day;
+  - a next note renamed in Obsidian after a kill, then replayed.
+- A hand copy under a counter name carries the same link. The look
+  keeps the first in counter order and makes nothing.
 - That lookup replaces the `kept` option. A retry after
   `SuccessorKeptError` finds its note the same way.
 - The order stays: the next note, then done (ADR 0027).
@@ -51,8 +64,18 @@ They bury a LiveSync write that lands between the two.
       again and keeps the outside line.
 - [ ] A unit test makes the next note, stops before done, then
       ticks again. The task ends done with exactly one next note.
-- [ ] The same for Didn't do, and for a quest press replayed a day
-      later.
+- [ ] The same for Didn't do.
+- [ ] A quest: call `settleTask` with a fixed `at`, stop before
+      done, then call it a day later with the same `at`. One next
+      note, named for that `at`.
+- [ ] A look that meets a candidate linked to another task skips
+      it and makes the next counter.
+- [ ] A fresh tap after a restart, with rows read from disk,
+      leaves one next note and one row for it.
+- [ ] A tap again after `SuccessorKeptError` leaves one next note
+      and one row for it.
+- [ ] An untick that keeps an edited next note, then a tick, leaves
+      one next note and one row for it.
 - [ ] The web suite passes.
 
 ## Outcome
