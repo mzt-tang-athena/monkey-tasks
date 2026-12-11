@@ -4,12 +4,13 @@ vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
   return {
+    Directory: sharedFakeAppFiles.Directory,
     File: sharedFakeAppFiles.File,
     Paths: { document: sharedFakeAppFiles.document },
   };
 });
 
-import { readJson, writeJson } from "./json-store";
+import { deleteJson, listJson, readJson, writeJson } from "./json-store";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 
 const FILE = "monkey-tasks-test-store.json";
@@ -62,6 +63,13 @@ describe("a torn store", () => {
     sharedFakeAppFiles.files.set(TARGET, '{"n":');
 
     expect(readJson(FILE, WEB_KEY)).toBeUndefined();
+  });
+
+  it("drops a torn temporary file that has no target", () => {
+    sharedFakeAppFiles.files.set(TEMP, '{"n":');
+
+    expect(readJson(FILE, WEB_KEY)).toBeUndefined();
+    expect(sharedFakeAppFiles.files.has(TEMP)).toBe(false);
   });
 
   it("keeps two keys in two files", () => {
@@ -146,5 +154,45 @@ describe("a kill in a write", () => {
     expect(writeJson(FILE, WEB_KEY, { n: 3 })).toBe(true);
     expect(readJson(FILE, WEB_KEY)).toEqual({ n: 3 });
     expect(sharedFakeAppFiles.files.size).toBe(1);
+  });
+});
+
+describe("a store of one file per key", () => {
+  const A = "monkey-tasks-test-a.json";
+  const B = "monkey-tasks-test-b.json";
+  const uri = (name: string) => `file:///documents/${name}`;
+
+  it("lists every key under a prefix, and a lone temporary file", () => {
+    expect(writeJson(A, "web.a", { n: 1 })).toBe(true);
+    sharedFakeAppFiles.files.set(`${uri(B)}.tmp`, '{"n":2}');
+    sharedFakeAppFiles.files.set("file:///documents/other.json", "{}");
+
+    expect(listJson("monkey-tasks-test-").sort()).toEqual([A, B]);
+  });
+
+  it("lists one key once when its file and temporary file both exist", () => {
+    expect(writeJson(A, "web.a", { n: 1 })).toBe(true);
+    sharedFakeAppFiles.files.set(`${uri(A)}.tmp`, '{"n":2}');
+
+    expect(listJson("monkey-tasks-test-")).toEqual([A]);
+  });
+
+  it("deletes a key's file and its temporary file", () => {
+    expect(writeJson(A, "web.a", { n: 1 })).toBe(true);
+    sharedFakeAppFiles.files.set(`${uri(A)}.tmp`, '{"n":');
+
+    deleteJson(A, "web.a");
+
+    expect(sharedFakeAppFiles.files.has(uri(A))).toBe(false);
+    expect(sharedFakeAppFiles.files.has(`${uri(A)}.tmp`)).toBe(false);
+    expect(readJson(A, "web.a")).toBeUndefined();
+  });
+
+  it("deletes nothing for a key that has no file", () => {
+    expect(writeJson(A, "web.a", { n: 1 })).toBe(true);
+
+    deleteJson(B, "web.b");
+
+    expect(readJson(A, "web.a")).toEqual({ n: 1 });
   });
 });

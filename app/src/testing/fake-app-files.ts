@@ -30,6 +30,10 @@ export function createFakeAppFiles() {
       return files.has(this.uri);
     }
 
+    get name(): string {
+      return this.uri.split("/").pop() ?? "";
+    }
+
     get size(): number {
       return new TextEncoder().encode(files.get(this.uri) ?? "").length;
     }
@@ -85,8 +89,44 @@ export function createFakeAppFiles() {
     }
   }
 
+  /**
+   * A directory over the fake's files. `list` returns the files whose
+   * uri sits directly inside it, as expo-file-system's does.
+   */
+  class Directory {
+    readonly uri: string;
+
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts
+        .map((part) => (typeof part === "string" ? part : part.uri))
+        .join("/");
+    }
+
+    get exists(): boolean {
+      return true;
+    }
+
+    get name(): string {
+      return this.uri.split("/").pop() ?? "";
+    }
+
+    create(): void {}
+
+    list(): File[] {
+      const prefix = `${this.uri}/`;
+      return [...files.keys()]
+        .filter(
+          (uri) =>
+            uri.startsWith(prefix) &&
+            !uri.slice(prefix.length).includes("/"),
+        )
+        .map((uri) => new File(uri));
+    }
+  }
+
   return {
     File,
+    Directory,
     document,
     files,
     writes,
