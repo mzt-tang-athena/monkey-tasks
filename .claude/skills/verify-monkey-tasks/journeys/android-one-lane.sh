@@ -241,6 +241,7 @@ expect_sequence "$log" 2 open
 back_name="Probe Lane Back $tag"
 begin_phase "$back_name"
 tick=$(row_point "$back_name")
+score=$(completed_count)
 home_app
 wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
@@ -248,25 +249,40 @@ start_and_tap "$tick"
 sleep 1
 "$drive" dump back-after-tap >/dev/null || true
 "$drive" shot back-after-tap >/dev/null || true
-if ! adb logcat -d | grep -q "breadcrumb tick $back_name"; then
-  # The tap came before the list took input. Tick the row on Main, where
-  # the completed ones sit under their own header.
+
+# On this emulator a touch sent as the screen comes forward is dropped,
+# and by the time the list takes input the press has landed and the row
+# sits under Completed. So this run taps the row where it is: an open
+# row is a tick, and a completed one is an untick that takes the press's
+# next note back. A tick after it leaves one next note.
+back_action=""
+tap_in_list() {
+  local name=$1
   "$drive" wait "~task-row:" 30 >/dev/null || fail "back's app never came forward"
   "$drive" tap Main >/dev/null
-  if ! "$drive" scroll-to "task-row:$back_name" up >/dev/null; then
+  if "$drive" scroll-to "task-row:$name" up >/dev/null; then
+    back_action=tick
+  else
     "$drive" scroll-to "~COMPLETED" down >/dev/null ||
       fail "back shows no Completed header"
-    "$drive" has "task-row:$back_name" || "$drive" tap "~COMPLETED" >/dev/null
-    "$drive" scroll-to "task-row:$back_name" down >/dev/null ||
-      fail "no row for $back_name after the press"
+    "$drive" has "task-row:$name" || "$drive" tap "~COMPLETED" >/dev/null
+    "$drive" scroll-to "task-row:$name" down >/dev/null ||
+      fail "no row for $name after the press"
+    back_action=untick
   fi
-  "$drive" tap "$back_name" >/dev/null || fail "no row for $back_name after the press"
+  "$drive" tap "$name" >/dev/null || fail "no row for $name after the press"
+}
+
+if ! adb logcat -d | grep -q "breadcrumb tick $back_name"; then
+  tap_in_list "$back_name"
+  if [[ $back_action == untick ]]; then
+    for _ in $(seq 1 20); do
+      grep -q '^completed:' <<<"$(note_text "$back_name")" || break
+      sleep 0.3
+    done
+  fi
 fi
-# On this emulator the press lands before the screen returns, so the
-# row has already moved under Completed and the tap was an untick. Tick
-# it again, and one next note is left.
 if ! grep -q '^completed:' <<<"$(note_text "$back_name")"; then
-  # The untick put it back in Today, which is where a user would tick it.
   "$drive" tap Today >/dev/null
   "$drive" wait "task-row:$back_name" 20 >/dev/null ||
     fail "no row to tick again for $back_name"
@@ -276,6 +292,8 @@ log=$(grab_log back-steps)
 "$drive" dump back-after-tick >/dev/null || true
 "$drive" shot back-after-tick >/dev/null || true
 check_next_note "$back_name" back
+[[ $(completed_count) -eq $((score + 1)) ]] ||
+  fail "the background tap marked another note done"
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the background log"
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the background log"
 [[ $(grep -c 'breadcrumb lane .* press done' "$log") -eq 1 ]] ||
