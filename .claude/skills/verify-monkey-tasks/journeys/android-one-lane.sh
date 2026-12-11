@@ -42,7 +42,10 @@ in_tray() { adb shell dumpsys notification --noredact | grep -c "NotificationRec
 
 start_app() {
   collapse_shade
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  # -W waits for the first frame, so a tap after it is not swallowed by
+  # the launcher's exit.
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1 ||
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 }
 
 home_app() {
@@ -178,13 +181,13 @@ check_completed_row() {
   if ! "$drive" has "task-row:$name"; then
     "$drive" tap "~COMPLETED" >/dev/null
   fi
-  "$drive" scroll-to "task-row:$name" down >/dev/null ||
-    fail "$phase's first read did not show $name under Completed"
   "$drive" dump "$phase-state" >/dev/null
   hdr=$(grep -ni 'completed' "$run/$phase-state.txt" | head -1 | cut -d: -f1)
   row=$(grep -n "$name" "$run/$phase-state.txt" | head -1 | cut -d: -f1)
   [[ -n "$hdr" && -n "$row" && "$row" -gt "$hdr" ]] ||
     fail "$phase's first read showed $name outside Completed"
+  "$drive" scroll-to "task-row:$name" down >/dev/null ||
+    fail "$phase's first read did not show $name under Completed"
   "$drive" shot "$phase-completed" >/dev/null
 }
 
@@ -220,8 +223,6 @@ wait_reminder "$back_name"
 "$press" "$back_name" Done back >/dev/null || fail "could not press Done on $back_name"
 start_app
 wait_app_focus
-# The launcher's exit animation runs after the focus comes back.
-sleep 0.6
 tap_at "$tick"
 sleep 1
 "$drive" dump back-after-tap >/dev/null || true
