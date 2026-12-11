@@ -2,7 +2,7 @@
 title: The Journal holds still when it opens
 created: 2026-12-10
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: []
 ---
