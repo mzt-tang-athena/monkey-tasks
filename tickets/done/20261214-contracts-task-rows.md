@@ -3,7 +3,7 @@ title: Contracts get task and list rows and the change record
 created: 2026-12-14
 priority: high
 assignee: omp
-pr:
+pr: 306
 depends: []
 ---
 
