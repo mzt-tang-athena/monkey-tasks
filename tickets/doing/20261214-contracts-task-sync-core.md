@@ -2,7 +2,7 @@
 title: Contracts get the sync core over a small database port
 created: 2026-12-14
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-contracts-task-rows]
 ---
