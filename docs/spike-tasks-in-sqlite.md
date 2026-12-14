@@ -10,7 +10,8 @@ in `spike/`. Evidence logs sit in
 - **Recommendation: go, with our own small sync (variant A).**
 - Tasks and lists move to SQLite on the phone, synced to athena.
   Journal and Inbox stay markdown.
-- Obsidian gets a read-only copy that athena writes.
+- Obsidian gets a read-only copy that athena writes. It covers tasks
+  and lists first. Deeds join with the deeds ticket.
 - The web build is the desktop editor. No Obsidian plugin.
 - The way back stays open. The export reads back as the same fields.
 - The build is 13 small tickets, contracts first.
@@ -23,7 +24,7 @@ Labels on every number below: **measured** (ran here), **inferred**
 | Piece | Where | Size |
 | --- | --- | --- |
 | Read the vault and parse with the real schemas | `spike/common/notes.mjs` | 120 lines |
-| Variant A: clock, log, merge, client, server | `spike/a-own-sync/` | 277 lines |
+| Variant A: clock, log, merge, client, server | `spike/a-own-sync/` | about 250 lines |
 | Variant A: proofs and benchmarks | `spike/a-own-sync/*.mjs` | 7 scripts |
 | Variant B: Evolu with a self-hosted relay | `spike/b-evolu/` | 10 scripts, 3 vendored files |
 
@@ -66,16 +67,17 @@ flowchart LR
 - **Delete.** A `deleted` cell. A later `deleted: 0` restores.
 - **Sync.** `POST /push` sends unpushed log rows. `GET /pull?since=n`
   returns the feed after `n`. Both are safe to repeat.
-- **Next repeat.** The next row's id comes from the task's id. Two
-  devices that tick one task make the same row.
-- **Server.** Node and `node:sqlite`. 61 lines. It keeps the feed and
+- **Next repeat.** The next row's id comes from the task's id and the
+  next due. Two devices that tick one task for one due day make the
+  same row. Two different due days make two rows.
+- **Server.** Node and `node:sqlite`. 51 lines. It keeps the feed and
   the merged tables, so an agent reads plain rows at `/tasks`.
 
 ### Merge proof (measured)
 
 Two clients and a server, each with its own SQLite file. The clients
 edit offline, then sync. All three end equal in every case below.
-Full output: `a-own-sync/merge-proof.txt`.
+Full output: `spike/a-own-sync/merge-proof.txt`.
 
 | # | Case | End state | Result |
 | --- | --- | --- | --- |
@@ -83,7 +85,7 @@ Full output: `a-own-sync/merge-proof.txt`.
 | 2 | Both set `title` | the later stamp wins on all three | pass |
 | 3 | Phone deletes, desktop edits `due` | row deleted, edit kept, restore works | pass |
 | 4 | Desktop clock 10 min behind, edits last | the earlier real edit wins | known limit |
-| 5 | Both tick one repeating task | one next row, not two | pass |
+| 5 | Both tick one repeating task | one next row per due day, not two | pass |
 | 6 | 100 edits, then compaction | feed 106 rows to 6, same state | pass |
 | 7 | Replay of push and pull | nothing changes | pass |
 
@@ -176,9 +178,17 @@ it back:
 - `Medication taken 2026-11-24`, `2026-11-30`
 - `Take supplements 2026-11-23`, `2026-11-29 2`
 
-No note outside `Tasks/` and `Deeds/` links to a task. Forty-one links
-from `Journal/` and `Agents/` point at deeds. That decides the deed
-question below.
+No note outside `Tasks/` and `Deeds/` links to a task. Deeds are
+different. Outside `Deeds/`, 41 links from 20 notes point at deeds:
+
+| Folder | Links | Notes |
+| --- | --- | --- |
+| Journal | 15 | 1 |
+| Notes | 22 | 17 |
+| References | 3 | 1 |
+| Agents | 1 | 1 |
+
+That decides the deed question below.
 
 ### Export to markdown (measured)
 
@@ -263,8 +273,10 @@ built):
 - **Expo web breaks.** `@evolu/react-native` throws on import under
   Metro web. The web preview and the Playwright suite need a second
   storage path. This is the largest cost.
-- **TypeScript 7.** The docs ask for it. The app pins 6.0. The
-  prototype never type checked, so we cannot say 6.0 fails.
+- **TypeScript 7.** The docs ask for it, and for
+  `exactOptionalPropertyTypes`, which the app does not set. The app
+  pins 6.0. The prototype never type checked, so we cannot say 6.0
+  fails.
 - **Native rebuild.** Expo Go and OTA cannot load the module.
 - **Headless press.** The database path comes from the React
   application context, so a no-screen task should open it. Not
@@ -386,7 +398,7 @@ is the hook for that case.
 | Reminder press | press file, claim, lane | one transaction, then clear the ring |
 | Alarm reconcile | `reminder-sync.ts` (499 lines) reads cached rows | stays, and runs after the commit |
 | Recurrence, ADR 0027 | note chain, file names, successor look | a row chain, deterministic next id. Amend 0027 |
-| Deeds | 61 notes. 41 links from Journal and agents | move later. Export keeps names |
+| Deeds | 61 notes. 41 links from 20 notes | move later. The copy adds them with the deeds ticket |
 | Planner | reads rows by selector | unchanged above the repository |
 | Write lane, ADR 0037 | one writer for every note | stays for Journal and Inbox |
 | Web build and e2e | memory vault adapter | `expo-sqlite` web needs COOP and COEP headers |
@@ -406,7 +418,7 @@ rows, so screens change little. The cost is in identity and writes.
 | Atomic tick and next row | no | yes | yes, after `onSuccess` | yes | yes |
 | Central data readable by agents | markdown | rows over HTTP | needs an Evolu client holding the key | rows in Postgres | SQLite file |
 | Moving parts on athena | CouchDB, as now | 1 process | 1 relay and 1 client | 3 or more | cloud, or a dev server |
-| Code we own | little | about 280 lines in the spike | schema glue and an athena client | backend and rules | little |
+| Code we own | little | about 250 lines in the spike | schema glue and an athena client | backend and rules | little |
 | Web build and e2e | works | works, needs wasm headers | breaks, needs a second path | works | unknown |
 | Clock rule | n/a | any clock, skew risk | 5 min cap, fixed | ours | n/a |
 | Maturity | known | ours, young | young on React Native | mature | beta |
@@ -419,8 +431,9 @@ Go with variant A. The order:
    tickets, in the contracts repo.
 2. The database in the app, import and export. Measure on the emulator.
 3. The athena server and the markdown copy. Then the sync client.
-4. Cut reads over. Then writes. Then presses and alarms. Then repeats.
-5. The web build, deeds, and the cleanup that deletes the old paths.
+4. The web build on the database, so e2e can run there.
+5. Cut reads over. Then writes. Then presses, alarms and repeats.
+6. Deeds, and the cleanup that deletes the old paths.
 
 Why this, and not the options:
 
@@ -431,12 +444,13 @@ Why this, and not the options:
   A write is durable only after a callback. The clock cap stays
   at 5 minutes. The relay cannot read the data, so athena needs a
   client that holds the key.
-- The sync we own is 277 lines. One user has about 100 rows.
+- The sync we own is about 250 lines. One user has about 100 rows.
 
 Risks to watch:
 
-- Clock skew (case 4). The guard in the sync core tickets covers a
-  clock far ahead. It does not cover a clock behind.
+- Clock skew (case 4). The guard in the sync core ticket covers a
+  clock far ahead. The clock offset to athena covers a clock behind.
+  The spike did not build the offset, so case 4 stays a known limit.
 - Body text merges as one field. Two offline edits to one body keep
   the later one.
 - A person edits the copy in Obsidian. The exporter logs it.
@@ -450,13 +464,15 @@ The export reads back as the same fields in the spike (107 of 107).
 
 ## Open questions for the operator
 
-- Do deeds move with tasks? 41 notes link to deeds by name. The export
-  keeps the names, so links hold. The ticket waits for a yes.
-- Is a lagging clock acceptable? Or should a device refuse to write
-  when its clock is far from athena's?
+- Do deeds move with tasks? 20 notes link to deeds by name, 41 links
+  in all. The export keeps the names, so links hold. The read-only
+  copy covers tasks and lists first. Deeds stay markdown until the
+  deeds ticket, so no note has two writers. That ticket waits for a yes.
+- Is a lagging clock acceptable? Decided: no. Each sync learns the
+  offset to athena's clock and stamps with the corrected time.
 - Which devices write at launch? The phone, and the desktop web build.
   Athena agents write later, over the same HTTP.
-- The phone needs the tailnet to sync, as LiveSync does today. Is that
-  fine, or should athena be reachable another way?
-- Should the first import run on the phone or on athena? We lean to
+- The phone needs the tailnet to sync, as LiveSync does today. Decided:
+  sync rides the tailnet.
+- Should the first import run on the phone or on athena? Decided:
   athena, so the ids come from one place.

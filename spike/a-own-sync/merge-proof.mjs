@@ -98,10 +98,19 @@ const SEC = 1000, MIN = 60_000;
   await syncAll(w);
   const rows = (c) => c.db.prepare("SELECT name,due,completed,previous FROM tasks ORDER BY name").all().map((r) => ({ ...r }));
   const ok = same(rows(w.phone), rows(w.desk)) && w.phone.db.prepare("SELECT COUNT(*) n FROM tasks").get().n === 2;
+  const id2 = detId("t", "rep2");
+  w.phone.set("tasks", id2, { kind: "tasks", name: "Water plants", title: "Water plants", created: "2026-12-01T09:00:00", due: "2026-12-09T18:30", recurrence: "FREQ=DAILY", deleted: 0 });
+  await syncAll(w);
+  w.phone.now.v = t + 30 * SEC; w.phone.tick(id2, { at: "2026-12-09T18:31:00", nextDue: "2026-12-10T18:30" });
+  w.desk.now.v = t + 40 * SEC; w.desk.tick(id2, { at: "2026-12-09T18:32:00", nextDue: "2026-12-11T18:30" });
+  await syncAll(w);
+  const days = w.phone.db.prepare("SELECT due FROM tasks WHERE previous=? ORDER BY due").all(id2).map((r) => r.due);
+  const okDays = same(days, ["2026-12-10T18:30", "2026-12-11T18:30"]);
   show("5. Both devices tick one repeating task offline", [
     `rows on the phone after sync: ${JSON.stringify(rows(w.phone))}`, `rows on the desktop after sync: ${JSON.stringify(rows(w.desk))}`,
     `completed time: later tick wins per cell (${rowOf(w.phone.db, "tasks", id).completed})`,
-    `RESULT: ${ok ? "PASS one next occurrence, not two. In markdown the same case rests on LiveSync merging two creates of one file name (inferred, not tested here)" : "FAIL"}`]);
+    `two ticks of one task with different next due days: next rows ${JSON.stringify(days)}`,
+    `RESULT: ${ok && okDays ? "PASS one next occurrence for one due day, a row per due day. The id comes from the task id and the next due. In markdown the same case rests on LiveSync merging two creates of one file name (inferred, not tested here)" : "FAIL"}`]);
   await w.close();
 }
 {

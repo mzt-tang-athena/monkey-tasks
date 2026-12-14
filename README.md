@@ -716,9 +716,10 @@ first:
 - `20261214-contracts-task-sync-core`
 - `20261214-task-db-in-the-app` and `20261214-task-import-and-export`
 - `20261214-athena-tasks-server`, then `20261214-app-sync-client`
+- `20261214-web-build-on-the-db`, so e2e can run on the database
 - `20261214-tasks-read-from-the-db`, then `20261214-task-writes-on-the-db`
 - `20261214-presses-and-alarms-on-the-db`
-- `20261214-repeats-on-the-db`, `20261214-web-build-on-the-db`
+- `20261214-repeats-on-the-db`
 - `20261214-deeds-into-the-db`, after the operator says yes
 - `20261214-retire-the-task-vault-path`, last
 

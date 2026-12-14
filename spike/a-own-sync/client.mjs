@@ -28,7 +28,7 @@ export class Client {
       if (!t || t.completed) return { changed: false };
       let nextId = null;
       if (t.recurrence && nextDue) {
-        nextId = detId("next", id);
+        nextId = detId("next", id, nextDue);
         this.writeCells("tasks", nextId, {
           kind: t.kind, name: `${t.title ?? t.name} ${nextDue.slice(0, 10)}`, title: t.title ?? t.name,
           created: at, due: nextDue, recurrence: t.recurrence, previous: id,

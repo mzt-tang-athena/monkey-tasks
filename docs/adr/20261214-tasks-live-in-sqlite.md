@@ -30,13 +30,23 @@ write and pulls when it opens.
 
 - **Merge.** Last write wins per field, ordered by a hybrid logical
   clock. A delete is a tombstone field. Two devices that tick one
-  repeating task make one next row.
-- **Sync.** Our own small protocol, push and pull over HTTP. About 280
+  repeating task for one due day make one next row.
+- **Sync.** Our own small protocol, push and pull over HTTP. About 250
   lines in the spike. We rejected Evolu, PowerSync and Turso Sync.
   The spike report gives the reasons, one per option.
 - **Driver.** `expo-sqlite`, which the app's Expo SDK ships.
-- **Obsidian.** Athena writes a read-only markdown copy of tasks, lists
-  and deeds with the same file names. Bases views, dashboards and
+- **First import.** It runs on athena, so every id comes from one
+  place. Phones then pull.
+- **Clock.** Each sync learns the offset between the device clock and
+  athena's clock. A device stamps with the corrected time. A phone with
+  a slow clock no longer loses a conflict it should win.
+- **Dangling links.** A `recurrence previous` name with no note stays
+  in `extra`. The export puts it back. Five exist today.
+- **Network.** Sync rides the tailnet, as LiveSync does. The phone needs
+  the tailnet to sync.
+- **Obsidian.** Athena writes a read-only markdown copy of tasks and
+  lists with the same file names. Deeds join the copy with the deeds
+  ticket, so no note has two writers. Bases views, dashboards and
   links keep working.
 - **Desktop.** The app's web build is the editing client. We rejected
   an Obsidian plugin that edits the store.
@@ -59,8 +69,10 @@ and write.
 
 - A tick, a drop and a press are one transaction. A kill leaves the
   whole write or none of it. The spike proved this at three kill points.
-- The lane, the checked patch, the press file and the successor look
-  have no job for tasks. The app deletes them in the last ticket.
+- The task use of the lane, the checked patch, the press file and the
+  successor look goes. The app deletes it in the last ticket. The
+  lane, the press file and the read gate stay for the Journal, the
+  Inbox and the alert stores.
 - A task gets a stable row id. Today its id is the file's uri. Routes
   and notification payloads change, so the build is large.
 - Sync runs at write time over the tailnet, not at the next Obsidian
@@ -69,9 +81,10 @@ and write.
   parser in the way.
 - Someone who edits the Obsidian copy loses the edit. The exporter
   logs each such edit. We accept that. The copy allows no edits.
-- We own the sync code. Clock skew is a known limit: a device whose
-  clock lags by minutes loses a conflict it should win. The spike shows
-  it. The guard against a clock far ahead is a ticket.
+- We own the sync code. The spike shows clock skew: a device whose
+  clock lags by 10 minutes loses a conflict it should win. The clock
+  offset fixes that, and the sync core ticket builds it. A guard
+  against a clock far ahead is in the same ticket.
 - Body text merges as one field, so two offline edits to one task body
   keep the later one. LiveSync's line merge does better here. We accept
   it because a task body is short.

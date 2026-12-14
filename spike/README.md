@@ -36,7 +36,12 @@ OUT=/some/disk/folder node merge-proof.mjs
 OUT=/some/disk/folder N=30 node bench.mjs
 OUT=/some/disk/folder node kill-test.mjs
 OUT=/some/disk/folder node export.mjs
+node import.mjs /some/disk/folder/import.db [vault-folder]
 ```
+
+`import.mjs` takes a db path, not `OUT`. It deletes that file first.
+The vault folder defaults to `~/vault/main`. It reads there and never
+writes.
 
 Use a real disk for `OUT`. `/tmp` is RAM here, so it hides fsync.
 

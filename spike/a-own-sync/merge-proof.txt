@@ -1,0 +1,43 @@
+
+## 1. Phone changes due, desktop changes title (both offline)
+before sync, phone:   {"title":"Pay rent","due":"2026-12-24","completed":null,"deleted":0}
+before sync, desktop: {"title":"Pay the rent","due":"2026-12-20","completed":null,"deleted":0}
+after sync, phone:    {"title":"Pay the rent","due":"2026-12-24","completed":null,"deleted":0}
+after sync, desktop:  {"title":"Pay the rent","due":"2026-12-24","completed":null,"deleted":0}
+after sync, central:  {"title":"Pay the rent","due":"2026-12-24","completed":null,"deleted":0}
+RESULT: PASS both edits kept, all three equal
+
+## 2. Both change the title (desktop's clock is later)
+after sync, phone:   {"title":"Rent (desk)","due":"2026-12-20","completed":null,"deleted":0}
+after sync, desktop: {"title":"Rent (desk)","due":"2026-12-20","completed":null,"deleted":0}
+after sync, central: {"title":"Rent (desk)","due":"2026-12-20","completed":null,"deleted":0}
+RESULT: PASS later write wins, all three equal
+
+## 3. Phone deletes, desktop edits due (offline)
+after sync, phone:   {"title":"Pay rent","due":"2026-12-30","completed":null,"deleted":1}
+after sync, desktop: {"title":"Pay rent","due":"2026-12-30","completed":null,"deleted":1}
+after sync, central: {"title":"Pay rent","due":"2026-12-30","completed":null,"deleted":1}
+live rows on central: 0 (the delete holds; the edit is kept on the dead row)
+restore on desktop, then sync: phone deleted=0, due=2026-12-30
+RESULT: PASS delete is a tombstone cell, edits merge, restore works
+
+## 4. Clock skew: desktop clock is 10 minutes behind, edits last
+end state everywhere: {"title":"Edited first, phone clock right","due":"2026-12-20","completed":null,"deleted":0}
+RESULT: KNOWN LIMIT the older real edit wins because the desktop clock lags. A hybrid clock fixes order after a device has seen the other's stamp, not skew before
+
+## 5. Both devices tick one repeating task offline
+rows on the phone after sync: [{"name":"Take supplements","due":"2026-12-09T18:30","completed":"2026-12-09T18:32:00","previous":null},{"name":"Take supplements 2026-12-10","due":"2026-12-10T18:30","completed":null,"previous":"6a31edcde03a39ce2639"},{"name":"Water plants","due":"2026-12-09T18:30","completed":"2026-12-09T18:32:00","previous":null},{"name":"Water plants 2026-12-10","due":"2026-12-10T18:30","completed":null,"previous":"192daaa40e1047d7dc75"},{"name":"Water plants 2026-12-11","due":"2026-12-11T18:30","completed":null,"previous":"192daaa40e1047d7dc75"}]
+rows on the desktop after sync: [{"name":"Take supplements","due":"2026-12-09T18:30","completed":"2026-12-09T18:32:00","previous":null},{"name":"Take supplements 2026-12-10","due":"2026-12-10T18:30","completed":null,"previous":"6a31edcde03a39ce2639"},{"name":"Water plants","due":"2026-12-09T18:30","completed":"2026-12-09T18:32:00","previous":null},{"name":"Water plants 2026-12-10","due":"2026-12-10T18:30","completed":null,"previous":"192daaa40e1047d7dc75"},{"name":"Water plants 2026-12-11","due":"2026-12-11T18:30","completed":null,"previous":"192daaa40e1047d7dc75"}]
+completed time: later tick wins per cell (2026-12-09T18:32:00)
+two ticks of one task with different next due days: next rows ["2026-12-10T18:30","2026-12-11T18:30"]
+RESULT: PASS one next occurrence for one due day, a row per due day. The id comes from the task id and the next due. In markdown the same case rests on LiveSync merging two creates of one file name (inferred, not tested here)
+
+## 6. Growth: 100 edits to one task's title, then compaction on the central store
+feed rows before compaction: 106, after: 6
+central db bytes before: 69632, after compact and vacuum: 49152
+late client still converges: desk title = edit 99
+RESULT: PASS
+
+## 7. Replays do nothing
+second push sends 0 changes; desktop's repeated pull applies 0 new
+RESULT: PASS push and pull are idempotent and cursor based

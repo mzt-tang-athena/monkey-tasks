@@ -4,11 +4,12 @@ created: 2026-12-14
 priority: high
 assignee:
 pr:
-depends: [20261214-task-db-in-the-app, 20261214-task-import-and-export]
+depends: [20261214-task-db-in-the-app, 20261214-task-import-and-export, 20261214-web-build-on-the-db]
 ---
 
 ## Spec
-Cut the reads over. Writes still go to notes until the next ticket.
+Cut the reads over. The web path is ready, so the e2e suite runs on the
+database. Writes still go to notes until the next ticket.
 This ticket ends with the database as a one-way copy.
 
 - First launch after the update runs the import, once, with a prompt.

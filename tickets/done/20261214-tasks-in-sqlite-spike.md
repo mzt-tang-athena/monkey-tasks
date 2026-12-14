@@ -12,7 +12,7 @@ depends: []
 Tasks and lists live as markdown notes today. Every recent write bug
 comes from one fact. A task is a file that another process may rewrite.
 ADR `20261210-how-the-app-writes-the-vault` and PRs #295 to #303 are the
-cost. No other note links to any of 40 task notes.
+cost. No other note links to any of the 46 task notes.
 
 The operator chose a spike on 2026-12-14. The question: should tasks and
 lists move to an app-owned SQLite, synced to a central store on athena?
@@ -60,4 +60,4 @@ Report: `docs/spike-tasks-in-sqlite.md`. Proposed ADR:
 - Desktop: a read-only copy for Obsidian, the web build for edits.
   No Obsidian plugin.
 - 13 child tickets in `tickets/open/`, contracts first.
-- Open: deeds, clock skew, the first import's home.
+- Open: deeds. Decided later: the clock offset, the import on athena.

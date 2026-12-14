@@ -4,7 +4,7 @@ created: 2026-12-14
 priority: high
 assignee:
 pr:
-depends: [20261214-contracts-task-sync-core]
+depends: [20261214-contracts-task-sync-core, 20261214-task-import-and-export]
 ---
 
 ## Spec
