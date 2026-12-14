@@ -25,7 +25,7 @@ Labels on every number below: **measured** (ran here), **inferred**
 | Read the vault and parse with the real schemas | `spike/common/notes.mjs` | 120 lines |
 | Variant A: clock, log, merge, client, server | `spike/a-own-sync/` | 277 lines |
 | Variant A: proofs and benchmarks | `spike/a-own-sync/*.mjs` | 7 scripts |
-| Variant B: Evolu with a self-hosted relay | `spike/b-evolu/` | see below |
+| Variant B: Evolu with a self-hosted relay | `spike/b-evolu/` | 10 scripts, 3 vendored files |
 
 Nothing under `app/src` changed. Nothing wrote to `~/vault`.
 
@@ -209,7 +209,100 @@ Loopback hides network time.
 
 ## Variant B: Evolu with a self-hosted relay
 
-VARIANT_B_PLACEHOLDER
+Versions: `@evolu/common` 8.30, `@evolu/nodejs` 4.6.1,
+`@evolu/relay` 4.3.7. Evolu keeps per-column last write wins, end to
+end encrypted. A relay stores ciphertext. Full output:
+`evidence-tasks-in-sqlite/b-evolu/`.
+
+What ran (measured, Node on this PC, no Hermes, no phone):
+
+| Check | Result |
+| --- | --- |
+| Import of the live vault | 107 tasks, 1 list, 0 parse failures, 2.8 s |
+| Export and re-parse | 107 of 107 fields equal. 9 byte-identical |
+| Headless reader on an empty db | all 107 tasks and the list in 0.8 s |
+| Different columns edited offline | both edits kept |
+| Same column edited offline | the later stamp wins on both |
+| Delete against an edit | row stays deleted and keeps the edit |
+| Clock 4 min behind, edits later | the earlier real edit wins |
+| Clock 4 min behind, edits after seeing the other | the skewed client wins |
+| Clock 10 min behind | the client sees 0 rows. 21 changes sit in quarantine |
+
+Tick and press cost, 30 fresh processes each (measured):
+
+| Operation | Open | Read | Write | Total (p50 / p95) |
+| --- | --- | --- | --- | --- |
+| Press: set `due`, `reminders` | 64.5 | 6.1 | 35.6 | 106.8 / 119.7 |
+| Tick on a repeat | 61.8 | 6.0 | 47.4 | 115.4 / 152.3 |
+| Tick, no repeat | 65.3 | 6.0 | 34.1 | 106.3 / 118.5 |
+
+- The same row for variant A is 5.6 to 7.7 ms total. Evolu's write
+  runs encrypted, through a worker, with a re-query. Its open creates
+  the database object and takes about 60 ms.
+- Node needs about 430 ms to load Evolu's modules before the clock
+  starts. Hermes loads bytecode, so it may be faster (guess).
+- Child process memory is about 99 MB.
+- **Durability.** A `SIGKILL` right after `update()` returned kept
+  the change 0 times in 10. After `onSuccess` it kept it 10 of 10.
+  A press must wait for `onSuccess` before it ends the task. Variant
+  A commits before it returns.
+
+Relay and growth (measured):
+
+- Idle memory 98 MB. The file is 245 KB after the import.
+- One edit adds 113 bytes of ciphertext, about 330 bytes on disk.
+- The client keeps one history row per changed column forever. 201
+  edits to one task left 621 rows. Nothing compacts.
+- The relay admits anyone who names the owner id. The write key
+  cannot rotate, and the docs offer no access control. athena would
+  bind it to the tailnet.
+
+What a real Expo build would need (from docs and package source, not
+built):
+
+- **Expo web breaks.** `@evolu/react-native` throws on import under
+  Metro web. The web preview and the Playwright suite need a second
+  storage path. This is the largest cost.
+- **TypeScript 7.** The docs ask for it. The app pins 6.0. The
+  prototype never type checked, so we cannot say 6.0 fails.
+- **Native rebuild.** Expo Go and OTA cannot load the module.
+- **Headless press.** The database path comes from the React
+  application context, so a no-screen task should open it. Not
+  proven. One connection per file per process, so a screen and a
+  headless runtime can collide for up to 10 s.
+- **No Node client.** `@evolu/nodejs` ships the relay and a driver.
+  Our harness copies three files out of the React Native package.
+  athena's reader and exporter would rest on that.
+- **The key is the data.** The mnemonic reads and writes everything.
+  athena must hold it to write the copy or serve an agent.
+  A read-only owner exists in the API. We did not try it.
+- **No clock slack.** Drift above 5 minutes is not configurable.
+  Variant A accepts any clock and carries the limit as a risk.
+- **Append-only schema.** A released column cannot rename or change.
+  The five dangling links stay as names.
+
+Verdict: Evolu merges as well as variant A and encrypts. We would not
+maintain it. It costs the web build and the clock rule. It also needs
+a relay we cannot read and a client on athena that holds the key.
+
+## What athena runs and its upkeep
+
+| | Variant A | Variant B |
+| --- | --- | --- |
+| Process | one Node container, our code | the `evoluhq/relay` container |
+| Plus | an export timer | an Evolu client for the copy and agents |
+| Data | readable rows in SQLite, 0.75 MB | ciphertext, 245 KB, history forever |
+| Memory | under the spike's 113 MiB for two clients and a server (guess: 50 MiB) | 98 MB idle, measured |
+| Network | tailnet IP only, bearer token | tailnet IP only. No auth of its own |
+| Secret | a token in a 0600 `.env` | the mnemonic, which can also write |
+| Backup | nightly `sqlite3 .backup` | the same, of ciphertext |
+| Upkeep | weekly compaction, our code, our bugs | relay upgrades, a client harness that breaks on upgrade |
+| Health | healthchecks ping, as LiveSync | the same, plus a restarter on crash |
+
+athena already runs LiveSync, ntfy and healthchecks as compose services
+on the tailnet. Either variant follows that pattern
+(`athena-infra/compose/livesync`). The phone then needs the tailnet to
+sync, as LiveSync needs it now.
 
 ## PowerSync and Turso Sync (research only)
 
@@ -310,10 +403,12 @@ rows, so screens change little. The cost is in identity and writes.
 | Fixes the shared-file bug class | partly | yes | yes | yes | yes |
 | Phone edit reaches others | at next Obsidian start | at write time | at write time | at write time | at write time |
 | Merge | line merge, may ask | per field, by stamp | per field, by stamp | we write it | last push wins |
-| Atomic tick and next row | no | yes | see variant B | yes | yes |
+| Atomic tick and next row | no | yes | yes, after `onSuccess` | yes | yes |
 | Central data readable by agents | markdown | rows over HTTP | needs an Evolu client holding the key | rows in Postgres | SQLite file |
 | Moving parts on athena | CouchDB, as now | 1 process | 1 relay and 1 client | 3 or more | cloud, or a dev server |
-| Code we own | little | about 280 lines in the spike | schema glue | backend and rules | little |
+| Code we own | little | about 280 lines in the spike | schema glue and an athena client | backend and rules | little |
+| Web build and e2e | works | works, needs wasm headers | breaks, needs a second path | works | unknown |
+| Clock rule | n/a | any clock, skew risk | 5 min cap, fixed | ours | n/a |
 | Maturity | known | ours, young | young on React Native | mature | beta |
 
 ## Recommendation
@@ -331,10 +426,11 @@ Why this, and not the options:
 
 - The shared-file bug class does not go away on markdown. The lane
   closes most of it. LiveSync's late pickup and the SAF cost stay.
-- Variant B gives no better merge. Both use per-field last write wins
-  by stamp. B's gain is code we do not own. Its cost is a young React
-  Native module and a relay that cannot read the data. Athena also
-  needs an Evolu client that holds the key.
+- Variant B merges the same way. Its gain is code we do not own.
+  Its costs are real. It has no Expo web and wants TypeScript 7.
+  A write is durable only after a callback. The clock cap stays
+  at 5 minutes. The relay cannot read the data, so athena needs a
+  client that holds the key.
 - The sync we own is 277 lines. One user has about 100 rows.
 
 Risks to watch:

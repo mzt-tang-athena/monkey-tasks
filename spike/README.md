@@ -42,4 +42,8 @@ Use a real disk for `OUT`. `/tmp` is RAM here, so it hides fsync.
 
 ## Variant B: Evolu (`b-evolu/`)
 
-See `b-evolu/REPORT.md`. `npm install` inside that folder first.
+Run `npm install --legacy-peer-deps` inside that folder first.
+Then run `import.mjs`, `export.mjs`, `athena-reader.mjs`, `bench.mjs`,
+`merge-proof.mjs` and `relay-growth.mjs`. The harness vendors three
+files from `@evolu/react-native`, because `@evolu/nodejs` has no client.
+Treat that as a test harness. Results are in the spike report.
