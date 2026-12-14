@@ -5,7 +5,6 @@ import { importVault } from "./import.mjs";
 import { rowOf } from "./core.mjs";
 import { parseNote, renderTask, renderList, readVault } from "../common/notes.mjs";
 
-/** The read-only Obsidian copy: every live row back to a markdown note. */
 export function exportMarkdown(db, outRoot) {
   const taskIds = db.prepare("SELECT id FROM tasks WHERE deleted=0").all().map((r) => r.id);
   const listIds = db.prepare("SELECT id FROM lists WHERE deleted=0").all().map((r) => r.id);

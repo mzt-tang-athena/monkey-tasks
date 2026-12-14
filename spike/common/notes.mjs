@@ -15,11 +15,6 @@ const KNOWN = new Set([
 const strip = (link) => (link == null ? null : String(link).replace(/^\[\[|\]\]$/g, ""));
 const bare = (v) => (typeof v === "string" ? v.trim().replace(/^\[\[|\]\]$/g, "") : null);
 
-/**
- * One note into the row shape the spike stores. Returns
- * { ok, row, errors, kind }. A row keeps every frontmatter key the
- * schema does not read in `extra`, so a round trip loses nothing.
- */
 export function parseNote(fileName, text) {
   const name = fileName.replace(/\.md$/, "");
   const result = validateNote(fileName, text, workFrontmatter);
@@ -62,7 +57,6 @@ export function parseList(fileName, text) {
 
 const q = (s) => (/^[\w\- ./:]+$/.test(s) && !/^\d/.test(s) ? s : JSON.stringify(s));
 
-/** A row back to a markdown task note, in the key order the app writes. */
 export function renderTask(row) {
   const L = ["---", `kind: "[[${row.kind}]]"`, `created: ${row.created}`];
   const put = (k, v) => v != null && v !== "" && L.push(`${k}: ${typeof v === "number" ? v : v}`);
@@ -92,7 +86,6 @@ export function renderList(list) {
   return `---\nkind: "[[lists]]"\ncreated: ${list.created}\n---\n${list.body ?? ""}`;
 }
 
-/** Walk the vault read only and parse every work note and list note. */
 export function readVault(root) {
   const out = { tasks: [], lists: [], failures: [], skipped: 0, files: 0 };
   const scan = (dir) => {

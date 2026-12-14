@@ -41,10 +41,6 @@ export const parseHlc = (s) => ({ ms: Number(s.slice(0, 13)), counter: parseInt(
 export const detId = (...parts) =>
   crypto.createHash("sha1").update(parts.join("|")).digest("hex").slice(0, 20);
 
-/**
- * A hybrid logical clock. It never goes backwards, and after it sees a
- * remote stamp every later local stamp sorts after it.
- */
 export class Clock {
   constructor(db, node, now = Date.now) {
     this.db = db; this.node = node; this.now = now;
@@ -78,11 +74,6 @@ function sql(db, text) {
   return s;
 }
 
-/**
- * Apply one cell change by last write wins. The change wins when its
- * stamp is later than the stamp the cell already holds. A stamp is
- * unique, so two replicas that see the same changes end equal.
- */
 export function applyCell(db, { hlc, tbl, row, col, val }) {
   if (!COLS[tbl]?.includes(col)) throw new Error(`bad column ${tbl}.${col}`);
   const have = sql(db, "SELECT hlc FROM clock WHERE tbl=? AND row=? AND col=?").get(tbl, row, col);
@@ -102,7 +93,6 @@ export function inTx(db, fn) {
 
 const asDb = (v) => (v == null ? null : typeof v === "object" ? JSON.stringify(v) : v);
 
-/** The row object the spike's markdown code understands. */
 export function rowOf(db, tbl, id) {
   const r = db.prepare(`SELECT * FROM ${tbl} WHERE id=?`).get(id);
   if (!r) return null;

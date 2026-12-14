@@ -2,11 +2,6 @@ import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { open, applyCell, inTx, rowOf } from "./core.mjs";
 
-/**
- * The athena side: one Node process, one SQLite file. It keeps the
- * append-only change feed and the merged tables, so an agent or the
- * Obsidian export can read plain rows.
- */
 export function createServer(file, { token = "spike", port = 0 } = {}) {
   const db = open(file);
   db.exec(`CREATE TABLE IF NOT EXISTS changes(
@@ -45,11 +40,6 @@ export function createServer(file, { token = "spike", port = 0 } = {}) {
     resolve({ db, server, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => { server.close(() => { db.close(); r(); }); }) })));
 }
 
-/**
- * Keep only the winning change of each cell. Last write wins needs
- * nothing else, so history can go. A client whose cursor is behind
- * still reaches the same end state.
- */
 export function compact(db) {
   db.exec(`DELETE FROM changes WHERE seq NOT IN (
     SELECT seq FROM changes c WHERE hlc=(SELECT MAX(hlc) FROM changes d WHERE d.tbl=c.tbl AND d.row=c.row AND d.col=c.col))`);

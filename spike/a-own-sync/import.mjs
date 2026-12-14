@@ -3,11 +3,6 @@ import { readVault } from "../common/notes.mjs";
 import { detId, inTx } from "./core.mjs";
 import { Client } from "./client.mjs";
 
-/**
- * Read the vault (read only) into a client. Ids come from the note's
- * path, so importing twice, on two devices, makes the same rows and the
- * cells merge instead of doubling.
- */
 export function importVault(client, root) {
   const v = readVault(root);
   const listId = new Map(v.lists.map((l) => [l.name, detId("list", l.file)]));

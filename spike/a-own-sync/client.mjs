@@ -1,9 +1,5 @@
 import { open, Clock, applyCell, inTx, toCells, rowOf, detId } from "./core.mjs";
 
-/**
- * A device. Every write is one transaction: it applies each cell to the
- * tables and appends it to the change log. Push and pull move the log.
- */
 export class Client {
   constructor(file, node, { now = Date.now, sync = "NORMAL" } = {}) {
     this.db = open(file, { sync });
@@ -13,7 +9,6 @@ export class Client {
   }
   close() { this.db.close(); }
 
-  /** Cells written inside the caller's transaction. */
   writeCells(tbl, row, patch) {
     const ins = this.db.prepare("INSERT OR IGNORE INTO log(hlc,tbl,row,col,val,node) VALUES(?,?,?,?,?,?)");
     for (const [col, val] of Object.entries(toCells(tbl, patch))) {
@@ -27,12 +22,6 @@ export class Client {
     return inTx(this.db, () => this.writeCells(tbl, row, patch));
   }
 
-  /**
-   * A tick: complete the task and, for a repeat, make its next
-   * occurrence. One transaction, so a kill leaves both or neither.
-   * The next row's id comes from the task's id, so two devices that
-   * tick one task offline make one next row and the cells merge.
-   */
   tick(id, { at, nextDue = null, hook = null } = {}) {
     return inTx(this.db, () => {
       const t = rowOf(this.db, "tasks", id);
