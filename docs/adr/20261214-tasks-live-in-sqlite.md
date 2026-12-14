@@ -1,6 +1,6 @@
 # Tasks and lists live in SQLite
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-14
 - **Amends:** 0002 (direct vault file access), 0003 (offline first, no
   backend)
@@ -48,8 +48,8 @@ write and pulls when it opens.
   lists with the same file names. Deeds join the copy with the deeds
   ticket, so no note has two writers. Bases views, dashboards and
   links keep working.
-- **Desktop.** The app's web build is the editing client. We rejected
-  an Obsidian plugin that edits the store.
+- **Desktop.** The app's web build is the first editing client. An
+  Obsidian plugin follows as its own ticket.
 - **Stays markdown.** The Journal and the Inbox. ADRs 0002 and 0003
   still hold for them.
 
@@ -95,3 +95,15 @@ and write.
 
 The build is thirteen tickets, with the contracts change first. See
 the spike report for the order and the numbers.
+
+## Amendment, 2026-12-14: the operator's calls
+
+The operator accepted the move with our own sync. Two calls changed
+the proposal.
+
+- Deeds move too. The deeds ticket no longer waits for a yes.
+- Desktop gets both clients, web build first. An Obsidian plugin
+  comes later, in ticket `20261214-obsidian-plugin-for-tasks`.
+- The plugin may edit the store. It may also show a task or deed
+  that a note names with a short reference. The plugin ticket
+  designs that syntax.

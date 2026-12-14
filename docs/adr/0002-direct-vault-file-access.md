@@ -22,3 +22,9 @@ other devices only when Obsidian next syncs, so propagation waits if
 Obsidian stays closed. If that delay ever hurts, the app can gain its own
 CouchDB replication without a rewrite. The note format does not
 change.
+
+## Amendment, 2026-12-14: tasks leave the vault folder
+
+ADR `20261214-tasks-live-in-sqlite` moves tasks, lists and deeds to
+SQLite, synced to athena. The vault folder stays the store for the
+Journal and the Inbox. Obsidian gets a read-only copy of the rest.
