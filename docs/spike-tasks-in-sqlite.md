@@ -23,7 +23,7 @@ Labels on every number below: **measured** (ran here), **inferred**
 
 | Piece | Where | Size |
 | --- | --- | --- |
-| Read the vault and parse with the real schemas | `spike/common/notes.mjs` | 120 lines |
+| Read the vault and parse with the real schemas | `spike/common/notes.mjs` | 110 lines |
 | Variant A: clock, log, merge, client, server | `spike/a-own-sync/` | about 250 lines |
 | Variant A: proofs and benchmarks | `spike/a-own-sync/*.mjs` | 7 scripts |
 | Variant B: Evolu with a self-hosted relay | `spike/b-evolu/` | 10 scripts, 3 vendored files |
@@ -468,11 +468,12 @@ The export reads back as the same fields in the spike (107 of 107).
   in all. The export keeps the names, so links hold. The read-only
   copy covers tasks and lists first. Deeds stay markdown until the
   deeds ticket, so no note has two writers. That ticket waits for a yes.
-- Is a lagging clock acceptable? Decided: no. Each sync learns the
-  offset to athena's clock and stamps with the corrected time.
 - Which devices write at launch? The phone, and the desktop web build.
   Athena agents write later, over the same HTTP.
-- The phone needs the tailnet to sync, as LiveSync does today. Decided:
-  sync rides the tailnet.
-- Should the first import run on the phone or on athena? Decided:
-  athena, so the ids come from one place.
+
+## Decided after the spike
+
+- A lagging clock is not acceptable. Each sync learns the offset to
+  athena's clock and stamps with the corrected time.
+- Sync rides the tailnet, as LiveSync does today.
+- The first import runs on athena, so the ids come from one place.

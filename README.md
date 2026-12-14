@@ -714,7 +714,7 @@ first:
 
 - `20261214-contracts-task-rows`
 - `20261214-contracts-task-sync-core`
-- `20261214-task-db-in-the-app` and `20261214-task-import-and-export`
+- `20261214-task-import-and-export`, then `20261214-task-db-in-the-app`
 - `20261214-athena-tasks-server`, then `20261214-app-sync-client`
 - `20261214-web-build-on-the-db`, so e2e can run on the database
 - `20261214-tasks-read-from-the-db`, then `20261214-task-writes-on-the-db`
