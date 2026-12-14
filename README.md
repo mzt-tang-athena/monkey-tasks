@@ -704,13 +704,11 @@ The vault queue stays. `docs/write-paths.md` maps the writes. The steps:
 - `20261210-reminder-buttons-feel-instant`, after the lane
 - `20261210-alert-stores-survive-a-kill`
 
-The tasks in SQLite spike proposes a new store (ADR
-`20261214-tasks-live-in-sqlite`, status proposed). Tasks and lists
-would move to SQLite on the phone, synced to athena. Journal and Inbox
+Tasks, lists and deeds move to SQLite on the phone, synced to athena
+(ADR `20261214-tasks-live-in-sqlite`, accepted). Journal and Inbox
 stay markdown. Obsidian gets a read-only copy. The report is
 `docs/spike-tasks-in-sqlite.md`, and the throwaway code is in `spike/`.
-If the operator accepts it, the build runs in this order, contracts
-first:
+The build runs in this order, contracts first:
 
 - `20261214-contracts-task-rows`
 - `20261214-contracts-task-sync-core`
@@ -720,8 +718,9 @@ first:
 - `20261214-tasks-read-from-the-db`, then `20261214-task-writes-on-the-db`
 - `20261214-presses-and-alarms-on-the-db`
 - `20261214-repeats-on-the-db`
-- `20261214-deeds-into-the-db`, after the operator says yes
+- `20261214-deeds-into-the-db`
 - `20261214-retire-the-task-vault-path`, last
+- `20261214-obsidian-plugin-for-tasks`, after the web build
 
 Open feature tickets:
 

@@ -9,7 +9,7 @@ depends: []
 
 ## Spec
 Spike: `docs/spike-tasks-in-sqlite.md`. ADR
-`20261214-tasks-live-in-sqlite` (proposed). Contracts change first.
+`20261214-tasks-live-in-sqlite` (accepted). Contracts change first.
 
 Work in the contracts repo, `packages/schemas`:
 

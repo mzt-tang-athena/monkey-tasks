@@ -23,3 +23,9 @@ Tasks, alarms, and triggers work with athena down. Integrations pause when
 athena is down and catch up later. As a rule of thumb, a feature that must
 run at 3 am lives on athena. A feature that must work when athena is dead
 lives in the app.
+
+## Amendment, 2026-12-14: one small server on athena
+
+ADR `20261214-tasks-live-in-sqlite` adds a small sync server on
+athena. The app still works offline. SQLite on the phone is the
+working truth, so a dead athena delays sync and nothing else.
