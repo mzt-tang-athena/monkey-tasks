@@ -40,13 +40,16 @@ Contracts PR 34 ships the sync core in `@mzt-tang-athena/schemas`
   central change feed.
 - `applyCell` merge by later stamp, `cellRuleError` cross-column
   rules, and `writeCells` one transaction with one stamp per cell.
-- `Clock` never goes back, refuses a stamp over a day ahead, and
-  learns and keeps the offset from sync `now`.
-- `nextRepeatId` from task id and next due.
+- `Clock` never goes back, refuses a stamp a day ahead of the
+  corrected clock, and keeps the offset from sync `now`.
+- `tickTask`, `untickTask` and `nextRepeatId` handle a repeat's next
+  row, including status, series, edited successors and untick.
+- `recordPush` returns how many changes it stored.
 - Push and pull wire schemas. `openSqlite` behind the `./sqlite`
   export.
-- Tests on `node:sqlite`: 300 pass, with seven merge scenarios, the
-  kill test, replay, guard and offset. ADR `20261214-task-sync-core`.
+- Tests on `node:sqlite`: 307 pass, with seven merge scenarios, the
+  kill test, replay, guard, offset, slow clock, tick and untick.
+  ADR `20261214-task-sync-core`.
 - Next: `task-import-and-export` reuses the note mapping and
   `writeCells`. `athena-tasks-server` reuses `openSqlite`, `migrateCentral`,
   `recordPush`, `centralChangesSince`, `compactChanges` and the wire
