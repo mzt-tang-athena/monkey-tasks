@@ -47,7 +47,9 @@ Contracts PR 34 ships the sync core in `@mzt-tang-athena/schemas`
   export.
 - Tests on `node:sqlite`: 300 pass, with seven merge scenarios, the
   kill test, replay, guard and offset. ADR `20261214-task-sync-core`.
-- Next: `task-import-and-export` reuses the note mapping, `writeCells`
-  and `nextRepeatId`. `athena-tasks-server` reuses `openSqlite`,
+- Next: `task-import-and-export` reuses the note mapping and
+  `writeCells`. `athena-tasks-server` reuses `openSqlite`, `migrateCentral`,
   `recordPush`, `centralChangesSince`, `compactChanges` and the wire
-  schemas. `task-db-in-the-app` implements the `Db` port.
+  schemas. `task-db-in-the-app` implements the `Db` port, and
+  `app-sync-client` reuses `pendingChanges`, `applyPull`,
+  `applyPushResponse` and the wire schemas.
