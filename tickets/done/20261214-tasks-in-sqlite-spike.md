@@ -3,7 +3,7 @@ title: Spike tasks and lists in SQLite, synced to athena
 created: 2026-12-14
 priority: high
 assignee: omp
-pr:
+pr: 304
 depends: []
 ---
 
@@ -39,10 +39,25 @@ The spike is throwaway. Its output is a decision, with evidence.
 
 ## Acceptance
 
-- [ ] A spike report under `docs/` with each variant's evidence.
-- [ ] A recommendation and a proposed ADR that amends 0002 and 0003.
-- [ ] Child tickets for the real build, in order, with `depends`.
-- [ ] Prototype code stays out of `app/src`.
+- [x] A spike report under `docs/` with each variant's evidence.
+- [x] A recommendation and a proposed ADR that amends 0002 and 0003.
+- [x] Child tickets for the real build, in order, with `depends`.
+- [x] Prototype code stays out of `app/src`.
 
 ## Outcome
-(filled in before moving to done/)
+The spike recommends going, with our own small sync (variant A).
+Report: `docs/spike-tasks-in-sqlite.md`. Proposed ADR:
+`20261214-tasks-live-in-sqlite`, amending 0002 and 0003.
+
+- Merge proof: both variants keep two edits to different fields.
+  The later stamp wins on one field. A delete holds.
+- Import of the live vault: 107 work notes, 1 list, 0 failures.
+- Export: 107 of 107 notes read back with equal fields and bodies.
+- Tick and press cost in Node: 5.6 to 7.7 ms for A, 103 to 115 ms
+  for Evolu. Neither number covers a phone.
+- Evolu breaks the web build, wants TypeScript 7, and writes
+  durably only after a callback.
+- Desktop: a read-only copy for Obsidian, the web build for edits.
+  No Obsidian plugin.
+- 13 child tickets in `tickets/open/`, contracts first.
+- Open: deeds, clock skew, the first import's home.
