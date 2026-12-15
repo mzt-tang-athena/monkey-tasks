@@ -25,6 +25,10 @@ ticket moves the live system over and ships it.
 - It clears old press, ack and failure records.
 - It plans the alarms again from the database.
 - We migrate no id. Old records name notes by uri.
+- Bump the vendored schema in athena's tasks-server to 0.11.0.
+- `jobs.mjs:101` and its test read `report.skipped`. Drop that read.
+- Do it before any phone pushes a quest or series change.
+- A 0.10.0 server rejects those kinds, so athena upgrades first.
 - Cut the release, then pass the phone checks on a real device.
 - Fix the tasks-server role health assert.
 - It races a fresh container start. It failed once at
@@ -41,6 +45,7 @@ ticket moves the live system over and ships it.
 - [ ] Rings after the update carry database ids, and Done works
 - [ ] The web build loads over https on the tailnet
 - [ ] The release passes the phone pass
+- [ ] Athena runs schemas 0.11.0 before the first phone push
 - [ ] The health assert waits for a fresh container
 - [ ] The epic merges into main with a merge commit
 

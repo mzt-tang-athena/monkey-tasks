@@ -9,10 +9,12 @@ function link(name: string): string {
   return `[[${name}]]`;
 }
 
+export type TakenNames = { has(fileName: string): boolean };
+
 export function spawnFileName(
   title: string,
   due: string,
-  taken: ReadonlySet<string>,
+  taken: TakenNames,
 ): string {
   const base = `${safeFileName(title)} ${due.slice(0, 10)}`;
   let candidate = `${base}.md`;

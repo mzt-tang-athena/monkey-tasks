@@ -4,7 +4,7 @@ import { updateProperty } from "@/lib/vault/frontmatter";
 import { nowStamp } from "@/utils/dates";
 import type { StoredTask, TaskFields, WorkData } from "@/types/task";
 import type { NoteDraft } from "./capture-draft";
-import { spawnFileName } from "./spawn";
+import { spawnFileName, type TakenNames } from "./spawn";
 
 /** The note text for these properties, in this order, through the one serializer. */
 function noteText(properties: [string, string][]): string {
@@ -48,7 +48,7 @@ export function evergreenDraft(
 export function occurrenceDraft(
   evergreen: TaskFields & Pick<StoredTask, "fileName">,
   due: string,
-  taken: ReadonlySet<string>,
+  taken: TakenNames,
   created: string = nowStamp(),
 ): NoteDraft {
   const title = evergreen.data?.title ?? evergreen.name;

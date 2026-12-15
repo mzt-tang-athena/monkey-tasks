@@ -1,6 +1,4 @@
-import { monthEndRule } from "@/lib/recurrence";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
-import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import {
   NoteChangedError,
   createNote,
@@ -8,12 +6,13 @@ import {
 } from "@/lib/vault/notes";
 import { tickPauseMs } from "@/lib/vault/test-hooks";
 import { nowStamp } from "@/utils/dates";
-import { kindOf, rulesOf } from "@/lib/work-rules";
-import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
 import { applyPatchText } from "./patch";
 import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
+import { rescheduledText } from "@/lib/vault/edit-text";
 import {
+  donePatch,
+  dropPatch,
   nextDue,
   spawnFields,
   statusFor,
@@ -139,15 +138,7 @@ export function completeTask(
   options: CompleteOptions,
 ): Promise<Completion> {
   const at = options.at ?? new Date();
-  const moved =
-    kindOf(before) === "quests" ? { due: tickedDue(before, at) } : {};
-  return settleTask(
-    adapter,
-    before,
-    { completed: nowStamp(), status: statusFor(before, "done"), ...moved },
-    options,
-    at,
-  );
+  return settleTask(adapter, before, donePatch(before, at), options, at);
 }
 
 export function dropTask(
@@ -155,11 +146,13 @@ export function dropTask(
   before: ReadTask,
   options: CompleteOptions,
 ): Promise<Completion> {
-  const patch: WorkPatch =
-    rulesOf(before)?.ends === "status"
-      ? { status: "[[dropped]]" }
-      : { kind: "[[deeds]]", status: "[[dropped]]" };
-  return settleTask(adapter, before, patch, options, options.at ?? new Date());
+  return settleTask(
+    adapter,
+    before,
+    dropPatch(before),
+    options,
+    options.at ?? new Date(),
+  );
 }
 
 /** The counter a next note's file name holds, or null for another name. */
@@ -300,18 +293,7 @@ export function rescheduleTask(
   before: ReadTask,
   target: string,
 ): Promise<Rescheduled> {
-  return patchTaskText(adapter, before, (task) => {
-    let text = updateProperty(task.text, "due", target);
-    const { recurrence, due } = task.data;
-    if (recurrence != null) {
-      const moved = due?.slice(0, 10) !== target.slice(0, 10);
-      text = updateProperty(
-        text,
-        "recurrence",
-        monthEndRule(recurrence, target, moved),
-      );
-    }
-    text = setBlockList(text, "reminders", [target]);
-    return healDeedKind(text);
-  });
+  return patchTaskText(adapter, before, (task) =>
+    rescheduledText(task.text, task.data, target),
+  );
 }

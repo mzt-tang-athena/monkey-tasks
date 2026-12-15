@@ -1,14 +1,20 @@
 import type { AlertWeight, TaskStatus } from "@monkey-tasks/schemas";
 import { monthEndRule, nextAfter } from "@/lib/recurrence";
-import { isOptional, rulesOf } from "@/lib/work-rules";
+import { isOptional, kindOf, rulesOf } from "@/lib/work-rules";
 import type {
   TaskFields,
   TaskItem,
   WorkData,
   WorkKindLink,
+  WorkPatch,
 } from "@/types/task";
 import { optimisticRevision } from "./revision";
-import { formatLocal, parseStoredDate, startOfDay } from "@/utils/dates";
+import {
+  formatLocal,
+  nowStamp,
+  parseStoredDate,
+  startOfDay,
+} from "@/utils/dates";
 
 /** The fields every next occurrence keeps, shared by vault and row stores. */
 export type SpawnFields = {
@@ -104,6 +110,22 @@ export function statusFor(
     return undefined;
   }
   return to === "done" ? "[[done]]" : "[[active]]";
+}
+
+export function donePatch(task: TaskFields, at: Date): WorkPatch {
+  const moved =
+    kindOf(task) === "quests" ? { due: tickedDue(task, at) } : {};
+  return {
+    completed: nowStamp(),
+    status: statusFor(task, "done"),
+    ...moved,
+  };
+}
+
+export function dropPatch(task: TaskFields): WorkPatch {
+  return rulesOf(task)?.ends === "status"
+    ? { status: "[[dropped]]" }
+    : { kind: "[[deeds]]", status: "[[dropped]]" };
 }
 
 /** Everything the next occurrence of `task` keeps, due on `due`. */
