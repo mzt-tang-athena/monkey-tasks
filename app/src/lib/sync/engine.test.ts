@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { Clock, type RowId, writeCells } from "@monkey-tasks/schemas";
+import { openSqlite } from "@monkey-tasks/schemas/sqlite";
+import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
+import { describeSyncError, pullChanges, pushPending, SyncError } from "./engine";
+
+const TASK = "a1".repeat(10) as RowId;
+
+let athena: FakeAthena | null = null;
+afterEach(() => {
+  athena?.close();
+  athena = null;
+});
+
+function client(url = "http://athena.test") {
+  athena = createFakeAthena();
+  const db = openSqlite(":memory:");
+  const clock = new Clock(db, "phone-aaaaaaaa");
+  writeCells(db, clock, "tasks", TASK, {
+    kind: "tasks",
+    name: "Call Mum",
+    created: "2026-12-15",
+  });
+  return {
+    db,
+    deps: {
+      db,
+      clock,
+      config: { url, token: athena.token },
+      fetch: athena.fetch,
+      timeoutMs: 50,
+    },
+  };
+}
+
+describe("a call", () => {
+  it("gives up on a server that never answers", async () => {
+    const { deps } = client();
+    athena!.hang = true;
+    await expect(pushPending(deps)).rejects.toThrow(
+      "The server did not answer in time",
+    );
+    expect(deps.db.get("SELECT COUNT(*) AS n FROM log WHERE pushed=0")).toEqual({
+      n: 3,
+    });
+  });
+
+  it("drops a trailing slash from the address", async () => {
+    const { deps } = client("http://athena.test///");
+    await pushPending(deps);
+    expect(athena!.requests).toEqual(["POST /push"]);
+  });
+
+  it("reads a stamp-ahead refusal as a clock problem", async () => {
+    const { deps } = client();
+    athena!.now = () => 1_000;
+    await expect(pushPending(deps)).rejects.toThrow(
+      "A change is stamped too far ahead. Check the phone's clock",
+    );
+  });
+
+  it("rejects a reply that is not the wire shape", async () => {
+    const { deps } = client();
+    const reply = { ok: true, status: 200, json: async () => ({ nope: 1 }) };
+    await expect(
+      pullChanges({ ...deps, fetch: async () => reply }),
+    ).rejects.toSatisfy(
+      (error) => describeSyncError(error) === "The server's reply was not understood",
+    );
+  });
+
+  it("leaves the cursor alone when the reply fails", async () => {
+    const { deps } = client();
+    athena!.offline = true;
+    await expect(pullChanges(deps)).rejects.toBeInstanceOf(SyncError);
+    expect(deps.db.get("SELECT v FROM meta WHERE k='cursor'")).toBeUndefined();
+  });
+});

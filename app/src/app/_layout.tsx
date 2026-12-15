@@ -33,6 +33,7 @@ import { TASKS_KEY } from "@/stores/tasks/query";
 import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { markOnce } from "@/lib/startup-marks";
 import { probeTaskDb } from "@/stores/tasks/db-probe";
+import { startTaskSync } from "@/lib/sync/task-sync";
 
 // Before anything renders: a release build closes on the first
 // uncaught error, and a closed app cannot report what broke.
@@ -94,6 +95,7 @@ export default function RootLayout() {
   useEffect(() => {
     void probeTaskDb("screen");
   }, []);
+  useEffect(() => startTaskSync(), []);
 
   return (
     // Gestures only fire on native when the tree sits under this root.

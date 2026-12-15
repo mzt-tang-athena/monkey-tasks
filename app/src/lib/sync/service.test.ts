@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { RowId, TaskRowPatch } from "@monkey-tasks/schemas";
+import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
+import {
+  createFakePhone,
+  createFakeTime,
+  settle,
+  type FakePhone,
+  type FakeTime,
+} from "@/testing/fake-phone";
+import { PUSH_BATCH } from "./engine";
+import { DEBOUNCE_MS } from "./service";
+import { backoffMs } from "./state";
+
+const TASK = "a1".repeat(10) as RowId;
+const OTHER = "b2".repeat(10) as RowId;
+
+const base: TaskRowPatch = {
+  kind: "tasks",
+  name: "Call Mum",
+  created: "2026-12-15",
+};
+
+let time: FakeTime;
+let athena: FakeAthena;
+let phones: FakePhone[];
+
+function phone(node: string, offsetMs = 0): FakePhone {
+  const made = createFakePhone(node, athena, time, offsetMs);
+  phones.push(made);
+  return made;
+}
+
+beforeEach(() => {
+  time = createFakeTime();
+  athena = createFakeAthena({ now: () => time.now() });
+  phones = [];
+});
+
+afterEach(() => {
+  for (const made of phones) {
+    made.close();
+  }
+  athena.close();
+});
+
+describe("two phones", () => {
+  it("converge after edits made offline", async () => {
+    const a = phone("phone-aaaaaaaa");
+    const b = phone("phone-bbbbbbbb");
+    a.write(TASK, { ...base, title: "from a" });
+    await a.service.sync();
+    await b.service.sync();
+    expect(b.title(TASK)).toBe("from a");
+
+    athena.offline = true;
+    time.advance(1000);
+    a.write(TASK, { title: "a edits offline" });
+    a.write(OTHER, { ...base, name: "Only on a" });
+    time.advance(1000);
+    b.write(TASK, { title: "b edits offline, later" });
+    b.write(TASK, { body: "b's body" });
+    expect(await a.service.sync()).toMatchObject({ kind: "failed" });
+    expect(await b.service.sync()).toMatchObject({ kind: "failed" });
+    expect(a.service.status().unsent).toBe(4);
+    expect(b.service.status().unsent).toBe(2);
+
+    athena.offline = false;
+    await a.service.sync();
+    await b.service.sync();
+    await a.service.sync();
+
+    for (const side of [a, b]) {
+      expect(side.title(TASK)).toBe("b edits offline, later");
+      expect(side.service.status().unsent).toBe(0);
+      expect(side.service.status().error).toBeNull();
+    }
+    expect(a.db.get("SELECT body FROM tasks WHERE id=?", TASK)).toEqual({
+      body: "b's body",
+    });
+    expect(b.db.get("SELECT name FROM tasks WHERE id=?", OTHER)).toEqual({
+      name: "Only on a",
+    });
+  });
+
+  it("keep a later edit from a phone whose clock runs ten minutes slow", async () => {
+    const fast = phone("phone-aaaaaaaa");
+    const slow = phone("phone-bbbbbbbb", -10 * 60_000);
+    fast.write(TASK, { ...base, title: "first" });
+    await fast.service.sync();
+    await slow.service.sync();
+    expect(slow.clock.offset).toBe(10 * 60_000);
+    time.advance(60_000);
+    slow.write(TASK, { title: "later, from the slow phone" });
+    await slow.service.sync();
+    await fast.service.sync();
+    expect(fast.title(TASK)).toBe("later, from the slow phone");
+  });
+});
+
+describe("offline", () => {
+  it("lets writes land and counts them as not sent", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.offline = true;
+    a.write(TASK, base);
+    expect(a.service.status().unsent).toBe(3);
+    expect(await a.service.sync()).toEqual({
+      kind: "failed",
+      error: "Cannot reach the server",
+    });
+    a.write(TASK, { title: "still writing" });
+    expect(a.title(TASK)).toBe("still writing");
+    const status = a.service.status();
+    expect(status.unsent).toBe(4);
+    expect(status.error).toBe("Cannot reach the server");
+    expect(status.lastSync).toBeNull();
+  });
+
+  it("sends everything once the network is back", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.offline = true;
+    a.write(TASK, base);
+    await a.service.sync();
+    athena.offline = false;
+    expect(await a.service.sync()).toEqual({ kind: "ok", sent: 3, received: 0 });
+    const status = a.service.status();
+    expect(status.unsent).toBe(0);
+    expect(status.error).toBeNull();
+    expect(status.lastSync).toBe(time.now());
+  });
+
+  it("never lets a hung network hold a write", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.hang = true;
+    a.write(TASK, base);
+    a.service.noteWrite();
+    time.advance(DEBOUNCE_MS);
+    await settle();
+    expect(athena.requests).toEqual(["POST /push"]);
+    a.write(TASK, { title: "written while the push hangs" });
+    expect(a.title(TASK)).toBe("written while the push hangs");
+  });
+});
+
+describe("push after a write", () => {
+  it("waits for two quiet seconds", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    a.service.noteWrite();
+    time.advance(1500);
+    a.write(TASK, { title: "again" });
+    a.service.noteWrite();
+    time.advance(1500);
+    await settle();
+    expect(athena.requests).toEqual([]);
+    time.advance(500);
+    await settle();
+    expect(athena.requests).toEqual(["POST /push"]);
+    expect(a.service.status().unsent).toBe(0);
+  });
+
+  it("pushes only, with no pull", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    a.service.noteWrite();
+    time.advance(DEBOUNCE_MS);
+    await settle();
+    expect(athena.requests).toEqual(["POST /push"]);
+  });
+
+  it("does nothing when nothing is unsent", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.service.noteWrite();
+    expect(time.pending()).toEqual([]);
+  });
+
+  it("sends a write that lands while a push is in flight", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    let open = () => {};
+    athena.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const first = a.service.pushOnce();
+    await settle();
+    a.write(TASK, { title: "during" });
+    a.service.noteWrite();
+    expect(time.pending()).toEqual([]);
+    athena.gate = null;
+    open();
+    await first;
+    expect(time.pending()).toEqual([DEBOUNCE_MS]);
+    time.advance(DEBOUNCE_MS);
+    await settle();
+    expect(a.service.status().unsent).toBe(0);
+    expect(athena.requests).toEqual(["POST /push", "POST /push"]);
+  });
+
+  it("sends nothing without a saved server", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.config.value = null;
+    a.write(TASK, base);
+    a.service.noteWrite();
+    expect(time.pending()).toEqual([]);
+    expect(await a.service.sync()).toEqual({ kind: "off" });
+    expect(athena.requests).toEqual([]);
+    expect(a.service.status()).toMatchObject({ configured: false, unsent: 3 });
+  });
+});
+
+describe("backoff", () => {
+  it("doubles from five seconds to a cap of two minutes", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 20].map(backoffMs)).toEqual([
+      5000, 10_000, 20_000, 40_000, 80_000, 120_000, 120_000, 120_000,
+    ]);
+  });
+
+  it("retries a failed push after its delay, then again after double", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.status = 500;
+    a.write(TASK, base);
+    a.service.noteWrite();
+    time.advance(DEBOUNCE_MS);
+    await settle();
+    expect(athena.requests).toHaveLength(1);
+    expect(a.service.status().error).toBe("The server answered 500");
+    expect(time.pending()).toEqual([5000]);
+    time.advance(5000);
+    await settle();
+    expect(athena.requests).toHaveLength(2);
+    expect(time.pending()).toEqual([10_000]);
+    athena.status = null;
+    time.advance(10_000);
+    await settle();
+    expect(athena.requests).toHaveLength(3);
+    expect(a.service.status()).toMatchObject({ unsent: 0, error: null });
+    expect(time.pending()).toEqual([]);
+  });
+
+  it("makes a new write wait for the retry time", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.offline = true;
+    a.write(TASK, base);
+    await a.service.sync();
+    const retry = a.service.status().retryAt;
+    expect(retry).toBe(time.now() + 5000);
+    time.advance(3000);
+    a.write(TASK, { title: "more" });
+    a.service.noteWrite();
+    expect(time.pending()).toEqual([2000]);
+  });
+
+  it("lets a person's Sync now try inside the backoff", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.offline = true;
+    a.write(TASK, base);
+    await a.service.sync();
+    athena.offline = false;
+    expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 3 });
+  });
+
+  it("counts each failure and doubles the wait", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.offline = true;
+    a.write(TASK, base);
+    await a.service.sync();
+    await a.service.sync();
+    expect(a.service.status().retryAt).toBe(time.now() + 10_000);
+  });
+});
+
+describe("a headless press", () => {
+  it("pushes once and starts no pull", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    expect(await a.service.pushOnce()).toEqual({ kind: "ok", sent: 3, received: 0 });
+    expect(athena.requests).toEqual(["POST /push"]);
+    expect(athena.db.all("SELECT * FROM changes")).toHaveLength(3);
+  });
+
+  it("never throws when the network is down", async () => {
+    const a = phone("phone-aaaaaaaa");
+    athena.offline = true;
+    a.write(TASK, base);
+    await expect(a.service.pushOnce()).resolves.toEqual({
+      kind: "failed",
+      error: "Cannot reach the server",
+    });
+    expect(a.service.status().unsent).toBe(3);
+  });
+});
+
+describe("runs take turns", () => {
+  it("shares one run between two requests", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    const [first, second] = await Promise.all([
+      a.service.sync(),
+      a.service.sync(),
+    ]);
+    expect(first).toBe(second);
+    expect(athena.requests).toEqual(["POST /push", "GET /pull"]);
+  });
+
+  it("runs a pull after a push-only run that was ahead of it", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    const push = a.service.pushOnce();
+    const full = a.service.sync();
+    await Promise.all([push, full]);
+    expect(athena.requests).toEqual(["POST /push", "GET /pull"]);
+  });
+});
+
+describe("the server's answers", () => {
+  it("names a refused token", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.config.value = { url: "http://athena.test", token: "wrong".repeat(10) };
+    a.write(TASK, base);
+    expect(await a.service.sync()).toEqual({
+      kind: "failed",
+      error: "The server refused the token",
+    });
+    expect(a.service.status().unsent).toBe(3);
+  });
+
+  it("learns the server's clock from each reply", async () => {
+    const a = phone("phone-aaaaaaaa", -5 * 60_000);
+    await a.service.sync();
+    expect(a.clock.offset).toBe(5 * 60_000);
+  });
+
+  it("sends a long log in batches and marks each as it lands", async () => {
+    const a = phone("phone-aaaaaaaa");
+    for (let at = 0; at < PUSH_BATCH + 20; at++) {
+      a.write(TASK, { title: `edit ${at}` });
+    }
+    time.advance(0);
+    expect(await a.service.pushOnce()).toMatchObject({
+      kind: "ok",
+      sent: PUSH_BATCH + 20,
+    });
+    expect(athena.requests).toEqual(["POST /push", "POST /push"]);
+    expect(a.service.status().unsent).toBe(0);
+  });
+
+  it("changes nothing when the same push arrives twice", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    await a.service.pushOnce();
+    a.db.run("UPDATE log SET pushed=0");
+    await a.service.pushOnce();
+    expect(athena.db.all("SELECT * FROM changes")).toHaveLength(3);
+  });
+});
+
+describe("status", () => {
+  it("tells a listener after each write and each run", async () => {
+    const a = phone("phone-aaaaaaaa");
+    let heard = 0;
+    a.service.subscribe(() => {
+      heard++;
+    });
+    a.write(TASK, base);
+    a.service.noteWrite();
+    expect(heard).toBe(1);
+    await a.service.sync();
+    expect(heard).toBe(2);
+  });
+});
