@@ -11,8 +11,10 @@ Obsidian plugin follows later. The build keeps its own SQLite file in
 the browser and syncs to athena, as the phone does.
 
 The browser runs SQLite as WebAssembly in a worker. The page talks to
-the worker through shared memory. A browser gives a page shared memory and a file store only for a
-secure page. The page must also be cross-origin isolated. Isolation needs two response headers, COOP and COEP.
+the worker through shared memory. A browser gives a page shared
+memory and a file store only for a secure page. The page must also be
+cross-origin isolated. Isolation needs two response headers, COOP and
+COEP.
 
 We tested the plain plan first: serve the page over http on the
 tailnet address. Chromium said the page was not secure. It had no
