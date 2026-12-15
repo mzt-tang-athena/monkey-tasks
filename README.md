@@ -722,8 +722,12 @@ The build runs in this order, contracts first:
 - `20261214-retire-the-task-vault-path`, last
 - `20261214-obsidian-plugin-for-tasks`, after the web build
 
-The app opens the database with `expo-sqlite`. Its driver and
-repository live in `app/src/lib/task-db/` and `app/src/stores/tasks/`.
+The app opens the database with `expo-sqlite`, pinned to exactly
+58.0.13. Version 58.0.19 breaks: its prebuilt library calls a runtime
+that `expo-modules-core` here does not load. `npx expo install --fix`
+would move the pin to it. Keep the pin until the Expo SDK moves. The
+driver and repository live in `app/src/lib/task-db/` and
+`app/src/stores/tasks/`.
 No screen reads it yet. The browser build has no driver until the web
 ticket lands. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
 read times for the cold-start script.

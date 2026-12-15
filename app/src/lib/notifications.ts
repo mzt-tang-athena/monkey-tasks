@@ -400,7 +400,8 @@ export function readTaskResponse(payload: unknown): AlertResponse | null {
 
 /**
  * Tell the user a button press did not reach the vault. The note is
- * still the way it was, and the reminder stays in the tray.
+ * still the way it was. The reminder left the tray before the write,
+ * so this notice is what the user sees.
  */
 export async function postActionFailure(input: {
   id: string;
