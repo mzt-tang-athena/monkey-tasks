@@ -31,10 +31,12 @@ npm run android
 npm run web
 ```
 
-The browser build is a preview only. It runs on a memory vault, seeded
-from sample notes. It runs the same write path as the phone (ADR 0037).
-Its changes last until the page reloads. Notifications need a
-device. See [The preview's vault](#the-previews-vault).
+The browser build is the desktop client and a preview. Its screens
+run on a memory vault, seeded from sample notes. It runs the same
+write path as the phone (ADR 0037). Their changes last until the page
+reloads. It also keeps a task database in the browser and syncs it
+to athena (ADR `20261215-web-build-is-the-desktop-client`).
+Notifications need a device. See [The preview's vault](#the-previews-vault).
 
 Run the app tests from `app`:
 
@@ -728,8 +730,8 @@ that `expo-modules-core` here does not load. `npx expo install --fix`
 would move the pin to it. Keep the pin until the Expo SDK moves. The
 driver and repository live in `app/src/lib/task-db/` and
 `app/src/stores/tasks/`.
-No screen reads it yet. The browser build has no driver until the web
-ticket lands. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
+No screen reads it yet. The browser build runs the same driver in a
+worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
 read times for the cold-start script.
 
 The sync client is in `app/src/lib/sync/` (ADR `20261215-app-sync-client`).
@@ -739,6 +741,10 @@ A failure backs off from 5 seconds to 2 minutes. Settings has a Sync
 section with the server, the token and the status. The token lives in
 the Android keystore, never in the repo. The driver tells a listener
 after each commit, so a later writer needs no call of its own.
+The browser keeps the token in local storage. Athena serves the
+web build over https on the tasks server. One origin carries the
+page and the sync calls. Publish a build with `expo export`, with no
+test hooks, as `docs/tasks-server.md` in athena-infra says.
 `EXPO_PUBLIC_SYNC_PROBE=1` adds a probe row to Settings, and a headless
 press writes it. Only the verify journeys use it. Run the server on
 another port to prove a change, never against athena's live database.

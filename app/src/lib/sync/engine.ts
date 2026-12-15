@@ -43,8 +43,6 @@ function clean(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
-// One timer covers the whole call, the body read included. The caller's
-// signal is a deadline for a whole run, which spans several calls.
 async function call(
   deps: SyncDeps,
   method: "GET" | "POST",

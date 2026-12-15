@@ -1,16 +1,12 @@
 import type { SyncConfig } from "./engine";
 import { readSavedConfig, writeSavedConfig } from "./saved-config";
 
-// A page served over https blocks calls to http, so a bare address in a
-// browser takes the page's own scheme. A phone has no page.
 function pageScheme(): "http" | "https" {
   return typeof location !== "undefined" && location.protocol === "https:"
     ? "https"
     : "http";
 }
 
-// The tasks server also serves the web build, so a page's own origin is
-// the likeliest server address. A phone has no page.
 export function suggestedServerUrl(): string {
   return typeof location !== "undefined" && /^https?:$/.test(location.protocol)
     ? location.origin

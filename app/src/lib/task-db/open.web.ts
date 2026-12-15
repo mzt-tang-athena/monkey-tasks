@@ -11,16 +11,11 @@ export const NOT_ISOLATED =
 export const OPEN_ELSEWHERE =
   "The task database is open in another tab. Close that tab, then reload this one.";
 
-// The browser lets one tab hold the file at a time.
 const LOCKED = /access handle/i;
 
 let opened: Db | null = null;
 let opening: Promise<void> | null = null;
 
-// expo-sqlite's synchronous calls on web spin on a SharedArrayBuffer while
-// a worker answers. The first call also loads the wasm, and the spin gives
-// up before it ends. So the page opens the database asynchronously first.
-// Every call after that finds a warm worker.
 async function open(): Promise<void> {
   if (!globalThis.crossOriginIsolated) {
     throw new Error(NOT_ISOLATED);

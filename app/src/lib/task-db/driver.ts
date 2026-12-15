@@ -10,8 +10,6 @@ export type ExpoHandle = {
 export const OPEN_PRAGMAS =
   "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;";
 
-// The web worker's file system cannot hold a WAL, so it keeps the rollback
-// journal. A page that dies mid-write rolls back at the next open.
 export const WEB_PRAGMAS =
   "PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;";
 

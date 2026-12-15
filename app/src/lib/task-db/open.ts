@@ -26,8 +26,6 @@ export function openTaskDb(): Db {
   return opened;
 }
 
-// The web build opens its database asynchronously first. A phone opens
-// it on the first call, so there is nothing to wait for.
 export function prepareTaskDb(): Promise<void> {
   return Promise.resolve();
 }

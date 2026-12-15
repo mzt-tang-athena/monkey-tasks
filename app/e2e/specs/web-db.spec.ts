@@ -1,13 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 
-/**
- * Ticket 20261214-web-build-on-the-db. The web build opens the task
- * database in a worker, which needs a cross-origin isolated page, and it
- * syncs from Settings. Tasks still read from the memory vault, so these
- * checks read the database through the sync card.
- */
-
 const SERVER = "http://sync.test";
 const TOKEN = "t".repeat(40);
 

@@ -21,7 +21,6 @@ class SPAHandler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         return super().send_head()
 
-    # expo-sqlite on web needs a cross-origin isolated page.
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "credentialless")

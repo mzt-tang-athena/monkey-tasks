@@ -177,9 +177,6 @@ press_phase() {
   [[ $(server_title) != "$before" ]] || fail "the server's probe row did not change"
 }
 
-# The device clock can sit a little off the host's, so each press is
-# matched to the first unused push from two seconds before it to a
-# minute after it, after the skew. A push serves one press.
 check_phase() {
   local log=${SYNC_SERVER_LOG:?SYNC_SERVER_LOG names the scratch server log} device host
   adb logcat -d -v epoch -s ReactNativeJS:V | grep "sync-probe press" >"$run/press-probe.log" || true

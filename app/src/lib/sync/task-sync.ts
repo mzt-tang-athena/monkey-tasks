@@ -28,8 +28,6 @@ export function taskSync(): SyncService {
   return service;
 }
 
-// The browser opens its database asynchronously, so a screen asks here
-// for a service that is safe to use.
 export async function readyTaskSync(): Promise<SyncService> {
   await prepareTaskDb();
   return taskSync();
