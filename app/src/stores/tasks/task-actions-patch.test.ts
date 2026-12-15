@@ -21,13 +21,15 @@ import {
   type ReadTask,
 } from "./task-actions";
 import { taskFromText } from "./task-notes";
-import type { TaskItem, WorkPatch } from "@/types/task";
+import type { StoredTask, WorkPatch } from "@/types/task";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 const NOW = new Date(2026, 10, 25, 10, 0, 0);
 
 function note(fields: Record<string, string>, list: string[] = []): string {
-  const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`);
+  const lines = Object.entries(fields).map(
+    ([key, value]) => `${key}: ${value}`,
+  );
   const reminders =
     list.length === 0 ? [] : ["reminders:", ...list.map((v) => `  - ${v}`)];
   return `---\nkind: "[[tasks]]"\ncreated: 2026-11-20\n${[...lines, ...reminders].join("\n")}\n---\nBody line.\n`;
@@ -135,7 +137,11 @@ describe("a patch another app races", () => {
       return `${text}${refusedLine}`;
     });
 
-    await rescheduleTask(racing, read(vault, "Call Mum.md"), "2026-11-26T09:00");
+    await rescheduleTask(
+      racing,
+      read(vault, "Call Mum.md"),
+      "2026-11-26T09:00",
+    );
 
     const written = vault.hooks.read("Tasks/Call Mum.md") ?? "";
     expect(written).toContain(refusedLine);
@@ -263,7 +269,7 @@ describe("the checked patch model", () => {
 
       reads = 0;
       let failed: unknown = null;
-      let after: TaskItem | null = null;
+      let after: StoredTask | null = null;
       try {
         after = (await patchTaskNote(racing, before, patch)).after;
       } catch (error) {
@@ -272,7 +278,8 @@ describe("the checked patch model", () => {
 
       if (failed == null) {
         for (const [key, wanted] of Object.entries(patch)) {
-          const data = after?.data as Record<string, unknown> | null | undefined;
+          const data = after?.data as
+            Record<string, unknown> | null | undefined;
           if (!same(key, wanted, data?.[key])) {
             show(
               `round ${round}: ${key} is ${String(data?.[key])}, wanted ${String(wanted)}`,

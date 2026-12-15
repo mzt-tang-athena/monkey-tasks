@@ -15,6 +15,7 @@ import { foldBoard, selectBoardSections, selectDeeds } from "../lib/board";
 import { emptyListLabel, type ListsSection } from "../lib/list-sections";
 import { ListSectionHeader } from "./list-section-header";
 import { RepairNotice } from "./list-notices";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * The rows a preview draws on a page of `height` px: whole sections
@@ -119,11 +120,13 @@ function BoardPreview({
               title={section.title}
               count={section.data.length}
               tone={section.tone}
-              expanded={section.foldable ? openGroups.has(section.status) : undefined}
+              expanded={
+                section.foldable ? openGroups.has(section.status) : undefined
+              }
             />
             {data.map((task, index) => (
               <CardGroupRow
-                key={task.id}
+                key={rowKey(task.id)}
                 position={cardPosition(index, section.data.length)}
               >
                 <View style={styles.main}>
@@ -176,7 +179,7 @@ function ListPreview({
             )}
             {data.map((task, index) => (
               <CardGroupRow
-                key={task.id}
+                key={rowKey(task.id)}
                 position={cardPosition(index, section.data.length)}
               >
                 <View style={styles.main}>

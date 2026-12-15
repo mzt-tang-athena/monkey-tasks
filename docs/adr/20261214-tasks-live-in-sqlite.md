@@ -116,3 +116,27 @@ the proposal.
   `npx expo install --fix` skip the package. The README says why.
 - Unpin it when the Expo SDK moves and the build passes on the new one.
 - The sync client's choices are in `20261215-app-sync-client`.
+
+## Amendment, 2026-12-15: who names a task
+
+The first seam PR needs an id rule before the database exists.
+
+- The store names every task. A caller never picks an id.
+- The vault store names a task by its note uri, as the app did.
+- The database store will name it by its contracts row id.
+- A row that has not landed holds a pending id. Nothing durable
+  carries it: alarms, presses, acks and failures use the landed id.
+- A rename gives the task the uri of its new file. A screen
+  that held the old id follows it to the new one.
+- The editor saves against a hash of the whole note.
+- A same-length edit made on disk still refuses the save.
+
+We rejected a map from a first id to the current uri. It kept ids
+stable on screen. It broke a press on a captured task and on a
+renamed one, because a cold start has no map.
+
+We also do not migrate old alarm ids. The first launch after the
+cutover cancels every ring and clears old press, ack and failure
+records. Then it plans the alarms again from the database. The
+cutover ticket holds that step. The cost is one launch where a ring
+may arrive late.

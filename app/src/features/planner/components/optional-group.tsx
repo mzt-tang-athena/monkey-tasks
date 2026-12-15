@@ -8,6 +8,7 @@ import { spacing } from "@/theme/tokens";
 import { usePlannerList } from "./planner-list-context";
 import { RowSeparator } from "./row-separator";
 import { TaskPills } from "./task-pills";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * The optional rows under a day's owed rows: a quiet header, then the
@@ -27,7 +28,7 @@ export function OptionalGroup({ tasks }: { tasks: TaskItem[] }) {
       ) : (
         <View>
           {tasks.map((task, index) => (
-            <React.Fragment key={task.id}>
+            <React.Fragment key={rowKey(task.id)}>
               {index > 0 ? <RowSeparator /> : null}
               <PlanDrag.Source
                 payload={task}

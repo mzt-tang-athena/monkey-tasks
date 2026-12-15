@@ -13,7 +13,11 @@ export type ReorderVariables = { changes: { id: string; order: number }[] };
 
 type Steps = Map<string, RowStep>;
 
-const spec: VaultMutationSpec<ReorderVariables, { id: string; after: TaskItem }[], Steps> = {
+const spec: VaultMutationSpec<
+  ReorderVariables,
+  { id: string; after: TaskItem }[],
+  Steps
+> = {
   label: "reorder",
   optimistic(rows, { changes }) {
     const steps: Steps = new Map();
@@ -30,14 +34,17 @@ const spec: VaultMutationSpec<ReorderVariables, { id: string; after: TaskItem }[
     return { rows: next, context: steps };
   },
   async run({ changes }, io) {
-    for (const { id } of changes) {
-      requireRow(io.rows(), id);
-    }
-    const moved = await io.store.reorder(changes);
+    const moved = await io.store.reorder(
+      changes.map(({ id, order }) => ({
+        id: requireRow(io.rows(), id).id,
+        order,
+      })),
+    );
     return moved.map(({ id, after }) => ({ id, after }));
   },
-  settle: (rows, _v, moved, steps) =>
-    moved.reduce((next, { id, after }) => {
+  settle: (rows, { changes }, moved, steps) =>
+    moved.reduce((next, { after }, index) => {
+      const { id } = changes[index];
       const step = steps?.get(id);
       return step == null ? next : settleRow(next, id, step.token, after);
     }, rows),

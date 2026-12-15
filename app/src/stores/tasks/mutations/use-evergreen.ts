@@ -2,13 +2,10 @@ import * as React from "react";
 import { markLanded } from "@/lib/motion/entrances";
 import type { TaskItem, WorkData } from "@/types/task";
 import { nowStamp } from "@/utils/dates";
-import { insertRow, pendingId, removeRow, settleRow } from "../rows";
+import { insertRow, pendingId, removeRow, resolveId, settleRow } from "../rows";
 import { optimisticRevision } from "../revision";
 import { evergreenDraft } from "../evergreen-drafts";
-import {
-  useVaultMutation,
-  type VaultMutationSpec,
-} from "./use-vault-mutation";
+import { useVaultMutation, type VaultMutationSpec } from "./use-vault-mutation";
 import { useCreateNote } from "./use-capture-task";
 
 export function useAddEvergreen(): (name: string) => Promise<void> {
@@ -47,11 +44,14 @@ const placeSpec: VaultMutationSpec<PlaceVariables, TaskItem, string> = {
     const made = { ...preview(evergreen, due, created), id };
     return { rows: insertRow(rows, made), context: made.rev };
   },
-  async run({ id, evergreen, due, created }, io) {
-    return io.store.placeOccurrence(id, evergreen.id, due, created);
+  async run({ evergreen, due, created }, io) {
+    return io.store.placeOccurrence(
+      resolveId(io.rows(), evergreen.id),
+      due,
+      created,
+    );
   },
-  settle: (rows, { id }, made, token) =>
-    settleRow(rows, id, token ?? "", made),
+  settle: (rows, { id }, made, token) => settleRow(rows, id, token ?? "", made),
   rollback: (rows, { id }) => removeRow(rows, id),
   alarms: (made) => [[null, made]],
 };

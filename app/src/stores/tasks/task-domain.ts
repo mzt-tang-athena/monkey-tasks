@@ -1,7 +1,12 @@
 import type { AlertWeight, TaskStatus } from "@monkey-tasks/schemas";
 import { monthEndRule, nextAfter } from "@/lib/recurrence";
 import { isOptional, rulesOf } from "@/lib/work-rules";
-import type { TaskItem, WorkData, WorkKindLink } from "@/types/task";
+import type {
+  TaskFields,
+  TaskItem,
+  WorkData,
+  WorkKindLink,
+} from "@/types/task";
 import { optimisticRevision } from "./revision";
 import { formatLocal, parseStoredDate, startOfDay } from "@/utils/dates";
 
@@ -32,7 +37,7 @@ export function taskIsDropped(data: WorkData): boolean {
  * A tick means "I went", so the completed note moves onto the day it
  * was ticked (ADR `20261124-optional-quests-and-evergreens`).
  */
-export function tickedDue(task: TaskItem, now: Date = new Date()): string {
+export function tickedDue(task: TaskFields, now: Date = new Date()): string {
   const stored = task.data?.due ? parseStoredDate(task.data.due) : null;
   const day = startOfDay(now);
   if (stored?.hasTime) {
@@ -78,7 +83,10 @@ function shiftedReminders(
 }
 
 /** The next date of a recurring task, or null for a plain one. */
-export function nextDue(task: TaskItem, now: Date = new Date()): string | null {
+export function nextDue(
+  task: TaskFields,
+  now: Date = new Date(),
+): string | null {
   const rule = task.data?.recurrence;
   if (!rule) {
     return null;
@@ -89,7 +97,7 @@ export function nextDue(task: TaskItem, now: Date = new Date()): string | null {
 
 /** The status a toggle writes beside `completed`. */
 export function statusFor(
-  task: TaskItem,
+  task: TaskFields,
   to: "done" | "open",
 ): TaskStatus | undefined {
   if (rulesOf(task)?.ends !== "status") {
@@ -100,7 +108,7 @@ export function statusFor(
 
 /** Everything the next occurrence of `task` keeps, due on `due`. */
 export function spawnFields(
-  task: TaskItem,
+  task: TaskFields,
   due: string,
   now: Date = new Date(),
 ): SpawnFields {
@@ -158,7 +166,7 @@ export function spawnPreview(
       ...(fields.reminders.length > 0 ? { reminders: fields.reminders } : {}),
       "alert weight": fields.alertWeight,
       ...(fields.series == null ? {} : { series: fields.series }),
-      "recurrence previous": `[[${task.id}]]`,
+      "recurrence previous": `[[${task.name}]]`,
     } as WorkData,
   };
 }

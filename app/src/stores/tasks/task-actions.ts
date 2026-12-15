@@ -1,7 +1,11 @@
 import { monthEndRule } from "@/lib/recurrence";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
-import { NoteChangedError, createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
+import {
+  NoteChangedError,
+  createNote,
+  writeNoteIfUnchanged,
+} from "@/lib/vault/notes";
 import { tickPauseMs } from "@/lib/vault/test-hooks";
 import { nowStamp } from "@/utils/dates";
 import { kindOf, rulesOf } from "@/lib/work-rules";
@@ -16,7 +20,7 @@ import {
   taskIsDropped,
   tickedDue,
 } from "./task-domain";
-import { taskFromText, type StoredTask } from "./task-notes";
+import { taskFromText, toPublicTask, type StoredTask } from "./task-notes";
 
 export { nextDue, statusFor, taskIsDropped, tickedDue };
 
@@ -90,19 +94,15 @@ export async function patchTaskNote(
 
 export class SuccessorKeptError extends Error {
   readonly successor: TaskItem;
+  readonly stored: StoredTask;
 
-  constructor(
-    cause: unknown,
-    removal: unknown,
-    successor: TaskItem,
-    message?: string,
-  ) {
+  constructor(cause: unknown, removal: unknown, stored: StoredTask) {
     super(
-      message ??
-        `${messageOf(cause)}. The next occurrence could not be taken back: ${messageOf(removal)}`,
+      `${messageOf(cause)}. The next occurrence could not be taken back: ${messageOf(removal)}`,
     );
     this.name = "SuccessorKeptError";
-    this.successor = successor;
+    this.stored = stored;
+    this.successor = toPublicTask(stored);
   }
 }
 
@@ -127,8 +127,6 @@ export type Completion = {
 export type CompleteOptions = {
   /** Make the next occurrence of a recurring task. */
   spawn: boolean;
-  /** The next note's row id; its uri when absent. */
-  successorId?: string;
   /** File names already in the task's folder. */
   taken: ReadonlySet<string>;
   /** The moment the tick counts from. Defaults to now. */
@@ -228,7 +226,11 @@ export async function findSuccessor(
   if (due == null) {
     return null;
   }
-  const { found } = await findNextNote(adapter, task, spawnInput(task, due, at));
+  const { found } = await findNextNote(
+    adapter,
+    task,
+    spawnInput(task, due, at),
+  );
   return found;
 }
 
@@ -267,7 +269,7 @@ async function settleTask(
   );
   const successor = taskFromText(
     {
-      id: options.successorId ?? created.uri,
+      id: created.uri,
       uri: created.uri,
       fileName: created.fileName,
       name: input.title,
@@ -313,6 +315,3 @@ export function rescheduleTask(
     return healDeedKind(text);
   });
 }
-
-// Keep these imports used through the shared domain module.
-export type { TaskItem };

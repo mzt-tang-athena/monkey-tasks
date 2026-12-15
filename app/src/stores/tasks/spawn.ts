@@ -1,6 +1,6 @@
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
-import type { TaskItem } from "@/types/task";
+import type { TaskFields } from "@/types/task";
 import type { SpawnFields, SpawnInput } from "./task-domain";
 
 export type { SpawnInput };
@@ -54,7 +54,7 @@ function sameOrder(
 }
 
 export function isUntouchedSpawn(
-  spawn: TaskItem,
+  spawn: TaskFields,
   expected: SpawnInput,
 ): boolean {
   const data = spawn.data;

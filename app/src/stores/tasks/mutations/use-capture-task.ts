@@ -29,8 +29,8 @@ const spec: VaultMutationSpec<CaptureVariables, TaskItem, string> = {
   label: "capture",
   listed: false,
   optimistic: optimisticCapture,
-  async run({ id, draft }, io) {
-    return io.store.create(id, draft);
+  async run({ draft }, io) {
+    return io.store.create(draft);
   },
   settle: (rows, { id }, created, token) =>
     settleRow(rows, id, token ?? "", created),

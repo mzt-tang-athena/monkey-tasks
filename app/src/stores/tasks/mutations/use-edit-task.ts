@@ -19,11 +19,9 @@ const spec: VaultMutationSpec<EditVariables, Written, undefined> = {
   label: "edit",
   listed: false,
   async run({ id, edit, expected }, io) {
-    requireRow(io.rows(), id);
-    return io.store.saveEdit(id, edit, expected);
+    return io.store.saveEdit(requireRow(io.rows(), id).id, edit, expected);
   },
-  settle: (rows, { id, expected }, r) =>
-    settleRow(rows, id, expected, r.after),
+  settle: (rows, { id, expected }, r) => settleRow(rows, id, expected, r.after),
   alarms: (r) =>
     r.before.id === r.after.id
       ? [[r.before, r.after]]

@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { TaskItem } from "@/types/task";
-import { insertRow, removeRow, rowById } from "../rows";
+import { insertRow, landedId, removeRow, rowById } from "../rows";
 import type { DeletedTask } from "../task-store";
 import { useVaultMutation, type VaultMutationSpec } from "./use-vault-mutation";
 
@@ -10,7 +10,11 @@ type DeleteVariables = {
   row: TaskItem;
 };
 
-const spec: VaultMutationSpec<DeleteVariables, DeletedTask, TaskItem | undefined> = {
+const spec: VaultMutationSpec<
+  DeleteVariables,
+  DeletedTask,
+  TaskItem | undefined
+> = {
   label: "delete",
   listed: false,
   optimistic(rows, { row }) {
@@ -18,7 +22,7 @@ const spec: VaultMutationSpec<DeleteVariables, DeletedTask, TaskItem | undefined
     return { rows: removeRow(rows, row.id), context: previous };
   },
   async run({ row }, io) {
-    return io.store.remove(row.id);
+    return io.store.remove(landedId(row.id));
   },
   rollback(rows, _v, previous) {
     return previous == null || rowById(rows, previous.id) != null

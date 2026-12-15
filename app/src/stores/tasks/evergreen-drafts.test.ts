@@ -17,7 +17,6 @@ function parsed(text: string): Record<string, unknown> {
 function evergreen(name: string, title?: string): StoredTask {
   return {
     id: `vault:${name}`,
-    rev: "",
     uri: `vault:${name}`,
     fileName: `${name}.md`,
     name: title ?? name,
@@ -47,7 +46,11 @@ describe("evergreenDraft", () => {
   it("passes the work schema, which is what vault-check runs", () => {
     const draft = evergreenDraft("Read a novel", CREATED);
 
-    const checked = validateNote(draft.fileName, draft.content, workFrontmatter);
+    const checked = validateNote(
+      draft.fileName,
+      draft.content,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
   });
 
@@ -76,7 +79,11 @@ describe("occurrenceDraft", () => {
       due: "2026-10-28",
       series: "[[Read a novel]]",
     });
-    const checked = validateNote(draft.fileName, draft.content, workFrontmatter);
+    const checked = validateNote(
+      draft.fileName,
+      draft.content,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
   });
 

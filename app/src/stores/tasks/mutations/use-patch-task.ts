@@ -33,8 +33,7 @@ const spec: VaultMutationSpec<PatchVariables, Written, RowStep | undefined> = {
     };
   },
   async run({ id, patch }, io) {
-    requireRow(io.rows(), id);
-    const written = await io.store.patch(id, patch);
+    const written = await io.store.patch(requireRow(io.rows(), id).id, patch);
     return { before: written.before, after: written.after };
   },
   settle: (rows, { id }, r, c) =>

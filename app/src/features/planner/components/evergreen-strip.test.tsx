@@ -65,26 +65,21 @@ describe("EvergreenStrip", () => {
     expect(open).toHaveBeenCalledWith(novel);
   });
 
-  it("keys two notes that share a name on their ids", () => {
+  it("tells two notes that share a name apart by name, never by id", () => {
     mount([
       evergreen("Read a novel", "Read a novel"),
       evergreen("Read a novel", "Read a novel (2)"),
     ]);
 
-    const first = "content://vault/Dock/Read a novel.md";
-    const second = "content://vault/Dock/Read a novel (2).md";
-    expect(screen.getByTestId(`evergreen:${first}`)).toBeTruthy();
-    expect(screen.getByTestId(`evergreen:${second}`)).toBeTruthy();
+    expect(screen.getByTestId("evergreen:Read a novel")).toBeTruthy();
+    expect(screen.getByTestId("evergreen:Read a novel 2")).toBeTruthy();
     expect(
-      screen.getByRole("button", {
-        name: `open evergreen Read a novel ${first}`,
-      }),
+      screen.getByRole("button", { name: "open evergreen Read a novel" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", {
-        name: `open evergreen Read a novel ${second}`,
-      }),
+      screen.getByRole("button", { name: "open evergreen Read a novel 2" }),
     ).toBeTruthy();
+    expect(screen.queryByLabelText(/content:\/\//)).toBeNull();
   });
 
   it("asks to add one when the add chip is pressed", () => {

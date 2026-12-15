@@ -2,7 +2,7 @@ import { parseFrontmatter } from "@monkey-tasks/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
 import { nowStamp } from "@/utils/dates";
-import type { StoredTask, TaskItem, WorkData } from "@/types/task";
+import type { StoredTask, TaskFields, WorkData } from "@/types/task";
 import type { NoteDraft } from "./capture-draft";
 import { spawnFileName } from "./spawn";
 
@@ -46,7 +46,7 @@ export function evergreenDraft(
  * `series`. The evergreen itself never changes.
  */
 export function occurrenceDraft(
-  evergreen: TaskItem & Pick<StoredTask, "fileName">,
+  evergreen: TaskFields & Pick<StoredTask, "fileName">,
   due: string,
   taken: ReadonlySet<string>,
   created: string = nowStamp(),

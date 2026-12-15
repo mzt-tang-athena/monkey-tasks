@@ -98,9 +98,7 @@ vi.mock("./reminder-sync", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./reminder-sync")>();
   return {
     ...actual,
-    reconcileTask: async (
-      ...args: Parameters<typeof actual.reconcileTask>
-    ) => {
+    reconcileTask: async (...args: Parameters<typeof actual.reconcileTask>) => {
       world.reconcileInFlight += 1;
       world.mostReconcile = Math.max(
         world.mostReconcile,
@@ -143,14 +141,16 @@ import {
   resumePresses,
 } from "./alert-actions";
 import { syncReminders } from "./reminder-sync";
-import { taskFromText } from "./task-notes";
+import { taskFromText, toPublicTask } from "./task-notes";
 import { createVaultTaskStore } from "./vault-store";
 
 const NOW = new Date(2026, 10, 25, 10, 0, 0);
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 
 function note(fields: Record<string, string>, reminders: string[]): string {
-  const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`);
+  const lines = Object.entries(fields).map(
+    ([key, value]) => `${key}: ${value}`,
+  );
   const list = reminders.map((value) => `  - ${value}`);
   return `---\nkind: "[[tasks]]"\ncreated: 2026-11-20\n${lines.join("\n")}\nreminders:\n${list.join("\n")}\n---\nBody line.\n`;
 }
@@ -165,10 +165,9 @@ function frontmatter(text: string): Record<string, unknown> {
 
 const DUE = "2026-11-25T10:30";
 const plain = note({ title: "Call Mum", due: DUE }, [DUE]);
-const daily = note(
-  { title: "Stretch", due: DUE, recurrence: "FREQ=DAILY" },
-  [DUE],
-);
+const daily = note({ title: "Stretch", due: DUE, recurrence: "FREQ=DAILY" }, [
+  DUE,
+]);
 
 function when(stored: string): number {
   return parseStoredDate(stored)?.date.getTime() ?? Number.NaN;
@@ -210,7 +209,7 @@ async function arm(
     { id: uri, uri, fileName: `${name}.md`, name },
     vault.hooks.read(`${folder}/${name}.md`) ?? "",
   )!;
-  await syncReminders([task]);
+  await syncReminders([toPublicTask(task)]);
 }
 
 function ringIdsOf(name: string, stored: string): string[] {
@@ -244,9 +243,14 @@ describe("Done", () => {
   it("completes the note and clears every ring of the task", async () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
     await arm(vault, "Call Mum");
-    expect([...world.os.keys()].sort()).toEqual(ringIdsOf("Call Mum", DUE).sort());
+    expect([...world.os.keys()].sort()).toEqual(
+      ringIdsOf("Call Mum", DUE).sort(),
+    );
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "done" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "done" }),
+    );
 
     const fields = frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "");
     expect(fields.completed).toBe("2026-11-25T10:00:00");
@@ -261,7 +265,10 @@ describe("Done", () => {
     world.os.delete(first.id);
     world.delivered.set(first.id, first);
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "done" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "done" }),
+    );
 
     expect(world.dismissed).toContain(first.id);
     expect(world.delivered.size).toBe(0);
@@ -293,7 +300,10 @@ describe("Done", () => {
     const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
     await arm(vault, "Stretch");
 
-    await performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "done" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Stretch", { kind: "done" }),
+    );
 
     const files = Object.keys(vault.hooks.files()).sort();
     expect(files).toEqual(["Tasks/Stretch 2026-11-26.md", "Tasks/Stretch.md"]);
@@ -302,12 +312,12 @@ describe("Done", () => {
     );
     expect(next.due).toBe("2026-11-26T10:30");
     const base = when("2026-11-26T10:30");
-    expect(
-      [...world.os.values()].map((entry) => entry.data.base),
-    ).toEqual(expect.arrayContaining([base]));
-    expect([...world.os.values()].every((entry) => entry.data.base === base)).toBe(
-      true,
+    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual(
+      expect.arrayContaining([base]),
     );
+    expect(
+      [...world.os.values()].every((entry) => entry.data.base === base),
+    ).toBe(true);
   });
 
   it("does nothing on a note that is already done, and still clears the ring", async () => {
@@ -329,7 +339,10 @@ describe("Done", () => {
     };
     world.delivered.set(ring.id, ring);
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "done" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "done" }),
+    );
 
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(before);
     expect(world.dismissed).toEqual([ring.id]);
@@ -352,8 +365,14 @@ describe("Done", () => {
     await arm(vault, "Stretch");
 
     await Promise.all([
-      performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "done" }, "a|done")),
-      performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "done" }, "b|done")),
+      performAlertPress(
+        createVaultTaskStore(vault),
+        press("Stretch", { kind: "done" }, "a|done"),
+      ),
+      performAlertPress(
+        createVaultTaskStore(vault),
+        press("Stretch", { kind: "done" }, "b|done"),
+      ),
     ]);
 
     expect(Object.keys(vault.hooks.files())).toHaveLength(2);
@@ -382,7 +401,8 @@ describe("alarm order", () => {
       press("Call Mum", { kind: "reschedule", target: noon }),
     );
     await until(
-      () => frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").due === noon,
+      () =>
+        frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "").due === noon,
     );
 
     const second = performAlertPress(
@@ -390,7 +410,8 @@ describe("alarm order", () => {
       press("Pay Rent", { kind: "reschedule", target: later }, "b|snooze"),
     );
     await until(
-      () => frontmatter(vault.hooks.read("Tasks/Pay Rent.md") ?? "").due === later,
+      () =>
+        frontmatter(vault.hooks.read("Tasks/Pay Rent.md") ?? "").due === later,
     );
 
     hold.resolve();
@@ -439,7 +460,10 @@ describe("Didn't do", () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": plain });
     await arm(vault, "Call Mum");
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "drop" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "drop" }),
+    );
 
     const fields = frontmatter(vault.hooks.read("Tasks/Call Mum.md") ?? "");
     expect(fields.status).toBe("[[dropped]]");
@@ -456,7 +480,10 @@ describe("Didn't do", () => {
     const vault = createMemoryVault({ "Tasks/Call Mum.md": deed });
     await arm(vault, "Call Mum");
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "drop" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "drop" }),
+    );
 
     const text = vault.hooks.read("Tasks/Call Mum.md") ?? "";
     expect(frontmatter(text).status).toBe("[[dropped]]");
@@ -467,7 +494,10 @@ describe("Didn't do", () => {
     const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
     await arm(vault, "Stretch");
 
-    await performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "drop" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Stretch", { kind: "drop" }),
+    );
 
     expect(Object.keys(vault.hooks.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
@@ -484,19 +514,28 @@ describe("Didn't do", () => {
     expect(next.completed).toBeUndefined();
     const base = when("2026-11-26T10:30");
     expect(world.os.size).toBeGreaterThan(0);
-    expect([...world.os.values()].every((entry) => entry.data.base === base)).toBe(
-      true,
-    );
+    expect(
+      [...world.os.values()].every((entry) => entry.data.base === base),
+    ).toBe(true);
   });
 
   it("does nothing on a note that is already dropped, whatever the press key", async () => {
     const vault = createMemoryVault({ "Tasks/Stretch.md": daily });
     await arm(vault, "Stretch");
-    await performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "drop" }, "a|didnt"));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Stretch", { kind: "drop" }, "a|didnt"),
+    );
     const after = vault.hooks.files();
 
-    await performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "drop" }, "b|didnt"));
-    await performAlertPress(createVaultTaskStore(vault), press("Stretch", { kind: "done" }, "c|done"));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Stretch", { kind: "drop" }, "b|didnt"),
+    );
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Stretch", { kind: "done" }, "c|done"),
+    );
 
     expect(vault.hooks.files()).toEqual(after);
   });
@@ -539,7 +578,9 @@ describe("Reschedule", () => {
     expect(fields.due).toBe(target);
     expect(fields.reminders).toEqual([target]);
     expect(fields.completed).toBeUndefined();
-    expect([...world.os.keys()].sort()).toEqual(ringIdsOf("Call Mum", target).sort());
+    expect([...world.os.keys()].sort()).toEqual(
+      ringIdsOf("Call Mum", target).sort(),
+    );
     expect(
       [...world.os.values()].every((entry) => entry.data.base === when(target)),
     ).toBe(true);
@@ -576,7 +617,10 @@ describe("a failed write", () => {
     const rings = [...world.os.keys()].sort();
     vault.hooks.failNext("write", "Call Mum.md");
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "done" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "done" }),
+    );
 
     expect(vault.hooks.read("Tasks/Call Mum.md")).toBe(plain);
     expect([...world.os.keys()].sort()).toEqual(rings);
@@ -627,7 +671,10 @@ describe("a failed write", () => {
     const vault = createMemoryVault({});
     await vault.makeFolder(MEMORY_ROOT, "Tasks");
 
-    await performAlertPress(createVaultTaskStore(vault), press("Call Mum", { kind: "done" }));
+    await performAlertPress(
+      createVaultTaskStore(vault),
+      press("Call Mum", { kind: "done" }),
+    );
 
     expect(world.posted[0].body).toBe("Call Mum: the note is gone");
   });
@@ -678,7 +725,6 @@ describe("a failed write", () => {
     expect(Object.keys(vault.hooks.files())).toHaveLength(2);
   });
 });
-
 
 describe("a press file", () => {
   const DONE = "2026-11-25T10:00:00";
@@ -851,10 +897,7 @@ describe("a press file", () => {
       },
       ["2026-11-26T10:30"],
     );
-    const dropped = daily.replace(
-      "due:",
-      'status: "[[dropped]]"\ndue:',
-    );
+    const dropped = daily.replace("due:", 'status: "[[dropped]]"\ndue:');
     const vault = createMemoryVault({
       "Tasks/Stretch.md": dropped,
       "Tasks/Stretch 2026-11-26.md": next,
@@ -945,10 +988,9 @@ describe("a press file", () => {
   });
 
   it("writes nothing when a later edit moved the ring", async () => {
-    const moved = note(
-      { title: "Call Mum", due: "2026-11-26T10:30" },
-      ["2026-11-26T10:30"],
-    );
+    const moved = note({ title: "Call Mum", due: "2026-11-26T10:30" }, [
+      "2026-11-26T10:30",
+    ]);
     const vault = createMemoryVault({ "Tasks/Call Mum.md": moved });
     plant(press("Call Mum", { kind: "done" }, "ring-1|done"));
 

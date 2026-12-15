@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TaskItem } from "@/types/task";
 import {
+  landedId,
   liveRowId,
   patchRow,
   removeRow,
+  resolveId,
   retireRow,
   rollbackRow,
+  rowById,
   settleRow,
 } from "./rows";
 
@@ -58,5 +61,34 @@ describe("row updates", () => {
   it("keeps a retired id pointing at the row that survived", () => {
     retireRow("pending://1", "row-2");
     expect(liveRowId("pending://1")).toBe("row-2");
+  });
+
+  it("moves a pending row to the id the store gave its note", () => {
+    const shown = row("pending://7", "optimistic:1");
+    const landed = row("memory://vault/Tasks/Milk.md", "stored");
+    const rows = settleRow([shown], "pending://7", "optimistic:1", landed);
+    expect(rows).toEqual([landed]);
+    expect(rowById(rows, "pending://7")).toBe(landed);
+    expect(landedId("pending://7")).toBe(landed.id);
+  });
+
+  it("keeps a later tap's content on a row that took the landed id", () => {
+    const later = row("pending://8", "optimistic:2", "2026-10-26");
+    const landed = row("memory://vault/Tasks/Eggs.md", "stored");
+    const [next] = settleRow([later], "pending://8", "optimistic:1", landed);
+    expect(next.id).toBe(landed.id);
+    expect(next.rev).toBe("optimistic:2");
+    expect(next.data?.completed).toBe("2026-10-26");
+  });
+
+  it("follows a renamed row, and never mistakes a new note for it", () => {
+    const old = "memory://vault/Tasks/A.md";
+    const renamed = row("memory://vault/Tasks/B.md");
+    retireRow(old, renamed.id);
+    expect(rowById([renamed], old)).toBe(renamed);
+    const reborn = row(old);
+    expect(rowById([renamed, reborn], old)).toBe(reborn);
+    expect(resolveId([renamed, reborn], old)).toBe(old);
+    expect(landedId(old)).toBe(old);
   });
 });

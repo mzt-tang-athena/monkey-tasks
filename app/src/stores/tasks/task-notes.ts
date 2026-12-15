@@ -21,7 +21,7 @@ export type TaskBase = {
 export function toPublicTask(task: StoredTask): TaskItem {
   return {
     id: task.id,
-    rev: task.rev,
+    rev: taskRevision(task.text),
     name: task.name,
     data: task.data,
     ...(task.frontmatter == null ? {} : { frontmatter: task.frontmatter }),
@@ -56,7 +56,6 @@ export function taskFromText(base: TaskBase, text: string): StoredTask | null {
   }
   const row: StoredTask = {
     ...base,
-    rev: taskRevision(text),
     text,
     data: parsed.data,
     body: parsed.body,
@@ -68,7 +67,9 @@ export function taskFromText(base: TaskBase, text: string): StoredTask | null {
   if (parsed.errors != null) {
     return { ...row, errors: parsed.errors };
   }
-  return parsed.warnings.length > 0 ? { ...row, warnings: parsed.warnings } : row;
+  return parsed.warnings.length > 0
+    ? { ...row, warnings: parsed.warnings }
+    : row;
 }
 
 /** The work rows among notes a folder read already holds. */

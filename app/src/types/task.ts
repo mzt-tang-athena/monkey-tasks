@@ -45,7 +45,10 @@ export type WorkPatch = Partial<Omit<TaskFrontmatter, "kind" | "status">> & {
 };
 
 export type TaskItem = {
-  /** The task's stable id. A route, a press payload and a row use it. */
+  /**
+   * The store's id for the task. A route, a press payload and a row use
+   * it. A row whose write has not landed holds a pending id instead.
+   */
   id: string;
   /** Opaque content revision. The editor saves against it. */
   rev: string;
@@ -66,8 +69,14 @@ export type TaskItem = {
   warnings?: string[];
 };
 
-/** The vault store's row: the public task plus the file it lives in. */
-export type StoredTask = TaskItem & {
+/** A task before it carries a revision: what the rules and domain code read. */
+export type TaskFields = Omit<TaskItem, "rev">;
+
+/**
+ * The vault store's row: the public task plus the file it lives in. Its
+ * revision is the hash of `text`, taken when the row goes public.
+ */
+export type StoredTask = TaskFields & {
   uri: string;
   fileName: string;
   text: string;

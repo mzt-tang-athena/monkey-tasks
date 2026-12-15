@@ -36,12 +36,8 @@ export type TickInput = {
   to: "done" | "open";
   /** Make the next occurrence of a recurring task. */
   spawn: boolean;
-  /** The provisional row id of the next occurrence. */
-  successorId?: string;
   /** The moment the tick counts from. */
   at: Date;
-  /** The rows on screen, for the vault store's next-note look. */
-  rows?: readonly TaskItem[];
 };
 
 export type Moved = { id: string; before: TaskItem; after: TaskItem };
@@ -53,10 +49,11 @@ export type Cleared = {
   notice?: string;
 };
 
+/** What `remove` hands back: the row, and what only the store can restore from. */
 export type DeletedTask = {
   row: TaskItem;
-  /** Opaque restore payload: the vault's exact note text. */
-  text: string;
+  /** Opaque to every caller. `restore` reads it back. */
+  snapshot: unknown;
 };
 
 export type Applied = {
@@ -76,9 +73,9 @@ export interface TaskStore {
   tick(id: string, input: TickInput): Promise<Toggled>;
   patch(id: string, patch: WorkPatch): Promise<Written>;
   reorder(changes: { id: string; order: number }[]): Promise<Moved[]>;
-  create(id: string, draft: NoteDraft): Promise<TaskItem>;
+  /** The store names the row. The result is the landed row, id and all. */
+  create(draft: NoteDraft): Promise<TaskItem>;
   placeOccurrence(
-    id: string,
     evergreenId: string,
     due: string,
     created: string,

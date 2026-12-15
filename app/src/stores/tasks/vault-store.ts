@@ -4,12 +4,7 @@ import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { runInLane } from "@/lib/vault/lane";
 import { NoteChangedError, createNote } from "@/lib/vault/notes";
 import { saveTaskEdit } from "@/lib/vault/save-task-edit";
-import type {
-  TaskEdit,
-  TaskItem,
-  WorkData,
-  WorkPatch,
-} from "@/types/task";
+import type { TaskEdit, TaskItem, WorkData, WorkPatch } from "@/types/task";
 import type { NoteDraft } from "./capture-draft";
 import { captureFolder, loadVault } from "./load-vault";
 import { occurrenceDraft } from "./evergreen-drafts";
@@ -25,16 +20,9 @@ import {
   type ReadTask,
 } from "./task-actions";
 import { ringsAt } from "./reminder-sync";
-import {
-  taskFromText,
-  toPublicTask,
-  type StoredTask,
-} from "./task-notes";
-import {
-  nextDue,
-  statusFor,
-  taskIsDropped as isDropped,
-} from "./task-domain";
+import { taskRevision } from "./revision";
+import { taskFromText, toPublicTask, type StoredTask } from "./task-notes";
+import { nextDue, statusFor, taskIsDropped as isDropped } from "./task-domain";
 import { isUntouchedSpawn } from "./spawn";
 import type {
   Applied,
@@ -47,40 +35,26 @@ import type {
   Toggled,
   Written,
 } from "./task-store";
-type VaultRecord = {
-  uri: string;
-  fileName: string;
-  folder?: "deeds";
-};
 
-type VaultDirectory = {
-  records: Map<string, VaultRecord>;
-  idByUri: Map<string, string>;
-  deleted: Map<string, { record: VaultRecord; text: string }>;
-};
+/** What a deleted note needs to come back: where it sat, and its bytes. */
+type VaultSnapshot = { folder: string; fileName: string; text: string };
 
-const directories = new WeakMap<VaultReader, VaultDirectory>();
-
-function directoryFor(adapter: VaultReader | null | undefined): VaultDirectory {
-  const key =
-    adapter != null &&
-    (typeof adapter === "object" || typeof adapter === "function")
-      ? adapter
-      : null;
-  const existing = key == null ? undefined : directories.get(key);
-  if (existing != null) {
-    return existing;
+function isVaultSnapshot(value: unknown): value is VaultSnapshot {
+  if (value == null || typeof value !== "object") {
+    return false;
   }
-  const made: VaultDirectory = {
-    records: new Map(),
-    idByUri: new Map(),
-    deleted: new Map(),
-  };
-  if (key != null) {
-    directories.set(key, made);
-  }
-  return made;
+  const entry = value as Partial<VaultSnapshot>;
+  return (
+    typeof entry.folder === "string" &&
+    typeof entry.fileName === "string" &&
+    typeof entry.text === "string"
+  );
 }
+
+/** What the store keeps about a note it has seen, keyed by its uri. */
+type Known = { fileName: string; previous: string | null };
+
+const stemOf = (fileName: string): string => fileName.replace(/\.md$/, "");
 
 function holdsEndState(task: ReadTask, press: Press): boolean {
   switch (press.action.kind) {
@@ -108,7 +82,7 @@ async function readPressTask(
       id: taskId,
       uri: taskId,
       fileName: entry.name,
-      name: entry.name.replace(/\.md$/, ""),
+      name: stemOf(entry.name),
     },
     text,
   );
@@ -121,76 +95,61 @@ async function readPressTask(
   };
 }
 
-function publicKeptError(error: SuccessorKeptError): SuccessorKeptError {
-  const kept = error.successor as StoredTask;
-  return new SuccessorKeptError(error, error, toPublicTask(kept), error.message);
-}
-
 async function applyPress(
   adapter: VaultWriter,
   press: Press,
+  observe: (...tasks: StoredTask[]) => void,
 ): Promise<Applied | null> {
-  try {
-    const { task, taken } = await readPressTask(adapter, press.taskId);
-    if (holdsEndState(task, press)) {
-      const found =
-        press.action.kind === "reschedule"
-          ? null
-          : await findSuccessor(adapter, task, new Date(press.at));
+  const { task, taken } = await readPressTask(adapter, press.taskId);
+  if (holdsEndState(task, press)) {
+    const found =
+      press.action.kind === "reschedule"
+        ? null
+        : await findSuccessor(adapter, task, new Date(press.at));
+    if (found != null) {
+      observe(found);
+    }
+    return {
+      before: null,
+      after: toPublicTask(task),
+      successor: found == null ? undefined : toPublicTask(found),
+    };
+  }
+  if (taskIsDone(task.data) || isDropped(task.data)) {
+    return null;
+  }
+  if (press.base != null && !ringsAt(toPublicTask(task), press.base)) {
+    return null;
+  }
+  const when = new Date(press.at);
+  switch (press.action.kind) {
+    case "reschedule": {
+      const written = await rescheduleTask(adapter, task, press.action.target);
       return {
-        before: null,
-        after: toPublicTask(task),
-        successor: found == null ? undefined : toPublicTask(found),
+        before: {
+          ...toPublicTask(written.before),
+          data: written.before.data,
+        },
+        after: toPublicTask(written.after),
       };
     }
-    if (taskIsDone(task.data) || isDropped(task.data)) {
-      return null;
-    }
-    if (press.base != null && !ringsAt(toPublicTask(task), press.base)) {
-      return null;
-    }
-    const when = new Date(press.at);
-    switch (press.action.kind) {
-      case "reschedule": {
-        const written = await rescheduleTask(adapter, task, press.action.target);
-        return {
-          before: {
-            ...toPublicTask(written.before),
-            data: written.before.data,
-          },
-          after: toPublicTask(written.after),
-        };
+    case "drop":
+    case "done": {
+      const settle = press.action.kind === "drop" ? dropTask : completeTask;
+      const done = await settle(adapter, task, {
+        spawn: true,
+        taken,
+        at: when,
+      });
+      if (done.successor != null) {
+        observe(done.successor);
       }
-      case "drop": {
-        const done = await dropTask(adapter, task, {
-          spawn: true,
-          taken,
-          at: when,
-        });
-        return {
-          before: { ...toPublicTask(done.before), data: done.before.data },
-          after: toPublicTask(done.after),
-          successor: done.successor ? toPublicTask(done.successor) : undefined,
-        };
-      }
-      case "done": {
-        const done = await completeTask(adapter, task, {
-          spawn: true,
-          taken,
-          at: when,
-        });
-        return {
-          before: { ...toPublicTask(done.before), data: done.before.data },
-          after: toPublicTask(done.after),
-          successor: done.successor ? toPublicTask(done.successor) : undefined,
-        };
-      }
+      return {
+        before: { ...toPublicTask(done.before), data: done.before.data },
+        after: toPublicTask(done.after),
+        successor: done.successor ? toPublicTask(done.successor) : undefined,
+      };
     }
-  } catch (error) {
-    if (error instanceof SuccessorKeptError) {
-      throw publicKeptError(error);
-    }
-    throw error;
   }
 }
 
@@ -198,84 +157,52 @@ export function createVaultTaskStore(
   adapter: VaultReader,
   root: string | null = null,
 ): TaskStore {
-  const { records, idByUri, deleted } = directoryFor(adapter);
+  const known = new Map<string, Known>();
 
-  const remember = (id: string, record: VaultRecord): void => {
-    const old = records.get(id);
-    if (old != null && old.uri !== record.uri) {
-      idByUri.delete(old.uri);
-    }
-    records.set(id, record);
-    idByUri.set(record.uri, id);
-  };
-
-  const adopt = (stored: StoredTask): StoredTask => {
-    const existing = idByUri.get(stored.uri);
-    const id =
-      existing != null && records.has(existing) ? existing : stored.id;
-    remember(id, {
-      uri: stored.uri,
-      fileName: stored.fileName,
-      folder: stored.folder,
-    });
-    return id === stored.id ? stored : { ...stored, id };
-  };
-
-  const forget = (id: string): void => {
-    const record = records.get(id);
-    if (record == null) {
-      return;
-    }
-    records.delete(id);
-    if (idByUri.get(record.uri) === id) {
-      idByUri.delete(record.uri);
+  const observe = (...tasks: StoredTask[]): void => {
+    for (const task of tasks) {
+      const previous = task.data?.["recurrence previous"];
+      known.set(task.uri, {
+        fileName: task.fileName,
+        previous: typeof previous === "string" ? previous : null,
+      });
     }
   };
 
-  const recordFor = async (
+  const fileNameOf = async (
     id: string,
     reader: VaultReader,
-  ): Promise<VaultRecord> => {
-    const found = records.get(id);
-    if (found != null) {
-      return found;
+  ): Promise<string> => {
+    const seen = known.get(id);
+    if (seen != null) {
+      return seen.fileName;
     }
-    const parent = reader.parentOf(id);
-    const entries = await reader.list(parent);
+    const entries = await reader.list(reader.parentOf(id));
     const entry = entries.find((candidate) => candidate.uri === id);
     if (entry == null) {
       throw new Error("the note is gone");
     }
-    const record: VaultRecord = { uri: id, fileName: entry.name };
-    remember(id, record);
-    return record;
+    return entry.name;
   };
 
   const readStored = async (
     id: string,
     reader: VaultReader,
-  ): Promise<StoredTask> => {
-    const record = await recordFor(id, reader);
-    const text = await reader.read(record.uri);
+  ): Promise<StoredTask & { data: WorkData }> => {
+    const fileName = await fileNameOf(id, reader);
     const task = taskFromText(
-      {
-        id,
-        uri: record.uri,
-        fileName: record.fileName,
-        name: record.fileName.replace(/\.md$/, ""),
-        ...(record.folder == null ? {} : { folder: record.folder }),
-      },
-      text,
+      { id, uri: id, fileName, name: stemOf(fileName) },
+      await reader.read(id),
     );
     if (task?.data == null) {
-      throw new Error(`${record.fileName} has no readable frontmatter`);
+      throw new Error(`${fileName} has no readable frontmatter`);
     }
+    observe(task);
     return { ...task, data: task.data };
   };
 
   const writeDraft = async (
     writer: VaultWriter,
-    id: string,
     draft: ReturnType<typeof occurrenceDraft>,
   ): Promise<TaskItem> => {
     if (root == null) {
@@ -290,71 +217,64 @@ export function createVaultTaskStore(
       draft.name,
     );
     const made = taskFromText(
-      { id, uri: created.uri, fileName: created.fileName, name: draft.name },
+      {
+        id: created.uri,
+        uri: created.uri,
+        fileName: created.fileName,
+        name: draft.name,
+      },
       created.text,
     );
     if (made == null) {
       throw new Error("the captured note did not read as work");
     }
-    remember(id, { uri: made.uri, fileName: made.fileName });
+    observe(made);
     return toPublicTask(made);
   };
 
   const reopen = async (
     writer: VaultWriter,
     before: StoredTask & { data: WorkData },
-    rows: readonly TaskItem[],
     at: Date,
   ): Promise<Toggled> => {
     const written = await patchTaskNote(writer, before, {
       completed: null,
       status: statusFor(before, "open"),
     });
-    const after = written.after;
+    const plain: Toggled = {
+      before: toPublicTask(written.before),
+      after: toPublicTask(written.after),
+    };
     const due = nextDue(before, at);
     if (due == null) {
-      return { before: toPublicTask(written.before), after: toPublicTask(after) };
+      return plain;
     }
-    const link = `[[${before.fileName.replace(/\.md$/, "")}]]`;
-    const spawnRow = rows.find(
-      (row) =>
-        row.data?.["recurrence previous"] === link && records.has(row.id),
-    );
-    if (spawnRow == null) {
-      return { before: toPublicTask(written.before), after: toPublicTask(after) };
-    }
-    const record = records.get(spawnRow.id);
-    if (record == null) {
-      return { before: toPublicTask(written.before), after: toPublicTask(after) };
+    const link = `[[${stemOf(before.fileName)}]]`;
+    const spawnId = [...known].find(([, note]) => note.previous === link)?.[0];
+    if (spawnId == null) {
+      return plain;
     }
     try {
+      const fileName = await fileNameOf(spawnId, writer);
       const fresh = taskFromText(
-        {
-          id: spawnRow.id,
-          uri: record.uri,
-          fileName: record.fileName,
-          name: record.fileName.replace(/\.md$/, ""),
-        },
-        await writer.read(record.uri),
+        { id: spawnId, uri: spawnId, fileName, name: stemOf(fileName) },
+        await writer.read(spawnId),
       );
-      if (fresh == null || !isUntouchedSpawn(fresh, spawnInput(before, due, at))) {
+      if (
+        fresh == null ||
+        !isUntouchedSpawn(fresh, spawnInput(before, due, at))
+      ) {
         return {
-          before: toPublicTask(written.before),
-          after: toPublicTask(after),
+          ...plain,
           notice: "the next occurrence was edited, so both notes stay",
         };
       }
-      await writer.remove(record.uri);
-      forget(spawnRow.id);
-      return {
-        before: toPublicTask(written.before),
-        after: toPublicTask(after),
-        removed: spawnRow,
-      };
+      await writer.remove(spawnId);
+      known.delete(spawnId);
+      return { ...plain, removed: toPublicTask(fresh) };
     } catch (error) {
       return {
-        before: toPublicTask(written.before),
-        after: toPublicTask(after),
+        ...plain,
         notice: `the next occurrence could not be taken back: ${messageOf(error)}`,
       };
     }
@@ -367,29 +287,15 @@ export function createVaultTaskStore(
       if (root == null) {
         return { tasksDir: null, tasks: [], lists: [], broken: [] };
       }
-      const previous = new Map<string, string>();
-      for (const [id, record] of records) {
-        previous.set(record.uri, id);
-      }
       const loaded = await loadVault(adapter, root);
       if (signal?.aborted) {
         throw signal.reason;
       }
-      records.clear();
-      idByUri.clear();
-      const tasks = loaded.tasks.map((stored) => {
-        const id = previous.get(stored.uri) ?? stored.id;
-        const withId = id === stored.id ? stored : { ...stored, id };
-        remember(id, {
-          uri: withId.uri,
-          fileName: withId.fileName,
-          folder: withId.folder,
-        });
-        return toPublicTask(withId);
-      });
+      known.clear();
+      observe(...loaded.tasks);
       return {
         tasksDir: loaded.tasksDir,
-        tasks,
+        tasks: loaded.tasks.map(toPublicTask),
         lists: loaded.lists,
         broken: loaded.broken,
       };
@@ -399,49 +305,33 @@ export function createVaultTaskStore(
       const label = input.to === "open" ? "untick" : "tick";
       return runInLane(label, adapter, async (writer) => {
         const before = await readStored(id, writer);
-        if (
-          before.data != null &&
-          taskIsDone(before.data) === (input.to === "done")
-        ) {
+        if (taskIsDone(before.data) === (input.to === "done")) {
           return { before: toPublicTask(before), after: toPublicTask(before) };
         }
         if (input.to === "open") {
-          return reopen(writer, before as StoredTask & { data: WorkData }, input.rows ?? [], input.at);
+          return reopen(writer, before, input.at);
         }
-        const taken = new Set(
-          [...records.values()].map((record) => record.fileName),
-        );
-        let done;
         try {
-          done = await completeTask(
-            writer,
-            before as StoredTask & { data: WorkData },
-            {
-              spawn: input.spawn,
-              successorId: input.successorId,
-              taken,
-              at: input.at,
-            },
-          );
+          const done = await completeTask(writer, before, {
+            spawn: input.spawn,
+            taken: new Set([...known.values()].map((note) => note.fileName)),
+            at: input.at,
+          });
+          observe(...(done.successor == null ? [] : [done.successor]));
+          return {
+            before: toPublicTask(done.before),
+            after: toPublicTask(done.after),
+            ...(done.successor == null
+              ? {}
+              : { successor: toPublicTask(done.successor) }),
+          };
         } catch (error) {
           if (error instanceof SuccessorKeptError) {
-            const kept = adopt(error.successor as StoredTask);
-            throw new SuccessorKeptError(
-              error,
-              error,
-              toPublicTask(kept),
-              error.message,
-            );
+            observe(error.stored);
+            throw error;
           }
           throw error;
         }
-        const after = adopt(done.after);
-        const successor = done.successor ? adopt(done.successor) : undefined;
-        return {
-          before: toPublicTask(done.before),
-          after: toPublicTask(after),
-          ...(successor == null ? {} : { successor: toPublicTask(successor) }),
-        };
       });
     },
 
@@ -458,11 +348,8 @@ export function createVaultTaskStore(
 
     reorder(changes: { id: string; order: number }[]): Promise<Moved[]> {
       return runInLane("reorder", adapter, async (writer) => {
-        const done: {
-          id: string;
-          before: StoredTask;
-          after: StoredTask;
-        }[] = [];
+        const done: { id: string; before: StoredTask; after: StoredTask }[] =
+          [];
         try {
           for (const { id, order } of changes) {
             const before = await readStored(id, writer);
@@ -487,14 +374,13 @@ export function createVaultTaskStore(
       });
     },
 
-    create(id: string, draft: NoteDraft): Promise<TaskItem> {
+    create(draft: NoteDraft): Promise<TaskItem> {
       return runInLane("capture", adapter, (writer) =>
-        writeDraft(writer, id, draft),
+        writeDraft(writer, draft),
       );
     },
 
     placeOccurrence(
-      id: string,
       evergreenId: string,
       due: string,
       created: string,
@@ -507,76 +393,77 @@ export function createVaultTaskStore(
         const folder = await captureFolder(writer, root);
         const entries = await writer.list(folder);
         const taken = new Set([
-          ...records.values().map((record) => record.fileName),
+          ...[...known.values()].map((note) => note.fileName),
           ...entries.map((entry) => entry.name),
         ]);
-        const draft = occurrenceDraft(evergreen, due, taken, created);
-        return writeDraft(writer, id, draft);
+        return writeDraft(
+          writer,
+          occurrenceDraft(evergreen, due, taken, created),
+        );
       });
     },
 
     saveEdit(id: string, edit: TaskEdit, rev: string): Promise<Written> {
       return runInLane("edit", adapter, async (writer) => {
         const before = await readStored(id, writer);
-        if (before.rev !== rev) {
+        if (taskRevision(before.text) !== rev) {
           throw new NoteChangedError(before.uri);
         }
         const after = await saveTaskEdit(writer, before, edit, before.text);
-        remember(id, {
-          uri: after.uri,
-          fileName: after.fileName,
-          folder: after.folder,
-        });
+        known.delete(before.uri);
+        observe(after);
         return { before: toPublicTask(before), after: toPublicTask(after) };
       });
     },
 
     remove(id: string): Promise<DeletedTask> {
       return runInLane("delete", adapter, async (writer) => {
-        const record = await recordFor(id, writer);
-        const text = await writer.read(record.uri);
-        await writer.remove(record.uri);
-        const stored = await recordStoredFromText(id, record, text);
-        deleted.set(id, { record, text });
-        forget(id);
-        return { row: toPublicTask(stored), text };
+        const fileName = await fileNameOf(id, writer);
+        const text = await writer.read(id);
+        await writer.remove(id);
+        known.delete(id);
+        const stored = taskFromText(
+          { id, uri: id, fileName, name: stemOf(fileName) },
+          text,
+        );
+        if (stored == null) {
+          throw new Error(`${fileName} has no readable frontmatter`);
+        }
+        const snapshot: VaultSnapshot = {
+          folder: writer.parentOf(id),
+          fileName,
+          text,
+        };
+        return { row: toPublicTask(stored), snapshot };
       });
     },
 
-    restore(task: DeletedTask): Promise<TaskItem> {
+    restore(deleted: DeletedTask): Promise<TaskItem> {
       return runInLane("restore", adapter, async (writer) => {
-        const kept = deleted.get(task.row.id);
-        if (kept == null) {
+        const { snapshot } = deleted;
+        if (!isVaultSnapshot(snapshot)) {
           throw new Error("the deleted note is gone");
         }
         const made = await createNote(
           writer,
-          writer.parentOf(kept.record.uri),
-          kept.record.fileName,
-          kept.text,
+          snapshot.folder,
+          snapshot.fileName,
+          snapshot.text,
           undefined,
         );
         const stored = taskFromText(
           {
-            id: task.row.id,
+            id: made.uri,
             uri: made.uri,
             fileName: made.fileName,
-            name: made.fileName.replace(/\.md$/, ""),
-            ...(kept.record.folder == null
-              ? {}
-              : { folder: kept.record.folder }),
+            name: stemOf(made.fileName),
           },
-          kept.text,
+          snapshot.text,
         );
         if (stored == null) {
           throw new Error("the restored note did not read as work");
         }
-        remember(task.row.id, {
-          uri: made.uri,
-          fileName: made.fileName,
-          folder: kept.record.folder,
-        });
-        deleted.delete(task.row.id);
+        observe(stored);
         return toPublicTask(stored);
       });
     },
@@ -587,32 +474,27 @@ export function createVaultTaskStore(
         const kept: { task: TaskItem; message: string }[] = [];
         let deleteAttempts = 0;
         for (const task of tasks) {
-          const record = records.get(task.id);
-          if (record == null) {
-            kept.push({ task, message: "its note is missing or unreadable" });
-            continue;
-          }
-          let text: string;
+          let fresh: StoredTask | null;
           try {
-            text = await writer.read(record.uri);
+            const fileName = await fileNameOf(task.id, writer);
+            fresh = taskFromText(
+              {
+                id: task.id,
+                uri: task.id,
+                fileName,
+                name: stemOf(fileName),
+              },
+              await writer.read(task.id),
+            );
           } catch {
             kept.push({ task, message: "its note is missing or unreadable" });
             continue;
           }
-          const fresh = taskFromText(
-            {
-              id: task.id,
-              uri: record.uri,
-              fileName: record.fileName,
-              name: record.fileName.replace(/\.md$/, ""),
-            },
-            text,
-          );
           if (fresh?.data?.completed == null) {
             kept.push({
               task,
               message:
-                fresh == null
+                fresh?.data == null
                   ? "its frontmatter no longer reads"
                   : "it was reopened",
             });
@@ -620,17 +502,15 @@ export function createVaultTaskStore(
           }
           deleteAttempts += 1;
           try {
-            await writer.remove(record.uri);
+            await writer.remove(task.id);
             removed.push(task);
-            forget(task.id);
+            known.delete(task.id);
           } catch (error) {
             kept.push({ task, message: messageOf(error) });
           }
         }
         if (kept.length > 0 && removed.length === 0 && deleteAttempts > 0) {
-          throw new Error(
-            stayed(kept.length, tasks.length, kept[0].message),
-          );
+          throw new Error(stayed(kept.length, tasks.length, kept[0].message));
         }
         return {
           removed,
@@ -647,7 +527,7 @@ export function createVaultTaskStore(
       return runInLane(
         `press ${press.action.kind}`,
         adapter,
-        (writer) => applyPress(writer, press),
+        (writer) => applyPress(writer, press, observe),
         { defersTaskRead: true },
       );
     },
@@ -656,25 +536,4 @@ export function createVaultTaskStore(
 
 function stayed(count: number, total: number, message: string): string {
   return `${count} of ${total} completed tasks stayed: ${message}`;
-}
-
-async function recordStoredFromText(
-  id: string,
-  record: VaultRecord,
-  text: string,
-): Promise<StoredTask> {
-  const stored = taskFromText(
-    {
-      id,
-      uri: record.uri,
-      fileName: record.fileName,
-      name: record.fileName.replace(/\.md$/, ""),
-      ...(record.folder == null ? {} : { folder: record.folder }),
-    },
-    text,
-  );
-  if (stored == null) {
-    throw new Error(`${record.fileName} has no readable frontmatter`);
-  }
-  return stored;
 }

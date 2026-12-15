@@ -53,11 +53,16 @@ import { useListSections } from "./hooks/use-list-sections";
 import { useListTabState } from "./hooks/use-list-tabs";
 import { useSortMode } from "./hooks/use-sort-mode";
 import { useTickHold } from "./hooks/use-tick-hold";
-import { emptyListLabel, foldCompleted, type ListsSection } from "./lib/list-sections";
+import {
+  emptyListLabel,
+  foldCompleted,
+  type ListsSection,
+} from "./lib/list-sections";
 import { applyTickHold } from "./lib/tick-hold";
 import { ListReorder } from "./lib/list-reorder";
 import { rebaseSpan, reorderItems } from "./lib/reorder";
 import type { ReorderEvent } from "@/components/motion/reorder";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * Lists tab: Main first, then one tab per list note, with capture
@@ -134,7 +139,11 @@ export default function ListsScreen({ dock }: { dock: DockSlot }) {
     if (status !== "ready" || stale || rootUri == null) {
       return;
     }
-    if (launchTab == null || launchTab === BOARD_LIST || launchRows.length === 0) {
+    if (
+      launchTab == null ||
+      launchTab === BOARD_LIST ||
+      launchRows.length === 0
+    ) {
       return;
     }
     writeCachedRows({
@@ -308,7 +317,8 @@ export default function ListsScreen({ dock }: { dock: DockSlot }) {
             line says so, and the rows below stay untappable. */}
         {stale ? (
           <Text style={styles.syncing} role="status">
-            Syncing your vault</Text>
+            Syncing your vault
+          </Text>
         ) : null}
         {/* A row's pan owns the finger once its hold activates. A
             resting row leaves the pager on, so a swipe still pages. */}
@@ -419,7 +429,7 @@ function ListPager(props: React.ComponentProps<typeof Pager>) {
   return <Pager {...props} enabled={!dragging} />;
 }
 
-const keyExtractor = (item: TaskItem) => item.id;
+const keyExtractor = (item: TaskItem) => rowKey(item.id);
 
 const makeStyles = (colors: Palette) => ({
   styles: StyleSheet.create({

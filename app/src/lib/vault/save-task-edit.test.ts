@@ -17,11 +17,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("expo-file-system/legacy", () => ({
   StorageAccessFramework: {
-    createFileAsync: async (
-      folder: string,
-      fileName: string,
-      mime: string,
-    ) => {
+    createFileAsync: async (folder: string, fileName: string, mime: string) => {
       state.creates.push({ folder, fileName, mime });
       state.events.push("create");
       return state.createdUri;
@@ -74,7 +70,6 @@ const NEW_URI =
 function task(): StoredTask {
   return {
     id: OLD_URI,
-    rev: "",
     uri: OLD_URI,
     fileName: "Call.md",
     name: "Call",
@@ -117,7 +112,11 @@ beforeEach(() => {
 describe("saveTaskEdit", () => {
   it("writes a changed due date and refreshes the row", async () => {
     const item = task();
-    const result = await saveTaskEdit(safAdapter, item, edit({ due: "2026-10-25" }));
+    const result = await saveTaskEdit(
+      safAdapter,
+      item,
+      edit({ due: "2026-10-25" }),
+    );
 
     expect(state.writes).toHaveLength(1);
     expect(state.creates).toHaveLength(0);
@@ -153,7 +152,11 @@ describe("saveTaskEdit", () => {
       edit({ kind: "[[quests]]", due: null }),
     );
 
-    const checked = validateNote("Call.md", state.writes[0].text, workFrontmatter);
+    const checked = validateNote(
+      "Call.md",
+      state.writes[0].text,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
     expect(checked.note.values.kind).toBe("[[tasks]]");
   });
@@ -161,7 +164,10 @@ describe("saveTaskEdit", () => {
   it("turns a repeating dated task into an evergreen that vault-check reads", async () => {
     const repeating: StoredTask = {
       ...task(),
-      text: task().text.replace("due: 2026-10-21", "due: 2026-10-21\nrecurrence: FREQ=WEEKLY"),
+      text: task().text.replace(
+        "due: 2026-10-21",
+        "due: 2026-10-21\nrecurrence: FREQ=WEEKLY",
+      ),
     };
     state.fileText = repeating.text;
     const result = await saveTaskEdit(
@@ -230,7 +236,11 @@ describe("saveTaskEdit", () => {
       edit({ kind: "[[deeds]]" }),
     );
 
-    const checked = validateNote("Call.md", state.writes[0].text, workFrontmatter);
+    const checked = validateNote(
+      "Call.md",
+      state.writes[0].text,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
     expect(checked.note.values.kind).toBe("[[deeds]]");
     expect(checked.note.values.status).toBe("[[backlog]]");
@@ -256,7 +266,11 @@ describe("saveTaskEdit", () => {
 
     await saveTaskEdit(safAdapter, item, edit({ kind: "[[tasks]]" }));
 
-    const checked = validateNote("Call.md", state.writes[0].text, workFrontmatter);
+    const checked = validateNote(
+      "Call.md",
+      state.writes[0].text,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
     expect(checked.note.values.kind).toBe("[[tasks]]");
     expect(checked.note.values.status).toBeUndefined();
@@ -315,7 +329,9 @@ describe("saveTaskEdit", () => {
       edit({ alertWeight: "harsh" }),
     );
 
-    expect(result.text).toBe(weighted.replace("alert weight: quiet", "alert weight: harsh"));
+    expect(result.text).toBe(
+      weighted.replace("alert weight: quiet", "alert weight: harsh"),
+    );
     expect(result.text.match(/alert weight/g)).toHaveLength(1);
     expect(result.data?.["alert weight"]).toBe("harsh");
   });
@@ -504,12 +520,16 @@ describe("saveTaskEdit", () => {
     );
 
     expect(result.text).not.toContain("Old body");
-    expect(result.text.endsWith('---\n\nNew body.\n')).toBe(true);
+    expect(result.text.endsWith("---\n\nNew body.\n")).toBe(true);
     expect(result.body).toBe("\nNew body.\n");
   });
 
   it("creates the new file, then deletes the old one on a rename", async () => {
-    const result = await saveTaskEdit(safAdapter, task(), edit({ name: "New name" }));
+    const result = await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ name: "New name" }),
+    );
 
     expect(state.creates).toEqual([
       { folder: FOLDER_URI, fileName: "New name.md", mime: "text/markdown" },
@@ -521,8 +541,7 @@ describe("saveTaskEdit", () => {
     expect(result.uri).toBe(NEW_URI);
     expect(result.fileName).toBe("New name.md");
     expect(result.name).toBe("New name");
-    // The row keeps its identity so the list does not remount it.
-    expect(result.id).toBe(OLD_URI);
+    expect(result.id).toBe(NEW_URI);
   });
 
   it("renames a Dock note in Dock", async () => {
@@ -549,7 +568,11 @@ describe("saveTaskEdit", () => {
   it("writes the typed title when the provider renames on a rename", async () => {
     state.createdUri = NEW_URI.replace("New%20name.md", "New%20name%20(1).md");
 
-    const result = await saveTaskEdit(safAdapter, task(), edit({ name: "New name" }));
+    const result = await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ name: "New name" }),
+    );
 
     expect(result.fileName).toBe("New name (1).md");
     expect(result.text).toContain("title: New name");
@@ -566,14 +589,23 @@ describe("saveTaskEdit", () => {
   });
 
   it("writes the typed title when the rename cleans the name", async () => {
-    state.createdUri = NEW_URI.replace("New%20name.md", "Pay%20bill%20water.md");
+    state.createdUri = NEW_URI.replace(
+      "New%20name.md",
+      "Pay%20bill%20water.md",
+    );
 
-    const result = await saveTaskEdit(safAdapter, task(), edit({ name: "Pay bill: water" }));
+    const result = await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ name: "Pay bill: water" }),
+    );
 
     expect(state.creates[0]?.fileName).toBe("Pay bill water.md");
     expect(result.fileName).toBe("Pay bill water.md");
     expect(result.data?.title).toBe("Pay bill: water");
-    expect(state.writes).toEqual([{ uri: state.createdUri, text: result.text }]);
+    expect(state.writes).toEqual([
+      { uri: state.createdUri, text: result.text },
+    ]);
   });
 
   it("writes the typed title when the cleaned name keeps the file", async () => {
@@ -583,7 +615,11 @@ describe("saveTaskEdit", () => {
       name: "Pay bill water",
     };
 
-    const result = await saveTaskEdit(safAdapter, item, edit({ name: "Pay bill: water" }));
+    const result = await saveTaskEdit(
+      safAdapter,
+      item,
+      edit({ name: "Pay bill: water" }),
+    );
 
     // The file name already fits, so there is no rename.
     expect(state.creates).toEqual([]);
@@ -594,7 +630,11 @@ describe("saveTaskEdit", () => {
   });
 
   it("writes no title when the file name holds the typed name", async () => {
-    const result = await saveTaskEdit(safAdapter, task(), edit({ body: "\nNew body.\n" }));
+    const result = await saveTaskEdit(
+      safAdapter,
+      task(),
+      edit({ body: "\nNew body.\n" }),
+    );
 
     expect(result.text).not.toContain("title:");
     expect(result.data?.title).toBeUndefined();
@@ -697,7 +737,6 @@ describe("saveTaskEdit on a deed", () => {
   function deed(): StoredTask & { data: DeedFrontmatter } {
     return {
       id: OLD_URI,
-      rev: "",
       uri: OLD_URI,
       fileName: "Water the beds.md",
       name: "Water the beds",
@@ -719,7 +758,12 @@ describe("saveTaskEdit on a deed", () => {
     const result = await saveTaskEdit(
       safAdapter,
       deed(),
-      edit({ name: "Water the beds", due: "2026-10-28", list: null, reminders: [] }),
+      edit({
+        name: "Water the beds",
+        due: "2026-10-28",
+        list: null,
+        reminders: [],
+      }),
     );
 
     const written = state.writes[0].text;

@@ -1,5 +1,11 @@
 import * as React from "react";
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import type { TaskItem } from "@/types/task";
 import type { WeekLayout, WeekStart } from "@/lib/settings";
 import { Pressable } from "@/components/ui/pressable";
@@ -17,8 +23,16 @@ import {
   type WeekDay,
   type WeekSlot,
 } from "@/features/planner/lib/week-body";
-import { fonts, radius, spacing, touchTarget, type, type Palette } from "@/theme/tokens";
+import {
+  fonts,
+  radius,
+  spacing,
+  touchTarget,
+  type,
+  type Palette,
+} from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { rowKey } from "@/stores/tasks/rows";
 
 /** What a day box gets from the body around it. */
 type DayProps = {
@@ -79,7 +93,10 @@ export function WeekView({
   const geometry = weekLayouts[layout];
   // One target object per day: Saturday's two Spread cells share it.
   const cells = React.useMemo(() => {
-    const targets = days.map((day): PlanTarget => ({ kind: "day", iso: day.iso }));
+    const targets = days.map((day): PlanTarget => ({
+      kind: "day",
+      iso: day.iso,
+    }));
     return weekCells(geometry, targets);
   }, [days, geometry]);
   const { slots, Day } = faces[layout];
@@ -161,7 +178,11 @@ function DayBox({
       {interactive ? (
         <Pressable
           testID={`week-day:${day.iso}`}
-          style={({ pressed }) => [styles.fill, content, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.fill,
+            content,
+            pressed && styles.pressed,
+          ]}
           onPress={() => onSelect?.(day.date)}
           accessibilityRole="button"
         >
@@ -196,7 +217,10 @@ function Chip({
   const face = (
     <>
       {optional ? (
-        <View testID={`week-quest-mark:${task.name}`} style={styles.questMark} />
+        <View
+          testID={`week-quest-mark:${task.name}`}
+          style={styles.questMark}
+        />
       ) : (
         <View style={styles.bar} />
       )}
@@ -258,8 +282,18 @@ function More({
 }
 
 /** The box's drop ring, on the live page only. */
-function DropRing({ day, cell, interactive }: { day: WeekDay; cell: number; interactive: boolean }) {
-  return interactive ? <PlanDrag.Ring cell={cell} testID={`week-ring:${day.iso}`} /> : null;
+function DropRing({
+  day,
+  cell,
+  interactive,
+}: {
+  day: WeekDay;
+  cell: number;
+  interactive: boolean;
+}) {
+  return interactive ? (
+    <PlanDrag.Ring cell={cell} testID={`week-ring:${day.iso}`} />
+  ) : null;
 }
 
 /**
@@ -288,7 +322,14 @@ function QuestRing({ day }: { day: WeekDay }) {
  * of it. The name and the date carry non-breaking spaces, so the box's
  * accessible name keeps its words apart from the task text.
  */
-function SpreadDay({ day, cell, span, interactive, onSelect, onOpenDay }: DayProps) {
+function SpreadDay({
+  day,
+  cell,
+  span,
+  interactive,
+  onSelect,
+  onOpenDay,
+}: DayProps) {
   const { styles } = useThemedStyles(makeStyles);
   return (
     <DayBox
@@ -326,9 +367,19 @@ function SpreadDay({ day, cell, span, interactive, onSelect, onOpenDay }: DayPro
           <QuestRing day={day} />
         </View>
       </View>
-      <View style={[styles.spreadChips, day.hiddenOwed > 0 && styles.spreadChipsBesideMore]}>
+      <View
+        style={[
+          styles.spreadChips,
+          day.hiddenOwed > 0 && styles.spreadChipsBesideMore,
+        ]}
+      >
         {day.chips.map((task) => (
-          <Chip key={task.id} task={task} interactive={interactive} style={styles.spreadChip} />
+          <Chip
+            key={rowKey(task.id)}
+            task={task}
+            interactive={interactive}
+            style={styles.spreadChip}
+          />
         ))}
       </View>
     </DayBox>
@@ -378,7 +429,7 @@ function RowsDay({ day, cell, interactive, onSelect, onOpenDay }: DayProps) {
             <View key={`empty-${slot}`} style={styles.lineSlot} />
           ) : (
             <Chip
-              key={day.chips[slot].id}
+              key={rowKey(day.chips[slot].id)}
               task={day.chips[slot]}
               interactive={interactive}
               style={[styles.lineSlot, styles.lineChip]}

@@ -49,7 +49,6 @@ function spawnItem(input: SpawnInput): StoredTask {
   const { note, data } = validateNote(fileName, text, taskFrontmatter);
   return {
     id: `content://vault/Tasks/${fileName}`,
-    rev: "",
     uri: `content://vault/Tasks/${fileName}`,
     fileName,
     name: fileName.replace(/\.md$/, ""),
@@ -85,9 +84,9 @@ describe("spawnFileName", () => {
   });
 
   it("sanitises a title a document provider would refuse", () => {
-    expect(
-      spawnFileName("Call/Mum: now?", "2026-10-25", new Set()),
-    ).toBe("Call Mum now 2026-10-25.md");
+    expect(spawnFileName("Call/Mum: now?", "2026-10-25", new Set())).toBe(
+      "Call Mum now 2026-10-25.md",
+    );
   });
 });
 
@@ -127,7 +126,11 @@ describe("spawnContent", () => {
 
   it("validates as a task note", () => {
     const text = spawnContent(sample, created);
-    const result = validateNote("Call Mum 2026-10-25.md", text, taskFrontmatter);
+    const result = validateNote(
+      "Call Mum 2026-10-25.md",
+      text,
+      taskFrontmatter,
+    );
     expect(result.errors).toBeNull();
     expect(result.data).toEqual({
       kind: "[[tasks]]",
@@ -177,7 +180,10 @@ describe("isUntouchedSpawn", () => {
   it("rejects an edited body", () => {
     const item = spawnItem(sample);
     expect(
-      isUntouchedSpawn({ ...item, body: `${item.body}One more thing.\n` }, sample),
+      isUntouchedSpawn(
+        { ...item, body: `${item.body}One more thing.\n` },
+        sample,
+      ),
     ).toBe(false);
   });
 
@@ -195,9 +201,7 @@ describe("isUntouchedSpawn", () => {
     const item = spawnItem(sample);
     const cleared = { ...item.data! };
     delete cleared.list;
-    expect(
-      isUntouchedSpawn({ ...item, data: cleared }, sample),
-    ).toBe(false);
+    expect(isUntouchedSpawn({ ...item, data: cleared }, sample)).toBe(false);
   });
 
   it("accepts an absent list when the spawn wrote none", () => {

@@ -2,7 +2,10 @@ import * as React from "react";
 import { Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toast } from "@/components/ui/toast";
-import { TaskEditorContext, type TaskEditorValue } from "@/hooks/use-task-editor";
+import {
+  TaskEditorContext,
+  type TaskEditorValue,
+} from "@/hooks/use-task-editor";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
 import {
@@ -59,7 +62,11 @@ type Notice = {
  * report through. A session outlives the sheet, so a close never
  * cancels a write.
  */
-export function TaskEditorProvider({ children }: { children: React.ReactNode }) {
+export function TaskEditorProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const tasks = useTaskList();
   const { lists } = useStoreMeta();
   const editTask = useEditTask();
@@ -80,7 +87,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   // The write in flight, so a delete or a tick waits for it.
   const inFlight = React.useRef<Promise<void> | null>(null);
   const openId = state.openId;
-  const session = openId == null ? null : state.sessions[openId] ?? null;
+  const session = openId == null ? null : (state.sessions[openId] ?? null);
   const row = openId == null ? null : (findTask(tasks, openId) ?? null);
   const { mounted, progress } = useSheetClock(session != null);
 
@@ -192,7 +199,6 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     [apply, session, tasks],
   );
 
-
   // A task can leave the list while its sheet shows, from another app or
   // the same one. The sheet then has no row to write to, so it closes.
   React.useEffect(() => {
@@ -218,11 +224,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   };
 
   const remove = async (): Promise<void> => {
-    if (row == null) {
+    if (row == null || openId == null) {
       return;
     }
     const target = row;
-    apply({ type: "drop", id: target.id });
+    apply({ type: "drop", id: openId });
     await settled();
     try {
       const deleted = await removeTask(target);
@@ -240,11 +246,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   };
 
   const tick = async (): Promise<void> => {
-    if (row == null) {
+    if (row == null || openId == null) {
       return;
     }
     const target = row;
-    apply({ type: "drop", id: target.id });
+    apply({ type: "drop", id: openId });
     await settled();
     await toggleTask(target);
   };
@@ -252,7 +258,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   return (
     <TaskEditorContext.Provider value={opener}>
       {children}
-      {mounted && session != null && row != null ? (
+      {mounted && session != null && row != null && openId != null ? (
         <EditorSheet
           open={session != null}
           progress={progress}
@@ -262,11 +268,17 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           today={new Date()}
           lists={lists}
           write={session.write}
-          onChange={(patch) => apply({ type: "session", id: row.id, event: { type: "change", patch } })}
+          onChange={(patch) =>
+            apply({
+              type: "session",
+              id: openId,
+              event: { type: "change", patch },
+            })
+          }
           onRetry={() =>
             apply({
               type: "session",
-              id: row.id,
+              id: openId,
               event: { type: "retry", base: row.rev },
             })
           }

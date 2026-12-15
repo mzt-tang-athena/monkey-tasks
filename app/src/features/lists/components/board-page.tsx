@@ -33,6 +33,7 @@ import {
 import { applyTickHold } from "../lib/tick-hold";
 import { rebaseSpan, reorderItems } from "../lib/reorder";
 import type { ReorderEvent } from "@/components/motion/reorder";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * The Board: a tab on the Lists pager that groups the vault's deeds by
@@ -84,8 +85,7 @@ export function BoardPage({
     [held],
   );
   const folded = React.useMemo(
-    () =>
-      foldBoard(held, (group) => openGroups.has(group)),
+    () => foldBoard(held, (group) => openGroups.has(group)),
     [held, openGroups],
   );
 
@@ -251,7 +251,7 @@ export function BoardPage({
   );
 }
 
-const keyExtractor = (item: TaskItem) => item.id;
+const keyExtractor = (item: TaskItem) => rowKey(item.id);
 
 const makeStyles = (colors: Palette) => ({
   styles: StyleSheet.create({

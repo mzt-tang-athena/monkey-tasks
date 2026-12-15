@@ -7,6 +7,7 @@ import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { spacing } from "@/theme/tokens";
 import { usePlannerList } from "../planner-list-context";
 import { RowSeparator } from "../row-separator";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * Today's overdue tasks: a danger header, then the rows with the same
@@ -20,9 +21,13 @@ export function OverdueGroup({ tasks }: { tasks: TaskItem[] }) {
       <SectionHeader label="Overdue" count={tasks.length} tone="danger" />
       <View>
         {tasks.map((task, index) => (
-          <React.Fragment key={task.id}>
+          <React.Fragment key={rowKey(task.id)}>
             {index > 0 ? <RowSeparator /> : null}
-            <PlanDrag.Source payload={task} hold="row" testID={`task-source:${task.name}`}>
+            <PlanDrag.Source
+              payload={task}
+              hold="row"
+              testID={`task-source:${task.name}`}
+            >
               <TaskRow task={task} onToggle={toggle} onOpen={open} />
             </PlanDrag.Source>
           </React.Fragment>

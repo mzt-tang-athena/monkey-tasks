@@ -11,7 +11,7 @@ import { applyPatch } from "../patch";
 import { cachedRows } from "../query";
 import {
   insertRow,
-  liveRowId,
+  resolveId,
   patchRow,
   pendingId,
   removeRow,
@@ -20,12 +20,7 @@ import {
   rowById,
   settleRow,
 } from "../rows";
-import {
-  nextDue,
-  spawnPreview,
-  statusFor,
-  tickedDue,
-} from "../task-domain";
+import { nextDue, spawnPreview, statusFor, tickedDue } from "../task-domain";
 import { SuccessorKeptError, messageOf } from "../task-actions";
 import {
   useVaultMutation,
@@ -57,25 +52,27 @@ function placeSuccessor(
   if (note == null) {
     return shown == null ? rows : removeRow(rows, successorId);
   }
-  const survivor = rows.find(
-    (row) => row.id === note.id && row.id !== successorId,
-  );
-  if (survivor != null) {
-    retireRow(successorId, survivor.id);
-    return removeRow(rows, successorId);
-  }
   const placeholder = rowById(rows, successorId);
+  const survivor = rows.find((row) => row.id === note.id);
+  if (survivor != null && survivor !== placeholder) {
+    const next = removeRow(rows, successorId);
+    retireRow(successorId, survivor.id);
+    return next;
+  }
+  if (survivor != null) {
+    return rows;
+  }
   if (shown != null && placeholder != null) {
-    if (note.id !== successorId) {
-      retireRow(successorId, note.id);
-      return patchRow(rows, successorId, () => note);
-    }
     return settleRow(rows, successorId, shown, note);
   }
-  return rowById(rows, note.id) == null ? insertRow(rows, note) : rows;
+  return placeholder == null ? insertRow(rows, note) : rows;
 }
 
-function newerTickWaits(client: QueryClient, id: string): boolean {
+function newerTickWaits(
+  client: QueryClient,
+  rows: readonly TaskItem[],
+  id: string,
+): boolean {
   return client
     .getMutationCache()
     .findAll({ mutationKey: [VAULT_SCOPE, "tick"] })
@@ -84,11 +81,15 @@ function newerTickWaits(client: QueryClient, id: string): boolean {
         return false;
       }
       const waiting = mutation.state.variables as ToggleVariables | undefined;
-      return waiting != null && liveRowId(waiting.id) === id;
+      return waiting != null && resolveId(rows, waiting.id) === id;
     });
 }
 
-const spec: VaultMutationSpec<ToggleVariables, ToggledResult, ToggleContext | undefined> = {
+const spec: VaultMutationSpec<
+  ToggleVariables,
+  ToggledResult,
+  ToggleContext | undefined
+> = {
   label: "tick",
   refetchOnError: true,
   optimistic(rows, { id, to, successorId, at }) {
@@ -110,18 +111,31 @@ const spec: VaultMutationSpec<ToggleVariables, ToggledResult, ToggleContext | un
     let next = patchRow(rows, id, () => updated);
     const due = nextDue(previous, now);
     let successorToken: string | undefined;
-    if (successorId != null && due != null && rowById(rows, successorId) == null) {
-      const successor = spawnPreview(previous, due, now, successorId, nowStamp());
+    if (
+      successorId != null &&
+      due != null &&
+      rowById(rows, successorId) == null
+    ) {
+      const successor = spawnPreview(
+        previous,
+        due,
+        now,
+        successorId,
+        nowStamp(),
+      );
       if (successor != null) {
         successorToken = successor.rev;
         next = insertRow(next, successor);
       }
     }
-    return { rows: next, context: { previous, token: updated.rev, successorToken } };
+    return {
+      rows: next,
+      context: { previous, token: updated.rev, successorToken },
+    };
   },
   async run({ id: tapped, to, successorId, at }, io) {
-    const id = liveRowId(tapped);
-    if (newerTickWaits(io.client, id)) {
+    const id = resolveId(io.rows(), tapped);
+    if (newerTickWaits(io.client, io.rows(), id)) {
       const cached = rowById(io.rows(), id);
       if (cached != null) {
         return { before: cached, after: cached };
@@ -130,20 +144,18 @@ const spec: VaultMutationSpec<ToggleVariables, ToggledResult, ToggleContext | un
     return io.store.tick(id, {
       to,
       spawn: successorId != null,
-      successorId,
       at: new Date(at),
-      rows: io.rows(),
     });
   },
   settle(rows, { id: tapped, successorId }, r, c, last) {
     if (c == null) {
       return rows;
     }
-    const id = liveRowId(tapped);
+    const id = resolveId(rows, tapped);
     let next = settleRow(rows, id, c.token, r.after);
     if (last) {
-      next = patchRow(next, id, (row) =>
-        row.rev === r.after.rev ? row : { ...r.after, id },
+      next = patchRow(next, r.after.id, (row) =>
+        row.rev === r.after.rev ? row : r.after,
       );
     }
     if (successorId != null) {
@@ -155,7 +167,7 @@ const spec: VaultMutationSpec<ToggleVariables, ToggledResult, ToggleContext | un
     if (c == null) {
       return rows;
     }
-    let next = rollback(rows, liveRowId(tapped), c);
+    let next = rollback(rows, resolveId(rows, tapped), c);
     if (successorId != null) {
       next = placeSuccessor(
         next,
@@ -178,9 +190,7 @@ const spec: VaultMutationSpec<ToggleVariables, ToggledResult, ToggleContext | un
     return moves;
   },
   errorAlarms(error): AlarmMove[] {
-    return error instanceof SuccessorKeptError
-      ? [[null, error.successor]]
-      : [];
+    return error instanceof SuccessorKeptError ? [[null, error.successor]] : [];
   },
 };
 
@@ -208,7 +218,7 @@ export function useToggleTask(): (task: TaskItem) => Promise<void> {
         at: Date.now(),
       }).catch(() => undefined);
       if (applied != null && to === "done") {
-        clearDoneFailure(current.id);
+        clearDoneFailure(applied.after.id);
       }
     },
     [client, root, mutateAsync],

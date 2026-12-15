@@ -1,3 +1,4 @@
+import { liveRowId } from "@/stores/tasks/rows";
 import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
 /** The link form of a work note's kind, for the editor's draft. */
@@ -60,7 +61,8 @@ export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
   return (
     tasks.find((task) => task.id === id) ??
     tasks.find((task) => decode(task.id) === id) ??
-    tasks.find((task) => task.id === decode(id))
+    tasks.find((task) => task.id === decode(id)) ??
+    tasks.find((task) => task.id === liveRowId(id))
   );
 }
 
@@ -78,6 +80,10 @@ export function frontmatterEntries(
 ): [string, string][] {
   return Object.entries(data ?? {}).map(([key, value]): [string, string] => [
     key,
-    Array.isArray(value) ? value.join(", ") : value == null ? "" : String(value),
+    Array.isArray(value)
+      ? value.join(", ")
+      : value == null
+        ? ""
+        : String(value),
   ]);
 }
