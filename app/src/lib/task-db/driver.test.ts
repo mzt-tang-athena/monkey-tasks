@@ -113,6 +113,32 @@ describe("dbFromExpo", () => {
     );
   });
 
+  it("tells a listener after a commit, never after a rollback", () => {
+    const heard: string[] = [];
+    const db = dbFromExpo(openFile().handle, () => {
+      heard.push("commit");
+    });
+    migrate(db);
+    heard.length = 0;
+    expect(() =>
+      db.transaction(() => {
+        db.run("INSERT INTO meta(k,v) VALUES('probe','1')");
+        throw new Error("killed");
+      }),
+    ).toThrow("killed");
+    expect(heard).toEqual([]);
+    db.transaction(() => db.run("INSERT INTO meta(k,v) VALUES('probe','2')"));
+    expect(heard).toEqual(["commit"]);
+  });
+
+  it("keeps a write whose listener throws", () => {
+    const db = dbFromExpo(openFile().handle, () => {
+      throw new Error("listener broke");
+    });
+    migrate(db);
+    expect(db.transaction(() => 5)).toBe(5);
+  });
+
   it("opens in WAL with synchronous NORMAL", () => {
     const { handle } = openFile();
     const db = dbFromExpo(handle);
