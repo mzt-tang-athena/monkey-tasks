@@ -59,7 +59,8 @@
             "./assets/sounds/alarm.wav"
           ]
         }
-      ]
+      ],
+      "expo-sqlite"
     ]
   }
 }

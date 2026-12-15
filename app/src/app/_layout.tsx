@@ -32,6 +32,7 @@ import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { TASKS_KEY } from "@/stores/tasks/query";
 import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { markOnce } from "@/lib/startup-marks";
+import { probeTaskDb } from "@/stores/tasks/db-probe";
 
 // Before anything renders: a release build closes on the first
 // uncaught error, and a closed app cannot report what broke.
@@ -90,6 +91,9 @@ export default function RootLayout() {
   // cache away on every render, and every mounted query would refetch.
   const [queryClient] = useState(() => makeQueryClient());
   useAlertResponses(queryClient);
+  useEffect(() => {
+    void probeTaskDb("screen");
+  }, []);
 
   return (
     // Gestures only fire on native when the tree sits under this root.
