@@ -42,12 +42,14 @@ Contracts PR 34 ships the sync core in `@mzt-tang-athena/schemas`
   rules, and `writeCells` one transaction with one stamp per cell.
 - `Clock` never goes back, refuses a stamp a day ahead of the
   corrected clock, and keeps the offset from sync `now`.
-- `tickTask`, `untickTask` and `nextRepeatId` handle a repeat's next
-  row, including status, series, edited successors and untick.
+- `tickTask`, `untickTask` and `nextRepeatId` take the caller's parent
+  and successor cells. The core owns the id, one transaction, the
+  keep rule and the row-rule check. It does not compute a repeat's
+  fields. Untick tombstones a successor with no later stamp.
 - `recordPush` returns how many changes it stored.
 - Push and pull wire schemas. `openSqlite` behind the `./sqlite`
   export.
-- Tests on `node:sqlite`: 307 pass, with seven merge scenarios, the
+- Tests on `node:sqlite`: 313 pass, with seven merge scenarios, the
   kill test, replay, guard, offset, slow clock, tick and untick.
   ADR `20261214-task-sync-core`.
 - Next: `task-import-and-export` reuses the note mapping and

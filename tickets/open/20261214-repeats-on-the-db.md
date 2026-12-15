@@ -15,6 +15,9 @@ one due day make one row. Two due days make two rows.
 - Amend ADR 0027 with a dated note.
 - Drop `findSuccessor`, the file-name counter and the successor look.
 - Untick deletes the next row if nobody edited it.
+- Supply the successor cells from the app's spawn rules. Decide
+  whether those rules move into contracts, so athena and the plugin
+  tick the same way.
 - Coordinate with `20261130-app-repeats-on-series`. If series rows
   land first, the id comes from the series and the day.
 
