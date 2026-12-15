@@ -2,7 +2,7 @@
 title: athena runs the tasks sync server and the Obsidian copy
 created: 2026-12-14
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-contracts-task-sync-core, 20261214-task-import-and-export]
 ---
