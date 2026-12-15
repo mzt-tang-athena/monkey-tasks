@@ -6,14 +6,14 @@ type FakeHandle = {
 };
 
 const handles: FakeHandle[] = [];
-const world = { opens: 0, openFails: false, execFails: false, pause: null as Promise<void> | null };
+const world = { opens: 0, openFails: false, openError: "worker would not start", execFails: false, pause: null as Promise<void> | null };
 
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async () => {
     world.opens++;
     await world.pause;
     if (world.openFails) {
-      throw new Error("worker would not start");
+      throw new Error(world.openError);
     }
     const handle: FakeHandle = {
       execSync: vi.fn(() => {
@@ -37,6 +37,7 @@ beforeEach(() => {
   handles.length = 0;
   world.opens = 0;
   world.openFails = false;
+  world.openError = "worker would not start";
   world.execFails = false;
   world.pause = null;
   vi.resetModules();
@@ -78,6 +79,13 @@ describe("the browser's task database", () => {
     world.execFails = false;
     await prepareTaskDb();
     expect(world.opens).toBe(2);
+  });
+
+  it("says so when another tab holds the file", async () => {
+    world.openFails = true;
+    world.openError = "Failed to execute 'createSyncAccessHandle': Access Handles cannot be created";
+    const { prepareTaskDb, OPEN_ELSEWHERE } = await import("./open.web");
+    await expect(prepareTaskDb()).rejects.toThrow(OPEN_ELSEWHERE);
   });
 
   it("opens again after the worker failed to start", async () => {

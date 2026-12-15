@@ -8,6 +8,12 @@ export { onTaskDbCommit, TASK_DB_FILE } from "./shared";
 export const NOT_ISOLATED =
   "The task database needs a secure page. Open the app over https, or on localhost.";
 
+export const OPEN_ELSEWHERE =
+  "The task database is open in another tab. Close that tab, then reload this one.";
+
+// The browser lets one tab hold the file at a time.
+const LOCKED = /access handle/i;
+
 let opened: Db | null = null;
 let opening: Promise<void> | null = null;
 
@@ -19,7 +25,14 @@ async function open(): Promise<void> {
   if (!globalThis.crossOriginIsolated) {
     throw new Error(NOT_ISOLATED);
   }
-  const handle = await openDatabaseAsync(TASK_DB_FILE);
+  let handle: Awaited<ReturnType<typeof openDatabaseAsync>>;
+  try {
+    handle = await openDatabaseAsync(TASK_DB_FILE);
+  } catch (error) {
+    throw error instanceof Error && LOCKED.test(error.message)
+      ? new Error(OPEN_ELSEWHERE, { cause: error })
+      : error;
+  }
   try {
     handle.execSync(WEB_PRAGMAS);
     const db = dbFromExpo(handle, announceCommit);
