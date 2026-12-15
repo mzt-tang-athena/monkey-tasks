@@ -59,15 +59,15 @@ describe("pruneAcked", () => {
 
 describe("withAcks", () => {
   it("keeps the first time a group was acknowledged", () => {
-    const acked = withAcks({}, [{ uri: URI, base: 1 }], minutesAgo(5));
-    const later = withAcks(acked, [{ uri: URI, base: 1 }], NOW);
+    const acked = withAcks({}, [{ taskId: URI, base: 1 }], minutesAgo(5));
+    const later = withAcks(acked, [{ taskId: URI, base: 1 }], NOW);
     expect(later[ackKey(URI, 1)]).toBe(minutesAgo(5));
   });
 });
 
 describe("the stored file", () => {
   it("persists a group so a restart still knows it", () => {
-    recordAcks([{ uri: URI, base: 1 }], NOW);
+    recordAcks([{ taskId: URI, base: 1 }], NOW);
 
     const loaded = loadAcked(NOW + MINUTE);
 
@@ -107,10 +107,10 @@ describe("the stored file", () => {
   });
 
   it("keeps its groups when a later write is torn", () => {
-    recordAcks([{ uri: URI, base: 1 }], NOW);
+    recordAcks([{ taskId: URI, base: 1 }], NOW);
 
     sharedFakeAppFiles.tearNextWrite();
-    recordAcks([{ uri: URI, base: 2 }], NOW);
+    recordAcks([{ taskId: URI, base: 2 }], NOW);
 
     expect(loadAcked(NOW)).toEqual({ [ackKey(URI, 1)]: NOW });
   });

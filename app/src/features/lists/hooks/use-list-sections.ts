@@ -15,7 +15,7 @@ import { buildSections, type ListsSection } from "../lib/list-sections";
  */
 export type Repair = {
   name: string;
-  uri: string;
+  id: string;
   messages: string[];
 };
 
@@ -59,7 +59,7 @@ export function useListSections(tab: string, sortMode: SortMode) {
     () =>
       brokenLists.map((list) => ({
         name: list.name,
-        uri: list.uri,
+        id: list.id,
         messages: list.errors,
       })),
     [brokenLists],
@@ -70,7 +70,7 @@ export function useListSections(tab: string, sortMode: SortMode) {
         .filter((task) => (task.errors?.length ?? 0) > 0)
         .map((task) => ({
           name: task.name,
-          uri: task.uri,
+          id: task.id,
           messages: task.errors ?? [],
         })),
     [allTasks],
@@ -83,7 +83,7 @@ export function useListSections(tab: string, sortMode: SortMode) {
         )
         .map((task) => ({
           name: task.name,
-          uri: task.uri,
+          id: task.id,
           messages: task.warnings ?? [],
         })),
     [allTasks],

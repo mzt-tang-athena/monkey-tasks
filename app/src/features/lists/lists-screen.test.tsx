@@ -90,7 +90,7 @@ vi.mock("@/stores/tasks/task-state", async () => {
 vi.mock("@/stores/tasks/mutations/use-toggle-task", () => ({
   useToggleTask: () => async (task: TaskItem) => {
     spy.tasks = (spy.tasks as TaskItem[]).map((item) =>
-      item.uri === task.uri
+      item.id === task.id
         ? { ...item, data: { ...item.data!, completed: "2026-10-26T10:00:00" } }
         : item,
     );
@@ -161,13 +161,11 @@ vi.mock("@/components/task-row", async () => {
 const dock = () => null;
 
 function task(name: string, due?: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",
@@ -180,13 +178,11 @@ function task(name: string, due?: string): TaskItem {
 
 /** A done task. A `list` files it on that tab. */
 function completed(name: string, list?: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",
@@ -211,13 +207,11 @@ function doneTask(name: string): TaskItem {
 
 /** A task on the Errands tab, so a preview of it has rows. */
 function listedTask(name: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",

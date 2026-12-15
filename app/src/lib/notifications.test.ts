@@ -26,10 +26,10 @@ function payload(content: Record<string, unknown>, actionIdentifier: string) {
 
 describe("readTaskResponse", () => {
   it("reads the data a background task gets as JSON text", () => {
-    const dataString = JSON.stringify({ uri: URI, base: 5, weight: "harsh" });
+    const dataString = JSON.stringify({ taskId: URI, base: 5, weight: "harsh" });
 
     expect(readTaskResponse(payload({ dataString }, "done"))).toEqual({
-      uri: URI,
+      taskId: URI,
       base: 5,
       name: "Call Mum",
       button: "done",
@@ -39,13 +39,13 @@ describe("readTaskResponse", () => {
 
   it("reads data that is already an object", () => {
     expect(
-      readTaskResponse(payload({ data: { uri: URI } }, "done")),
-    ).toMatchObject({ uri: URI, button: "done" });
+      readTaskResponse(payload({ data: { taskId: URI } }, "done")),
+    ).toMatchObject({ taskId: URI, button: "done" });
   });
 
   it("reads a tap on the notification as no button", () => {
     const response = readTaskResponse(
-      payload({ dataString: JSON.stringify({ uri: URI }) }, DEFAULT),
+      payload({ dataString: JSON.stringify({ taskId: URI }) }, DEFAULT),
     );
 
     expect(response).not.toBeNull();

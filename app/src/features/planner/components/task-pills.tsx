@@ -7,6 +7,7 @@ import { pillDateLabel } from "@/features/planner/lib/labels";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { fonts, radii, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { rowKey } from "@/stores/tasks/rows";
 
 /** Round-1 tray pills, back as draggable chips: drag-first, no tick. */
 export function TaskPills({
@@ -51,10 +52,10 @@ export function TaskPills({
           </View>
         );
         return copy ? (
-          <React.Fragment key={task.id}>{chip()}</React.Fragment>
+          <React.Fragment key={rowKey(task.id)}>{chip()}</React.Fragment>
         ) : (
           <PlanDrag.Source
-            key={task.id}
+            key={rowKey(task.id)}
             payload={task}
             hold="pill"
             testID={`pill:${task.name}`}

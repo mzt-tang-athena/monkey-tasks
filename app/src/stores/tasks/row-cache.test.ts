@@ -27,10 +27,8 @@ const CACHE = "file:///documents/monkey-tasks-rows.json";
 function row(name: string): TaskItem {
   return {
     id: `content://vault/Tasks/${name}.md`,
-    uri: `content://vault/Tasks/${name}.md`,
-    fileName: `${name}.md`,
+    rev: "r1",
     name,
-    text: "",
     data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
     body: "",
   };
@@ -41,7 +39,7 @@ const rows = {
   tasksDir: "content://tree/primary%3ADocuments%2Fobsidian-vault/document/Tasks",
   tab: "Main",
   tasks: [row("Call"), row("Write")],
-  lists: [{ name: "Focus", uri: "content://vault/Tasks/Lists/Focus.md" }],
+  lists: [{ id: "content://vault/Tasks/Lists/Focus.md", name: "Focus" }],
   brokenLists: [],
 };
 
@@ -55,7 +53,7 @@ describe("the row cache", () => {
 
     const read = readCachedRows();
 
-    expect(read?.version).toBe(2);
+    expect(read?.version).toBe(3);
     expect(read?.root).toBe(rows.root);
     expect(read?.tasksDir).toBe(rows.tasksDir);
     expect(read?.tab).toBe("Main");
@@ -79,7 +77,7 @@ describe("the row cache", () => {
   it("drops a file from another version, and one that is not JSON", () => {
     expect(parseCachedRows(JSON.stringify({ ...rows, version: 0 }))).toBeNull();
     expect(parseCachedRows("{ not json")).toBeNull();
-    expect(parseCachedRows(JSON.stringify({ ...rows, tasks: [{ uri: 1 }] }))).toBeNull();
+    expect(parseCachedRows(JSON.stringify({ ...rows, tasks: [{ id: 1 }] }))).toBeNull();
   });
 
   it("clears the file when the grant changes", () => {

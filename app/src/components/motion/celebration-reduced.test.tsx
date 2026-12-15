@@ -10,10 +10,8 @@ import { CelebrationProvider } from "./celebration";
 const uri = "content://vault/Tasks/Buy milk.md";
 const item: TaskItem = {
   id: uri,
-  uri,
-  fileName: "Buy milk.md",
+  rev: "",
   name: "Buy milk",
-  text: "",
   data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
   body: "",
 };

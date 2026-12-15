@@ -10,6 +10,7 @@ import { labelHour } from "@/features/planner/lib/labels";
 import { fonts, radii, radius, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { usePlannerList } from "./planner-list-context";
+import { rowKey } from "@/stores/tasks/rows";
 
 /** First and last hour shown by the ruler. */
 const RULER_START = 7;
@@ -67,7 +68,9 @@ export function Timeline({
             children.push(<NowLine key="now" />);
             placedNow = true;
           }
-          children.push(<HourTask key={task.id} task={task} copy={copy} />);
+          children.push(
+            <HourTask key={rowKey(task.id)} task={task} copy={copy} />,
+          );
         }
         if (isToday && hour === now.getHours() && !placedNow) {
           children.push(<NowLine key="now" />);
@@ -111,19 +114,22 @@ function HourTask({ task, copy }: { task: TaskItem; copy: boolean }) {
       <View style={[styles.bar, done && styles.barDone]} />
       <View ref={tickRef} style={styles.tickSlot}>
         <Pressable
-        style={({ pressed }) => [styles.tickBox, pressed && styles.tickPressed]}
-        onPress={() => {
-          celebrate();
-          toggle(task);
-        }}
-        accessibilityLabel={task.name}
-        accessibilityRole="checkbox"
-        aria-checked={done}
-      >
-        {/* The box is the 44pt target; the circle keeps its 18pt mark. */}
-        <View style={[styles.tick, done && styles.tickDone]}>
-          {done ? <Text style={styles.tickCheck}>{"✓"}</Text> : null}
-        </View>
+          style={({ pressed }) => [
+            styles.tickBox,
+            pressed && styles.tickPressed,
+          ]}
+          onPress={() => {
+            celebrate();
+            toggle(task);
+          }}
+          accessibilityLabel={task.name}
+          accessibilityRole="checkbox"
+          aria-checked={done}
+        >
+          {/* The box is the 44pt target; the circle keeps its 18pt mark. */}
+          <View style={[styles.tick, done && styles.tickDone]}>
+            {done ? <Text style={styles.tickCheck}>{"✓"}</Text> : null}
+          </View>
         </Pressable>
       </View>
       <View style={styles.body}>

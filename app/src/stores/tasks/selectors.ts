@@ -218,10 +218,10 @@ export function selectTodaySections(
 function sortByDueTime(items: TaskItem[]): TaskItem[] {
   const stamp = (item: TaskItem): number =>
     item.data?.due ? (parseStoredDate(item.data.due)?.date.getTime() ?? 0) : 0;
-  const stamps = new Map(items.map((item) => [item.uri, stamp(item)]));
+  const stamps = new Map(items.map((item) => [item.id, stamp(item)]));
   return [...items].sort(
     (a, b) =>
-      (stamps.get(a.uri) ?? 0) - (stamps.get(b.uri) ?? 0) ||
+      (stamps.get(a.id) ?? 0) - (stamps.get(b.id) ?? 0) ||
       a.name.localeCompare(b.name),
   );
 }

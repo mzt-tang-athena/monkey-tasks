@@ -8,10 +8,8 @@ import {
   type RowId,
   type TaskRow,
 } from "@monkey-tasks/schemas";
-import { taskFromText } from "./task-notes";
+import { taskFromText, toPublicTask } from "./task-notes";
 import type { ListItem, TaskItem } from "@/types/task";
-
-export const rowUri = (id: string): string => `db:${id}`;
 
 export type TaskRepository = {
   tasks(): TaskItem[];
@@ -29,15 +27,16 @@ function namesOf(db: Db): NoteNames {
 // data, body and errors match a note with these fields. text is canonical.
 function itemOf(row: TaskRow, names: NoteNames): TaskItem | null {
   const { values, body } = taskNoteValues(row, names);
-  return taskFromText(
+  const stored = taskFromText(
     {
       id: row.id,
-      uri: rowUri(row.id),
+      uri: `db:${row.id}`,
       fileName: `${row.name}.md`,
       name: row.name,
     },
     renderNote(values, body),
   );
+  return stored == null ? null : toPublicTask(stored);
 }
 
 export function createTaskRepository(db: Db): TaskRepository {
@@ -57,7 +56,7 @@ export function createTaskRepository(db: Db): TaskRepository {
       return db
         .all<{ id: string }>("SELECT id FROM lists WHERE deleted=0")
         .flatMap(({ id }) => readListRow(db, id as RowId) ?? [])
-        .map((row) => ({ name: row.name, uri: rowUri(row.id) }))
+        .map((row) => ({ id: row.id, name: row.name }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
   };

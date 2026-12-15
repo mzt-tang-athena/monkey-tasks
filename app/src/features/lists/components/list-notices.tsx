@@ -25,7 +25,7 @@ export function RepairNotice({ repairs }: { repairs: Repair[] }) {
     <View testID="repair-notice" style={styles.repairs}>
       <Banner tone="danger" title="Needs repair">
         {repairs.map((item) => (
-          <View key={item.uri} style={styles.repairItem}>
+          <View key={item.id} style={styles.repairItem}>
             <Text style={styles.repairName}>{item.name}.md</Text>
             {item.messages.map((message, index) => (
               <Text key={index} style={styles.repairMessage}>

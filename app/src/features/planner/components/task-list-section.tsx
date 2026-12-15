@@ -22,6 +22,7 @@ import { usePlannerList } from "./planner-list-context";
 import { RowSeparator } from "./row-separator";
 import { SourceToggle } from "./source-toggle";
 import { TaskPills } from "./task-pills";
+import { rowKey } from "@/stores/tasks/rows";
 
 /** Pills mode has no rows, so the list renders header and footer only. */
 const noTasks: TaskItem[] = [];
@@ -88,7 +89,11 @@ export const TaskListSection = React.memo(function TaskListSection({
 
   const renderItem = React.useCallback<ListRenderItem<TaskItem>>(
     ({ item }) => (
-      <PlanDrag.Source payload={item} hold="row" testID={`task-source:${item.name}`}>
+      <PlanDrag.Source
+        payload={item}
+        hold="row"
+        testID={`task-source:${item.name}`}
+      >
         <TaskRow task={item} onToggle={toggle} onOpen={open} />
       </PlanDrag.Source>
     ),
@@ -100,7 +105,11 @@ export const TaskListSection = React.memo(function TaskListSection({
   // the empty label sit one step under the section head and two steps
   // under a group header. Pills end the slot, and the footer spaces
   // itself.
-  const headStyle = pills ? styles.headFlush : header != null ? styles.headGrouped : styles.headRows;
+  const headStyle = pills
+    ? styles.headFlush
+    : header != null
+      ? styles.headGrouped
+      : styles.headRows;
 
   return (
     <FlatList
@@ -164,7 +173,7 @@ export const TaskListSection = React.memo(function TaskListSection({
 });
 
 function taskKey(task: TaskItem): string {
-  return task.id;
+  return rowKey(task.id);
 }
 
 const makeStyles = (colors: Palette) => ({

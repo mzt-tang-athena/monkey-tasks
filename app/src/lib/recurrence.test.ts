@@ -15,10 +15,8 @@ function task(data: TaskFrontmatter): TaskItem {
   const uri = "content://vault/Tasks/recurring.md";
   return {
     id: uri,
-    uri,
-    fileName: "recurring.md",
+    rev: "",
     name: "recurring",
-    text: "",
     body: "",
     data,
   };

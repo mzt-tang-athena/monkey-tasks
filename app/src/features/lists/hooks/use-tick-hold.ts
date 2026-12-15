@@ -26,8 +26,8 @@ export function useTickHold(
   const [seen, setSeen] = React.useState(rows);
   if (seen !== rows) {
     setSeen(rows);
-    const shown = new Set(rows.map((row) => row.uri));
-    const kept = [...holds].filter(([uri]) => shown.has(uri));
+    const shown = new Set(rows.map((row) => row.id));
+    const kept = [...holds].filter(([id]) => shown.has(id));
     if (kept.length !== holds.size) {
       setHolds(new Map(kept));
     }
@@ -37,17 +37,17 @@ export function useTickHold(
     (task: TaskItem, sections: ListsSection[]) => {
       if (task.data?.completed != null) {
         setHolds((current) => {
-          if (!current.has(task.uri)) {
+          if (!current.has(task.id)) {
             return current;
           }
           const next = new Map(current);
-          next.delete(task.uri);
+          next.delete(task.id);
           return next;
         });
       } else {
         const hold = startTickHold(sections, task);
         if (hold != null) {
-          setHolds((current) => new Map(current).set(task.uri, hold));
+          setHolds((current) => new Map(current).set(task.id, hold));
         }
       }
       void toggleTask(task);
@@ -56,11 +56,11 @@ export function useTickHold(
 
   const settle = useStableCallback((task: TaskItem) => {
     setHolds((current) => {
-      if (!current.has(task.uri)) {
+      if (!current.has(task.id)) {
         return current;
       }
       const next = new Map(current);
-      next.delete(task.uri);
+      next.delete(task.id);
       return next;
     });
   });

@@ -9,13 +9,11 @@ import { previewSections } from "./list-page-preview";
  */
 
 function task(name: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
     body: "",
   };

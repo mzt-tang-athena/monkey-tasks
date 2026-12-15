@@ -1,38 +1,14 @@
-import type { AlertWeight } from "@monkey-tasks/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
-import type { TaskItem, WorkKindLink } from "@/types/task";
+import type { TaskFields } from "@/types/task";
+import type { SpawnFields, SpawnInput } from "./task-domain";
 
-/** Everything the next occurrence of a recurring task keeps. */
-export type SpawnInput = {
-  title: string;
-  /** The completed note's file name without ".md". */
-  previous: string;
-  /** The kind the next note carries. A quest keeps its kind. */
-  kind: WorkKindLink;
-  /** The series link the next note carries, when the note has one. */
-  series: string | null;
-  /** Stored date or datetime of the next occurrence. */
-  due: string;
-  recurrence: string;
-  /** Storage link, for example "[[Focus]]"; null means Main. */
-  list: string | null;
-  /** Absolute datetimes for the next occurrence. */
-  reminders: string[];
-  /** How hard every alert of the next occurrence rings. */
-  alertWeight: AlertWeight;
-  body: string;
-};
+export type { SpawnInput };
 
 function link(name: string): string {
   return `[[${name}]]`;
 }
 
-/**
- * The new occurrence's file name: title and the due day, because a
- * series has no id and Obsidian resolves links by name. A name already
- * in the folder gets a counter, so two occurrences never collide.
- */
 export function spawnFileName(
   title: string,
   due: string,
@@ -46,10 +22,6 @@ export function spawnFileName(
   return candidate;
 }
 
-/**
- * The next occurrence's note text: frontmatter through the one
- * serializer that quotes wikilinks, then the copied body.
- */
 export function spawnContent(input: SpawnInput, created: string): string {
   const properties: [string, string | string[] | null][] = [
     ["kind", input.kind],
@@ -59,7 +31,6 @@ export function spawnContent(input: SpawnInput, created: string): string {
     ["recurrence", input.recurrence],
     ["list", input.list],
     ["reminders", input.reminders],
-    // Only an alarm carries the key, so a normal reminder's note stays clean.
     ["alert weight", input.alertWeight === "harsh" ? "harsh" : null],
     ["series", input.series],
     ["recurrence previous", link(input.previous)],
@@ -82,13 +53,8 @@ function sameOrder(
   );
 }
 
-/**
- * Whether the note still holds exactly the occurrence spawn wrote.
- * Unticking deletes such a note; an edited or completed one is left
- * alone, because deleting it would drop the user's work.
- */
 export function isUntouchedSpawn(
-  spawn: TaskItem,
+  spawn: TaskFields,
   expected: SpawnInput,
 ): boolean {
   const data = spawn.data;
@@ -108,3 +74,5 @@ export function isUntouchedSpawn(
     spawn.body === expected.body
   );
 }
+
+export type { SpawnFields };

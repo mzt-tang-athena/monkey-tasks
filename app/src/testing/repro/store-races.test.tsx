@@ -38,6 +38,7 @@ import type { TaskItem } from "@/types/task";
 import { reorderItems } from "@/features/lists/lib/reorder";
 import { parseCapture } from "@/features/capture/parse";
 import { alertRingId } from "@/lib/alerts/rings";
+import { taskRevision } from "@/stores/tasks/revision";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -424,11 +425,9 @@ describe("store races (ticket 0052)", () => {
     const outside: TaskItem = {
       ...fresh.tasks[0],
       id: `${TASKS}/Obsidian.md`,
-      uri: `${TASKS}/Obsidian.md`,
-      fileName: "Obsidian.md",
       name: "Obsidian",
     };
-    disk.set(outside.uri, outside.text);
+    disk.set(outside.id, disk.get(CALL) ?? "");
     await act(async () => {
       // A read result lands, then a tap arrives before React commits.
       cache.setQueryData<TaskListData>(key, {
@@ -547,7 +546,11 @@ describe("store races (ticket 0052)", () => {
     await flush();
     const successor = [...disk.keys()].find((uri) => uri.includes("2026-10-27"));
     expect(successor).toBeDefined();
-    expect(store().tasks.some((task) => task.uri === successor)).toBe(true);
+    expect(
+      store().tasks.some(
+        (task) => task.rev === taskRevision(disk.get(successor as string) ?? ""),
+      ),
+    ).toBe(true);
   });
 
   // The tick failed after it made the next note, and the delete of that
@@ -566,6 +569,12 @@ describe("store races (ticket 0052)", () => {
     await flush();
     const successor = [...disk.keys()].find((uri) => uri.includes("2099-01-02"));
     expect(successor).toBeDefined();
+    const kept = store().tasks.find(
+      (task) =>
+        task.id !== WATER &&
+        task.rev === taskRevision(disk.get(successor as string) ?? ""),
+    );
+    expect(kept).toBeDefined();
     // The rollback leaves the parent open at its own timed due, which
     // rings too; the kept successor is the second alarm minute. The
     // failed tick asks for a read, and a read rebuilds every alarm.
@@ -579,7 +588,7 @@ describe("store races (ticket 0052)", () => {
     expect(new Set(scheduledIds)).toEqual(
       new Set([
         alertRingId(WATER, parentMinute),
-        alertRingId(successor!, successorMinute),
+        alertRingId((kept ?? store().tasks[0]).id, successorMinute),
       ]),
     );
   });

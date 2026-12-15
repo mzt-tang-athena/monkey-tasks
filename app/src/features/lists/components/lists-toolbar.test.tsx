@@ -26,13 +26,11 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 
 function completed(name: string, list?: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",

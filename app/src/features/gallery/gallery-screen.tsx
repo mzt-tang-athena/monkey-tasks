@@ -66,10 +66,8 @@ function GlyphPair({ name }: { name: IconName }) {
 function rowTask(name: string): TaskItem {
   return {
     id: name,
-    uri: `gallery:${name}`,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     data: null,
     body: "",
   };

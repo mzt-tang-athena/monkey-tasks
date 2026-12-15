@@ -7,10 +7,8 @@ function task(name: string, data: Partial<TaskFrontmatter> = {}): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
   return {
     id: uri,
-    uri,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     body: "",
     data: {
       kind: "[[tasks]]",
@@ -25,10 +23,8 @@ function quest(name: string, due: string): TaskItem {
   const uri = `content://vault/Dock/${name}.md`;
   return {
     id: uri,
-    uri,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     body: "",
     data: {
       kind: "[[quests]]",

@@ -9,8 +9,8 @@ import {
   type ActionFailure,
 } from "@/lib/alerts/action-failures";
 import { clearActionFailureNotice } from "@/lib/notifications";
-import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { performAlertPress } from "./alert-actions";
+import { openTaskStore } from "./open-store";
 import { TASKS_KEY } from "./query";
 import type { VaultFailure } from "./use-vault-failures";
 
@@ -46,8 +46,8 @@ export function useActionFailures(): VaultFailure[] {
           void clearActionFailureNotice(record.id).catch(() => undefined);
         };
         const retry = () => {
-          void performAlertPress(defaultAdapter(), {
-            uri: record.uri,
+          void performAlertPress(openTaskStore(), {
+            taskId: record.taskId,
             action: record.action,
             name: record.name,
             key: `retry|${record.id}|${Date.now()}`,

@@ -12,9 +12,9 @@ import {
   type SnoozeRequest,
 } from "@/lib/alerts/snooze-request";
 import { openTask } from "@/lib/task-route";
-import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { performAlertPress } from "@/stores/tasks/alert-actions";
+import { openTaskStore } from "@/stores/tasks/open-store";
 import { TASKS_KEY } from "@/stores/tasks/query";
 import { radius, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
@@ -55,8 +55,8 @@ function SnoozeSheet({
 
   const choose = (id: string, target: string) => {
     clearSnoozeRequest();
-    void performAlertPress(defaultAdapter(), {
-      uri: request.uri,
+    void performAlertPress(openTaskStore(), {
+      taskId: request.taskId,
       base: request.base,
       action: { kind: "reschedule", target },
       name: request.name,
@@ -67,7 +67,7 @@ function SnoozeSheet({
 
   const pickDay = () => {
     clearSnoozeRequest();
-    openTask(request.uri, { picker: "due" });
+    openTask(request.taskId, { picker: "due" });
   };
 
   return (

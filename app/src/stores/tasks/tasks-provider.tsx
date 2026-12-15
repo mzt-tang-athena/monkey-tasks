@@ -12,6 +12,8 @@ import { tasksKey, tasksQueryOptions, type TaskListData } from "./query";
 import { clearCachedRows, readCachedRows, type CachedRows } from "./row-cache";
 import { useReminderSync } from "./reminder-sync";
 import { watchLaneForReads } from "./lane-bridge";
+import { TaskStoreContext } from "./store-context";
+import { createVaultTaskStore } from "./vault-store";
 import { messageOf } from "./mutations/use-vault-mutation";
 import {
   StoreMetaContext,
@@ -69,7 +71,11 @@ function TaskStore({ children }: { children: React.ReactNode }) {
   // The granted folder's list. The Tasks folder inside the root is
   // found on every read, so a reload can never read from the wrong
   // place. With no root there is nothing to read.
-  const vault = useQuery(tasksQueryOptions(adapter, rootUri, client));
+  const store = React.useMemo(
+    () => createVaultTaskStore(adapter, rootUri),
+    [adapter, rootUri],
+  );
+  const vault = useQuery(tasksQueryOptions(store, rootUri, client));
 
   // A read from disk rebuilds every alarm. A write moves only its own
   // task's alarms.
@@ -184,8 +190,10 @@ function TaskStore({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <TaskListContext.Provider value={tasks}>
-      <StoreMetaContext.Provider value={meta}>{children}</StoreMetaContext.Provider>
-    </TaskListContext.Provider>
+    <TaskStoreContext.Provider value={store}>
+      <TaskListContext.Provider value={tasks}>
+        <StoreMetaContext.Provider value={meta}>{children}</StoreMetaContext.Provider>
+      </TaskListContext.Provider>
+    </TaskStoreContext.Provider>
   );
 }

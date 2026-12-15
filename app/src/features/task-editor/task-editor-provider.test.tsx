@@ -72,15 +72,14 @@ vi.mock("@/stores/tasks/mutations/use-toggle-task", () => ({
   useToggleTask: () => store.toggle,
 }));
 
-const TEXT = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nOld body.\n';
+const REV = "rev-1";
+const TEXT = "deleted note text";
 
 function task(overrides: Partial<TaskItem> = {}): TaskItem {
   return {
     id: "content://vault/Tasks/Call.md",
-    uri: "content://vault/Tasks/Call.md",
-    fileName: "Call.md",
+    rev: REV,
     name: "Call Mum",
-    text: TEXT,
     data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "quiet" },
     body: "\nOld body.\n",
     ...overrides,
@@ -136,7 +135,7 @@ beforeEach(() => {
   store.lists = ["Focus", "Work"];
   store.edit.mockReset().mockImplementation(async (row: TaskItem, edit) => ({
     ...row,
-    text: `${row.text}\n`,
+    rev: "rev-2",
     data: { ...row.data, due: edit.due ?? undefined },
   }));
   store.remove.mockReset().mockResolvedValue({ row: task(), text: TEXT });
@@ -187,13 +186,12 @@ describe("the task editor sheet", () => {
       String(tomorrow.getDate()).padStart(2, "0"),
     ].join("-");
     expect(edit.due).toBe(iso);
-    expect(expected).toBe(TEXT);
+    expect(expected).toBe(REV);
   });
 
   it("shows a set value as a tile and clears it from the tile", async () => {
     store.tasks = [
       task({
-        text: `${TEXT}`,
         data: {
           kind: "[[tasks]]",
           created: "2026-10-20",
@@ -299,7 +297,7 @@ describe("the task editor sheet", () => {
     ).toBeTruthy();
   }, 15000);
 
-  it("sends the same draft again on Retry, against the latest text", async () => {
+  it("sends the same draft again on Retry, against the latest revision", async () => {
     store.edit.mockRejectedValueOnce(new Error("disk full"));
     mount();
     openTask();
@@ -317,7 +315,7 @@ describe("the task editor sheet", () => {
       timeout: 4000,
     });
     expect(written(1)).toEqual(written(0));
-    expect(store.edit.mock.calls[1][2]).toBe(TEXT);
+    expect(store.edit.mock.calls[1][2]).toBe(REV);
   }, 15000);
 
   it("writes a note from the note editor", async () => {

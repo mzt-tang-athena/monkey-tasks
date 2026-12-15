@@ -9,10 +9,8 @@ function task(name: string, extra: Partial<TaskFrontmatter> = {}): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
   return {
     id: uri,
-    uri,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",

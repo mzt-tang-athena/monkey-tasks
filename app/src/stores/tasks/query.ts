@@ -3,21 +3,12 @@ import {
   replaceEqualDeep,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { VaultReader } from "@/lib/vault/adapter";
-import type { BrokenList, ListItem, TaskItem } from "@/types/task";
-import { loadVault } from "./load-vault";
+import type { TaskItem } from "@/types/task";
+import type { TaskStore, TaskSnapshot } from "./task-store";
 import { vaultIdle } from "@/lib/vault/read-gate";
-import { carryIds } from "./rows";
 
-/** What the list query caches: the folder the rows came from, the rows,
- * and the list notes that become the extra tabs. */
-export type TaskListData = {
-  tasksDir: string | null;
-  tasks: TaskItem[];
-  lists: ListItem[];
-  /** Notes in Lists/ that fail validation: shown, never dropped. */
-  broken: BrokenList[];
-};
+/** What the list query caches: the rows and the lists that become tabs. */
+export type TaskListData = TaskSnapshot;
 
 /** The first part of every task list key. */
 export const TASKS_KEY = "tasks";
@@ -27,19 +18,9 @@ export function tasksKey(root: string | null): readonly [string, string | null] 
   return [TASKS_KEY, root];
 }
 
-/**
- * Every write to the list cache, a read or a tap, keeps the row ids
- * the cache already had, and then keeps each unchanged object, so a
- * row that did not change does not render again.
- */
+/** Keep unchanged row objects, so a row that did not change does not render again. */
 export function shareRows(old: unknown, next: unknown): unknown {
-  const before = old as TaskListData | undefined;
-  const after = next as TaskListData;
-  const tasks = carryIds(before?.tasks, after.tasks);
-  return replaceEqualDeep(
-    before,
-    tasks === after.tasks ? after : { ...after, tasks },
-  );
+  return replaceEqualDeep(old, next);
 }
 
 /** The rows in the cache now, or none before the first read. */
@@ -51,12 +32,11 @@ export function cachedRows(
 }
 
 /**
- * The read of one granted root. It waits until no vault write is
- * pending, then scans the Tasks folder (ADR 0017). With no root there
- * is nothing to read.
+ * The read of one granted root. It waits until no write is pending,
+ * then loads the store. With no root there is nothing to read.
  */
 export function tasksQueryOptions(
-  adapter: VaultReader,
+  store: TaskStore,
   root: string | null,
   client: QueryClient,
 ) {
@@ -64,14 +44,10 @@ export function tasksQueryOptions(
     queryKey: tasksKey(root),
     queryFn: async ({ signal }): Promise<TaskListData> => {
       await vaultIdle(client, signal);
-      return loadVault(adapter, root as string);
+      return store.load(signal);
     },
     enabled: root != null,
     networkMode: "always",
-    // A cache entry never goes stale on its own, so focus must ask for
-    // the read rather than wait for a staleness check to allow it: the
-    // return to the foreground is when the vault wins over the local
-    // list.
     refetchOnWindowFocus: "always",
     structuralSharing: shareRows,
   });

@@ -1,5 +1,5 @@
 import type { WorkKind } from "@monkey-tasks/schemas";
-import type { TaskItem } from "@/types/task";
+import type { TaskFields } from "@/types/task";
 
 /**
  * One table of rules per work kind, per contracts ADR
@@ -71,7 +71,7 @@ export const WORK_RULES: Record<WorkKind, WorkRules> = {
 };
 
 /** The kind a note carries, or null when it has none. */
-export function kindOf(item: TaskItem): WorkKind | null {
+export function kindOf(item: TaskFields): WorkKind | null {
   const kind = item.data?.kind;
   switch (kind) {
     case "[[tasks]]":
@@ -92,7 +92,7 @@ export function kindOf(item: TaskItem): WorkKind | null {
  * with a rule, or one that makes quests, is a later phase's, so the
  * strip leaves it out.
  */
-export function isEvergreen(item: TaskItem): boolean {
+export function isEvergreen(item: TaskFields): boolean {
   const data = item.data;
   return (
     data != null &&
@@ -102,7 +102,7 @@ export function isEvergreen(item: TaskItem): boolean {
   );
 }
 
-export function rulesOf(item: TaskItem): WorkRules | null {
+export function rulesOf(item: TaskFields): WorkRules | null {
   const kind = kindOf(item);
   return kind == null ? null : WORK_RULES[kind];
 }
@@ -112,7 +112,7 @@ export function rulesOf(item: TaskItem): WorkRules | null {
  * A note with no kind reads as owed, so a repair row is never hidden
  * as optional.
  */
-export function isOptional(item: TaskItem): boolean {
+export function isOptional(item: TaskFields): boolean {
   return rulesOf(item)?.owed === false;
 }
 
@@ -126,7 +126,7 @@ export function keepsRow(kind: WorkKind | null): boolean {
  * no kind, and still reaches the list surfaces so its repair row is
  * reachable; the board only ever holds a deed.
  */
-export function showsOn(item: TaskItem, surface: WorkSurface): boolean {
+export function showsOn(item: TaskFields, surface: WorkSurface): boolean {
   const rules = rulesOf(item);
   if (rules == null) {
     return surface === "lists" || surface === "today";

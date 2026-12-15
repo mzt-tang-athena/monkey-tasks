@@ -62,7 +62,7 @@ export default function DevScreen() {
       const at = Date.now() + 10_000;
       const id = await scheduleRing(
         alertRing({
-          uri: "diagnostics://test",
+          taskId: "diagnostics://test",
           base: at,
           weight: "harsh",
           title: "monkey-tasks",

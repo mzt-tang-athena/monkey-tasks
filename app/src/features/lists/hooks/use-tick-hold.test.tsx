@@ -5,13 +5,11 @@ import type { ListsSection } from "../lib/list-sections";
 import { useTickHold } from "./use-tick-hold";
 
 function task(name: string, completed?: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     body: "",
     data: {
       kind: "[[tasks]]",

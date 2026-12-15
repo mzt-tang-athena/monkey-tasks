@@ -15,8 +15,8 @@ import { EditorHeader } from "./editor-header";
 export function NoteViewer({ task }: { task: TaskItem }) {
   const { styles } = useThemedStyles(makeStyles);
   const entries = React.useMemo(
-    () => frontmatterEntries(task.text),
-    [task.text],
+    () => frontmatterEntries(task.data ?? task.frontmatter ?? null),
+    [task.data, task.frontmatter],
   );
   return (
     <>

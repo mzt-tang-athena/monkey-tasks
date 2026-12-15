@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { performAlertPress, pressOf } from "./alert-actions";
-import { defaultAdapter } from "@/lib/vault/default-adapter";
+import { openTaskStore } from "./open-store";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { probeTaskDb } from "./db-probe";
 import { probePressWrite } from "@/lib/sync/probe";
@@ -29,7 +29,7 @@ if (Platform.OS === "android") {
       const press = pressOf(response);
       if (press != null) {
         recordBreadcrumb("press", "headless");
-        await performAlertPress(defaultAdapter(), press);
+        await performAlertPress(openTaskStore(), press);
         probePressWrite();
         await pushAfterPress();
       }

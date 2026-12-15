@@ -46,30 +46,20 @@ export type WorkPatch = Partial<Omit<TaskFrontmatter, "kind" | "status">> & {
 
 export type TaskItem = {
   /**
-   * The row's identity for rendering. It is the uri for a note read
-   * from the vault, and the provisional string for a capture that is
-   * still being written; it stays put when the real uri arrives, so
-   * the row keeps its place instead of remounting.
+   * The store's id for the task. A route, a press payload and a row use
+   * it. A row whose write has not landed holds a pending id instead.
    */
   id: string;
-  uri: string;
-  /** File name with extension, as SAF reports it. */
-  fileName: string;
-  /** Display name without extension: the task name. */
+  /** Opaque content revision. The editor saves against it. */
+  rev: string;
+  /** Display name: the title, or the note's name when it has none. */
   name: string;
-  /** Full file text; the source for surgical edits. */
-  text: string;
-  /** The note's frontmatter, when it parses as owed work. */
+  /** The frontmatter, when it parses as owed work. */
   data: WorkData | null;
+  /** The raw properties, when the note is not owed work. */
+  frontmatter?: Record<string, string | string[] | null>;
   /** Body below the frontmatter. */
   body: string;
-  /**
-   * Set for a note read from the old `Deeds/` folder. Absent for a note
-   * from Dock or the old `Tasks/`. The app keeps the folder here only
-   * to spot a reference note: a `Deeds/` note with no status is one.
-   * The kind decides what a note is, never the folder.
-   */
-  folder?: "deeds";
   /** Why the frontmatter failed, when it did. Absent on a valid note. */
   errors?: string[];
   /**
@@ -79,18 +69,34 @@ export type TaskItem = {
   warnings?: string[];
 };
 
-/** A list note, as the store exposes it: a tab name and its file. */
-export type ListItem = {
-  /** The note's file name without .md: the tab label. */
-  name: string;
+/** A task before it carries a revision: what the rules and domain code read. */
+export type TaskFields = Omit<TaskItem, "rev">;
+
+/**
+ * The vault store's row: the public task plus the file it lives in. Its
+ * revision is the hash of `text`, taken when the row goes public.
+ */
+export type StoredTask = TaskFields & {
   uri: string;
+  fileName: string;
+  text: string;
+  folder?: "deeds";
+};
+
+/** A list note, as the store exposes it: a tab name and its id. */
+export type ListItem = {
+  /** The list's stable id. */
+  id: string;
+  /** The list name, without .md: the tab label. */
+  name: string;
 };
 
 /** A note in Lists that fails the list frontmatter, kept for repair. */
 export type BrokenList = {
+  /** The broken list's id. */
+  id: string;
   /** The note's file name without .md. */
   name: string;
-  uri: string;
   /** One "path: message" line per frontmatter issue. */
   errors: string[];
 };

@@ -13,6 +13,7 @@ import {
 } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { usePlannerList } from "./planner-list-context";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * The evergreens under the list's head row, as dashed chips. A tap
@@ -27,20 +28,18 @@ export function EvergreenStrip({ copy = false }: { copy?: boolean }) {
   if (evergreens == null) {
     return null;
   }
-  // Two notes may show one name, so the controls key on the file name.
-  const named = new Map<string, number>();
-  for (const task of evergreens) {
-    named.set(task.name, (named.get(task.name) ?? 0) + 1);
-  }
+  // Two notes may show one name, so the controls tell them apart by
+  // their place among the notes that share it.
+  const seen = new Map<string, number>();
   return (
     <View testID="evergreen-strip" style={styles.strip}>
       <SectionHeader label="Evergreen" tone="muted" />
       <View style={styles.wrap}>
         {evergreens.map((task) => {
-          const file = task.fileName.replace(/\.md$/, "");
-          const label = `open evergreen ${task.name}${
-            (named.get(task.name) ?? 0) > 1 ? ` ${file}` : ""
-          }`;
+          const place = (seen.get(task.name) ?? 0) + 1;
+          seen.set(task.name, place);
+          const file = place > 1 ? `${task.name} ${place}` : task.name;
+          const label = `open evergreen ${file}`;
           const face = (
             <>
               <Icon name="plant" color="inkMuted" />
@@ -51,14 +50,14 @@ export function EvergreenStrip({ copy = false }: { copy?: boolean }) {
           );
           if (copy) {
             return (
-              <View key={task.id} style={styles.chip}>
+              <View key={rowKey(task.id)} style={styles.chip}>
                 {face}
               </View>
             );
           }
           return (
             <PlanDrag.Source
-              key={task.id}
+              key={rowKey(task.id)}
               payload={task}
               hold="row"
               style={styles.source}

@@ -15,7 +15,7 @@ export type WriteState =
 
 /**
  * One open task in the editor. The draft is what the sheet shows. The
- * base is the file text the next write expects, so a write never lands
+ * base is the revision the next write expects, so a write never lands
  * over a change it did not see (ADR 0017). One write runs at a time;
  * `queued` says a newer draft waits behind it.
  */
@@ -26,15 +26,15 @@ export type Session = {
   queued: boolean;
 };
 
-/** A write to start: this draft, against this file text. */
+/** A write to start: this draft, against this revision. */
 export type WriteJob = { edit: TaskEdit; expected: string };
 
 export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
-  /** The write of `edit` landed, and the file now holds `text`. */
-  | { type: "written"; edit: TaskEdit; text: string }
+  /** The write of `edit` landed, and the note is now at `rev`. */
+  | { type: "written"; edit: TaskEdit; rev: string }
   | { type: "failed"; reason: WriteFailure }
-  /** Write the draft again, against the latest text the store holds. */
+  /** Write the draft again, against the latest revision the store holds. */
   | { type: "retry"; base: string };
 
 export function sameEdit(a: TaskEdit, b: TaskEdit): boolean {
@@ -81,7 +81,7 @@ export function step(
       return writing(next);
     }
     case "written": {
-      const next = { ...session, base: event.text };
+      const next = { ...session, base: event.rev };
       if (session.queued && !sameEdit(session.draft, event.edit)) {
         return writing(next);
       }

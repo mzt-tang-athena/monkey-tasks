@@ -32,7 +32,6 @@ import type { TaskItem } from "@/types/task";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 const WATER = `${TASKS}/Water.md`;
-const NEXT = `${TASKS}/Water 2026-10-27.md`;
 
 const WATER_TEXT =
   '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: Water\ndue: 2026-10-20\nrecurrence: FREQ=WEEKLY\n---\n\nBody.\n';
@@ -170,15 +169,17 @@ function store(): StoreSnapshot {
 }
 
 function taskRow(uri: string): TaskItem {
-  const found = store().tasks.find((task) => task.uri === uri);
+  const found = store().tasks.find((task) => task.id === uri);
   if (found == null) {
     throw new Error(`${nameOf(uri)} is not in the store`);
   }
   return found;
 }
 
-function rowsAt(uri: string): TaskItem[] {
-  return store().tasks.filter((task) => task.uri === uri);
+function nextRows(): TaskItem[] {
+  return store().tasks.filter(
+    (task) => task.data?.["recurrence previous"] === "[[Water]]",
+  );
 }
 
 function pendingRow(): TaskItem {
@@ -283,7 +284,7 @@ describe("a tick that finds its next note", () => {
     // the open task and its next note, so the rows come from disk.
     vault.hooks.write("Tasks/Water.md", WATER_TEXT);
     await restart();
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
 
     await act(async () => {
       await store().toggle(taskRow(WATER));
@@ -291,7 +292,7 @@ describe("a tick that finds its next note", () => {
     await flush(8);
 
     expect(store().failures).toEqual([]);
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
     expect(
       Object.keys(vault.hooks.files()).filter((path) =>
         path.startsWith("Tasks/Water "),
@@ -311,7 +312,7 @@ describe("a tick that finds its next note", () => {
     });
     await flush(8);
     expect(store().failures).toHaveLength(1);
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
 
     const [failure] = store().failures;
     if (failure.kind !== "failure") {
@@ -320,7 +321,7 @@ describe("a tick that finds its next note", () => {
     failure.retry();
     await flush(10);
 
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
     expect(
       Object.keys(vault.hooks.files()).filter((path) =>
         path.startsWith("Tasks/Water "),
@@ -338,14 +339,14 @@ describe("a tick that finds its next note", () => {
       await store().toggle(taskRow(WATER));
     });
     await flush(8);
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
 
     await act(async () => {
       await store().toggle(taskRow(WATER));
     });
     await flush(10);
 
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
     expect(
       Object.keys(vault.hooks.files()).filter((path) =>
         path.startsWith("Tasks/Water "),
@@ -381,7 +382,7 @@ describe("a tick that finds its next note", () => {
     });
     await flush(8);
 
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
     expect(
       Object.keys(vault.hooks.files()).filter((path) =>
         path.startsWith("Tasks/Water "),
@@ -394,7 +395,7 @@ describe("a tick that finds its next note", () => {
     vault.hooks.write("Tasks/Water.md", WATER_TEXT);
     vault.hooks.write("Tasks/Water 2026-10-27.md", NEXT_TEXT);
     await mount();
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
 
     // The task is open and its next note has a row. A tick puts up a
     // pending row, finds the note, and its completion write waits.
@@ -413,7 +414,7 @@ describe("a tick that finds its next note", () => {
     await flush(10);
 
     expect(store().failures).toEqual([]);
-    expect(rowsAt(NEXT)).toHaveLength(1);
+    expect(nextRows()).toHaveLength(1);
     expect(vault.hooks.read("Tasks/Water 2026-10-27.md")).toContain(
       "completed:",
     );
@@ -503,9 +504,9 @@ describe("every task patch reads the note again", () => {
     vault.hooks.write("Tasks/Call.md", PLAIN);
     vault.hooks.write("Tasks/Bread.md", PLAIN.replace("Call", "Bread"));
     await mount();
-    // The undo's first read of Call is its third read: two belong to
+    // The undo's first read of Call is its fourth read: three belong to
     // the write that the failed Bread write forces it to take back.
-    outsideEdit("Tasks/Call.md", 3, "An edit.\n");
+    outsideEdit("Tasks/Call.md", 4, "An edit.\n");
     failures.push({ op: "write", name: "Bread.md" });
 
     await act(async () => {

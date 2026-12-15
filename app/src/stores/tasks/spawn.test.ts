@@ -7,7 +7,7 @@ import {
   spawnFileName,
   type SpawnInput,
 } from "./spawn";
-import type { TaskItem, WorkData } from "@/types/task";
+import type { StoredTask, WorkData } from "@/types/task";
 
 /** What a standard YAML parser makes of the note spawn wrote. */
 function frontmatter(text: string): Record<string, unknown> {
@@ -43,7 +43,7 @@ const sample: SpawnInput = {
 const created = "2026-10-24";
 
 /** The row loadTasks would build for the note spawn wrote. */
-function spawnItem(input: SpawnInput): TaskItem {
+function spawnItem(input: SpawnInput): StoredTask {
   const fileName = spawnFileName(input.title, input.due, new Set());
   const text = spawnContent(input, created);
   const { note, data } = validateNote(fileName, text, taskFrontmatter);
@@ -84,9 +84,9 @@ describe("spawnFileName", () => {
   });
 
   it("sanitises a title a document provider would refuse", () => {
-    expect(
-      spawnFileName("Call/Mum: now?", "2026-10-25", new Set()),
-    ).toBe("Call Mum now 2026-10-25.md");
+    expect(spawnFileName("Call/Mum: now?", "2026-10-25", new Set())).toBe(
+      "Call Mum now 2026-10-25.md",
+    );
   });
 });
 
@@ -126,7 +126,11 @@ describe("spawnContent", () => {
 
   it("validates as a task note", () => {
     const text = spawnContent(sample, created);
-    const result = validateNote("Call Mum 2026-10-25.md", text, taskFrontmatter);
+    const result = validateNote(
+      "Call Mum 2026-10-25.md",
+      text,
+      taskFrontmatter,
+    );
     expect(result.errors).toBeNull();
     expect(result.data).toEqual({
       kind: "[[tasks]]",
@@ -176,7 +180,10 @@ describe("isUntouchedSpawn", () => {
   it("rejects an edited body", () => {
     const item = spawnItem(sample);
     expect(
-      isUntouchedSpawn({ ...item, body: `${item.body}One more thing.\n` }, sample),
+      isUntouchedSpawn(
+        { ...item, body: `${item.body}One more thing.\n` },
+        sample,
+      ),
     ).toBe(false);
   });
 
@@ -194,9 +201,7 @@ describe("isUntouchedSpawn", () => {
     const item = spawnItem(sample);
     const cleared = { ...item.data! };
     delete cleared.list;
-    expect(
-      isUntouchedSpawn({ ...item, data: cleared }, sample),
-    ).toBe(false);
+    expect(isUntouchedSpawn({ ...item, data: cleared }, sample)).toBe(false);
   });
 
   it("accepts an absent list when the spawn wrote none", () => {

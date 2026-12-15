@@ -21,7 +21,7 @@ import type { ButtonSet } from "@/lib/alerts/choices";
 export const alarmsSupported = true;
 
 export type RingData = {
-  uri: string;
+  taskId: string;
   base: number;
   weight: AlertWeight;
   /** Which buttons the ring carries. */
@@ -36,7 +36,7 @@ export type RingNotification = { id: string; data: RingData | null };
  * names the press, so one press acts once.
  */
 export type AlertResponse = {
-  uri: string;
+  taskId: string;
   base?: number;
   button?: string;
   /** The notification's title: the task's name. */
@@ -201,7 +201,7 @@ async function postRing(ring: AlertRing): Promise<void> {
       title: ring.title,
       body: ring.body,
       data: {
-        uri: ring.uri,
+        taskId: ring.taskId,
         weight: ring.weight,
         base: ring.base,
         buttons: ring.buttons,
@@ -247,7 +247,7 @@ async function rearmRings(): Promise<void> {
     }
     await postRing({
       id: request.identifier,
-      uri: data.uri,
+      taskId: data.taskId,
       base: data.base,
       weight: data.weight,
       buttons: data.buttons,
@@ -261,11 +261,11 @@ async function rearmRings(): Promise<void> {
 function ringData(content: {
   data?: Record<string, unknown>;
 }): RingData | null {
-  const { uri, base, weight, buttons } = content.data ?? {};
-  return typeof uri === "string" &&
+  const { taskId, base, weight, buttons } = content.data ?? {};
+  return typeof taskId === "string" &&
     typeof base === "number" &&
     (weight === "harsh" || weight === "quiet")
-    ? { uri, base, weight, buttons: buttons === "full" ? "full" : "allday" }
+    ? { taskId, base, weight, buttons: buttons === "full" ? "full" : "allday" }
     : null;
 }
 
@@ -358,11 +358,11 @@ function readResponse(
   }
   const { request } = response.notification;
   const data = contentData(request.content);
-  if (typeof data?.uri !== "string") {
+  if (typeof data?.taskId !== "string") {
     return null;
   }
   const alert: AlertResponse = {
-    uri: data.uri,
+    taskId: data.taskId,
     name: request.content.title ?? "",
     key: `${request.identifier}|${response.actionIdentifier}`,
   };
@@ -407,7 +407,7 @@ export async function postActionFailure(input: {
   id: string;
   title: string;
   body: string;
-  uri?: string;
+  taskId?: string;
 }): Promise<void> {
   await ensureChannels();
   await Notifications.scheduleNotificationAsync({
@@ -415,7 +415,7 @@ export async function postActionFailure(input: {
     content: {
       title: input.title,
       body: input.body,
-      data: input.uri == null ? {} : { uri: input.uri },
+      data: input.taskId == null ? {} : { taskId: input.taskId },
     },
     trigger: { channelId: NORMAL_CHANNEL },
   });

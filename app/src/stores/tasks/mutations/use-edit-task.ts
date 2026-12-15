@@ -1,5 +1,4 @@
 import * as React from "react";
-import { saveTaskEdit } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { settleRow } from "../rows";
 import {
@@ -12,31 +11,19 @@ import type { Written } from "./use-patch-task";
 export type EditVariables = {
   id: string;
   edit: TaskEdit;
-  /**
-   * The note text the editor opened. A save built on a stale draft
-   * refuses instead of overwriting a change that landed after the
-   * editor seeded (ADR 0017).
-   */
+  /** The content revision the editor seeded its draft from. */
   expected: string;
 };
 
 const spec: VaultMutationSpec<EditVariables, Written, undefined> = {
   label: "edit",
-  // The editor waits for the save and shows a refusal itself.
   listed: false,
   async run({ id, edit, expected }, io) {
-    const before = requireRow(io.rows(), id);
-    const after = await saveTaskEdit(io.adapter, before, edit, expected);
-    return { before, after };
+    return io.store.saveEdit(requireRow(io.rows(), id).id, edit, expected);
   },
-  // The save checked that the file held `expected`. A row that holds
-  // other text took a later tap, which settles it. A rename changes the
-  // uri and keeps the id either way.
   settle: (rows, { id, expected }, r) => settleRow(rows, id, expected, r.after),
-  // The alarm ids are keyed by uri, so a renamed note drops its old
-  // alarms before the new uri schedules its own.
   alarms: (r) =>
-    r.before.uri === r.after.uri
+    r.before.id === r.after.id
       ? [[r.before, r.after]]
       : [
           [r.before, null],
@@ -44,11 +31,6 @@ const spec: VaultMutationSpec<EditVariables, Written, undefined> = {
         ],
 };
 
-/**
- * Save the editor's fields to the note. No optimistic step: the editor
- * shows its draft itself. The promise gives the row as written, whose
- * text the next save expects, and rejects when the save fails.
- */
 export function useEditTask(): (
   task: TaskItem,
   edit: TaskEdit,
@@ -60,7 +42,7 @@ export function useEditTask(): (
       const { after } = await mutateAsync({
         id: task.id,
         edit,
-        expected: expected ?? task.text,
+        expected: expected ?? task.rev,
       });
       return after;
     },

@@ -58,10 +58,8 @@ function task(name: string, open = true): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
   return {
     id: uri,
-    uri,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     body: "",
     data: {
       kind: "[[tasks]]",

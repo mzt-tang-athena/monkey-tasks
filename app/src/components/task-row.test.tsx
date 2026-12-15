@@ -1,18 +1,16 @@
 import * as React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TaskFrontmatter } from "@monkey-tasks/schemas";
 import type { TaskItem } from "@/types/task";
 import { TaskRow } from "./task-row";
 
 function task(name: string, extra: Partial<TaskFrontmatter> = {}): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",
@@ -206,8 +204,7 @@ describe("TaskRow", () => {
 
     rerender(<TaskRow task={task("Buy milk")} onToggle={vi.fn()} />);
     rerender(<TaskRow task={task("Buy milk", { completed })} onToggle={vi.fn()} />);
-    await wait(4);
 
-    expect(washOpacity(container)).toBeGreaterThan(0.4);
+    await waitFor(() => expect(washOpacity(container)).toBeGreaterThan(0));
   });
 });

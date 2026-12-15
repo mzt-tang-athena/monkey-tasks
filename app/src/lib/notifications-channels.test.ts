@@ -74,7 +74,7 @@ async function channels() {
 
 const ALARM_RING = {
   id: "alert:a:1",
-  uri: "content://vault/Tasks/a.md",
+  taskId: "content://vault/Tasks/a.md",
   base: 1,
   weight: "harsh" as const,
   buttons: "full" as const,
@@ -179,7 +179,7 @@ describe("the reminder channels", () => {
     expect(world.armed.get(ALARM_RING.id)?.content).toMatchObject({
       title: "Take the pill",
       body: "Due",
-      data: { uri: ALARM_RING.uri, base: 1, weight: "harsh" },
+      data: { taskId: ALARM_RING.taskId, base: 1, weight: "harsh" },
     });
   });
 
@@ -199,7 +199,9 @@ describe("the reminder channels", () => {
     const { scheduleRing, refreshChannels } = await channels();
     await scheduleRing({ ...ALARM_RING, id: "alert:n:1", weight: "quiet" });
     world.armed.set("alert:old:1:5", {
-      content: { data: { uri: "u", base: 1, weight: "harsh", buttons: "full" } },
+      content: {
+        data: { taskId: "u", base: 1, weight: "harsh", buttons: "full" },
+      },
       trigger: { channelId: "reminders-harsh" },
     });
 
@@ -260,7 +262,7 @@ describe("the reminder buttons", () => {
           title: "Call Mum",
           body: "Due",
           categoryIdentifier: category,
-          data: { uri: "u", base: 5, weight: "quiet", buttons },
+          data: { taskId: "u", base: 5, weight: "quiet", buttons },
         },
         trigger: { channelId: "reminder-normal" },
       });

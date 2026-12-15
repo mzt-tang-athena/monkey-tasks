@@ -4,7 +4,7 @@ import type { TaskItem } from "@/types/task";
 import { rebaseSpan, reorderItems } from "./reorder";
 
 function task(name: string, order?: number): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   const data: TaskFrontmatter = {
     kind: "[[tasks]]",
     created: "2026-10-20",
@@ -12,11 +12,9 @@ function task(name: string, order?: number): TaskItem {
     ...(order == null ? {} : { order }),
   };
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     body: "",
     data,
   };

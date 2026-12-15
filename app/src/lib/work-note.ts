@@ -19,6 +19,8 @@ export type ParsedWork = {
   list: boolean;
   /** The work data of a kind the app keeps a row for. */
   data: WorkData | null;
+  /** The raw properties as written. */
+  frontmatter: Record<string, string | string[] | null>;
   body: string;
   errors: string[] | null;
   warnings: string[];
@@ -56,6 +58,7 @@ export function parseWorkNote(fileName: string, text: string): ParsedWork {
     list: bareKind(result.note.values.kind) === "lists",
     data:
       keepsRow(kind) && result.data != null ? (result.data as WorkData) : null,
+    frontmatter: result.note.values,
     body: result.note.body,
     errors: result.errors == null ? null : formatIssues(result.errors.issues),
     warnings: result.data == null ? [] : taskWarnings(result.note.values),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { load } from "js-yaml";
 import { validateNote, workFrontmatter } from "@monkey-tasks/schemas";
-import type { TaskItem } from "@/types/task";
+import type { StoredTask } from "@/types/task";
 import { evergreenDraft, occurrenceDraft } from "./evergreen-drafts";
 
 const CREATED = "2026-10-26T09:00";
@@ -14,7 +14,7 @@ function parsed(text: string): Record<string, unknown> {
   return load(match[1]) as Record<string, unknown>;
 }
 
-function evergreen(name: string, title?: string): TaskItem {
+function evergreen(name: string, title?: string): StoredTask {
   return {
     id: `vault:${name}`,
     uri: `vault:${name}`,
@@ -46,7 +46,11 @@ describe("evergreenDraft", () => {
   it("passes the work schema, which is what vault-check runs", () => {
     const draft = evergreenDraft("Read a novel", CREATED);
 
-    const checked = validateNote(draft.fileName, draft.content, workFrontmatter);
+    const checked = validateNote(
+      draft.fileName,
+      draft.content,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
   });
 
@@ -75,7 +79,11 @@ describe("occurrenceDraft", () => {
       due: "2026-10-28",
       series: "[[Read a novel]]",
     });
-    const checked = validateNote(draft.fileName, draft.content, workFrontmatter);
+    const checked = validateNote(
+      draft.fileName,
+      draft.content,
+      workFrontmatter,
+    );
     expect(checked.errors).toBeNull();
   });
 

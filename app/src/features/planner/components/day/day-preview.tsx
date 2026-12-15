@@ -17,6 +17,7 @@ import { SourceToggle } from "../source-toggle";
 import { TaskPills } from "../task-pills";
 import { DayHeading } from "./day-heading";
 import { TimelinePane } from "./timeline-pane";
+import { rowKey } from "@/stores/tasks/rows";
 
 /**
  * The neighbouring day as the swipe reveals it: the same rows and the
@@ -107,7 +108,7 @@ export function DayPreview({
                           />
                           <View>
                             {rows.overdue.map((task, index) => (
-                              <React.Fragment key={task.id}>
+                              <React.Fragment key={rowKey(task.id)}>
                                 {index > 0 ? <RowSeparator /> : null}
                                 <PreviewRow
                                   task={task}
@@ -128,7 +129,7 @@ export function DayPreview({
                   {pills ? null : (
                     <View style={styles.rows}>
                       {rows.sectionTasks.map((task, index) => (
-                        <React.Fragment key={task.id}>
+                        <React.Fragment key={rowKey(task.id)}>
                           {index > 0 ? <RowSeparator /> : null}
                           <PreviewRow
                             task={task}
@@ -149,7 +150,7 @@ export function DayPreview({
                         <TaskPills tasks={rows.optional} copy />
                       ) : (
                         rows.optional.map((task, index) => (
-                          <React.Fragment key={task.id}>
+                          <React.Fragment key={rowKey(task.id)}>
                             {index > 0 ? <RowSeparator /> : null}
                             <PreviewRow
                               task={task}

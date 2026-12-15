@@ -3,7 +3,7 @@ import type { ListsSection } from "./list-sections";
 
 /** Where a ticked row sat when the tap landed. */
 export type TickHold = {
-  uri: string;
+  id: string;
   /** The key of the group the row sat in. */
   section: string;
   /** The group's header label, or null for a headerless group. */
@@ -37,25 +37,25 @@ export function applyTickHold<S extends ListsSection>(
   if (holds.length === 0) {
     return sections;
   }
-  const byUri = new Map(tasks.map((task) => [task.uri, task]));
+  const byId = new Map(tasks.map((task) => [task.id, task]));
   const placed = holds
     .map((hold) => {
-      const task = byUri.get(hold.uri);
+      const task = byId.get(hold.id);
       return task?.data?.completed == null ? null : { hold, task };
     })
     .filter((entry) => entry !== null);
   if (placed.length === 0) {
     return sections;
   }
-  const taken = new Set(placed.map(({ hold }) => hold.uri));
+  const taken = new Set(placed.map(({ hold }) => hold.id));
   // Lift every held row out of the group the tick pushed it into. A
   // group it leaves empty goes with it.
   const rest = sections
     .map((section) =>
-      section.data.some((task) => taken.has(task.uri))
+      section.data.some((task) => taken.has(task.id))
         ? {
             ...section,
-            data: section.data.filter((task) => !taken.has(task.uri)),
+            data: section.data.filter((task) => !taken.has(task.id)),
           }
         : section,
     )
@@ -102,8 +102,8 @@ function insertAmong(
   hold: TickHold,
   task: TaskItem,
 ): TaskItem[] {
-  const indexOf = (uri: string | null) =>
-    uri == null ? -1 : data.findIndex((item) => item.uri === uri);
+  const indexOf = (id: string | null) =>
+    id == null ? -1 : data.findIndex((item) => item.id === id);
   const after = indexOf(hold.after);
   const before = indexOf(hold.before);
   let at = hold.index;
@@ -125,21 +125,21 @@ export function startTickHold(
   const sectionIndex = sections.findIndex(
     (section) =>
       section.tone !== "faint" &&
-      section.data.some((item) => item.uri === task.uri),
+      section.data.some((item) => item.id === task.id),
   );
   if (sectionIndex === -1) {
     return null;
   }
   const section = sections[sectionIndex];
-  const index = section.data.findIndex((item) => item.uri === task.uri);
+  const index = section.data.findIndex((item) => item.id === task.id);
   return {
-    uri: task.uri,
+    id: task.id,
     section: section.key,
     title: section.title,
     tone: section.tone,
     sectionIndex,
-    after: section.data[index - 1]?.uri ?? null,
-    before: section.data[index + 1]?.uri ?? null,
+    after: section.data[index - 1]?.id ?? null,
+    before: section.data[index + 1]?.id ?? null,
     index,
   };
 }
