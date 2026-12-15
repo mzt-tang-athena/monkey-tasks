@@ -3,7 +3,7 @@ title: Tasks write to the database
 created: 2026-12-14
 priority: high
 assignee: omp
-pr:
+pr: 315
 depends: [20261214-tasks-read-from-the-db]
 ---
 
@@ -28,11 +28,21 @@ Move each task write to one database transaction.
 - Update `docs/write-paths.md`.
 
 ## Acceptance
-- [ ] Each write has a test that kills the process mid-write
-- [ ] The e2e suite passes with the vault read off
-- [ ] Fast taps and leaving-row behavior stay green
-- [ ] Presses and repeats keep working on the database store
-- [ ] Write-paths doc lists the new paths
+- [x] Each write has a test that kills the process mid-write
+- [x] The e2e suite passes with the vault read off
+- [x] Fast taps and leaving-row behavior stay green
+- [x] Presses and repeats keep working on the database store
+- [x] Write-paths doc lists the new paths
 
 ## Outcome
-(filled in before moving to done/)
+PR 314 wrote the store. PR 315 moved every screen write to it.
+
+- Each write is one transaction. Kill tests land inside every write.
+- Tick and untick use contracts `tickTask` and `untickTask`.
+- Presses run on the store, in one transaction.
+- A kind change replaces the row and points links at the new id.
+- A rename sets `title`. Reorder and drop move their rows together.
+- Fast taps stay in `VAULT_SCOPE`; the failure list keeps its rows.
+- `docs/write-paths.md` lists the new paths.
+- The press file stays until `20261214-presses-and-alarms-on-the-db`.
+
