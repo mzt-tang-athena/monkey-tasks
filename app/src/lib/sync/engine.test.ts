@@ -45,6 +45,47 @@ describe("a call", () => {
     });
   });
 
+  it.each([200, 500])(
+    "gives up on a %i reply whose body never arrives",
+    async (status) => {
+      const { deps } = client();
+      const stalled: typeof deps.fetch = async (_url, init) => ({
+        ok: status === 200,
+        status,
+        json: () =>
+          new Promise<never>((_resolve, reject) => {
+            init.signal.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          }),
+      });
+      await expect(pullChanges({ ...deps, fetch: stalled })).rejects.toThrow(
+        status === 200
+          ? "The server did not answer in time"
+          : "The server answered 500",
+      );
+    },
+  );
+
+  it("ends the call when the run's deadline passes", async () => {
+    const { deps } = client();
+    athena!.hang = true;
+    const run = new AbortController();
+    const pending = pushPending({ ...deps, timeoutMs: 60_000, signal: run.signal });
+    run.abort();
+    await expect(pending).rejects.toThrow("The server did not answer in time");
+  });
+
+  it("starts no call once the run's deadline has passed", async () => {
+    const { deps } = client();
+    athena!.hang = true;
+    const run = new AbortController();
+    run.abort();
+    await expect(
+      pushPending({ ...deps, timeoutMs: 60_000, signal: run.signal }),
+    ).rejects.toThrow("The server did not answer in time");
+  });
+
   it("drops a trailing slash from the address", async () => {
     const { deps } = client("http://athena.test///");
     await pushPending(deps);

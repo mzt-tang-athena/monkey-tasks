@@ -47,5 +47,24 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform);
 };
 
+// expo-sqlite on web runs SQLite as wasm in a worker. The main thread
+// talks to it through a SharedArrayBuffer, and a page only gets one when
+// it is cross-origin isolated. These headers do that for the dev server.
+// serve.py and the tasks server send the same two for the export.
+if (!config.resolver.assetExts.includes("wasm")) {
+  config.resolver.assetExts.push("wasm");
+}
+const enhanceMiddleware = config.server.enhanceMiddleware;
+config.server.enhanceMiddleware = (middleware, metroServer) => {
+  const inner = enhanceMiddleware
+    ? enhanceMiddleware(middleware, metroServer)
+    : middleware;
+  return (req, res, next) => {
+    res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    return inner(req, res, next);
+  };
+};
+
 // Worklet errors then carry readable stacks.
 module.exports = wrapWithReanimatedMetroConfig(config);

@@ -2,6 +2,8 @@
 
 Serves files from app/dist; any unknown path falls back to
 index.html so client-side routes like /planner survive a refresh.
+Every response carries COOP and COEP, which expo-sqlite's web worker
+needs (SharedArrayBuffer only exists on an isolated page).
 """
 import functools
 import os
@@ -18,6 +20,12 @@ class SPAHandler(SimpleHTTPRequestHandler):
         if not os.path.exists(path) and not self.path.startswith("/_expo"):
             self.path = "/index.html"
         return super().send_head()
+
+    # expo-sqlite on web needs a cross-origin isolated page.
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
+        super().end_headers()
 
     def log_message(self, fmt, *args):
         pass

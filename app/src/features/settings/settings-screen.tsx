@@ -303,11 +303,9 @@ export default function SettingsScreen() {
             </Section>
           ) : null}
 
-          {Platform.OS === "web" ? null : (
-            <Section label="Sync">
-              <SyncCard />
-            </Section>
-          )}
+          <Section label="Sync">
+            <SyncCard />
+          </Section>
 
           <Section label="Diagnostics">
             <CrashLogCard />

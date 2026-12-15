@@ -7,7 +7,12 @@ vi.mock("expo-secure-store", () => ({
   setItem: (key: string, value: string) => void store.set(key, value),
 }));
 
-import { loadSyncConfig, normalizeServerUrl, saveSyncConfig } from "./config";
+import {
+  loadSyncConfig,
+  normalizeServerUrl,
+  saveSyncConfig,
+  suggestedServerUrl,
+} from "./config";
 
 beforeEach(() => store.clear());
 
@@ -19,6 +24,17 @@ describe("normalizeServerUrl", () => {
     ["10.0.2.2:8791", "http://10.0.2.2:8791"],
   ])("reads %s as %s", (typed, address) => {
     expect(normalizeServerUrl(typed)).toBe(address);
+  });
+
+  it("gives a bare address the page's scheme", () => {
+    expect(normalizeServerUrl("athena:8790", "https")).toBe("https://athena:8790");
+    expect(normalizeServerUrl("http://athena:8790", "https")).toBe(
+      "http://athena:8790",
+    );
+  });
+
+  it("takes http for a bare address when there is no page", () => {
+    expect(normalizeServerUrl("athena:8790")).toBe("http://athena:8790");
   });
 
   it.each(["", "   ", "http://", "not a url"])("refuses %j", (typed) => {
@@ -51,5 +67,20 @@ describe("the saved config", () => {
     expect(loadSyncConfig()).toBeNull();
     store.set("monkey-tasks.sync", JSON.stringify({ url: "x" }));
     expect(loadSyncConfig()).toBeNull();
+  });
+});
+
+describe("suggestedServerUrl", () => {
+  it("is empty without a page", () => {
+    expect(suggestedServerUrl()).toBe("");
+  });
+
+  it("is the page's origin in a browser", () => {
+    vi.stubGlobal("location", {
+      protocol: "https:",
+      origin: "https://athena.ts.net:8791",
+    });
+    expect(suggestedServerUrl()).toBe("https://athena.ts.net:8791");
+    vi.unstubAllGlobals();
   });
 });

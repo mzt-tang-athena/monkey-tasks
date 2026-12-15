@@ -1,14 +1,31 @@
-import * as SecureStore from "expo-secure-store";
 import type { SyncConfig } from "./engine";
+import { readSavedConfig, writeSavedConfig } from "./saved-config";
 
-const KEY = "monkey-tasks.sync";
+// A page served over https blocks calls to http, so a bare address in a
+// browser takes the page's own scheme. A phone has no page.
+function pageScheme(): "http" | "https" {
+  return typeof location !== "undefined" && location.protocol === "https:"
+    ? "https"
+    : "http";
+}
 
-export function normalizeServerUrl(input: string): string | null {
+// The tasks server also serves the web build, so a page's own origin is
+// the likeliest server address. A phone has no page.
+export function suggestedServerUrl(): string {
+  return typeof location !== "undefined" && /^https?:$/.test(location.protocol)
+    ? location.origin
+    : "";
+}
+
+export function normalizeServerUrl(
+  input: string,
+  scheme: "http" | "https" = pageScheme(),
+): string | null {
   const text = input.trim();
   if (text === "") {
     return null;
   }
-  const withScheme = /^https?:\/\//i.test(text) ? text : `http://${text}`;
+  const withScheme = /^https?:\/\//i.test(text) ? text : `${scheme}://${text}`;
   try {
     const url = new URL(withScheme);
     if (url.hostname === "") {
@@ -22,7 +39,7 @@ export function normalizeServerUrl(input: string): string | null {
 
 export function loadSyncConfig(): SyncConfig | null {
   try {
-    const saved = SecureStore.getItem(KEY);
+    const saved = readSavedConfig();
     if (saved === null) {
       return null;
     }
@@ -39,5 +56,5 @@ export function loadSyncConfig(): SyncConfig | null {
 }
 
 export function saveSyncConfig(config: SyncConfig | null): void {
-  SecureStore.setItem(KEY, config === null ? "" : JSON.stringify(config));
+  writeSavedConfig(config === null ? "" : JSON.stringify(config));
 }
