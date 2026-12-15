@@ -35,7 +35,7 @@ export function startTaskSync(): () => void {
     } catch {
     }
   };
-  const stopCommits = onTaskDbCommit(() => taskSync().noteWrite());
+  const stopCommits = onTaskDbCommit(() => service?.noteWrite());
   const subscription = AppState.addEventListener("change", (state) => {
     if (state === "active") {
       pull();
