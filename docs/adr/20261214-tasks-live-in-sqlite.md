@@ -107,3 +107,12 @@ the proposal.
 - The plugin may edit the store. It may also show a task or deed
   that a note names with a short reference. The plugin ticket
   designs that syntax.
+
+## Amendment, 2026-12-15: the driver pin
+
+- `expo-sqlite` stays at exactly 58.0.13. Version 58.0.19 ships a
+  prebuilt library that calls a runtime `expo-modules-core` lacks.
+- `expo.install.exclude` in `app/package.json` makes
+  `npx expo install --fix` skip the package. The README says why.
+- Unpin it when the Expo SDK moves and the build passes on the new one.
+- The sync client's choices are in `20261215-app-sync-client`.
