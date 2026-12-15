@@ -14,6 +14,7 @@
 # Phases, in order, or `all`:
 #   setup     type the server and token into Settings, sync once
 #   converge  offline edits on both devices end equal, both ways
+#   check     read the logs of the last press phase again
 #   press     the reminder journey with the app killed, then the delay
 #             from each press to the server's push
 #
@@ -62,7 +63,17 @@ open_settings() {
   "$drive" wait settings-screen 20 >/dev/null
 }
 
-reveal() { "$drive" scroll-to "$1" down >/dev/null 2>&1 || "$drive" scroll-to "$1" up >/dev/null; }
+hide_keyboard() {
+  if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then
+    adb shell input keyevent KEYCODE_BACK
+    sleep 1
+  fi
+}
+
+reveal() {
+  hide_keyboard
+  "$drive" scroll-to "$1" down >/dev/null 2>&1 || "$drive" scroll-to "$1" up >/dev/null
+}
 
 tap_sync_control() {
   reveal "$1"
@@ -79,8 +90,7 @@ fill() {
   "$drive" tap "$label" >/dev/null
   clear_field
   adb shell input text "$value"
-  adb shell input keyevent KEYCODE_BACK
-  "$drive" keyboard down 10 >/dev/null || true
+  hide_keyboard
 }
 
 airplane() {
@@ -160,36 +170,47 @@ catch_up() {
 }
 
 press_phase() {
-  local before started log=${SYNC_SERVER_LOG:?SYNC_SERVER_LOG names the scratch server log}
+  local before
   before=$(server_title)
-  started=$(date +%s%3N)
   WAVE=tick "$(dirname "$0")/android-reminder-actions.sh" | tee "$run/press-journey.txt"
+  check_phase
+  [[ $(server_title) != "$before" ]] || fail "the server's probe row did not change"
+}
+
+# The device clock can sit a little off the host's, so each press is
+# matched to the first push within two seconds of it, after the skew.
+check_phase() {
+  local log=${SYNC_SERVER_LOG:?SYNC_SERVER_LOG names the scratch server log} device host
   adb logcat -d -v epoch -s ReactNativeJS:V | grep "sync-probe press" >"$run/press-probe.log" || true
-  node - "$log" "$run/press-probe.log" "$started" <<'JS'
+  device=$(adb shell date +%s%3N | tr -d '\r')
+  host=$(date +%s%3N)
+  node - "$log" "$run/press-probe.log" "$((device - host))" <<'JS'
 const fs = require("node:fs");
-const [log, probe, started] = process.argv.slice(2);
+const [log, probe, skewText] = process.argv.slice(2);
+const skew = Number(skewText);
 const pushes = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
   .filter((e) => e.event === "request" && e.path === "/push" && e.status === 200 && e.accepted > 0);
-const wrote = [...fs.readFileSync(probe, "utf8").matchAll(/wrote=(\S+) (\d+)/g)].map((m) => Number(m[2]));
+const wrote = [...fs.readFileSync(probe, "utf8").matchAll(/wrote=(\S+) (\d+)/g)].map((m) => Number(m[2]) - skew);
 if (wrote.length === 0) { console.error("FAIL: no headless press wrote the probe"); process.exit(1); }
+console.log(`device clock is ${skew} ms ahead of the host`);
 let worst = 0;
 for (const ms of wrote) {
-  const push = pushes.find((p) => Date.parse(p.ts) >= ms);
+  const push = pushes.find((p) => Date.parse(p.ts) >= ms - 2000);
   if (!push) { console.error(`FAIL: the press at ${ms} never reached the server`); process.exit(1); }
   const delay = Date.parse(push.ts) - ms;
   worst = Math.max(worst, delay);
-  console.log(`press wrote at ${ms}, server took the push ${delay} ms later`);
+  console.log(`press wrote at ${new Date(ms).toISOString()}, the server took the push ${delay} ms later`);
 }
 if (worst > 60000) { console.error(`FAIL: a press took ${worst} ms to reach the server`); process.exit(1); }
 console.log(`pass: ${wrote.length} headless presses reached the server, the slowest in ${worst} ms`);
 JS
-  [[ $(server_title) != "$before" ]] || fail "the server's probe row did not change"
 }
 
 case $phase in
   setup) setup_phase ;;
   converge) converge_phase ;;
   press) press_phase ;;
+  check) check_phase ;;
   all) setup_phase; converge_phase; press_phase ;;
   *) echo "phase is setup, converge, press or all" >&2; exit 2 ;;
 esac
