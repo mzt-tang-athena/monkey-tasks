@@ -65,10 +65,12 @@
         "expo-build-properties",
         {
           "android": {
+            "usesCleartextTraffic": true,
             "extraProguardRules": "-keep class * extends io.github.expo.modules.v2.SharedObject"
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }
