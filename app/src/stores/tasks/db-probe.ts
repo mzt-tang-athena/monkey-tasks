@@ -1,4 +1,7 @@
-const on = process.env.EXPO_PUBLIC_TASK_DB_PROBE === "1";
+import { Platform } from "react-native";
+
+const on =
+  process.env.EXPO_PUBLIC_TASK_DB_PROBE === "1" && Platform.OS !== "web";
 
 function timed<T>(run: () => T): [T, string] {
   const start = performance.now();

@@ -443,7 +443,7 @@ export function createDbTaskStore(
       clock,
       fault: options.fault ?? (() => undefined),
       ringsAt: options.ringsAt,
-      guard: options.hooks?.guard ?? (() => undefined),
+      guard: (op, fileName) => options.hooks?.guard(op, fileName),
     };
     return current;
   };

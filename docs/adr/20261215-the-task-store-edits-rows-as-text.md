@@ -26,7 +26,8 @@ prove the round trip loses nothing.
   oddly cancels out. An edit writes only what it changed.
 - **New row ids.** A new task takes the id of the path its markdown
   copy would have, such as `Tasks/Buy milk.md`. Two devices that
-  capture one name make one row. A replayed capture adds none.
+  capture one name make one row. A replayed sync push adds none.
+  Calling `create` twice adds a `(1)` row.
   A live row may already hold that path after a rename. Then the new
   id takes a suffix.
 - **A kind change replaces the row.** Contracts fixes a row's kind.

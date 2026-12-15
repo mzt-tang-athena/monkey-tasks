@@ -625,6 +625,43 @@ describe("a press", () => {
     expect(pendingChanges(db)).toHaveLength(changes);
   });
 
+  it("lands a reminder press on a task just captured", async () => {
+    const { store, db, clock } = setup(["default"]);
+    const created = await store.create(
+      captureDraft({ name: "Milk", due: "2026-10-27" }, { kind: "main" }),
+    );
+    const cold = createDbTaskStore(async () => ({ db, clock }), {
+      ringsAt: () => true,
+    });
+    const applied = await cold.press(
+      pressOf(created.id, { kind: "done" }, 123),
+    );
+    expect(applied?.after.id).toBe(created.id);
+    expect(applied?.after.data?.completed).toBeTruthy();
+    expect(readTaskRow(db, created.id as RowId)?.completed).toBeTruthy();
+  });
+
+  it("lands a reminder press on a spawned successor", async () => {
+    const { store, db, clock } = setup(["default"]);
+    const item = await itemNamed(store, "Supplements");
+    const ticked = await store.tick(item.id, {
+      to: "done",
+      spawn: true,
+      at: AT,
+    });
+    const successor = ticked.successor;
+    expect(successor).not.toBeNull();
+    const cold = createDbTaskStore(async () => ({ db, clock }), {
+      ringsAt: () => true,
+    });
+    const applied = await cold.press(
+      pressOf(successor!.id, { kind: "drop" }, 123),
+    );
+    expect(applied?.after.data?.status).toBe("[[dropped]]");
+    expect(applied?.before?.id).toBe(successor!.id);
+    expect(readTaskRow(db, applied!.after.id as RowId)?.deleted).toBe(false);
+  });
+
   it("fails for a task that is gone", async () => {
     const { store } = setup(["default"]);
     await expect(

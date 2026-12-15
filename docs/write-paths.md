@@ -57,6 +57,8 @@ waiting or landed.
 - `resumePresses` runs at each JavaScript start, from
   `app/src/stores/tasks/press-start.ts`. It hands every waiting press
   to the store.
+- A press never waits for the vault lane. The lane holds only
+  Journal and Inbox writes.
 - A press writes nothing when its task no longer rings at the pressed
   minute. A later edit is never undone.
 - The press file goes when `20261214-presses-and-alarms-on-the-db`

@@ -124,17 +124,12 @@ async function reportFailure(
 }
 
 /**
- * Run one press. The note write enters the lane at once, in press
- * order, and leaves it before the alarms move: a write never waits for
- * the alarm chain. The alarm turn is queued in the callback the lane
- * resolves into, before any native call that could yield, so the
- * presses keep their order. Two presses never move the alarms at once.
- * Never throws: a failure is kept and shown, and its file goes.
+ * Run one press. The row write commits first, then the alarms move in
+ * a turn queued in press order. Two presses never move the alarms at
+ * once. Never throws: a failure is kept and shown, and its file goes.
  */
 function runPress(store: TaskStore, press: Press): Promise<Applied | null> {
   const id = failureId(press.taskId, press.action);
-  // The lane holds both presses, so the task read they deferred runs
-  // once the queue drains (ADR 20261210-how-the-app-writes-the-vault).
   return store.press(press).then(
     (applied) =>
       inTurn(async () => {
@@ -180,9 +175,8 @@ export async function performAlertPress(
 }
 
 /**
- * Hand every press a kill left waiting to the lane, at each JavaScript
- * start. The lane orders them and stays busy across them, so the
- * deferred task read runs once, after the last.
+ * Hand every press a kill left waiting to the store, at each JavaScript
+ * start, in order.
  */
 export async function resumePresses(
   store: TaskStore,
