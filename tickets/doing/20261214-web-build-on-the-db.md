@@ -2,7 +2,7 @@
 title: The web build runs on the database
 created: 2026-12-14
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261214-task-db-in-the-app, 20261214-app-sync-client]
 ---
