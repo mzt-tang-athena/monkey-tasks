@@ -2,7 +2,7 @@
 title: The app pushes and pulls to athena
 created: 2026-12-14
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-task-db-in-the-app, 20261214-athena-tasks-server]
 ---
