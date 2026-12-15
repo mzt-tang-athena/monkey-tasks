@@ -6,20 +6,10 @@ function timed<T>(run: () => T): [T, string] {
   return [result, (performance.now() - start).toFixed(1)];
 }
 
-/**
- * Times the task database for the measure script. A build made with
- * `EXPO_PUBLIC_TASK_DB_PROBE=1` opens the database, reads every row
- * and reads one, and logs one line with the milliseconds each step
- * took. A release APK has no flag, so this does nothing and the driver
- * never loads. Expo inlines the variable at build time, so it must be
- * read by its full name.
- *
- * `where` says who asked: the root screen, or the headless task that a
- * reminder button starts. The screen waits four seconds, so the rows
- * the cold start measures are on screen first. Then it reads every row
- * first, so its `read-all` is cold. The headless task reads one row
- * first, so its `one` is cold, and that is the read a press needs.
- */
+// Times the task database for the cold-start script. Only a build made with
+// EXPO_PUBLIC_TASK_DB_PROBE=1 runs it, and only then does the driver load.
+// The screen reads all rows first, so its read-all is cold. The headless
+// task reads one row first, so its one is cold: the read a press needs.
 export async function probeTaskDb(where: "screen" | "headless"): Promise<void> {
   if (!on) {
     return;

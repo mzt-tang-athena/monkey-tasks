@@ -11,15 +11,11 @@ import {
 import { taskFromText } from "./task-notes";
 import type { ListItem, TaskItem } from "@/types/task";
 
-/** The `uri` of an item that has no file. A screen never opens it. */
 export const rowUri = (id: string): string => `db:${id}`;
 
 export type TaskRepository = {
-  /** Every live task and deed, in row id order. */
   tasks(): TaskItem[];
-  /** One live task or deed, or null when the id has none. */
   task(id: string): TaskItem | null;
-  /** Every live list, by name. */
   lists(): ListItem[];
 };
 
@@ -29,13 +25,8 @@ function namesOf(db: Db): NoteNames {
   return { task: lookup("tasks"), list: lookup("lists") };
 }
 
-/**
- * A row as the screens read a note. The row renders to the note text
- * the markdown copy holds, and the same parser the vault read uses
- * turns that text into the item. So `data`, `body` and `errors` match
- * what a note with these fields gives. `text` is the canonical text,
- * not a file's. The item's `id` is the row id.
- */
+// Render the row to note text, then parse it with the vault reader, so
+// data, body and errors match a note with these fields. text is canonical.
 function itemOf(row: TaskRow, names: NoteNames): TaskItem | null {
   const { values, body } = taskNoteValues(row, names);
   return taskFromText(

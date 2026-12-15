@@ -12,7 +12,6 @@ import {
 } from "@monkey-tasks/schemas";
 import { dbFromExpo, OPEN_PRAGMAS, type ExpoHandle } from "./driver";
 
-/** The slice of `expo-sqlite` the driver uses, over `node:sqlite`. */
 function expoLike(file: string): { handle: ExpoHandle; raw: DatabaseSync } {
   const raw = new DatabaseSync(file);
   const handle: ExpoHandle = {
