@@ -157,6 +157,39 @@ describe("tick and untick", () => {
     expect(nexts).toHaveLength(1);
   });
 
+  it("makes one next row id when two devices tick one repeat for one due day", async () => {
+    const a = setup(["default"]);
+    const b = setup(["default"]);
+    const ia = await itemNamed(a.store, "Supplements");
+    const ib = await itemNamed(b.store, "Supplements");
+    const da = await a.store.tick(ia.id, { to: "done", spawn: true, at: AT });
+    const db = await b.store.tick(ib.id, { to: "done", spawn: true, at: AT });
+    expect(ia.id).toBe(ib.id);
+    expect(da.successor?.id).toBe(db.successor?.id);
+  });
+
+  it("makes two next rows when two devices tick for different due days", async () => {
+    const a = setup(["default"]);
+    const b = setup(["default"]);
+    const ia = await itemNamed(a.store, "Supplements");
+    const ib = await itemNamed(b.store, "Supplements");
+    await a.store.patch(ia.id, { due: "2026-11-02T19:00" });
+    const da = await a.store.tick(ia.id, { to: "done", spawn: true, at: AT });
+    const db = await b.store.tick(ib.id, { to: "done", spawn: true, at: AT });
+    expect(da.successor?.id).not.toBe(db.successor?.id);
+    const after = readTaskRow(b.db, db.successor!.id as RowId)!;
+    const { id: _id, ...cells } = after;
+    writeCells(a.db, a.clock, "tasks", db.successor!.id as RowId, cells);
+    const ids = new Set([da.successor!.id, db.successor!.id]);
+    const live = (await a.store.load()).tasks.filter((task) =>
+      ids.has(task.id),
+    );
+    expect(live.map((task) => task.data?.due).sort()).toEqual([
+      "2026-10-27T19:00",
+      "2026-11-03T19:00",
+    ]);
+  });
+
   it("does nothing for a tick the task already holds", async () => {
     const { store, db } = setup(["default"]);
     const item = await itemNamed(store, "Pay water bill");

@@ -1,7 +1,7 @@
 import type { VaultReader } from "@/lib/vault/adapter";
 import { readNoteFiles, type NoteText } from "@/lib/vault/notes";
 import { keepsRow } from "@/lib/work-rules";
-import { hasStatus, healDeedKind, parseWorkNote } from "@/lib/work-note";
+import { healDeedKind, parseWorkNote } from "@/lib/work-note";
 import type { StoredTask, TaskItem } from "@/types/task";
 import { taskRevision } from "./revision";
 
@@ -29,15 +29,6 @@ export function toPublicTask(task: StoredTask): TaskItem {
     ...(task.errors == null ? {} : { errors: task.errors }),
     ...(task.warnings == null ? {} : { warnings: task.warnings }),
   };
-}
-
-/**
- * A note in `Deeds/` with no status is a reference note, not a deed.
- * It shows nowhere for now, until the vault tidy moves it to `Notes/`
- * (ticket `20261124-deed-vault-tidy`).
- */
-export function isReferenceNote(row: StoredTask): boolean {
-  return row.folder === "deeds" && row.data == null && !hasStatus(row.text);
 }
 
 /**

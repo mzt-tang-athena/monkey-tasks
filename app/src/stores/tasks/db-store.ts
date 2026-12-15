@@ -68,9 +68,16 @@ export type FaultPoint =
 
 export type DbHandle = { db: Db; clock: Clock };
 
+export type StoreHooks = {
+  delay(): Promise<void>;
+  guard(op: "write" | "create" | "remove", fileName: string): void;
+};
+
 export type DbStoreOptions = {
   ringsAt: (task: TaskItem, base: number) => boolean;
   fault?: (point: FaultPoint) => void;
+  hooks?: StoreHooks;
+  openNow?: () => DbHandle;
 };
 
 type DbSnapshot = { id: string; name: string };
@@ -88,6 +95,7 @@ const GONE = "the task is gone";
 type Ctx = DbHandle & {
   fault: NonNullable<DbStoreOptions["fault"]>;
   ringsAt: DbStoreOptions["ringsAt"];
+  guard: StoreHooks["guard"];
 };
 
 function liveRow(ctx: Ctx, id: string): TaskRow {
@@ -182,6 +190,7 @@ function writeEdit(
   if (Object.keys(cells).length === 0) {
     return row.id;
   }
+  ctx.guard("write", `${row.name}.md`);
   if (cells.kind !== undefined) {
     return replaceRow(ctx, row, after);
   }
@@ -199,6 +208,7 @@ function successorOf(
   const directory = directoryOf(ctx.db);
   const input = { ...spawnFields(item, due, at), previous: row.name };
   const fileName = spawnFileName(input.title, due, takenFiles(directory));
+  ctx.guard("create", fileName);
   const name = fileName.replace(/\.md$/, "");
   const parsed = rowOfText(
     row.id,
@@ -254,6 +264,7 @@ function tickDone(ctx: Ctx, id: string, input: TickInput): Toggled {
     (text) => applyPatchText(text, donePatch(before, input.at)),
     directoryOf(ctx.db),
   );
+  ctx.guard("write", `${row.name}.md`);
   const due = input.spawn ? nextDue(before, input.at) : null;
   const successor =
     due === null ? null : successorOf(ctx, row, before, due, input.at);
@@ -289,6 +300,7 @@ function untick(ctx: Ctx, row: TaskRow, before: TaskItem, at: Date): Toggled {
   const next = liveSuccessor(ctx, row.id, due);
   const nextItem =
     next === null ? null : publicItem(next, directoryOf(ctx.db));
+  ctx.guard("write", `${row.name}.md`);
   const result = untickTask(ctx.db, ctx.clock, row.id, {
     parent: cells as TaskRowPatch & { completed: null },
     nextDue: due as DateOrDatetime | null,
@@ -384,6 +396,7 @@ function landDraft(ctx: Ctx, draft: NoteDraft): TaskItem {
   const directory = directoryOf(ctx.db);
   const stem = draft.fileName.replace(/\.md$/, "");
   const name = freeName(directory, stem);
+  ctx.guard("create", `${name}.md`);
   const content =
     name === draft.name
       ? draft.content
@@ -402,27 +415,48 @@ function landDraft(ctx: Ctx, draft: NoteDraft): TaskItem {
   return itemById(ctx, id);
 }
 
+function snapshotOf(ctx: Ctx): TaskSnapshot {
+  const directory = directoryOf(ctx.db);
+  const tasks = ctx.db
+    .all<{ id: RowId }>("SELECT id FROM tasks WHERE deleted=0 ORDER BY id")
+    .flatMap(({ id }) => {
+      const row = readTaskRow(ctx.db, id);
+      return row === null ? [] : (itemOf(row, directory) ?? []);
+    });
+  const lists = ctx.db
+    .all<{ id: RowId }>("SELECT id FROM lists WHERE deleted=0")
+    .flatMap(({ id }) => readListRow(ctx.db, id) ?? [])
+    .map((row) => ({ id: row.id, name: row.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { tasks, lists, broken: [] };
+}
+
 export function createDbTaskStore(
   open: () => Promise<DbHandle>,
   options: DbStoreOptions,
 ): TaskStore {
   let ready: Promise<Ctx> | null = null;
+  let current: Ctx | null = null;
+  const build = ({ db, clock }: DbHandle): Ctx => {
+    current ??= {
+      db: nestable(db),
+      clock,
+      fault: options.fault ?? (() => undefined),
+      ringsAt: options.ringsAt,
+      guard: options.hooks?.guard ?? (() => undefined),
+    };
+    return current;
+  };
   const handle = (): Promise<Ctx> => {
-    ready ??= open().then(
-      ({ db, clock }) => ({
-        db: nestable(db),
-        clock,
-        fault: options.fault ?? (() => undefined),
-        ringsAt: options.ringsAt,
-      }),
-      (error: unknown) => {
-        ready = null;
-        throw error;
-      },
-    );
+    ready ??= open().then(build, (error: unknown) => {
+      ready = null;
+      throw error;
+    });
     return ready;
   };
+  const pause = (): Promise<void> => options.hooks?.delay() ?? Promise.resolve();
   const write = async <T>(run: (ctx: Ctx) => T): Promise<T> => {
+    await pause();
     const ctx = await handle();
     const result = ctx.db.transaction(() => {
       const made = run(ctx);
@@ -437,23 +471,23 @@ export function createDbTaskStore(
     backing: "db",
 
     async load(signal?: AbortSignal): Promise<TaskSnapshot> {
+      await pause();
       const ctx = await handle();
       if (signal?.aborted) {
         throw signal.reason;
       }
-      const directory = directoryOf(ctx.db);
-      const tasks = ctx.db
-        .all<{ id: RowId }>("SELECT id FROM tasks WHERE deleted=0 ORDER BY id")
-        .flatMap(({ id }) => {
-          const row = readTaskRow(ctx.db, id);
-          return row === null ? [] : (itemOf(row, directory) ?? []);
-        });
-      const lists = ctx.db
-        .all<{ id: RowId }>("SELECT id FROM lists WHERE deleted=0")
-        .flatMap(({ id }) => readListRow(ctx.db, id) ?? [])
-        .map((row) => ({ id: row.id, name: row.name }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-      return { tasksDir: null, tasks, lists, broken: [] };
+      return snapshotOf(ctx);
+    },
+
+    peek(): TaskSnapshot | null {
+      try {
+        if (current === null && options.openNow !== undefined) {
+          build(options.openNow());
+        }
+        return current === null ? null : snapshotOf(current);
+      } catch {
+        return null;
+      }
     },
 
     tick: (id: string, input: TickInput): Promise<Toggled> =>
@@ -523,6 +557,7 @@ export function createDbTaskStore(
       write((ctx) => {
         const row = liveRow(ctx, id);
         const item = publicItem(row, directoryOf(ctx.db));
+        ctx.guard("remove", `${row.name}.md`);
         writeCells(ctx.db, ctx.clock, "tasks", row.id, { deleted: true });
         const snapshot: DbSnapshot = { id: row.id, name: row.name };
         return { row: item, snapshot };

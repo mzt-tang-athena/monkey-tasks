@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useVault } from "@/lib/vault/vault-provider";
 import type { TaskItem } from "@/types/task";
 import { cachedRows, tasksKey, type TaskListData } from "../query";
 import {
@@ -17,8 +16,6 @@ import type { TaskStore } from "../task-store";
 /** What a write can reach while it runs. */
 export type VaultIo = {
   store: TaskStore;
-  /** The granted folder, or null when there is none. */
-  root: string | null;
   /** The rows in the cache when this is called. */
   rows(): TaskItem[];
   /** The queue this write runs in, for the writes waiting behind it. */
@@ -55,22 +52,19 @@ export type VaultMutationSpec<V, R, C> = {
     error: unknown,
   ): TaskItem[];
   alarms?(r: R): AlarmMove[];
-  errorAlarms?(error: unknown, v: V): AlarmMove[];
 };
 
 function updateRows(
   client: QueryClient,
-  root: string | null,
   change: (rows: TaskItem[]) => TaskItem[],
 ): void {
-  client.setQueryData<TaskListData>(tasksKey(root), (old) => {
+  client.setQueryData<TaskListData>(tasksKey(), (old) => {
     const rows = old?.tasks ?? [];
     const next = change(rows);
     if (next === rows) {
       return old;
     }
     return {
-      tasksDir: old?.tasksDir ?? null,
       tasks: next,
       lists: old?.lists ?? [],
       broken: old?.broken ?? [],
@@ -82,7 +76,6 @@ export function useVaultMutation<V, R, C = undefined>(
   spec: VaultMutationSpec<V, R, C>,
 ) {
   const client = useQueryClient();
-  const { root } = useVault();
   const store = useTaskStore();
   const meta: VaultMeta = { label: spec.label, listed: spec.listed ?? true };
   return useMutation<R, Error, V, C | undefined>({
@@ -92,11 +85,11 @@ export function useVaultMutation<V, R, C = undefined>(
     gcTime: meta.listed ? Infinity : undefined,
     meta,
     onMutate: async (v) => {
-      const cancelled = deferRead(client, tasksKey(root));
+      const cancelled = deferRead(client, tasksKey());
       let context: C | undefined;
       const { optimistic } = spec;
       if (optimistic != null) {
-        updateRows(client, root, (rows) => {
+        updateRows(client, (rows) => {
           const step = optimistic(rows, v);
           context = step.context;
           return step.rows;
@@ -108,15 +101,14 @@ export function useVaultMutation<V, R, C = undefined>(
     mutationFn: (v) =>
       spec.run(v, {
         store,
-        root,
-        rows: () => cachedRows(client, root),
+        rows: () => cachedRows(client),
         client,
       }),
     onSuccess: (r, v, c) => {
       const { settle } = spec;
       if (settle != null) {
         const last = client.isMutating({ mutationKey: [VAULT_SCOPE] }) <= 1;
-        updateRows(client, root, (rows) => settle(rows, v, r, c, last));
+        updateRows(client, (rows) => settle(rows, v, r, c, last));
       }
       for (const [before, after] of spec.alarms?.(r) ?? []) {
         void syncTaskReminders(before, after);
@@ -128,13 +120,10 @@ export function useVaultMutation<V, R, C = undefined>(
     onError: (error, v, c) => {
       const { rollback } = spec;
       if (rollback != null) {
-        updateRows(client, root, (rows) => rollback(rows, v, c, error));
+        updateRows(client, (rows) => rollback(rows, v, c, error));
       }
       if (spec.refetchOnError === true) {
-        readWhenIdle(client, tasksKey(root));
-      }
-      for (const [before, after] of spec.errorAlarms?.(error, v) ?? []) {
-        void syncTaskReminders(before, after);
+        readWhenIdle(client, tasksKey());
       }
     },
     onSettled: () => {
@@ -153,4 +142,4 @@ export function requireRow(rows: readonly TaskItem[], id: string): TaskItem {
   return row;
 }
 
-export { messageOf } from "../task-actions";
+export { messageOf } from "../message";

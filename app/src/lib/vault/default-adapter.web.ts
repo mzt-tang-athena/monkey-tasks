@@ -2,6 +2,7 @@ import { todayIso } from "@/utils/dates";
 import type { VaultReader } from "./adapter";
 import { createMemoryVault } from "./adapters/memory";
 import { PREVIEW_SEEDS, sampleSeed } from "./sample/seed";
+import { ownsPath } from "./task-paths";
 import { installTestHooks, parseVaultQuery, testHooksOn } from "./test-hooks";
 
 /**
@@ -13,7 +14,12 @@ import { installTestHooks, parseVaultQuery, testHooksOn } from "./test-hooks";
 export function defaultAdapter(): VaultReader {
   const hooks = testHooksOn();
   const query = hooks ? parseVaultQuery(globalThis.location?.search ?? "") : {};
-  const seedOf = (names: string[]) => sampleSeed(names, todayIso());
+  const seedOf = (names: string[]) =>
+    Object.fromEntries(
+      Object.entries(sampleSeed(names, todayIso())).filter(
+        ([path]) => !ownsPath(path),
+      ),
+    );
   const vault = createMemoryVault(seedOf(query.seeds ?? PREVIEW_SEEDS), {
     latencyMs: query.latencyMs,
   });

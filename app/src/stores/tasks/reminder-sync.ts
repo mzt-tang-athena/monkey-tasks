@@ -25,7 +25,7 @@ import {
   type RingNotification,
 } from "@/lib/notifications";
 import { TASKS_KEY, type TaskListData } from "./query";
-import { taskIsDropped } from "./task-actions";
+import { taskIsDropped } from "./task-domain";
 
 /** A moment the OS should ring, and whether it is the task's due time. */
 type AlarmTime = { when: number; due: boolean };

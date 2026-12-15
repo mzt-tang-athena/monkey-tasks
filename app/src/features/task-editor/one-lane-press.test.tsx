@@ -1,36 +1,31 @@
-// A press can write a task's note while its editor is open. The editor
-// saves against the text it opened, so it meets the press and says so
-// instead of burying it (ADR 20261210-how-the-app-writes-the-vault).
+// A press can write a task while its editor is open. The editor saves
+// against the revision it opened, so it meets the press and says so
+// instead of burying it.
 
 import * as React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  MEMORY_ROOT,
-  createMemoryVault,
-  type MemoryVault,
-} from "@/lib/vault/adapters/memory";
-import { VaultProvider } from "@/lib/vault/vault-provider";
 import { makeQueryClient } from "@/lib/react-query";
+import { createMemoryVault } from "@/lib/vault/adapters/memory";
+import { VaultProvider } from "@/lib/vault/vault-provider";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
 import { performAlertPress } from "@/stores/tasks/alert-actions";
-import { createVaultTaskStore } from "@/stores/tasks/vault-store";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
+import { testTaskDb, type TestTaskDb } from "@/testing/task-db";
 import { TaskEditorProvider } from "./task-editor-provider";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
-const TASKS = `${MEMORY_ROOT}/Tasks`;
-const CALL = `${TASKS}/Call.md`;
 const CALL_TEXT =
   '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: Call\n---\n\nBody.\n';
 
-let vault: MemoryVault;
+let world: TestTaskDb;
+let callId = "";
 
 vi.mock("react-native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-native")>()),
@@ -96,7 +91,7 @@ async function flush(turns = 6): Promise<void> {
 
 function Open() {
   const editor = useTaskEditor();
-  return <button onClick={() => editor.open(CALL)}>open task</button>;
+  return <button onClick={() => editor.open(callId)}>open task</button>;
 }
 
 async function mount(): Promise<void> {
@@ -110,15 +105,15 @@ async function mount(): Promise<void> {
     render(
       <GestureHandlerRootView style={{ flex: 1 }}>
         <QueryClientProvider client={client}>
-        <VaultProvider adapter={vault}>
-          <TasksProvider>
-            <OverlayHost>
-              <TaskEditorProvider>
-                <Open />
-              </TaskEditorProvider>
-            </OverlayHost>
-          </TasksProvider>
-        </VaultProvider>
+          <VaultProvider adapter={createMemoryVault()}>
+            <TasksProvider store={world.store}>
+              <OverlayHost>
+                <TaskEditorProvider>
+                  <Open />
+                </TaskEditorProvider>
+              </OverlayHost>
+            </TasksProvider>
+          </VaultProvider>
         </QueryClientProvider>
       </GestureHandlerRootView>,
     );
@@ -127,7 +122,8 @@ async function mount(): Promise<void> {
 }
 
 beforeEach(() => {
-  vault = createMemoryVault({ "Tasks/Call.md": CALL_TEXT });
+  world = testTaskDb({ "Tasks/Call.md": CALL_TEXT });
+  callId = world.idOf("Call");
   sharedFakeAppFiles.reset();
 });
 
@@ -143,8 +139,8 @@ describe("the task editor and a press", () => {
     await flush();
 
     await act(async () => {
-      await performAlertPress(createVaultTaskStore(vault, MEMORY_ROOT), {
-        taskId: CALL,
+      await performAlertPress(world.store, {
+        taskId: callId,
         action: { kind: "done" },
         name: "Call",
         key: "press-done",
@@ -162,7 +158,7 @@ describe("the task editor and a press", () => {
         undefined,
       ),
     ).toBeTruthy();
-    const text = vault.hooks.read("Tasks/Call.md") ?? "";
+    const text = world.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
     expect(text).not.toContain("due:");
   });

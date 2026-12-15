@@ -9,9 +9,9 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The capture lands through the store, on the memory vault the web
-// preview uses (ticket 0051). The create call holds, so the test sees
-// the row while it still carries its provisional id.
+// The capture lands through the store, on an in-memory task database.
+// The create holds, so the test sees the row while it still carries
+// its provisional id.
 
 vi.mock("@/lib/notifications", () => ({
   ensureNotificationPermission: async () => true,
@@ -20,15 +20,13 @@ vi.mock("@/lib/notifications", () => ({
   cancelScheduled: async () => undefined,
 }));
 
-import type { VaultWriter } from "@/lib/vault/adapter";
 import { Landing } from "@/components/motion/landing";
 import { makeQueryClient } from "@/lib/react-query";
-import { createMemoryVault } from "@/lib/vault/adapters/memory";
-import { VaultProvider } from "@/lib/vault/vault-provider";
 import { useCaptureTask } from "@/stores/tasks/mutations/use-capture-task";
 import { rowKey } from "@/stores/tasks/rows";
 import { useTaskList } from "@/stores/tasks/task-state";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
+import { testTaskDb } from "@/testing/task-db";
 
 function CaptureButton() {
   const run = useCaptureTask();
@@ -81,17 +79,15 @@ function entranceOf(element: HTMLElement) {
 let releaseCreate: (() => void) | null = null;
 
 async function mount(): Promise<VoidFunction> {
-  const inner = createMemoryVault();
-  const gate = new Promise<void>((resolve) => {
-    releaseCreate = resolve;
-  });
-  const adapter: VaultWriter = {
-    ...inner,
-    async create(folder, fileName, text) {
-      await gate;
-      return inner.create(folder, fileName, text);
+  const gate = Promise.withResolvers<void>();
+  let holding = false;
+  releaseCreate = gate.resolve;
+  const { store } = testTaskDb([], {
+    hooks: {
+      delay: () => (holding ? gate.promise : Promise.resolve()),
+      guard: () => undefined,
     },
-  };
+  });
   const client = makeQueryClient();
   const defaults = client.getDefaultOptions();
   client.setDefaultOptions({
@@ -100,14 +96,13 @@ async function mount(): Promise<VoidFunction> {
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <VaultProvider adapter={adapter}>
-        <TasksProvider>
-          <Bodies />
-        </TasksProvider>
-      </VaultProvider>
+      <TasksProvider store={store}>
+        <Bodies />
+      </TasksProvider>
     </QueryClientProvider>,
   );
   await flush();
+  holding = true;
   return view.unmount;
 }
 
@@ -137,7 +132,7 @@ describe("the capture landing", () => {
     await flush();
 
     const landed = screen.getByTestId("row");
-    expect(landed.dataset.id).toMatch(/^memory:\/\/vault\/.+\.md$/);
+    expect(landed.dataset.id).not.toMatch(/^pending:\/\//);
     expect(landed).toBe(shown);
     expect(entranceOf(landed).style.animationName).toBe(entrance);
   });

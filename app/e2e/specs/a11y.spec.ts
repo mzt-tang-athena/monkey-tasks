@@ -14,13 +14,7 @@ import { expectAbove, press, row, openMain } from "../locators";
 import { smallTargets, type SmallTarget } from "../targets";
 import { rgb, setTheme } from "../theme";
 import { THEMES } from "../../src/theme/palettes";
-import {
-  failNextCreate,
-  failNextWrite,
-  noteText,
-  putNote,
-  returnToTab,
-} from "../vault";
+import { failNextCreate, failNextWrite, noteText } from "../vault";
 
 /**
  * Ticket 0063: names, states, touch targets, alerts, the non-drag
@@ -384,25 +378,6 @@ test.describe("errors announce", () => {
     await expect(
       page.getByRole("alert").filter({ hasText: "not saved" }),
     ).toContainText("not saved");
-  });
-
-  test("the repair notice is an alert", async ({ page }) => {
-    await openLists(page);
-    await putNote(
-      page,
-      "Tasks/Broken note.md",
-      '---\nkind: "[[tasks]]"\n---\n\nNo created date.\n',
-    );
-    await returnToTab(page);
-
-    // The neighbouring page's peek draws the same alert, so read the
-    // live one.
-    await expect(
-      page
-        .getByTestId("pager-live")
-        .getByRole("alert")
-        .filter({ hasText: "Needs repair" }),
-    ).toBeVisible();
   });
 
   test("the editor save error is an alert", async ({ page }) => {

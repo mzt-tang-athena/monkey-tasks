@@ -51,3 +51,19 @@ the title, not the file, because the file name is an address.
 A series has no id. Its occurrences form a chain, so grouping the
 whole series means walking `recurrence previous`. We accept that until
 a feature needs more.
+
+## Amendment, 2026-12-15: occurrences are rows
+
+Tasks live in SQLite, so an occurrence is a row (ADR
+`20261214-tasks-live-in-sqlite`).
+
+- A tick writes the completed row and the next row in one transaction.
+- The next row's id is contracts `nextRepeatId(parent id, next due)`.
+  Two devices that tick one repeat for one due day make one row.
+- The name `<title> <YYYY-MM-DD>` stays the row's `name`. The markdown
+  copy reuses it, and a taken name takes a counter as before.
+- Untick tombstones an unedited next row. A later write to it keeps it.
+- The successor look by note name and the separate create-then-tick
+  write go. Contracts `tickTask` and `untickTask` do the work.
+- The app's spawn rules still supply the next row's cells. They stay
+  in the app for now. Moving them to contracts is a later decision.

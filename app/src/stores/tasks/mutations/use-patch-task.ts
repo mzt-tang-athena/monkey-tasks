@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useVault } from "@/lib/vault/vault-provider";
 import type { TaskItem, WorkPatch } from "@/types/task";
 import { applyPatch } from "../patch";
 import { cachedRows } from "../query";
@@ -48,16 +47,15 @@ export function usePatchTask(): (
   patch: WorkPatch,
 ) => Promise<void> {
   const client = useQueryClient();
-  const { root } = useVault();
   const { mutateAsync } = useVaultMutation(spec);
   return React.useCallback(
     async (task, patch) => {
-      const current = rowById(cachedRows(client, root), task.id) ?? task;
+      const current = rowById(cachedRows(client), task.id) ?? task;
       if (applyPatch(current, patch) === current) {
         return;
       }
       await mutateAsync({ id: current.id, patch }).catch(() => undefined);
     },
-    [client, root, mutateAsync],
+    [client, mutateAsync],
   );
 }

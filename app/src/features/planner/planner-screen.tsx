@@ -113,7 +113,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
   const tasks = useValid(allTasks, showQuests === "on");
   const evergreens = useEvergreens(allTasks, showEvergreens === "on");
   const openTasks = useValid(useOpenTasks(), showQuests === "on");
-  const { status, stale } = useStoreMeta();
+  const { status } = useStoreMeta();
   const toggleTask = useToggleTask();
   const patchTask = usePatchTask();
   const placeEvergreen = usePlaceEvergreen();
@@ -235,7 +235,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
         renderGhost={(task) => <GhostPill task={task} />}
       >
         <PlannerListProvider value={list}>
-          {status === "ready" && !stale && mode === "day" ? (
+          {status === "ready" && mode === "day" ? (
             <DaySpread
               date={day}
               today={today}
@@ -263,7 +263,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
               {/* Cached rows hold the open tab's tasks only, so the
                   planner waits for the read rather than drawing a part
                   (ADR 20261126-a-cached-first-frame). */}
-              {status === "loading" || stale ? (
+              {status === "loading" ? (
                 <View style={layout.gutter}>
                   <LoadingState label="Loading tasks" />
                 </View>
@@ -277,7 +277,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
                   />
                 </View>
               ) : null}
-              {status === "ready" && !stale && mode === "week" ? (
+              {status === "ready" && mode === "week" ? (
                 <WeekPane
                   // A new week start moves the pager's origin, so the
                   // pane mounts again rather than reading a stale one.
@@ -292,7 +292,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
                   follow={follow}
                 />
               ) : null}
-              {status === "ready" && !stale && mode === "month" ? (
+              {status === "ready" && mode === "month" ? (
                 <MonthPane
                   month={month}
                   tasks={tasks}

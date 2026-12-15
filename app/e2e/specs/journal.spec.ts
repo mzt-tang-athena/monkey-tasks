@@ -136,8 +136,8 @@ test("done rows in the group sit on adjacent rules, and each opens its own task"
   page,
 }) => {
   await openJournal(page);
-  await putNote(page, "Dock/Mail the card.md", tickedNote("2026-10-26"));
-  await putNote(page, "Dock/Pay the rates.md", tickedNote("2026-10-26"));
+  await putNote(page, "Tasks/Mail the card.md", tickedNote("2026-10-26"));
+  await putNote(page, "Tasks/Pay the rates.md", tickedNote("2026-10-26"));
   await returnToTab(page);
   const names = [completedNotes.dated, "Mail the card", "Pay the rates"];
   const ids = names.map((name) => `journal-done:${name}`);
@@ -163,7 +163,7 @@ test("a line under a tick leaves one blank rule", async ({ page }) => {
   await openJournal(page);
   await putNote(
     page,
-    "Dock/Post the parcel.md",
+    "Tasks/Post the parcel.md",
     tickedNote("2026-10-26T21:30"),
   );
   await returnToTab(page);
@@ -251,7 +251,7 @@ test("an open line holds still when a tick ends the page", async ({ page }) => {
   await openJournal(page);
   await putNote(
     page,
-    "Dock/Post the parcel.md",
+    "Tasks/Post the parcel.md",
     tickedNote("2026-10-26T21:30"),
   );
   await returnToTab(page);

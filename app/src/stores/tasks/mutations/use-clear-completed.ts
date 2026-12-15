@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { TaskItem } from "@/types/task";
-import { insertRow, rowById } from "../rows";
+import { insertRow, resolveId, rowById } from "../rows";
 import { useRefreshTasks } from "../use-vault-read";
 import {
   useVaultMutation,
@@ -34,7 +34,10 @@ const spec: VaultMutationSpec<
     };
   },
   async run({ tasks }, io) {
-    return io.store.clearCompleted(tasks);
+    const rows = io.rows();
+    return io.store.clearCompleted(
+      tasks.map((task) => ({ ...task, id: resolveId(rows, task.id) })),
+    );
   },
   settle(rows, _v, r) {
     return r.kept.reduce(

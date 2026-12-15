@@ -15,23 +15,12 @@ export type StoreMeta = {
    * not here: `useVaultFailures` lists those.
    */
   readError: string | null;
-  tasksDir: string | null;
-  /** The granted folder, or null when there is none. */
-  rootUri: string | null;
   /** The list notes' names, sorted: the tabs after Main. */
   lists: string[];
-  /** The same notes with their uris, for the row cache. */
+  /** The same lists with their ids. */
   listNotes: ListItem[];
   /** Notes in Lists/ that fail validation. Shown, never dropped. */
   brokenLists: BrokenList[];
-  /**
-   * The rows on screen are last session's, and the vault read that
-   * replaces them is still running. They stay untappable until it lands
-   * (ADR `20261126-a-cached-first-frame`).
-   */
-  stale: boolean;
-  /** The tab the cached rows belong to, or null when none show. */
-  cachedTab: string | null;
 };
 
 /**
@@ -44,13 +33,9 @@ const NO_LIST: TaskItem[] = [];
 const NO_META: StoreMeta = {
   status: "loading",
   readError: null,
-  tasksDir: null,
-  rootUri: null,
   lists: [],
   listNotes: [],
   brokenLists: [],
-  stale: false,
-  cachedTab: null,
 };
 
 export const TaskListContext = React.createContext<TaskItem[]>(NO_LIST);

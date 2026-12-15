@@ -3,7 +3,7 @@ import { migrate, type Clock, type Db } from "@monkey-tasks/schemas";
 import { dbFromExpo, OPEN_PRAGMAS } from "./driver";
 import { announceCommit, clockOf, TASK_DB_FILE } from "./shared";
 
-export { onTaskDbCommit, TASK_DB_FILE } from "./shared";
+export { onTaskDbCommit, onTaskDbPull, TASK_DB_FILE } from "./shared";
 
 let opened: Db | null = null;
 

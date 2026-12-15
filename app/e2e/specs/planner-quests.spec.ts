@@ -177,7 +177,7 @@ test.describe("Today", () => {
     // so it joins Optional and reads no overdue word.
     await putNote(
       page,
-      "Dock/Skipped drawing.md",
+      "Tasks/Skipped drawing.md",
       '---\nkind: "[[quests]]"\ncreated: 2026-10-01\ndue: 2026-10-19T19:00\nrecurrence: FREQ=WEEKLY\n---\n',
     );
     await returnToTab(page);
@@ -197,7 +197,7 @@ test.describe("Today", () => {
     await expect(row(page, "Figure drawing")).toBeVisible();
     await putNote(
       page,
-      "Dock/Skipped drawing.md",
+      "Tasks/Skipped drawing.md",
       '---\nkind: "[[quests]]"\ncreated: 2026-10-01\ndue: 2026-10-19T19:00\nrecurrence: FREQ=WEEKLY\n---\n',
     );
     await returnToTab(page);
@@ -206,17 +206,17 @@ test.describe("Today", () => {
     await press(page, row(page, "Skipped drawing").getByRole("checkbox"));
 
     await expect
-      .poll(() => noteText(page, "Dock/Skipped drawing.md"))
+      .poll(() => noteText(page, "Tasks/Skipped drawing.md"))
       .toContain("due: 2026-10-26T19:00");
-    const own = (await noteText(page, "Dock/Skipped drawing.md")) ?? "";
+    const own = (await noteText(page, "Tasks/Skipped drawing.md")) ?? "";
     expect(own).toContain("completed: 2026-10-26T");
     expect(own).not.toContain("status:");
 
     await expect
-      .poll(() => notePaths(page, "Dock/"))
-      .toContain("Dock/Skipped drawing 2026-11-02.md");
+      .poll(() => notePaths(page, "Tasks/"))
+      .toContain("Tasks/Skipped drawing 2026-11-02.md");
     const next =
-      (await noteText(page, "Dock/Skipped drawing 2026-11-02.md")) ?? "";
+      (await noteText(page, "Tasks/Skipped drawing 2026-11-02.md")) ?? "";
     expect(next).toContain('kind: "[[quests]]"');
     expect(next).toContain("due: 2026-11-02T19:00");
     expect(next).not.toContain("status:");

@@ -24,7 +24,7 @@ import {
   inTurn,
   reconcileTask,
 } from "./reminder-sync";
-import { messageOf, SuccessorKeptError } from "./task-actions";
+import { messageOf } from "./message";
 import type { Applied, TaskStore } from "./task-store";
 
 /**
@@ -111,10 +111,6 @@ async function reportFailure(
     // A replay passes the press's time, so the failure keeps it too.
     at: press.at,
   });
-  if (error instanceof SuccessorKeptError) {
-    // The next note is on disk and open, so it needs its alarm now.
-    await reconcileTask(null, error.successor);
-  }
   try {
     await postActionFailure({
       id,

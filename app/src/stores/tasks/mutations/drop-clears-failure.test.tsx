@@ -2,16 +2,15 @@ import * as React from "react";
 import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
 import {
   loadActionFailures,
   recordActionFailure,
 } from "@/lib/alerts/action-failures";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
+import { testTaskDb } from "@/testing/task-db";
 import type { TaskEdit } from "@/types/task";
 import { tasksKey, type TaskListData } from "../query";
 import { TaskStoreContext } from "../store-context";
-import { createVaultTaskStore } from "../vault-store";
 
 // A drop in the app, from the editor's status picker or a drag onto
 // the Board's Dropped header. Both write through the shared vault
@@ -38,15 +37,9 @@ vi.mock("../reminder-sync", () => ({
   reconcileTask: async () => undefined,
 }));
 
-const held = vi.hoisted(() => ({ vault: null as unknown }));
-vi.mock("@/lib/vault/vault-provider", () => ({
-  useVault: () => ({ adapter: held.vault, root: "memory://vault" }),
-}));
-
 import { useEditTask } from "./use-edit-task";
 import { usePatchTask } from "./use-patch-task";
 
-const uri = `${MEMORY_ROOT}/Tasks/Call Mum.md`;
 const draft: TaskEdit = {
   name: "Call Mum",
   status: "[[active]]",
@@ -58,35 +51,26 @@ const draft: TaskEdit = {
   body: "Body.\n",
 };
 
+let uri = "";
+
 async function setup() {
-  const vault = createMemoryVault({
-    "Tasks/Call Mum.md":
+  const { store, idOf } = testTaskDb({
+    "Deeds/Call Mum.md":
       '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-11-20\ntitle: Call Mum\n---\nBody.\n',
   });
-  held.vault = vault;
-  const store = createVaultTaskStore(vault, MEMORY_ROOT);
+  uri = idOf("Call Mum");
   const client = new QueryClient();
   const snapshot = await store.load();
   const row = snapshot.tasks.find((task) => task.id === uri);
   if (row == null) {
     throw new Error("the seeded note did not load as a row");
   }
-  client.setQueryData<TaskListData>(tasksKey(MEMORY_ROOT), snapshot);
+  client.setQueryData<TaskListData>(tasksKey(), snapshot);
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>
       <TaskStoreContext.Provider value={store}>{children}</TaskStoreContext.Provider>
     </QueryClientProvider>
   );
-  return {
-    row,
-    edit: renderHook(() => useEditTask(), { wrapper }).result,
-    patch: renderHook(() => usePatchTask(), { wrapper }).result,
-  };
-}
-
-beforeEach(() => {
-  world.cleared.length = 0;
-  sharedFakeAppFiles.reset();
   for (const kind of ["drop", "done"] as const) {
     recordActionFailure({
       id: `${uri}|${kind}`,
@@ -97,6 +81,16 @@ beforeEach(() => {
       at: 1,
     });
   }
+  return {
+    row,
+    edit: renderHook(() => useEditTask(), { wrapper }).result,
+    patch: renderHook(() => usePatchTask(), { wrapper }).result,
+  };
+}
+
+beforeEach(() => {
+  world.cleared.length = 0;
+  sharedFakeAppFiles.reset();
 });
 
 describe("a drop in the app", () => {

@@ -5,82 +5,99 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
 /**
- * The page's memory vault, through `globalThis.__vault` (ticket 0051).
+ * The page's notes. Journal, Inbox and References sit in the memory
+ * vault, through `globalThis.__vault`. Tasks, deeds, quests, series and
+ * lists sit in the browser database, through `globalThis.__tasks`, as
+ * the notes the export would write: `Tasks/Call Mum.md`, `Deeds/..`.
  * The web build has the hooks only when it is made with
  * `EXPO_PUBLIC_VAULT_TEST_HOOKS=1`, as `npm run web:export` does.
  */
 
 const NO_HOOKS =
-  "the web build has no vault test hooks: build it with npm run web:export";
+  "the web build has no test hooks: build it with npm run web:export";
+
+function inTasks(path: string): boolean {
+  return /^(Tasks|Deeds)\//.test(path);
+}
 
 /** The text of a note, by its path under the vault, or null. */
 export function noteText(page: Page, path: string): Promise<string | null> {
   return page.evaluate(
-    ({ path, missing }) => {
-      if (globalThis.__vault == null) {
+    ({ path, tasks, missing }) => {
+      const hooks = tasks ? globalThis.__tasks : globalThis.__vault;
+      if (hooks == null) {
         throw new Error(missing);
       }
-      return globalThis.__vault.read(path);
+      return hooks.read(path);
     },
-    { path, missing: NO_HOOKS },
+    { path, tasks: inTasks(path), missing: NO_HOOKS },
   );
 }
 
-/** Write a note into the vault, as another app would. */
+/**
+ * Write a note, as another app would. A task note replaces its row, so
+ * a new note on an old path starts from nothing.
+ */
 export async function putNote(page: Page, path: string, text: string) {
   await page.evaluate(
-    ({ path, text, missing }) => {
-      if (globalThis.__vault == null) {
+    ({ path, text, tasks, missing }) => {
+      const hooks = tasks ? globalThis.__tasks : globalThis.__vault;
+      if (hooks == null) {
         throw new Error(missing);
       }
-      globalThis.__vault.write(path, text);
+      if (tasks) {
+        globalThis.__tasks!.putNote(path, text);
+      } else {
+        hooks.write(path, text);
+      }
     },
-    { path, text, missing: NO_HOOKS },
+    { path, text, tasks: inTasks(path), missing: NO_HOOKS },
   );
 }
 
 /** The paths of the notes whose path starts with `prefix`, sorted. */
 export function notePaths(page: Page, prefix: string): Promise<string[]> {
   return page.evaluate(
-    ({ prefix, missing }) => {
-      if (globalThis.__vault == null) {
+    ({ prefix, tasks, missing }) => {
+      const hooks = tasks ? globalThis.__tasks : globalThis.__vault;
+      if (hooks == null) {
         throw new Error(missing);
       }
-      return Object.keys(globalThis.__vault.files())
+      return Object.keys(hooks.files())
         .filter((path) => path.startsWith(prefix))
         .sort();
     },
-    { prefix, missing: NO_HOOKS },
+    { prefix, tasks: inTasks(prefix), missing: NO_HOOKS },
   );
 }
 
-/** Fail the next `create` of one file. */
+/** Fail the next `create` of one task file. */
 export async function failNextCreate(page: Page, fileName: string) {
   await page.evaluate(
     ({ fileName, missing }) => {
-      if (globalThis.__vault == null) {
+      if (globalThis.__tasks == null) {
         throw new Error(missing);
       }
-      globalThis.__vault.failNext("create", fileName);
+      globalThis.__tasks.failNext("create", fileName);
     },
     { fileName, missing: NO_HOOKS },
   );
 }
 
-/** Fail the next `write` of one file. */
+/** Fail the next `write` of one task file. */
 export async function failNextWrite(page: Page, fileName: string) {
   await page.evaluate(
     ({ fileName, missing }) => {
-      if (globalThis.__vault == null) {
+      if (globalThis.__tasks == null) {
         throw new Error(missing);
       }
-      globalThis.__vault.failNext("write", fileName);
+      globalThis.__tasks.failNext("write", fileName);
     },
     { fileName, missing: NO_HOOKS },
   );
 }
 
-/** Slow every vault call, and fail the next `write` of one file. */
+/** Slow every task write, and fail the next `write` of one file. */
 export async function slowVaultAndFailWrite(
   page: Page,
   latencyMs: number,
@@ -88,11 +105,11 @@ export async function slowVaultAndFailWrite(
 ) {
   await page.evaluate(
     ({ latencyMs, fileName, missing }) => {
-      if (globalThis.__vault == null) {
+      if (globalThis.__tasks == null) {
         throw new Error(missing);
       }
-      globalThis.__vault.setLatency(latencyMs);
-      globalThis.__vault.failNext("write", fileName);
+      globalThis.__tasks.setLatency(latencyMs);
+      globalThis.__tasks.failNext("write", fileName);
     },
     { latencyMs, fileName, missing: NO_HOOKS },
   );
@@ -100,8 +117,8 @@ export async function slowVaultAndFailWrite(
 
 /**
  * Come back to the browser tab. The browser fires `visibilitychange`,
- * and the store reads the vault again, as a phone does on its return to
- * the foreground.
+ * and the store reads the database again, as a phone does on its return
+ * to the foreground.
  */
 export async function returnToTab(page: Page) {
   await page.evaluate(() => {
@@ -125,7 +142,7 @@ export function vaultCheck(text: string, name: string): void {
         ),
         "--stdin",
         "--path",
-        `Dock/${name}`,
+        `Tasks/${name}`,
         "--vault",
         root,
         "--block",

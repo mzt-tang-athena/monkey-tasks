@@ -17,6 +17,9 @@ A press is one transaction, so the press file has no job for tasks.
 - Retire the press file and the claim logic for tasks. The alert
   stores keep their own files.
 - Prove on the emulator: press, kill, restart.
+- Done in PR 2: a press runs on the database store.
+- One transaction, and payloads and alarms carry the row id.
+- Still open here: the press file and its claim logic.
 
 ## Acceptance
 - [ ] A killed press leaves the task and its alarms consistent

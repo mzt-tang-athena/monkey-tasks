@@ -2,7 +2,6 @@ import * as React from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { taskIsDone } from "@monkey-tasks/schemas";
 import { clearDoneFailure } from "../alert-actions";
-import { useVault } from "@/lib/vault/vault-provider";
 import { VAULT_SCOPE } from "@/lib/vault/read-gate";
 import { nowStamp } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
@@ -21,7 +20,7 @@ import {
   settleRow,
 } from "../rows";
 import { nextDue, spawnPreview, statusFor, tickedDue } from "../task-domain";
-import { SuccessorKeptError, messageOf } from "../task-actions";
+import { messageOf } from "../message";
 import {
   useVaultMutation,
   type AlarmMove,
@@ -163,18 +162,13 @@ const spec: VaultMutationSpec<
     }
     return r.removed == null ? next : removeRow(next, r.removed.id);
   },
-  rollback(rows, { id: tapped, successorId }, c, error) {
+  rollback(rows, { id: tapped, successorId }, c) {
     if (c == null) {
       return rows;
     }
     let next = rollback(rows, resolveId(rows, tapped), c);
     if (successorId != null) {
-      next = placeSuccessor(
-        next,
-        successorId,
-        c.successorToken,
-        error instanceof SuccessorKeptError ? error.successor : undefined,
-      );
+      next = placeSuccessor(next, successorId, c.successorToken, undefined);
     }
     return next;
   },
@@ -189,9 +183,6 @@ const spec: VaultMutationSpec<
     }
     return moves;
   },
-  errorAlarms(error): AlarmMove[] {
-    return error instanceof SuccessorKeptError ? [[null, error.successor]] : [];
-  },
 };
 
 type ToggledResult = Awaited<ReturnType<VaultIo["store"]["tick"]>>;
@@ -202,11 +193,10 @@ function rollback(rows: TaskItem[], id: string, c: ToggleContext): TaskItem[] {
 
 export function useToggleTask(): (task: TaskItem) => Promise<void> {
   const client = useQueryClient();
-  const { root } = useVault();
   const { mutateAsync } = useVaultMutation(spec);
   return React.useCallback(
     async (task) => {
-      const current = rowById(cachedRows(client, root), task.id) ?? task;
+      const current = rowById(cachedRows(client), task.id) ?? task;
       const to =
         current.data != null && taskIsDone(current.data) ? "open" : "done";
       const successorId =
@@ -221,7 +211,7 @@ export function useToggleTask(): (task: TaskItem) => Promise<void> {
         clearDoneFailure(applied.after.id);
       }
     },
-    [client, root, mutateAsync],
+    [client, mutateAsync],
   );
 }
 

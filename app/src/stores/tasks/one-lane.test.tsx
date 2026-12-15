@@ -2,11 +2,9 @@
 // The Probe pattern: the test reads the provider's hooks through module
 // bindings, which is the shape the rule forbids in app code.
 
-// The one lane, as a screen meets it (ADR
-// 20261210-how-the-app-writes-the-vault): a press and a tap on one note
-// never write at once, a read waits for the lane, a press that starts
-// behind a read cancels it and it runs once when the lane drains, and
-// an editor's stale draft refuses instead of burying the press.
+// A press and a screen's write meet one task database. The store
+// writes one transaction at a time, a read waits for pending writes,
+// and both a press and a tap on the same task land.
 
 import * as React from "react";
 import {
@@ -16,31 +14,25 @@ import {
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Press } from "@/lib/alerts/press-file";
-import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
-import {
-  MEMORY_ROOT,
-  createMemoryVault,
-  type MemoryVault,
-} from "@/lib/vault/adapters/memory";
-import { VaultProvider } from "@/lib/vault/vault-provider";
 import { makeQueryClient } from "@/lib/react-query";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
-import { createVaultTaskStore } from "@/stores/tasks/vault-store";
 import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
+import { testTaskDb, type TestTaskDb } from "@/testing/task-db";
 import type { TaskItem } from "@/types/task";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
-const TASKS = `${MEMORY_ROOT}/Tasks`;
-const CALL = `${TASKS}/Call.md`;
 const CALL_TEXT =
-  '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: Call\n---\n\nBody.\n';
+  '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: Call\ndue: 2026-10-26T09:00\n---\n\nBody.\n';
 
-let vault: MemoryVault;
+let db: TestTaskDb;
 let client: QueryClient | null = null;
 let latest: StoreSnapshot | null = null;
+let loads = 0;
+let holding = false;
+let gate: ReturnType<typeof Promise.withResolvers<void>> | null = null;
 
 vi.mock("react-native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-native")>()),
@@ -53,28 +45,6 @@ vi.mock("react-native", async (importOriginal) => ({
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
   return { File: files.File, Paths: { document: files.document } };
-});
-
-/** One gate per vault read, taken in order. An ungated read runs. */
-const readGates: Promise<void>[] = [];
-let readCalls = 0;
-
-vi.mock("./load-vault", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("./load-vault")>();
-  return {
-    ...actual,
-    loadVault: async (adapter: VaultReader, root: string) => {
-      readCalls += 1;
-      const gate = readGates.shift();
-      if (gate == null) {
-        return actual.loadVault(adapter, root);
-      }
-      const snapshot = createMemoryVault(vault.hooks.files());
-      await gate;
-      return actual.loadVault(snapshot, root);
-    },
-  };
 });
 
 vi.mock("@/lib/notifications", () => ({
@@ -96,12 +66,6 @@ vi.mock("@/lib/alerts/acked", () => ({
   recordAcks: () => undefined,
 }));
 
-function gateNextRead(): () => void {
-  const gate = Promise.withResolvers<void>();
-  readGates.push(gate.promise);
-  return gate.resolve;
-}
-
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -112,59 +76,6 @@ async function flush(turns = 6): Promise<void> {
       await wait(0);
     }
   });
-}
-
-let holds = 0;
-const held: (() => void)[] = [];
-let writesInFlight = 0;
-let mostWrites = 0;
-
-async function hold(): Promise<void> {
-  if (holds === 0) {
-    return;
-  }
-  holds -= 1;
-  const gate = Promise.withResolvers<void>();
-  held.push(gate.resolve);
-  await gate.promise;
-}
-
-/** The vault as the store sees it, with writes held and counted. */
-function instrumented(inner: MemoryVault): VaultWriter {
-  return {
-    ...inner,
-    async write(uri, text) {
-      writesInFlight += 1;
-      mostWrites = Math.max(mostWrites, writesInFlight);
-      await hold();
-      try {
-        await inner.write(uri, text);
-      } finally {
-        writesInFlight -= 1;
-      }
-    },
-    async create(folderUri, fileName, text) {
-      writesInFlight += 1;
-      mostWrites = Math.max(mostWrites, writesInFlight);
-      try {
-        return await inner.create(folderUri, fileName, text);
-      } finally {
-        writesInFlight -= 1;
-      }
-    },
-    async remove(uri) {
-      writesInFlight += 1;
-      mostWrites = Math.max(mostWrites, writesInFlight);
-      try {
-        return await inner.remove(uri);
-      } finally {
-        writesInFlight -= 1;
-      }
-    },
-    async makeFolder(parentUri, name) {
-      return inner.makeFolder(parentUri, name);
-    },
-  };
 }
 
 function Probe() {
@@ -195,15 +106,19 @@ async function mount(): Promise<void> {
     queries: { ...defaults.queries, retry: false },
   });
   const owned = client;
-  const adapter = instrumented(vault);
+  const counted = {
+    ...db.store,
+    load: async (signal?: AbortSignal) => {
+      loads += 1;
+      return db.store.load(signal);
+    },
+  };
   await act(async () => {
     render(
       <QueryClientProvider client={owned}>
-        <VaultProvider adapter={adapter}>
-          <TasksProvider>
-            <Probe />
-          </TasksProvider>
-        </VaultProvider>
+        <TasksProvider store={counted}>
+          <Probe />
+        </TasksProvider>
       </QueryClientProvider>,
     );
   });
@@ -215,7 +130,7 @@ let key = 0;
 function press(overrides: Partial<Press> = {}): Press {
   key += 1;
   return {
-    taskId: CALL,
+    taskId: db.idOf("Call"),
     action: { kind: "done" },
     name: "Call",
     key: `press-${key}`,
@@ -224,27 +139,29 @@ function press(overrides: Partial<Press> = {}): Press {
   };
 }
 
-async function runPress(press: Press): Promise<void> {
-  const { performAlertPress } = await import("./alert-actions");
-  const store = createVaultTaskStore(instrumented(vault), MEMORY_ROOT);
-  await performAlertPress(store, press);
-}
-
 async function release(): Promise<void> {
+  const open = gate;
+  gate = null;
+  holding = false;
   await act(async () => {
-    held.shift()?.();
+    open?.resolve();
   });
   await flush();
 }
 
 beforeEach(() => {
-  vault = createMemoryVault({ "Tasks/Call.md": CALL_TEXT });
-  readGates.length = 0;
-  readCalls = 0;
-  holds = 0;
-  held.length = 0;
-  writesInFlight = 0;
-  mostWrites = 0;
+  holding = false;
+  gate = null;
+  db = testTaskDb(
+    { "Tasks/Call.md": CALL_TEXT },
+    {
+      hooks: {
+        delay: () => (holding ? (gate ??= Promise.withResolvers<void>()).promise : Promise.resolve()),
+        guard: () => undefined,
+      },
+    },
+  );
+  loads = 0;
   latest = null;
   client = null;
   key = 0;
@@ -252,44 +169,38 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await act(async () => {
-    held.splice(0).forEach((resolve) => resolve());
-    readGates.splice(0);
-  });
+  holding = false;
+  gate?.resolve();
+  gate = null;
   await flush();
 });
 
-describe("one lane for vault writes", () => {
-  it("never overlaps a press and a tick on one note", async () => {
+describe("one lane for task writes", () => {
+  it("lands a press and a tick on one task together", async () => {
     await mount();
-    holds = 2;
     const { performAlertPress } = await import("./alert-actions");
-    const pressStore = createVaultTaskStore(instrumented(vault), MEMORY_ROOT);
 
     await act(async () => {
       void performAlertPress(
-        pressStore,
-        press({ action: { kind: "reschedule", target: "2026-10-26T09:00" } }),
+        db.store,
+        press({ action: { kind: "reschedule", target: "2026-10-26T12:00" } }),
       );
       void store().toggle(row());
     });
     await flush();
 
-    expect(mostWrites).toBe(1);
-    await release();
-    await release();
-    expect(mostWrites).toBe(1);
-    const text = vault.hooks.read("Tasks/Call.md") ?? "";
+    const text = db.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
-    expect(text).toContain("due: 2026-10-26T09:00");
+    expect(text).toContain("due: 2026-10-26T12:00");
+    expect(store().tasks).toHaveLength(1);
   });
 
-  it("makes a read wait for a press", async () => {
+  it("makes a read wait for a pending write", async () => {
     await mount();
-    const base = readCalls;
-    holds = 1;
+    const base = loads;
+    holding = true;
     await act(async () => {
-      void runPress(press());
+      void store().toggle(row());
     });
     await flush();
 
@@ -298,80 +209,14 @@ describe("one lane for vault writes", () => {
       refreshing = store().refresh();
     });
     await flush();
-    expect(readCalls).toBe(base);
+    expect(loads).toBe(base);
 
     await release();
     await act(async () => {
       await refreshing;
     });
     await flush();
-    expect(readCalls).toBe(base + 1);
+    expect(loads).toBe(base + 1);
     expect(row().data?.completed).toBeDefined();
   });
-
-  it("reruns a read a press cancelled, once the lane is idle", async () => {
-    await mount();
-    const base = readCalls;
-    const open = gateNextRead();
-    let refreshing: Promise<void> = Promise.resolve();
-    await act(async () => {
-      refreshing = store().refresh();
-    });
-    await flush();
-    expect(readCalls).toBe(base + 1);
-
-    await act(async () => {
-      void runPress(press());
-    });
-    open();
-    await flush();
-
-    expect(readCalls).toBe(base + 2);
-    await act(async () => {
-      await refreshing;
-    });
-    await flush();
-    expect(row().data?.completed).toBeDefined();
-  });
-
-  it("runs one deferred read after two queued presses", async () => {
-    await mount();
-    const base = readCalls;
-    const open = gateNextRead();
-    let refreshing: Promise<void> = Promise.resolve();
-    await act(async () => {
-      refreshing = store().refresh();
-    });
-    await flush();
-    expect(readCalls).toBe(base + 1);
-    holds = 2;
-
-    await act(async () => {
-      void runPress(
-        press({ action: { kind: "reschedule", target: "2026-10-26T09:00" } }),
-      );
-      void runPress(
-        press({ action: { kind: "reschedule", target: "2026-10-27T09:00" } }),
-      );
-    });
-    await flush();
-    open();
-    await flush();
-
-    // The first press leaves the lane with the second already waiting,
-    // so the lane never goes idle between them.
-    await release();
-    await flush();
-    expect(readCalls).toBe(base + 1);
-
-    await release();
-    await flush();
-    expect(readCalls).toBe(base + 2);
-    await act(async () => {
-      await refreshing;
-    });
-    await flush();
-    expect(row().data?.due).toBe("2026-10-27T09:00");
-  });
-
 });
