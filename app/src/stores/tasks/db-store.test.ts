@@ -461,6 +461,18 @@ describe("the editor", () => {
     );
   });
 
+  it("refuses a save after a same-length edit changed the row", async () => {
+    const { store, db, clock } = setup(["default"]);
+    const item = await itemNamed(store, "Pay water bill");
+    const before = rowNamed(db, "Pay water bill");
+    const same = (before.title ?? before.name).replace("Pay", "Buy");
+    expect(same.length).toBe((before.title ?? before.name).length);
+    writeCells(db, clock, "tasks", item.id as RowId, { title: same });
+    await expect(
+      store.saveEdit(item.id, edit(item, { due: "2026-11-03" }), item.rev),
+    ).rejects.toThrow("changed");
+  });
+
   it("renames by setting the title, never the name", async () => {
     const { store, db } = setup(["default"]);
     const item = await itemNamed(store, "Pay water bill");

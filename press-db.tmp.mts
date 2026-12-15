@@ -1,0 +1,13 @@
+import { rmSync } from "node:fs";
+import { Clock, noteRowId, writeCells } from "@monkey-tasks/schemas";
+import { openSqlite } from "@monkey-tasks/schemas/sqlite";
+const [out, due] = process.argv.slice(2);
+for (const s of ["", "-wal", "-shm"]) rmSync(out + s, { force: true });
+const db = openSqlite(out);
+const clock = new Clock(db, "athena");
+const id = noteRowId("Tasks/Probe Plain.md");
+writeCells(db, clock, "tasks", id, { kind: "tasks", name: "Probe Plain", title: "Probe Plain", created: "2026-12-15", due, reminders: [due], deleted: false });
+db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+db.run("PRAGMA journal_mode=DELETE");
+db.close();
+console.log(id);

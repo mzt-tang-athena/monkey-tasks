@@ -216,7 +216,7 @@ for (const input of inputs) {
 
       // The note write takes longer than the sheet's exit. The sheet
       // must leave before the file lands (ADR 0021).
-      await page.evaluate(() => globalThis.__vault?.setLatency(1500));
+      await page.evaluate(() => globalThis.__tasks?.setLatency(1500));
       // Step the exit on the page clock, so a loaded runner cannot skip
       // every frame between the sheet's open and closed states.
       await pauseClock(page);

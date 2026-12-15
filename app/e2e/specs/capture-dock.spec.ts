@@ -1,6 +1,7 @@
 import { expect, test } from "../fixtures";
 import { capture, undated } from "../data";
 import { press, row, openMain } from "../locators";
+import { failNextCreate } from "../vault";
 import type { Locator, Page } from "@playwright/test";
 
 // ADR 0010 caps content at 720. On a 1280 wide window the column runs
@@ -10,9 +11,7 @@ const column = { left: (wide.width - 720) / 2, right: (wide.width + 720) / 2 };
 
 /** Fail the next create of the captured note. */
 async function failCapture(page: Page) {
-  await page.evaluate((fileName) => {
-    globalThis.__vault?.failNext("create", fileName);
-  }, `${capture.name}.md`);
+  await failNextCreate(page, `${capture.name}.md`);
 }
 
 /** The bar is back in full: its tabs show, and Add opens the sheet. */
