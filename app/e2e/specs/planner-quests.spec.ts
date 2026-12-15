@@ -312,10 +312,11 @@ test.describe("the Kind chip", () => {
 
     await pickKind(page, "Deed");
     await expect
-      .poll(() => noteText(page, "Tasks/Pay water bill.md"))
+      .poll(() => noteText(page, "Deeds/Pay water bill.md"))
       .toContain('status: "[[backlog]]"');
-    text = (await noteText(page, "Tasks/Pay water bill.md")) ?? "";
+    text = (await noteText(page, "Deeds/Pay water bill.md")) ?? "";
     expect(text).toContain('kind: "[[deeds]]"');
+    expect(await noteText(page, "Tasks/Pay water bill.md")).toBeNull();
     vaultCheck(text, "Pay water bill.md");
   });
 });

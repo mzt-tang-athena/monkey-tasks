@@ -2,7 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
 import type { Locator, Page } from "@playwright/test";
 import { completedNotes } from "../data";
-import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
+import { failNextVaultWrite, noteText, putNote, returnToTab } from "../vault";
 
 /**
  * The Journal tab on the web build: today's note as a page you write
@@ -695,7 +695,7 @@ test("the first line creates the note on an empty vault", async ({ page }) => {
 
 test("a failed write keeps the text and Retry lands it", async ({ page }) => {
   await openJournal(page);
-  await failNextWrite(page, "2026-10-26.md");
+  await failNextVaultWrite(page, "2026-10-26.md");
 
   const field = await tapPage(page);
   await field.pressSequentially("kept for retry");
@@ -717,7 +717,7 @@ test("a retry that landed writes one copy under another line", async ({
   page,
 }) => {
   await openJournal(page);
-  await failNextWrite(page, "2026-10-26.md");
+  await failNextVaultWrite(page, "2026-10-26.md");
   const field = await tapPage(page);
   await field.pressSequentially("kept for retry");
   await field.press("Enter");

@@ -144,6 +144,6 @@ test("the editor writes a new name when the sheet closes", async ({ page }) => {
   // new title.
   await expect
     .poll(() => noteText(page, rename.path))
-    .toContain(`title: "${rename.to}"`);
+    .toContain(`title: ${rename.to}`);
   expect(await noteText(page, rename.renamedPath)).toBeNull();
 });

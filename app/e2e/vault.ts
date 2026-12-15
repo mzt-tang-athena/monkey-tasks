@@ -71,6 +71,37 @@ export function notePaths(page: Page, prefix: string): Promise<string[]> {
   );
 }
 
+/** The note text without the export's generated marker line. */
+export function stripGenerated(text: string | null): string | null {
+  return text == null ? null : text.replace(/^generated: .*\n/m, "");
+}
+
+/** Fail the next `create` of one vault note. */
+export async function failNextVaultCreate(page: Page, fileName: string) {
+  await page.evaluate(
+    ({ fileName, missing }) => {
+      if (globalThis.__vault == null) {
+        throw new Error(missing);
+      }
+      globalThis.__vault.failNext("create", fileName);
+    },
+    { fileName, missing: NO_HOOKS },
+  );
+}
+
+/** Fail the next `write` of one vault note. */
+export async function failNextVaultWrite(page: Page, fileName: string) {
+  await page.evaluate(
+    ({ fileName, missing }) => {
+      if (globalThis.__vault == null) {
+        throw new Error(missing);
+      }
+      globalThis.__vault.failNext("write", fileName);
+    },
+    { fileName, missing: NO_HOOKS },
+  );
+}
+
 /** Fail the next `create` of one task file. */
 export async function failNextCreate(page: Page, fileName: string) {
   await page.evaluate(

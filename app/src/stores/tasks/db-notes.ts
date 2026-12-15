@@ -28,6 +28,7 @@ export function loadNotes(db: Db, clock: Clock, seed: Record<string, string>): v
     .filter(([path]) => ownsPath(path))
     .map(([path, text]) => ({ path, text: healDeedKind(text) }));
   importNotes(db, clock, files);
+  db.transaction(() => db.run("DELETE FROM log"));
 }
 
 export function wipeRows(db: Db): void {
