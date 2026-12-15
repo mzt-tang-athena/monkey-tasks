@@ -235,7 +235,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
         renderGhost={(task) => <GhostPill task={task} />}
       >
         <PlannerListProvider value={list}>
-          {status === "ready" && mode === "day" ? (
+          {mode === "day" ? (
             <DaySpread
               date={day}
               today={today}
@@ -245,6 +245,17 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
               onMode={setMode}
               onSelectStrip={setDay}
               onSelectDay={setDay}
+              placeholder={
+                status === "loading" ? (
+                  <LoadingState label="Loading tasks" />
+                ) : status === "error" ? (
+                  <ErrorState
+                    message="Something went wrong."
+                    retryLabel="Retry loading tasks"
+                    onRetry={() => void refresh()}
+                  />
+                ) : undefined
+              }
             />
           ) : (
             // Week and month: a fixed frame. The header strip and the

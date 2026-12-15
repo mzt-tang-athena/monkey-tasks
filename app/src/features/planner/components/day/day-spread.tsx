@@ -32,6 +32,7 @@ export function DaySpread({
   onMode,
   onSelectStrip,
   onSelectDay,
+  placeholder,
 }: {
   date: Date;
   today: Date;
@@ -43,6 +44,8 @@ export function DaySpread({
   onSelectStrip: (date: Date) => void;
   /** A strip tap or a page landing picks the day. */
   onSelectDay: (date: Date) => void;
+  /** Shown in place of the pager while the task read settles. */
+  placeholder?: React.ReactNode;
 }) {
   const live = usePlannerList();
   const { source, taskForm, tasksHidden, toggleTasks } = live;
@@ -118,7 +121,8 @@ export function DaySpread({
       {/* The pager sits under the header: only the day body slides,
           so the date strip and the mode switch never move. */}
       <View style={bodyFrame}>
-        <Pager
+        {placeholder ?? (
+          <Pager
             testID="day-pager"
             index={index}
             follow={follow}
@@ -151,7 +155,8 @@ export function DaySpread({
               restoreTimeline={restore.timeline}
               restoreList={restore.list}
             />
-        </Pager>
+          </Pager>
+        )}
       </View>
     </View>
   );
