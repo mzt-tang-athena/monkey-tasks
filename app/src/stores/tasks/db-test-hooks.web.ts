@@ -31,7 +31,7 @@ export function installTaskTestHooks(db: Db, clock: Clock): StoreHooks | undefin
   const seedOf = (names: string[]) => sampleSeed(names, todayIso());
   const seeded = db.get("SELECT 1 AS found FROM meta WHERE k='test_seeded'");
   if (seeded === undefined) {
-    loadNotes(db, clock, seedOf(query.seeds ?? PREVIEW_SEEDS));
+    loadNotes(db, seedOf(query.seeds ?? PREVIEW_SEEDS));
     db.run("INSERT INTO meta(k,v) VALUES('test_seeded','1')");
   }
   let latencyMs = query.latencyMs ?? 0;
@@ -49,7 +49,6 @@ export function installTaskTestHooks(db: Db, clock: Clock): StoreHooks | undefin
       wipeRows(db);
       loadNotes(
         db,
-        clock,
         typeof seed === "string" ? seedOf(seedNames(seed)) : seed,
       );
     },

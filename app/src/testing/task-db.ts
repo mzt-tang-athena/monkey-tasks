@@ -35,7 +35,7 @@ export function testTaskDb(
 ): TestTaskDb {
   const db = openSqlite(":memory:");
   const clock = new Clock(db, "phone");
-  loadNotes(db, clock, seedFiles(seed));
+  loadNotes(db, seedFiles(seed));
   const store = createDbTaskStore(async () => ({ db, clock }), {
     ringsAt: () => true,
     ...options,
@@ -49,7 +49,7 @@ export function testTaskDb(
     write: (path, text) => writeNote(db, clock, path, text),
     reset: (next) => {
       wipeRows(db);
-      loadNotes(db, clock, seedFiles(next));
+      loadNotes(db, seedFiles(next));
     },
     idOf: (name) => {
       const row = db.get<{ id: string }>(

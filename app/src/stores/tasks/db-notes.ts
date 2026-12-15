@@ -1,13 +1,14 @@
 import {
   exportNotes,
-  importNotes,
   listColumnNames,
   noteRowId,
   planImport,
   readTaskRow,
+  taskColumnNames,
   writeCells,
   type Clock,
   type Db,
+  type DbValue,
   type ListRowPatch,
   type RowId,
 } from "@monkey-tasks/schemas";
@@ -23,12 +24,43 @@ function stemOf(path: string): string {
   return file.replace(/\.md$/, "");
 }
 
-export function loadNotes(db: Db, clock: Clock, seed: Record<string, string>): void {
+function encodeCell(value: unknown): DbValue {
+  if (value === null) return null;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "string" || typeof value === "number") return value;
+  if (typeof value === "object") return JSON.stringify(value);
+  throw new Error(`cell value is not JSON: ${String(value)}`);
+}
+
+function insertRow(
+  db: Db,
+  table: "tasks" | "lists",
+  row: object,
+  columns: readonly string[],
+): void {
+  const names = ["id", ...columns];
+  const values = names.map((name) =>
+    encodeCell((row as Record<string, unknown>)[name]),
+  );
+  db.run(
+    `INSERT OR IGNORE INTO ${table}(${names.join(",")}) VALUES(${names.map(() => "?").join(",")})`,
+    ...values,
+  );
+}
+
+export function loadNotes(db: Db, seed: Record<string, string>): void {
   const files = Object.entries(seed)
     .filter(([path]) => ownsPath(path))
     .map(([path, text]) => ({ path, text: healDeedKind(text) }));
-  importNotes(db, clock, files);
-  db.transaction(() => db.run("DELETE FROM log"));
+  const plan = planImport(files);
+  db.transaction(() => {
+    for (const list of plan.lists) {
+      insertRow(db, "lists", list, listColumnNames);
+    }
+    for (const task of plan.tasks) {
+      insertRow(db, "tasks", task, taskColumnNames);
+    }
+  });
 }
 
 export function wipeRows(db: Db): void {
