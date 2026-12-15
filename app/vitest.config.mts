@@ -41,9 +41,6 @@ const worklets: Plugin = {
 // render through React Native Web in jsdom. The include lists name
 // src and scripts only, so the Playwright suite in e2e/ stays out.
 export default defineConfig({
-  environments: {
-    client: { resolve: { builtins: [/^node:/] } },
-  },
   resolve: {
     alias: [
       { find: /^@\//, replacement: `${src}/` },
@@ -107,6 +104,10 @@ export default defineConfig({
             {
               find: /^@react-native\/assets-registry\/registry$/,
               replacement: `${src}/testing/asset-registry-stub.ts`,
+            },
+            {
+              find: /^@monkey-tasks\/schemas\/sqlite$/,
+              replacement: `${src}/testing/sqlite.ts`,
             },
           ],
           // Metro's web build picks a `.web` file over its sibling.
