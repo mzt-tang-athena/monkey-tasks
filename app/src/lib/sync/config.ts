@@ -3,10 +3,6 @@ import type { SyncConfig } from "./engine";
 
 const KEY = "monkey-tasks.sync";
 
-/**
- * Turn what a person typed into a server address: `http://` when no
- * scheme is given, no trailing slash. Null when it is not an address.
- */
 export function normalizeServerUrl(input: string): string | null {
   const text = input.trim();
   if (text === "") {
@@ -24,7 +20,6 @@ export function normalizeServerUrl(input: string): string | null {
   }
 }
 
-/** The server and token, or null until both are saved. */
 export function loadSyncConfig(): SyncConfig | null {
   try {
     const saved = SecureStore.getItem(KEY);
@@ -43,11 +38,6 @@ export function loadSyncConfig(): SyncConfig | null {
   }
 }
 
-/**
- * Keep the config in the device's keystore. Null forgets it. The store
- * has a synchronous write and only an async delete, so forgetting
- * writes an empty value, which `loadSyncConfig` reads as no config.
- */
 export function saveSyncConfig(config: SyncConfig | null): void {
   SecureStore.setItem(KEY, config === null ? "" : JSON.stringify(config));
 }

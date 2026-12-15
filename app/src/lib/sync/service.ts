@@ -29,16 +29,12 @@ export type SyncServiceDeps = {
   config: () => SyncConfig | null;
   fetch: FetchLike;
   now: () => number;
-  /** Run `fn` after `ms`. Returns the way to cancel it. */
   setTimer: (fn: () => void, ms: number) => () => void;
 };
 
 export type SyncService = {
-  /** A write happened. Push once it has been quiet for two seconds. */
   noteWrite(): void;
-  /** Push, then pull. Runs now, even inside a backoff. */
   sync(): Promise<SyncOutcome>;
-  /** Push only, with a short timeout. For a headless task that ends soon. */
   pushOnce(): Promise<SyncOutcome>;
   status(): SyncStatus;
   subscribe(listener: () => void): () => void;
@@ -47,11 +43,6 @@ export type SyncService = {
 
 type Run = { pull: boolean; timeoutMs: number };
 
-/**
- * The one sync loop of a JS runtime. It never blocks a write: a write
- * only arms a timer. Runs take turns. A failure keeps the reason and
- * sets a retry time in the database, and the next push waits for it.
- */
 export function createSyncService(deps: SyncServiceDeps): SyncService {
   const { db } = deps;
   const listeners = new Set<() => void>();
@@ -109,7 +100,6 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       try {
         recordSyncFailure(db, message, deps.now());
       } catch {
-        // The outcome below still carries the reason.
       }
       outcome = { kind: "failed", error: message };
     }
@@ -118,14 +108,11 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         arm(outcome.kind === "ok" ? DEBOUNCE_MS : 0);
       }
     } catch {
-      // The next write or foreground arms it again.
     }
     announce();
     return outcome;
   };
 
-  // Runs take turns. A request that a run already in the queue covers
-  // shares its result: a pull run covers a push run.
   const enqueue = (run: Run): Promise<SyncOutcome> => {
     if (flight !== null && (flight.pull || !run.pull)) {
       return flight.promise;

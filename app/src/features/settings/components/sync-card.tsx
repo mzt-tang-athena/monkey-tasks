@@ -18,12 +18,6 @@ function readProbeTitleSafely(): string | null {
   }
 }
 
-/**
- * The sync status and its two settings, in the Sync section. The server
- * and token live in the device's keystore, never in the vault or the
- * repo. The status lines read the database's meta table, so they agree
- * with a headless press that pushed while the app was closed.
- */
 export function SyncCard() {
   const { styles } = useThemedStyles(makeStyles);
   const { status, now } = useSyncStatus();

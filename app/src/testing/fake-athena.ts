@@ -11,21 +11,14 @@ import { openSqlite, type SqliteDb } from "@monkey-tasks/schemas/sqlite";
 import type { FetchLike } from "@/lib/sync/engine";
 
 export type FakeAthena = {
-  /** The central database, to read what the server holds. */
   db: Db;
   fetch: FetchLike;
   token: string;
-  /** Every request, as `METHOD /path`, in order. */
   requests: string[];
-  /** While true, a request fails the way a phone with no network does. */
   offline: boolean;
-  /** While set, a request answers with this status and no work done. */
   status: number | null;
-  /** While true, a request never answers until its signal aborts. */
   hang: boolean;
-  /** While set, a request waits for it before the server does any work. */
   gate: Promise<void> | null;
-  /** The clock the server reports in `now`. */
   now: () => number;
   close(): void;
 };
@@ -34,10 +27,6 @@ function reply(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
-/**
- * The server's push and pull over the same contracts functions it runs,
- * on an in-memory database. A phone test talks to it as to athena.
- */
 export function createFakeAthena(
   options: { token?: string; now?: () => number } = {},
 ): FakeAthena {

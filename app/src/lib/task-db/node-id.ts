@@ -1,9 +1,5 @@
 import type { Db } from "@monkey-tasks/schemas";
 
-/**
- * This install's name in the change log. It is made once, then kept in
- * the database, so a reinstall is a new device to the server.
- */
 export function ensureNodeId(
   db: Db,
   random: () => number = Math.random,

@@ -36,7 +36,6 @@ export type SyncDeps = {
 export const PUSH_BATCH = 500;
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
-/** A failure with words a person can read in Settings. */
 export class SyncError extends Error {}
 
 function clean(url: string): string {
@@ -84,7 +83,6 @@ async function call(
       const payload = (await response.json()) as { error?: unknown };
       reason = typeof payload.error === "string" ? payload.error : "";
     } catch {
-      // The status alone says enough.
     }
     throw new SyncError(
       reason === "stamp-ahead"
@@ -101,7 +99,6 @@ async function call(
   }
 }
 
-/** Turn anything a sync run throws into the line Settings shows. */
 export function describeSyncError(error: unknown): string {
   if (error instanceof SyncError) {
     return error.message;
@@ -115,10 +112,6 @@ export function describeSyncError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * Send every unsent change, oldest first, a batch at a time. A batch
- * is marked sent only when the server has answered it.
- */
 export async function pushPending(deps: SyncDeps): Promise<number> {
   const changes = pendingChanges(deps.db);
   for (let at = 0; at < changes.length; at += PUSH_BATCH) {
@@ -139,7 +132,6 @@ function cursorOf(db: Db): number {
   return row === undefined ? 0 : Number(row.v);
 }
 
-/** Fetch what the server holds after our cursor and merge it. */
 export async function pullChanges(deps: SyncDeps): Promise<number> {
   const since = cursorOf(deps.db);
   const reply = pullResponse.parse(

@@ -11,7 +11,6 @@ import type { SyncConfig } from "@/lib/sync/engine";
 import { createSyncService, type SyncService } from "@/lib/sync/service";
 import type { FakeAthena } from "./fake-athena";
 
-/** A clock and timers the test moves by hand. */
 export function createFakeTime(start = 1_800_000_000_000) {
   let current = start;
   let next = 1;
@@ -28,9 +27,7 @@ export function createFakeTime(start = 1_800_000_000_000) {
         }
       };
     },
-    /** Timers waiting, with the milliseconds until each fires. */
     pending: () => queue.map((entry) => entry.at - current).sort((a, b) => a - b),
-    /** Move time on, firing each timer that comes due in order. */
     advance(ms: number) {
       const target = current + ms;
       for (;;) {
@@ -60,7 +57,6 @@ export type FakePhone = {
   close(): void;
 };
 
-/** One phone: its own database and clock, syncing to `athena`. */
 export function createFakePhone(
   node: string,
   athena: FakeAthena,
@@ -94,7 +90,6 @@ export function createFakePhone(
   };
 }
 
-/** Let promise chains settle: a timer-started run has no promise to await. */
 export async function settle(): Promise<void> {
   for (let turn = 0; turn < 20; turn++) {
     await new Promise<void>((resolve) => setImmediate(resolve));

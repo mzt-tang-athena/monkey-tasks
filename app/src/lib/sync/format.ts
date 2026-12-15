@@ -1,4 +1,3 @@
-/** "Never", "Just now", "3 min ago", "2 h ago" or "4 d ago". */
 export function describeLastSync(lastSync: number | null, now: number): string {
   if (lastSync === null) {
     return "Never";
@@ -18,7 +17,6 @@ export function describeLastSync(lastSync: number | null, now: number): string {
   return `${Math.floor(hours / 24)} d ago`;
 }
 
-/** "Nothing waiting", "1 change waiting" or "12 changes waiting". */
 export function describeUnsent(unsent: number): string {
   if (unsent === 0) {
     return "Nothing waiting";

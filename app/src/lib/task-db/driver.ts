@@ -12,7 +12,6 @@ export const OPEN_PRAGMAS =
 
 // expo-sqlite says null for a missing row. The contracts test for undefined.
 // BEGIN IMMEDIATE takes the write lock up front, like the Node driver.
-// `onCommit` runs after a transaction commits. It never fails the write.
 export function dbFromExpo(handle: ExpoHandle, onCommit?: () => void): Db {
   return {
     run(sql, ...params) {
@@ -36,9 +35,7 @@ export function dbFromExpo(handle: ExpoHandle, onCommit?: () => void): Db {
       }
       try {
         onCommit?.();
-      } catch {
-        // A listener never changes what the write did.
-      }
+      } catch {}
       return result;
     },
   };

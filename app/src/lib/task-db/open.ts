@@ -14,13 +14,10 @@ function announceCommit(): void {
   for (const listener of commitListeners) {
     try {
       listener();
-    } catch {
-      // A listener never changes what the write did.
-    }
+    } catch {}
   }
 }
 
-/** Run `listener` after each committed write. Returns the way to stop. */
 export function onTaskDbCommit(listener: () => void): () => void {
   commitListeners.add(listener);
   return () => {
@@ -40,16 +37,13 @@ export function openTaskDb(): Db {
     } catch (error) {
       try {
         handle.closeSync();
-      } catch {
-        // The first failure is the one to report.
-      }
+      } catch {}
       throw error;
     }
   }
   return opened;
 }
 
-// The clock keeps its last stamp in memory, so a runtime holds one.
 export function openTaskClock(): Clock {
   if (clock === null) {
     const db = openTaskDb();

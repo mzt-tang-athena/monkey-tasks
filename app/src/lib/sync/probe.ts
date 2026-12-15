@@ -5,11 +5,6 @@ export const syncProbeOn = process.env.EXPO_PUBLIC_SYNC_PROBE === "1";
 
 const PROBE_ROW = "5eed5eed5eed5eed5eed" as RowId;
 
-/**
- * Stands in for the screens that will write the database, so a build
- * made with EXPO_PUBLIC_SYNC_PROBE=1 can prove the sync end to end.
- * Nothing here runs in any other build.
- */
 export function writeProbeTitle(): string {
   const db = openTaskDb();
   const clock = openTaskClock();
@@ -36,7 +31,6 @@ export function readProbeTitle(): string | null {
   );
 }
 
-/** A headless press writes before it pushes, as the real presses will. */
 export function probePressWrite(): void {
   if (!syncProbeOn) {
     return;
