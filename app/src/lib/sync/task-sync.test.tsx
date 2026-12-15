@@ -35,8 +35,15 @@ vi.mock("@/lib/task-db/open", () => ({
 
 vi.mock("./config", () => ({ loadSyncConfig: () => world.config }));
 
-import { openSqlite } from "@monkey-tasks/schemas/sqlite";
 import { pushAfterPress, startTaskSync, taskSync } from "./task-sync";
+
+const emptyDb: Db = {
+  run: () => undefined,
+  get: <T,>(sql: string) =>
+    (sql.includes("COUNT(*)") ? { n: 0 } : undefined) as T | undefined,
+  all: <T,>() => [] as T[],
+  transaction: (fn) => fn(),
+};
 
 function commit() {
   for (const listener of world.listeners) {
@@ -49,7 +56,7 @@ beforeEach(() => {
   world.listeners.clear();
   world.appState.clear();
   world.opened = 0;
-  world.db = openSqlite(":memory:");
+  world.db = emptyDb;
   world.fetch.mockReset();
   vi.stubGlobal("fetch", world.fetch);
 });
