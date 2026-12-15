@@ -25,6 +25,7 @@ import {
 import { VaultProvider } from "@/lib/vault/vault-provider";
 import { makeQueryClient } from "@/lib/react-query";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
+import { createVaultTaskStore } from "@/stores/tasks/vault-store";
 import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 import type { TaskItem } from "@/types/task";
@@ -214,7 +215,7 @@ let key = 0;
 function press(overrides: Partial<Press> = {}): Press {
   key += 1;
   return {
-    uri: CALL,
+    taskId: CALL,
     action: { kind: "done" },
     name: "Call",
     key: `press-${key}`,
@@ -225,8 +226,8 @@ function press(overrides: Partial<Press> = {}): Press {
 
 async function runPress(press: Press): Promise<void> {
   const { performAlertPress } = await import("./alert-actions");
-  const adapter = instrumented(vault);
-  await performAlertPress(adapter, press);
+  const store = createVaultTaskStore(instrumented(vault), MEMORY_ROOT);
+  await performAlertPress(store, press);
 }
 
 async function release(): Promise<void> {
@@ -263,10 +264,11 @@ describe("one lane for vault writes", () => {
     await mount();
     holds = 2;
     const { performAlertPress } = await import("./alert-actions");
+    const pressStore = createVaultTaskStore(instrumented(vault), MEMORY_ROOT);
 
     await act(async () => {
       void performAlertPress(
-        instrumented(vault),
+        pressStore,
         press({ action: { kind: "reschedule", target: "2026-10-26T09:00" } }),
       );
       void store().toggle(row());

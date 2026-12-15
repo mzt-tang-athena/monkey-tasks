@@ -53,7 +53,7 @@ function TaskCardRowBase({
     <View style={styles.slot}>
       <ListReorder.Item
         payload={task}
-        id={task.uri}
+        id={task.id}
         group={section}
         index={index}
         count={count}
@@ -61,7 +61,7 @@ function TaskCardRowBase({
         testID={`reorder-item:${task.name}`}
       >
         <View style={styles.main}>
-          <Landing id={task.uri}>
+          <Landing id={task.id}>
             <TaskRow
               task={task}
               onToggle={onToggle}

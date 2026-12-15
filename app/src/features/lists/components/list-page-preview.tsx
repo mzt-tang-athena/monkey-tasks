@@ -123,7 +123,7 @@ function BoardPreview({
             />
             {data.map((task, index) => (
               <CardGroupRow
-                key={task.uri}
+                key={task.id}
                 position={cardPosition(index, section.data.length)}
               >
                 <View style={styles.main}>
@@ -176,7 +176,7 @@ function ListPreview({
             )}
             {data.map((task, index) => (
               <CardGroupRow
-                key={task.uri}
+                key={task.id}
                 position={cardPosition(index, section.data.length)}
               >
                 <View style={styles.main}>

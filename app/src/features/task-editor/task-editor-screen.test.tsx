@@ -36,31 +36,33 @@ vi.mock("@/stores/tasks/task-state", () => ({
 
 const NOTE_ID = "content://vault/Notes/Garden.md";
 
-function note(text: string, data: TaskItem["data"]): TaskItem {
+function note(data: TaskItem["data"]): TaskItem {
   return {
     id: NOTE_ID,
-    uri: NOTE_ID,
-    fileName: "Garden.md",
+    rev: "r1",
     name: "Garden",
-    text,
     data,
     body: "\nWater the beds.\n",
   };
 }
 
-function deed(): TaskItem {
-  return note(
-    '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-20\n---\n\nWater the beds.\n',
-    // The task schema rejects a deed, so the loader leaves data null.
-    null,
-  );
+function plainNote(): TaskItem {
+  return {
+    ...note(null),
+    frontmatter: {
+      kind: "[[notes]]",
+      status: "[[active]]",
+      created: "2026-10-20",
+    },
+  };
 }
 
 function taskNote(): TaskItem {
-  return note(
-    '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nOld body.\n',
-    { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
-  );
+  return note({
+    kind: "[[tasks]]",
+    created: "2026-10-20",
+    "alert weight": "harsh",
+  });
 }
 
 /** Render under an editor that records each task it opens. */
@@ -85,14 +87,14 @@ beforeEach(() => {
 });
 
 describe("TaskEditorScreen", () => {
-  it("opens a deed note read-only with its frontmatter and body", () => {
-    state.tasks = [deed()];
+  it("opens a note that is not a task read-only with its frontmatter and body", () => {
+    state.tasks = [plainNote()];
     render(<TaskEditorScreen />);
 
     expect(screen.getByText("Garden")).toBeTruthy();
     expect(screen.getByText("Water the beds.")).toBeTruthy();
     expect(screen.getByText("kind")).toBeTruthy();
-    expect(screen.getByText("[[deeds]]")).toBeTruthy();
+    expect(screen.getByText("[[notes]]")).toBeTruthy();
     expect(screen.getByText("status")).toBeTruthy();
     expect(screen.getByText("[[active]]")).toBeTruthy();
     expect(screen.getByText("2026-10-20")).toBeTruthy();
@@ -106,10 +108,7 @@ describe("TaskEditorScreen", () => {
 
   it("opens an evergreen in the editor sheet like a task", () => {
     state.tasks = [
-      note(
-        '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\n---\n',
-        { kind: "[[series]]", created: "2026-10-20", makes: "[[tasks]]" },
-      ),
+      note({ kind: "[[series]]", created: "2026-10-20", makes: "[[tasks]]" }),
     ];
     const { opened } = renderWithEditor();
 

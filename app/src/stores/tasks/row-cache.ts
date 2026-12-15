@@ -25,7 +25,7 @@ export type CachedRows = {
 const FILE_NAME = "monkey-tasks-rows.json";
 
 /** The format's version. A cache from another version is dropped. */
-const VERSION = 2;
+const VERSION = 3;
 
 /**
  * The most rows kept. The open tab holds what it shows, and a cap keeps
@@ -42,9 +42,9 @@ function isTask(value: unknown): value is TaskItem {
   const row = value as TaskItem | null;
   return (
     row != null &&
-    typeof row.uri === "string" &&
-    typeof row.name === "string" &&
-    typeof row.fileName === "string"
+    typeof row.id === "string" &&
+    typeof row.rev === "string" &&
+    typeof row.name === "string"
   );
 }
 
@@ -70,7 +70,10 @@ export function parseCachedRows(text: string): CachedRows | null {
       tasks: value.tasks.slice(0, MAX_CACHED_ROWS),
       lists: Array.isArray(value.lists)
         ? (value.lists as ListItem[]).filter(
-            (item) => item != null && typeof item.name === "string",
+            (item) =>
+              item != null &&
+              typeof item.id === "string" &&
+              typeof item.name === "string",
           )
         : [],
       brokenLists: Array.isArray(value.brokenLists)

@@ -11,7 +11,7 @@ import { DayPreview } from "./day-preview";
 
 function task(name: string, data: TaskFrontmatter): TaskItem {
   const uri = `content://vault/Tasks/${name}.md`;
-  return { id: uri, uri, fileName: `${name}.md`, name, text: "", body: "", data };
+  return { id: uri, rev: "", name, body: "", data };
 }
 
 /** A weekly task stored on Tuesday 20 October: it occurs on Tuesday

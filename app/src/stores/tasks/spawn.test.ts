@@ -7,7 +7,7 @@ import {
   spawnFileName,
   type SpawnInput,
 } from "./spawn";
-import type { TaskItem, WorkData } from "@/types/task";
+import type { StoredTask, WorkData } from "@/types/task";
 
 /** What a standard YAML parser makes of the note spawn wrote. */
 function frontmatter(text: string): Record<string, unknown> {
@@ -43,12 +43,13 @@ const sample: SpawnInput = {
 const created = "2026-10-24";
 
 /** The row loadTasks would build for the note spawn wrote. */
-function spawnItem(input: SpawnInput): TaskItem {
+function spawnItem(input: SpawnInput): StoredTask {
   const fileName = spawnFileName(input.title, input.due, new Set());
   const text = spawnContent(input, created);
   const { note, data } = validateNote(fileName, text, taskFrontmatter);
   return {
     id: `content://vault/Tasks/${fileName}`,
+    rev: "",
     uri: `content://vault/Tasks/${fileName}`,
     fileName,
     name: fileName.replace(/\.md$/, ""),

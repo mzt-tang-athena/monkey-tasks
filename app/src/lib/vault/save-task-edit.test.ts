@@ -62,7 +62,7 @@ import {
 } from "@monkey-tasks/schemas";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { saveTaskEdit } from "./save-task-edit";
-import type { TaskEdit, TaskItem } from "@/types/task";
+import type { StoredTask, TaskEdit } from "@/types/task";
 
 const OLD_URI =
   "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2Fvault/document/primary%3ADocuments%2Fvault%2FTasks%2FCall.md";
@@ -71,9 +71,10 @@ const FOLDER_URI =
 const NEW_URI =
   "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2Fvault/document/primary%3ADocuments%2Fvault%2FTasks%2FNew%20name.md";
 
-function task(): TaskItem {
+function task(): StoredTask {
   return {
     id: OLD_URI,
+    rev: "",
     uri: OLD_URI,
     fileName: "Call.md",
     name: "Call",
@@ -158,7 +159,7 @@ describe("saveTaskEdit", () => {
   });
 
   it("turns a repeating dated task into an evergreen that vault-check reads", async () => {
-    const repeating: TaskItem = {
+    const repeating: StoredTask = {
       ...task(),
       text: task().text.replace("due: 2026-10-21", "due: 2026-10-21\nrecurrence: FREQ=WEEKLY"),
     };
@@ -202,7 +203,7 @@ describe("saveTaskEdit", () => {
   it("turns an evergreen back into a task and drops makes", async () => {
     const evergreenText =
       '---\nkind: "[[series]]"\ncreated: 2026-10-20\nmakes: "[[tasks]]"\n---\n\nOld body.\n';
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       text: evergreenText,
       data: { kind: "[[series]]", created: "2026-10-20", makes: "[[tasks]]" },
@@ -240,7 +241,7 @@ describe("saveTaskEdit", () => {
     const deedText = task()
       .text.replace('kind: "[[tasks]]"', 'kind: "[[deeds]]"')
       .replace("due: 2026-10-21", 'status: "[[active]]"\ndue: 2026-10-21');
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       text: deedText,
       data: {
@@ -274,7 +275,7 @@ describe("saveTaskEdit", () => {
   });
 
   it("writes the rule again when the due day changes (ticket 0066)", async () => {
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       data: {
         kind: "[[tasks]]",
@@ -305,7 +306,7 @@ describe("saveTaskEdit", () => {
   it("writes the weight harsh once, in place", async () => {
     const weighted =
       '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ndue: 2026-10-21\nalert weight: quiet\nreminders:\n  - 2026-10-21T09:00\nlist: "[[Focus]]"\n---\n\nOld body.\n';
-    const item: TaskItem = { ...task(), text: weighted };
+    const item: StoredTask = { ...task(), text: weighted };
     state.fileText = weighted;
 
     const result = await saveTaskEdit(
@@ -336,7 +337,7 @@ describe("saveTaskEdit", () => {
   it("removes the weight for a normal reminder and leaves no blank line", async () => {
     const harsh =
       '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ndue: 2026-10-21\nalert weight: harsh\nreminders:\n  - 2026-10-21T09:00\nlist: "[[Focus]]"\n---\n\nOld body.\n';
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       text: harsh,
       data: {
@@ -388,7 +389,7 @@ describe("saveTaskEdit", () => {
   });
 
   it("writes the list as one scalar", async () => {
-    const minimal: TaskItem = {
+    const minimal: StoredTask = {
       ...task(),
       text: '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nOld body.\n',
       data: {
@@ -419,7 +420,7 @@ describe("saveTaskEdit", () => {
   it("keeps the warning after a save that leaves the bad value", async () => {
     const loud =
       '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\nalert weight: loud\n---\n\nOld body.\n';
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       text: loud,
       data: {
@@ -445,7 +446,7 @@ describe("saveTaskEdit", () => {
   it("drops a legacy two-link lists field on a save", async () => {
     const legacy =
       '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\nlists:\n  - "[[Focus]]"\n  - "[[Home]]"\n---\n\nOld body.\n';
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       text: legacy,
       data: {
@@ -473,7 +474,7 @@ describe("saveTaskEdit", () => {
   it("clears both list keys when a legacy note's list is cleared", async () => {
     const legacy =
       '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\nlists:\n  - "[[Focus]]"\n  - "[[Home]]"\n---\n\nOld body.\n';
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       text: legacy,
       data: {
@@ -528,7 +529,7 @@ describe("saveTaskEdit", () => {
     const dockOld = OLD_URI.replace("%2FTasks%2F", "%2FDock%2F");
     const dockFolder = FOLDER_URI.replace("%2FTasks", "%2FDock");
     state.createdUri = NEW_URI.replace("%2FTasks%2F", "%2FDock%2F");
-    const item: TaskItem = { ...task(), id: dockOld, uri: dockOld };
+    const item: StoredTask = { ...task(), id: dockOld, uri: dockOld };
 
     const result = await saveTaskEdit(
       safAdapter,
@@ -576,7 +577,7 @@ describe("saveTaskEdit", () => {
   });
 
   it("writes the typed title when the cleaned name keeps the file", async () => {
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       fileName: "Pay bill water.md",
       name: "Pay bill water",
@@ -627,7 +628,7 @@ describe("saveTaskEdit", () => {
   });
 
   it("edits the title instead of renaming a titled note", async () => {
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...task(),
       fileName: "Water plants 2026-10-27.md",
       name: "Water plants",
@@ -693,9 +694,10 @@ describe("saveTaskEdit on a deed", () => {
     "",
   ].join("\n");
 
-  function deed(): TaskItem & { data: DeedFrontmatter } {
+  function deed(): StoredTask & { data: DeedFrontmatter } {
     return {
       id: OLD_URI,
+      rev: "",
       uri: OLD_URI,
       fileName: "Water the beds.md",
       name: "Water the beds",
@@ -775,7 +777,7 @@ describe("saveTaskEdit on a deed", () => {
       "---\ncompleted: 2026-10-26\n",
     ).replace('status: "[[active]]"', 'status: "[[done]]"');
     state.fileText = doneText;
-    const item: TaskItem = {
+    const item: StoredTask = {
       ...deed(),
       text: doneText,
       data: { ...deed().data!, status: "[[done]]", completed: "2026-10-26" },

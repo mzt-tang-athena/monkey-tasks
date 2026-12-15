@@ -4,16 +4,14 @@ import {
   validateNote,
   workFrontmatter,
 } from "@monkey-tasks/schemas";
-import { applyPatch } from "./patch";
+import { applyPatch, applyPatchText } from "./patch";
 import type { TaskItem } from "@/types/task";
 
 function task(text: string): TaskItem {
   return {
     id: "content://vault/Tasks/Call.md",
-    uri: "content://vault/Tasks/Call.md",
-    fileName: "Call.md",
+    rev: text.length.toString(),
     name: "Call",
-    text,
     body: "",
     data: {
       kind: "[[tasks]]",
@@ -32,31 +30,26 @@ Body stays.
 `;
 
 describe("applyPatch", () => {
-  it("moves the text and the data together", () => {
+  it("changes the data and gives the row a new revision", () => {
     const before = task(note);
     const after = applyPatch(before, { completed: "2026-10-22" });
     expect(after.data?.completed).toBe("2026-10-22");
-    expect(after.text).toContain("completed: 2026-10-22");
-    // The body is untouched.
-    expect(after.text).toContain("Body stays.");
-    // The original is not mutated.
+    expect(after.rev).not.toBe(before.rev);
     expect(before.data?.completed).toBeUndefined();
-    expect(before.text).toBe(note);
   });
 
-  it("removes a key from both the data and the text on null", () => {
+  it("removes a key on null and returns the same row when nothing changes", () => {
     const done = applyPatch(task(note), { completed: "2026-10-22" });
     const undone = applyPatch(done, { completed: null });
     expect(undone.data?.completed).toBeUndefined();
-    expect(undone.text).not.toContain("completed");
+    expect(applyPatch(done, { completed: "2026-10-22" })).toBe(done);
   });
 
   it("chains: the second patch builds on the first", () => {
     const once = applyPatch(task(note), { due: "2026-10-23" });
     const twice = applyPatch(once, { due: "2026-10-24" });
     expect(twice.data?.due).toBe("2026-10-24");
-    expect(twice.text).toContain("due: 2026-10-24");
-    expect(twice.text).not.toContain("2026-10-23");
+    expect(once.data?.due).toBe("2026-10-23");
   });
 
   it("leaves an unreadable note alone", () => {
@@ -65,7 +58,7 @@ describe("applyPatch", () => {
   });
 });
 
-describe("applyPatch, recurring drag", () => {
+describe("applyPatchText for the vault", () => {
   it("keeps a note valid when a tick drops reminders and a drag adds one", () => {
     const recurring = `---
 kind: "[[tasks]]"
@@ -77,28 +70,24 @@ reminders:
   - 2026-10-23T07:00
 ---
 `;
-    const start = task(recurring);
-    // A date-only next due carries no alarm, so the tick removes the
-    // property. The drag then writes a datetime reminder back.
-    const ticked = applyPatch(start, {
+    const ticked = applyPatchText(recurring, {
       due: "2026-10-30",
       reminders: null,
     });
-    const dragged = applyPatch(ticked, {
+    const dragged = applyPatchText(ticked, {
       due: "2026-11-01T07:00",
       reminders: ["2026-11-01T07:00"],
     });
 
-    expect(dragged.text).toContain("reminders:\n  - 2026-11-01T07:00");
-    expect(dragged.text).not.toContain("reminders:   -");
-    const note = validateNote("Call.md", dragged.text, taskFrontmatter);
+    expect(dragged).toContain("reminders:\n  - 2026-11-01T07:00");
+    expect(dragged).not.toContain("reminders:   -");
+    const note = validateNote("Call.md", dragged, taskFrontmatter);
     expect(note.data).not.toBeNull();
     expect(note.data?.reminders).toEqual(["2026-11-01T07:00"]);
   });
-});
 
-describe("applyPatch on a deed", () => {
-  const DEED_TEXT = `---
+  it("keeps the deed kind and every other property", () => {
+    const deed = `---
 kind: "[[deeds]]"
 status: "[[active]]"
 created: 2026-09-12
@@ -110,47 +99,14 @@ after: "[[Order things]]"
 
 Water the beds.
 `;
-
-  function deed(text = DEED_TEXT): TaskItem {
-    return {
-      ...task(text),
-      id: "content://vault/Deeds/Water the beds.md",
-      uri: "content://vault/Deeds/Water the beds.md",
-      fileName: "Water the beds.md",
-      name: "Water the beds",
-      folder: "deeds",
-      data: {
-        kind: "[[deeds]]",
-        status: "[[active]]",
-        created: "2026-09-12",
-        "alert weight": "harsh",
-      },
-    };
-  }
-
-  it("keeps the deed kind and every other property", () => {
-    const after = applyPatch(deed(), { due: "2026-10-29" });
-
-    expect(after.text).toContain('kind: "[[deeds]]"');
-    expect(after.text).not.toContain('kind: "[[tasks]]"');
-    expect(after.text).toContain('status: "[[active]]"');
-    expect(after.text).toContain("created: 2026-09-12");
-    expect(after.text).toContain('parent deed: "[[Garden]]"');
-    expect(after.text).toContain('categories:\n  - "[[digital]]"');
-    expect(after.text).toContain('after: "[[Order things]]"');
-    const note = validateNote("Water the beds.md", after.text, workFrontmatter);
-    expect(note.data?.kind).toBe("[[deeds]]");
-    expect(note.data?.due).toBe("2026-10-29");
-  });
-
-  it("writes a status patch and its completed date", () => {
-    const after = applyPatch(deed(), {
-      status: "[[done]]",
-      completed: "2026-10-26T09:00",
-    });
-
-    expect(after.text).toContain('status: "[[done]]"');
-    expect(after.text).toContain("completed: 2026-10-26T09:00");
-    expect(after.data?.status).toBe("[[done]]");
+    const after = applyPatchText(deed, { due: "2026-10-29" });
+    expect(after).toContain('kind: "[[deeds]]"');
+    expect(after).toContain('status: "[[active]]"');
+    expect(after).toContain('parent deed: "[[Garden]]"');
+    expect(after).toContain('categories:\n  - "[[digital]]"');
+    expect(after).toContain('after: "[[Order things]]"');
+    const checked = validateNote("Water the beds.md", after, workFrontmatter);
+    expect(checked.data?.kind).toBe("[[deeds]]");
+    expect(checked.data?.due).toBe("2026-10-29");
   });
 });

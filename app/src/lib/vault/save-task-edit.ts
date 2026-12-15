@@ -10,7 +10,8 @@ import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
 import { healDeedKind, parseWorkNote } from "@/lib/work-note";
 import { nowStamp } from "@/utils/dates";
-import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
+import type { StoredTask, TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
+import { taskRevision } from "./revision";
 
 /** The day part of a stored due, or null with no due. */
 function dayOf(due: string | null | undefined): string | null {
@@ -36,10 +37,10 @@ function recurrenceToWrite(item: TaskItem, edit: TaskEdit): string | null {
  */
 export async function saveTaskEdit(
   adapter: VaultWriter,
-  item: TaskItem,
+  item: StoredTask,
   edit: TaskEdit,
   expected: string = item.text,
-): Promise<TaskItem> {
+): Promise<StoredTask> {
   // The draft was built from `expected`, so the property edits apply to
   // that text, not to whatever the store last read.
   let text = expected;
@@ -146,9 +147,8 @@ export async function saveTaskEdit(
 
   const note = parseWorkNote(fileName, written);
   return {
-    // The row keeps its identity: a rename changes the uri, not which
-    // row the list is showing.
     id: item.id,
+    rev: taskRevision(written),
     uri,
     fileName,
     name: edit.name,

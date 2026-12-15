@@ -5,7 +5,7 @@ export type AlertRing = {
   /** Deterministic, so a rebuild replaces this ring instead of adding one. */
   id: string;
   /** The task note the ring belongs to. */
-  uri: string;
+  taskId: string;
   /** The alarm minute in epoch ms, as `alarmTimes` returns it. */
   base: number;
   weight: AlertWeight;
@@ -18,12 +18,12 @@ export type AlertRing = {
 };
 
 /** The same task minute always makes the same id. */
-export function alertRingId(uri: string, base: number): string {
-  return `alert:${encodeURIComponent(uri)}:${base}`;
+export function alertRingId(taskId: string, base: number): string {
+  return `alert:${encodeURIComponent(taskId)}:${base}`;
 }
 
 export function alertRing(input: {
-  uri: string;
+  taskId: string;
   base: number;
   weight: AlertWeight;
   buttons?: ButtonSet;
@@ -31,8 +31,8 @@ export function alertRing(input: {
   body: string;
 }): AlertRing {
   return {
-    id: alertRingId(input.uri, input.base),
-    uri: input.uri,
+    id: alertRingId(input.taskId, input.base),
+    taskId: input.taskId,
     base: input.base,
     weight: input.weight,
     // The diagnostics screen's test ring keeps the plain shape.

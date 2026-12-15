@@ -124,7 +124,7 @@ function ringsFor(task: TaskItem | null, now: number): AlertRing[] {
   const buttons = taskButtons(task);
   return alarmTimes(task, now).map((alarm) =>
     alertRing({
-      uri: task.uri,
+      taskId: task.id,
       base: alarm.when,
       weight,
       buttons,
@@ -165,7 +165,7 @@ export function planRings(
   const wanted = new Map<string, AlertRing>();
   for (const task of tasks) {
     for (const ring of ringsFor(task, now)) {
-      if (!isAcked(acked, ring.uri, ring.base)) {
+      if (!isAcked(acked, ring.taskId, ring.base)) {
         wanted.set(ring.id, ring);
       }
     }
@@ -263,15 +263,15 @@ export function ringsAt(task: TaskItem | null, base: number): boolean {
  * dismiss what the tray shows.
  */
 async function acknowledgeTaskNow(
-  uri: string,
+  taskId: string,
   now: number,
   extra: readonly AlertRing[] = [],
 ): Promise<void> {
   const scheduled = (await listScheduledDetailed()).filter(
-    (entry) => entry.data?.uri === uri,
+    (entry) => entry.data?.taskId === taskId,
   );
   const delivered = (await listDeliveredDetailed()).filter(
-    (entry) => entry.data?.uri === uri,
+    (entry) => entry.data?.taskId === taskId,
   );
   const bases = new Set(extra.map((ring) => ring.base));
   for (const entry of [...scheduled, ...delivered]) {
@@ -280,7 +280,7 @@ async function acknowledgeTaskNow(
     }
   }
   recordAcks(
-    [...bases].map((base) => ({ uri, base })),
+    [...bases].map((base) => ({ taskId, base })),
     now,
   );
   for (const entry of scheduled) {
@@ -295,15 +295,15 @@ async function acknowledgeTaskNow(
  * plans those against the new state.
  */
 async function acknowledgeDeliveredNow(
-  uri: string,
+  taskId: string,
   now: number,
 ): Promise<void> {
   const delivered = (await listDeliveredDetailed()).filter(
-    (entry) => entry.data?.uri === uri,
+    (entry) => entry.data?.taskId === taskId,
   );
   recordAcks(
     delivered.flatMap((entry) =>
-      entry.data == null ? [] : [{ uri, base: entry.data.base }],
+      entry.data == null ? [] : [{ taskId, base: entry.data.base }],
     ),
     now,
   );
@@ -312,17 +312,17 @@ async function acknowledgeDeliveredNow(
 
 /** Clear one alarm group. Throws when the OS refuses; callers decide. */
 export async function acknowledgeRingNow(
-  ring: Pick<AlertRing, "uri" | "base">,
+  ring: Pick<AlertRing, "taskId" | "base">,
 ): Promise<void> {
   if (Platform.OS === "web") {
     return;
   }
   const now = Date.now();
   const group = (entry: RingNotification) =>
-    entry.data?.uri === ring.uri && entry.data.base === ring.base;
+    entry.data?.taskId === ring.taskId && entry.data.base === ring.base;
   const scheduled = (await listScheduledDetailed()).filter(group);
   const delivered = (await listDeliveredDetailed()).filter(group);
-  recordAcks([{ uri: ring.uri, base: ring.base }], now);
+  recordAcks([{ taskId: ring.taskId, base: ring.base }], now);
   for (const entry of scheduled) {
     await cancelScheduled(entry.id);
   }
@@ -333,13 +333,14 @@ export async function acknowledgeRingNow(
  * Dismiss one ring group from the tray, and leave its schedule alone.
  */
 export async function dismissRingNow(
-  ring: Pick<AlertRing, "uri" | "base">,
+  ring: Pick<AlertRing, "taskId" | "base">,
 ): Promise<void> {
   if (Platform.OS === "web") {
     return;
   }
   const delivered = (await listDeliveredDetailed()).filter(
-    (entry) => entry.data?.uri === ring.uri && entry.data.base === ring.base,
+    (entry) =>
+      entry.data?.taskId === ring.taskId && entry.data.base === ring.base,
   );
   if (delivered.length > 0) {
     await dismissDelivered(delivered.map((entry) => entry.id));
@@ -347,7 +348,7 @@ export async function dismissRingNow(
 }
 
 export function acknowledgeRing(
-  ring: Pick<AlertRing, "uri" | "base">,
+  ring: Pick<AlertRing, "taskId" | "base">,
 ): Promise<void> {
   return inTurn(async () => {
     try {
@@ -358,13 +359,13 @@ export function acknowledgeRing(
   });
 }
 
-export function acknowledgeTask(uri: string): Promise<void> {
+export function acknowledgeTask(taskId: string): Promise<void> {
   return inTurn(async () => {
     if (Platform.OS === "web") {
       return;
     }
     try {
-      await acknowledgeTaskNow(uri, Date.now());
+      await acknowledgeTaskNow(taskId, Date.now());
     } catch {
       // The alert stays; the next rebuild or tap tries again.
     }
@@ -394,8 +395,8 @@ export async function reconcileTask(
   if (Platform.OS === "web") {
     return;
   }
-  const uri = after?.uri ?? before?.uri;
-  if (uri == null) {
+  const taskId = after?.id ?? before?.id;
+  if (taskId == null) {
     return;
   }
   const now = Date.now();
@@ -409,7 +410,7 @@ export async function reconcileTask(
     taskIsDropped(after.data)
   ) {
     try {
-      await acknowledgeTaskNow(uri, now, everyRing(before));
+      await acknowledgeTaskNow(taskId, now, everyRing(before));
     } catch {
       // Best effort; the next rebuild clears what this missed.
     }
@@ -423,7 +424,7 @@ export async function reconcileTask(
     (before.data.due ?? null) !== (after.data.due ?? null)
   ) {
     try {
-      await acknowledgeDeliveredNow(uri, now);
+      await acknowledgeDeliveredNow(taskId, now);
     } catch {
       // Best effort; a tap on the ring or the next rebuild clears it.
     }
@@ -435,7 +436,7 @@ export async function reconcileTask(
 
   try {
     const scheduled = (await listScheduledDetailed()).filter(
-      (entry) => entry.data?.uri === uri,
+      (entry) => entry.data?.taskId === taskId,
     );
     const plan = planRings([after], now, loadAcked(now), scheduled);
     if (plan.schedule.length > 0) {

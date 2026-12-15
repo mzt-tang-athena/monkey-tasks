@@ -28,7 +28,7 @@ type TaskFields = {
 };
 
 function task(name: string, fields: TaskFields = {}): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   const data = {
     kind: fields.status == null ? "[[tasks]]" : "[[deeds]]",
     created: "2026-10-20",
@@ -36,18 +36,16 @@ function task(name: string, fields: TaskFields = {}): TaskItem {
     ...fields,
   } as WorkData;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     body: "",
     data,
   };
 }
 
 function quest(name: string, fields: TaskFields = {}): TaskItem {
-  const uri = `content://vault/Dock/${name}.md`;
+  const id = `content://vault/Dock/${name}.md`;
   const data = {
     kind: "[[quests]]",
     created: "2026-10-20",
@@ -55,11 +53,9 @@ function quest(name: string, fields: TaskFields = {}): TaskItem {
     ...fields,
   } as WorkData;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     body: "",
     data,
   };

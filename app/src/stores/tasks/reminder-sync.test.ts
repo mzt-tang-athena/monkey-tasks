@@ -11,7 +11,7 @@ type Stored = {
   body: string;
   weight: "harsh" | "quiet";
   data: {
-    uri: string;
+    taskId: string;
     base: number;
     weight: "harsh" | "quiet";
     buttons: "full" | "allday";
@@ -35,7 +35,7 @@ vi.mock("@/lib/notifications", () => ({
   ensureChannels: async () => undefined,
   scheduleRing: async (ring: {
     id: string;
-    uri: string;
+    taskId: string;
     base: number;
     weight: "harsh" | "quiet";
     when: number;
@@ -54,7 +54,7 @@ vi.mock("@/lib/notifications", () => ({
       body: ring.body,
       weight: ring.weight,
       data: {
-        uri: ring.uri,
+        taskId: ring.taskId,
         base: ring.base,
         weight: ring.weight,
         buttons: ring.buttons,
@@ -80,11 +80,11 @@ vi.mock("@/lib/notifications", () => ({
 
 vi.mock("@/lib/alerts/acked", () => ({
   loadAcked: () => ({ ...world.acked }),
-  isAcked: (acked: Record<string, number>, uri: string, base: number) =>
-    acked[`${uri}|${base}`] != null,
-  recordAcks: (groups: { uri: string; base: number }[], now: number) => {
+  isAcked: (acked: Record<string, number>, taskId: string, base: number) =>
+    acked[`${taskId}|${base}`] != null,
+  recordAcks: (groups: { taskId: string; base: number }[], now: number) => {
     for (const group of groups) {
-      world.acked[`${group.uri}|${group.base}`] = now;
+      world.acked[`${group.taskId}|${group.base}`] = now;
     }
   },
 }));
@@ -117,13 +117,10 @@ function task(
     kind?: "[[tasks]]" | "[[quests]]";
   } = {},
 ): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id: `content://vault/Tasks/${name}.md`,
+    rev: "r",
     name,
-    text: "",
     body: "",
     data: {
       kind: options.kind ?? "[[tasks]]",
@@ -136,13 +133,13 @@ function task(
   };
 }
 
-function id(uri: string, base: number): string {
-  return alertRingId(uri, base);
+function id(taskId: string, base: number): string {
+  return alertRingId(taskId, base);
 }
 
-function basesOf(uri: string): number[] {
+function basesOf(taskId: string): number[] {
   return [...world.os.values()]
-    .filter((entry) => entry.data.uri === uri)
+    .filter((entry) => entry.data.taskId === taskId)
     .map((entry) => entry.data.base)
     .sort((a, b) => a - b);
 }
@@ -245,8 +242,8 @@ describe("ring plan", () => {
 
     await syncReminders([note]);
 
-    expect(basesOf(note.uri)).toEqual([base]);
-    expect(world.cancelled).toEqual([id(note.uri, base)]);
+    expect(basesOf(note.id)).toEqual([base]);
+    expect(world.cancelled).toEqual([id(note.id, base)]);
     expect(
       [...world.os.values()].every((entry) => entry.data.buttons === "full"),
     ).toBe(true);
@@ -334,7 +331,7 @@ describe("rebuild", () => {
     const base = NOW + 10 * MINUTE;
     const note = task("Call Mum", [stamp(base)]);
     await syncReminders([note]);
-    deliver(id(note.uri, base));
+    deliver(id(note.id, base));
 
     vi.setSystemTime(base + 2 * MINUTE);
     const result = await syncReminders([note]);
@@ -342,26 +339,26 @@ describe("rebuild", () => {
     expect(result).toEqual({ scheduled: 0, skipped: true });
     expect(world.cancelled).toEqual([]);
     expect(world.os.size).toBe(0);
-    expect(world.delivered.has(id(note.uri, base))).toBe(true);
+    expect(world.delivered.has(id(note.id, base))).toBe(true);
   });
 
   it("drops a ring an older build scheduled, and arms the new one", async () => {
     const base = NOW + 10 * MINUTE;
     const note = task("Call Mum", [stamp(base)]);
-    const old = `${id(note.uri, base)}:5`;
+    const old = `${id(note.id, base)}:5`;
     world.os.set(old, {
       id: old,
       when: base + 5 * MINUTE,
       title: "Call Mum",
       body: "Task reminder",
       weight: "harsh",
-      data: { uri: note.uri, base, weight: "harsh", buttons: "full" },
+      data: { taskId: note.id, base, weight: "harsh", buttons: "full" },
     });
 
     await syncReminders([note]);
 
     expect(world.cancelled).toEqual([old]);
-    expect([...world.os.keys()]).toEqual([id(note.uri, base)]);
+    expect([...world.os.keys()]).toEqual([id(note.id, base)]);
   });
 
   it("does not re-arm an acknowledged ring", async () => {
@@ -369,9 +366,9 @@ describe("rebuild", () => {
     const note = task("Call Mum", [stamp(base)]);
     await syncReminders([note]);
 
-    await acknowledgeRing({ uri: note.uri, base });
+    await acknowledgeRing({ taskId: note.id, base });
     expect(world.os.size).toBe(0);
-    expect(world.cancelled).toEqual([id(note.uri, base)]);
+    expect(world.cancelled).toEqual([id(note.id, base)]);
 
     await syncReminders([note]);
     expect(world.os.size).toBe(0);
@@ -385,8 +382,8 @@ describe("rebuild", () => {
     const alarm = task("Call Mum", [stamp(base)], { weight: "harsh" });
     await syncReminders([alarm]);
 
-    expect(world.cancelled).toEqual([id(normal.uri, base)]);
-    expect(world.os.get(id(alarm.uri, base))?.weight).toBe("harsh");
+    expect(world.cancelled).toEqual([id(normal.id, base)]);
+    expect(world.os.get(id(alarm.id, base))?.weight).toBe("harsh");
   });
 
   it("moves a due ring when the due changes", async () => {
@@ -398,8 +395,8 @@ describe("rebuild", () => {
     const after = task("Pay rent", [], { due: stamp(moved) });
     await syncReminders([after]);
 
-    expect(world.cancelled).toEqual([id(before.uri, first)]);
-    expect(basesOf(after.uri)).toEqual([moved]);
+    expect(world.cancelled).toEqual([id(before.id, first)]);
+    expect(basesOf(after.id)).toEqual([moved]);
   });
 
   it("cancels a removed reminder's ring and keeps the other", async () => {
@@ -411,8 +408,8 @@ describe("rebuild", () => {
     const after = task("Call Mum", [stamp(kept)]);
     await syncReminders([after]);
 
-    expect(world.cancelled).toEqual([id(before.uri, first)]);
-    expect(basesOf(after.uri)).toEqual([kept]);
+    expect(world.cancelled).toEqual([id(before.id, first)]);
+    expect(basesOf(after.id)).toEqual([kept]);
   });
 
   it("cancels a done task's ring", async () => {
@@ -426,7 +423,7 @@ describe("rebuild", () => {
     await syncReminders([done]);
 
     expect(world.os.size).toBe(0);
-    expect(world.cancelled).toEqual([id(open.uri, base)]);
+    expect(world.cancelled).toEqual([id(open.id, base)]);
   });
 
   it("does not cancel anything when permission is denied", async () => {
@@ -453,28 +450,28 @@ describe("one task", () => {
     const call = task("Call Mum", [stamp(base), stamp(base + 30 * MINUTE)]);
     const post = task("Post letter", [stamp(base)]);
     await syncReminders([call, post]);
-    deliver(id(call.uri, base));
+    deliver(id(call.id, base));
 
     const ticked = task("Call Mum", [], { completed: stamp(NOW) });
     await syncTaskReminders(call, ticked);
 
-    expect(world.cancelled).toEqual([id(call.uri, base + 30 * MINUTE)]);
-    expect(world.dismissed).toEqual([id(call.uri, base)]);
-    expect(basesOf(post.uri)).toEqual([base]);
+    expect(world.cancelled).toEqual([id(call.id, base + 30 * MINUTE)]);
+    expect(world.dismissed).toEqual([id(call.id, base)]);
+    expect(basesOf(post.id)).toEqual([base]);
   });
 
   it("clears an alarm's tray entry on a tick", async () => {
     const base = NOW + 10 * MINUTE;
     const alarm = task("Take the pill", [stamp(base)], { weight: "harsh" });
     await syncReminders([alarm]);
-    deliver(id(alarm.uri, base));
+    deliver(id(alarm.id, base));
 
     await syncTaskReminders(
       alarm,
       task("Take the pill", [], { weight: "harsh", completed: stamp(NOW) }),
     );
 
-    expect(world.dismissed).toEqual([id(alarm.uri, base)]);
+    expect(world.dismissed).toEqual([id(alarm.id, base)]);
     expect(world.os.size).toBe(0);
   });
 
@@ -487,8 +484,8 @@ describe("one task", () => {
     const after = task("Call Mum", [stamp(second)]);
     await syncTaskReminders(before, after);
 
-    expect(world.cancelled).toEqual([id(before.uri, first)]);
-    expect(basesOf(before.uri)).toEqual([second]);
+    expect(world.cancelled).toEqual([id(before.id, first)]);
+    expect(basesOf(before.id)).toEqual([second]);
   });
 
   it("does nothing when the reminders did not move", async () => {
@@ -511,8 +508,8 @@ describe("one task", () => {
     const after = task("Pay rent", [], { due: stamp(second) });
     await syncTaskReminders(before, after);
 
-    expect(world.cancelled).toEqual([id(before.uri, first)]);
-    expect(basesOf(before.uri)).toEqual([second]);
+    expect(world.cancelled).toEqual([id(before.id, first)]);
+    expect(basesOf(before.id)).toEqual([second]);
   });
 
   it("clears the ring in the tray when a due write lands, and arms the new time", async () => {
@@ -520,22 +517,22 @@ describe("one task", () => {
     const second = NOW + 24 * 60 * MINUTE;
     const before = task("Pay rent", [stamp(first)], { due: stamp(first) });
     await syncReminders([before]);
-    deliver(id(before.uri, first));
+    deliver(id(before.id, first));
 
     const after = task("Pay rent", [stamp(first)], { due: stamp(second) });
     await syncTaskReminders(before, after);
 
-    expect(world.dismissed).toEqual([id(before.uri, first)]);
+    expect(world.dismissed).toEqual([id(before.id, first)]);
     expect(world.delivered.size).toBe(0);
-    expect(basesOf(before.uri)).toEqual([second]);
-    expect(world.acked[`${before.uri}|${first}`]).toBeDefined();
+    expect(basesOf(before.id)).toEqual([second]);
+    expect(world.acked[`${before.id}|${first}`]).toBeDefined();
   });
 
   it("keeps the ring in the tray when the due did not move", async () => {
     const first = NOW + 10 * MINUTE;
     const before = task("Pay rent", [stamp(first)], { due: stamp(first) });
     await syncReminders([before]);
-    deliver(id(before.uri, first));
+    deliver(id(before.id, first));
 
     await syncTaskReminders(before, { ...before, name: "Pay the rent" });
     await syncTaskReminders(before, {
@@ -552,15 +549,15 @@ describe("one task", () => {
     const rent = task("Pay rent", [], { due: stamp(first) });
     const call = task("Call Mum", [stamp(first)]);
     await syncReminders([rent, call]);
-    deliver(id(rent.uri, first));
-    deliver(id(call.uri, first));
+    deliver(id(rent.id, first));
+    deliver(id(call.id, first));
 
     await syncTaskReminders(
       rent,
       task("Pay rent", [], { due: stamp(first + 24 * 60 * MINUTE) }),
     );
 
-    expect(world.dismissed).toEqual([id(rent.uri, first)]);
+    expect(world.dismissed).toEqual([id(rent.id, first)]);
     expect(world.delivered.size).toBe(1);
   });
 

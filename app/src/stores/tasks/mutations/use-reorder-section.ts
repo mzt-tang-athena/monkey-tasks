@@ -7,16 +7,13 @@ import {
   useVaultMutation,
   type VaultMutationSpec,
 } from "./use-vault-mutation";
-import { patchTaskNote } from "../task-actions";
 import type { RowStep } from "./use-patch-task";
 
 export type ReorderVariables = { changes: { id: string; order: number }[] };
 
 type Steps = Map<string, RowStep>;
 
-type Moved = { id: string; after: TaskItem }[];
-
-const spec: VaultMutationSpec<ReorderVariables, Moved, Steps> = {
+const spec: VaultMutationSpec<ReorderVariables, { id: string; after: TaskItem }[], Steps> = {
   label: "reorder",
   optimistic(rows, { changes }) {
     const steps: Steps = new Map();
@@ -27,58 +24,30 @@ const spec: VaultMutationSpec<ReorderVariables, Moved, Steps> = {
         continue;
       }
       const updated = applyPatch(previous, { order });
-      steps.set(id, { previous, text: updated.text });
+      steps.set(id, { previous, token: updated.rev });
       next = patchRow(next, id, () => updated);
     }
     return { rows: next, context: steps };
   },
   async run({ changes }, io) {
-    const moved: (Moved[number] & { order: number | null | undefined })[] = [];
-    try {
-      for (const { id, order } of changes) {
-        const written = await patchTaskNote(
-          io.adapter,
-          requireRow(io.rows(), id),
-          { order },
-        );
-        moved.push({
-          id,
-          after: written.after,
-          order: written.before.data.order,
-        });
-      }
-    } catch (error) {
-      // A drop is one change: put back the numbers already written, as
-      // far as that works, so the section never keeps mixed numbers.
-      for (const { after, order } of moved.reverse()) {
-        try {
-          await patchTaskNote(io.adapter, after, { order: order ?? null });
-        } catch {
-          // The note keeps the new number. The next read shows it.
-        }
-      }
-      throw error;
+    for (const { id } of changes) {
+      requireRow(io.rows(), id);
     }
+    const moved = await io.store.reorder(changes);
     return moved.map(({ id, after }) => ({ id, after }));
   },
   settle: (rows, _v, moved, steps) =>
     moved.reduce((next, { id, after }) => {
       const step = steps?.get(id);
-      return step == null ? next : settleRow(next, id, step.text, after);
+      return step == null ? next : settleRow(next, id, step.token, after);
     }, rows),
   rollback: (rows, _v, steps) =>
     [...(steps ?? new Map<string, RowStep>()).entries()].reduce(
-      (next, [id, step]) => rollbackRow(next, id, step.text, step.previous),
+      (next, [id, step]) => rollbackRow(next, id, step.token, step.previous),
       rows,
     ),
 };
 
-/**
- * Write the new `order` of every row a drop moved, as one change. The
- * rows move at once. When one note cannot be written, the notes already
- * written get their old numbers back and every row rolls back. The
- * promise settles when the writes do and never rejects.
- */
 export function useReorderSection(): (
   changes: { task: TaskItem; order: number }[],
 ) => Promise<void> {

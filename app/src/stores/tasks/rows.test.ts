@@ -1,44 +1,62 @@
 import { describe, expect, it } from "vitest";
 import type { TaskItem } from "@/types/task";
-import { carryIds } from "./rows";
+import {
+  liveRowId,
+  patchRow,
+  removeRow,
+  retireRow,
+  rollbackRow,
+  settleRow,
+} from "./rows";
 
-function row(uri: string, id = uri): TaskItem {
+function row(id: string, rev = "base", completed?: string): TaskItem {
   return {
     id,
-    uri,
-    fileName: uri.split("/").at(-1) ?? uri,
-    name: uri,
-    text: "",
-    data: null,
+    rev,
+    name: id,
+    data: {
+      kind: "[[tasks]]",
+      created: "2026-10-20",
+      "alert weight": "harsh",
+      ...(completed == null ? {} : { completed }),
+    },
     body: "",
   };
 }
 
-describe("carryIds", () => {
-  it("keeps a captured row's provisional id when the read names it by uri", () => {
-    const old = [row("Tasks/Milk.md", "pending://1")];
-    const next = [row("Tasks/Milk.md")];
-    expect(carryIds(old, next).map((item) => item.id)).toEqual(["pending://1"]);
+describe("row updates", () => {
+  it("a patch changes only the named row", () => {
+    const rows = [row("a"), row("b")];
+    const next = patchRow(rows, "b", (item) => ({ ...item, name: "B" }));
+    expect(next[0]).toBe(rows[0]);
+    expect(next[1].name).toBe("B");
   });
 
-  it("keeps a renamed row's first id", () => {
-    const old = [row("Tasks/New.md", "Tasks/Old.md")];
-    const next = [row("Tasks/New.md")];
-    expect(carryIds(old, next)[0].id).toBe("Tasks/Old.md");
+  it("settles a row while it holds the write token, and ignores a later tap", () => {
+    const shown = row("a", "optimistic:1");
+    const later = row("a", "optimistic:2");
+    const result = row("a", "stored");
+    expect(settleRow([shown], "a", "optimistic:1", result)[0].rev).toBe(
+      "stored",
+    );
+    expect(settleRow([later], "a", "optimistic:1", result)[0]).toBe(later);
   });
 
-  it("gives a new note at a renamed row's old uri an id of its own", () => {
-    const old = [row("Tasks/New.md", "Tasks/Old.md")];
-    const next = [row("Tasks/Old.md"), row("Tasks/New.md")];
-    const ids = carryIds(old, next).map((item) => item.id);
-    expect(ids[1]).toBe("Tasks/Old.md");
-    expect(ids[0]).not.toBe("Tasks/Old.md");
-    expect(new Set(ids).size).toBe(2);
+  it("rolls back only the row still holding the optimistic token", () => {
+    const before = row("a", "base");
+    const shown = row("a", "optimistic:1", "2026-10-26");
+    expect(rollbackRow([shown], "a", "optimistic:1", before)[0]).toBe(before);
+    const later = row("a", "optimistic:2");
+    expect(rollbackRow([later], "a", "optimistic:1", before)[0]).toBe(later);
   });
 
-  it("returns the read's own list when no id changes", () => {
-    const next = [row("Tasks/A.md"), row("Tasks/B.md")];
-    expect(carryIds([row("Tasks/A.md")], next)).toBe(next);
-    expect(carryIds(undefined, next)).toBe(next);
+  it("removes a row by id", () => {
+    const rows = [row("a"), row("b")];
+    expect(removeRow(rows, "a").map((item) => item.id)).toEqual(["b"]);
+  });
+
+  it("keeps a retired id pointing at the row that survived", () => {
+    retireRow("pending://1", "row-2");
+    expect(liveRowId("pending://1")).toBe("row-2");
   });
 });

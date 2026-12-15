@@ -169,7 +169,7 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
     const read = await loadVault(vault.adapter, vault.root);
 
     expect(read.lists.map((item) => item.name)).toEqual(["Focus", "Focus"]);
-    expect(read.lists[0].uri).not.toBe(read.lists[1].uri);
+    expect(read.lists[0].id).not.toBe(read.lists[1].id);
   });
 
   it("keeps a broken Dock list and the old good copy", async () => {

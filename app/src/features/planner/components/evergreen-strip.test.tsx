@@ -7,13 +7,11 @@ import { TestPlannerList } from "@/features/planner/testing/test-planner-list";
 import { EvergreenStrip } from "./evergreen-strip";
 
 function evergreen(name: string, file = name): TaskItem {
-  const uri = `content://vault/Dock/${file}.md`;
+  const id = `content://vault/Dock/${file}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${file}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     data: { kind: "[[series]]", created: "2026-10-01", makes: "[[tasks]]" },
     body: "",
   };
@@ -67,22 +65,24 @@ describe("EvergreenStrip", () => {
     expect(open).toHaveBeenCalledWith(novel);
   });
 
-  it("keys two notes that share a name on their file names", () => {
+  it("keys two notes that share a name on their ids", () => {
     mount([
       evergreen("Read a novel", "Read a novel"),
       evergreen("Read a novel", "Read a novel (2)"),
     ]);
 
-    expect(screen.getByTestId("evergreen:Read a novel")).toBeTruthy();
-    expect(screen.getByTestId("evergreen:Read a novel (2)")).toBeTruthy();
+    const first = "content://vault/Dock/Read a novel.md";
+    const second = "content://vault/Dock/Read a novel (2).md";
+    expect(screen.getByTestId(`evergreen:${first}`)).toBeTruthy();
+    expect(screen.getByTestId(`evergreen:${second}`)).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "open evergreen Read a novel Read a novel",
+        name: `open evergreen Read a novel ${first}`,
       }),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "open evergreen Read a novel Read a novel (2)",
+        name: `open evergreen Read a novel ${second}`,
       }),
     ).toBeTruthy();
   });

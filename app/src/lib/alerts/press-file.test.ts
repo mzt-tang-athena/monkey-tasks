@@ -26,7 +26,7 @@ const HOUR = 60 * 60_000;
 
 function press(overrides: Partial<Press> = {}): Press {
   return {
-    uri: "content://vault/Tasks/Call Mum.md",
+    taskId: "content://vault/Tasks/Call Mum.md",
     base: NOW,
     action: { kind: "done" },
     name: "Call Mum",

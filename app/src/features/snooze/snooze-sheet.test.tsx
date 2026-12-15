@@ -35,8 +35,8 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: spy.invalidate }),
 }));
 
-vi.mock("@/lib/vault/default-adapter", () => ({
-  defaultAdapter: () => "adapter",
+vi.mock("@/stores/tasks/open-store", () => ({
+  openTaskStore: () => "store",
 }));
 
 vi.mock("@/stores/tasks/alert-actions", () => ({
@@ -47,7 +47,7 @@ vi.mock("@/lib/task-route", () => ({ openTask: spy.open }));
 
 const NOW = new Date(2026, 10, 26, 10, 1, 0);
 const request = {
-  uri: "content://vault/Tasks/Call Mum.md",
+  taskId: "content://vault/Tasks/Call Mum.md",
   base: 1234,
   name: "Call Mum",
   key: "alert:x|snooze",
@@ -107,8 +107,8 @@ describe("the Snooze sheet", () => {
     await finishMotion();
 
     expect(spy.press).toHaveBeenCalledTimes(1);
-    expect(spy.press).toHaveBeenCalledWith("adapter", {
-      uri: request.uri,
+    expect(spy.press).toHaveBeenCalledWith("store", {
+      taskId: request.taskId,
       base: 1234,
       action: { kind: "reschedule", target: "2026-11-26T11:05" },
       name: "Call Mum",
@@ -125,7 +125,7 @@ describe("the Snooze sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
 
     expect(spy.press).toHaveBeenCalledWith(
-      "adapter",
+      "store",
       expect.objectContaining({
         action: { kind: "reschedule", target: "2026-11-27T09:00" },
         key: "alert:x|snooze|tomorrow",
@@ -138,7 +138,7 @@ describe("the Snooze sheet", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Pick a day" }));
 
-    expect(spy.open).toHaveBeenCalledWith(request.uri, { picker: "due" });
+    expect(spy.open).toHaveBeenCalledWith(request.taskId, { picker: "due" });
     expect(spy.press).not.toHaveBeenCalled();
   });
 

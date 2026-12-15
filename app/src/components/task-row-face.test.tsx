@@ -5,10 +5,8 @@ import { taskFaceHeight } from "./task-row-face";
 function item(kind: string): TaskItem {
   return {
     id: "a",
-    uri: "a",
-    fileName: "a.md",
+    rev: "r1",
     name: "Open studio",
-    text: "",
     body: "",
     data: {
       kind,

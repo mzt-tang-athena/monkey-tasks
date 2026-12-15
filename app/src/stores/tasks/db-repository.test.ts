@@ -10,7 +10,7 @@ import {
 import { openSqlite } from "@monkey-tasks/schemas/sqlite";
 import { sampleSeed } from "@/lib/vault/sample/seed";
 import { rowsFromNotes } from "./task-notes";
-import { createTaskRepository, rowUri } from "./db-repository";
+import { createTaskRepository } from "./db-repository";
 
 const DAY = "2026-10-26";
 
@@ -66,8 +66,7 @@ describe("the task repository", () => {
           item.id,
         );
         expect(row?.id).toBe(item.id);
-        expect(item.uri).toBe(rowUri(item.id));
-        expect(item.fileName).toBe(`${row?.name}.md`);
+        expect(item.rev).toBeTruthy();
       }
     });
   });
@@ -128,8 +127,8 @@ describe("the task repository", () => {
     const names = lists.map(nameOf);
     expect(names).toContain("Focus");
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
-    expect(lists.find((list) => list.name === "Focus")?.uri).toBe(
-      rowUri(row?.id ?? ""),
+    expect(lists.find((list) => list.name === "Focus")?.id).toBe(
+      row?.id,
     );
   });
 

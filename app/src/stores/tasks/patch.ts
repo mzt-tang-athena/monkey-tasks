@@ -1,11 +1,9 @@
 import { updateProperty } from "@/lib/vault/frontmatter";
 import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
+import { optimisticRevision } from "./revision";
 
-/**
- * Apply a frontmatter patch to a note's text, with the same surgical
- * edit the write performs. The fields are set, never flipped.
- */
+/** Apply a frontmatter patch to note text, for the vault store. */
 export function applyPatchText(text: string, patch: WorkPatch): string {
   let next = text;
   for (const [key, value] of Object.entries(patch)) {
@@ -21,34 +19,36 @@ export function applyPatchText(text: string, patch: WorkPatch): string {
   return healDeedKind(next);
 }
 
-/**
- * Apply a frontmatter patch in memory, with the same surgical edit the
- * write performs. The local text moves with the change, so the next tap
- * builds on this one instead of overwriting it, and the row can render
- * before any file I/O starts.
- *
- * An unreadable note has no frontmatter to edit, so it comes back
- * unchanged; the caller's write would have nothing to anchor to either.
- */
+/** Apply a frontmatter patch to a public row, for the optimistic frame. */
 export function applyPatch(task: TaskItem, patch: WorkPatch): TaskItem {
   if (task.data == null) {
     return task;
   }
-  const text = applyPatchText(task.text, patch);
+  let changed = false;
   const data: Record<string, unknown> = { ...task.data };
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) {
       continue;
     }
     if (value === null) {
-      delete data[key];
-    } else {
+      if (key in data) {
+        delete data[key];
+        changed = true;
+      }
+    } else if (data[key] !== value) {
       data[key] = value;
+      changed = true;
     }
   }
+  if (!changed) {
+    return task;
+  }
+  const nextData = data as WorkData;
+  const title = nextData.title;
   return {
     ...task,
-    text,
-    data: data as WorkData,
+    rev: optimisticRevision(),
+    name: typeof title === "string" && title !== "" ? title : task.name,
+    data: nextData,
   };
 }

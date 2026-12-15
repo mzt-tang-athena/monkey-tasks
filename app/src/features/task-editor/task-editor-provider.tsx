@@ -116,11 +116,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         );
         return;
       }
-      // The rename warning follows the file name the write will use,
+      // The rename warning follows the note name the write will use,
       // not the display text: only a new file loses the old links.
       if (
         target.data?.title == null &&
-        `${safeFileName(edit.name)}.md` !== target.fileName &&
+        safeFileName(edit.name) !== target.name &&
         !renameWarned
       ) {
         renameWarned = true;
@@ -132,7 +132,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           reduce(held.current, {
             type: "session",
             id,
-            event: { type: "written", edit, text: written.text },
+            event: { type: "written", edit, rev: written.rev },
           }).state,
         );
       } catch (error) {
@@ -185,7 +185,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           type: "open",
           id: target.id,
           draft: draftOf(target),
-          base: target.text,
+          base: target.rev,
         });
       },
     }),
@@ -267,7 +267,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
             apply({
               type: "session",
               id: row.id,
-              event: { type: "retry", base: row.text },
+              event: { type: "retry", base: row.rev },
             })
           }
           onClose={() => apply({ type: "close" })}

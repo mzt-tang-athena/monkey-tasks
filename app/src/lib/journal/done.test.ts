@@ -29,10 +29,8 @@ function task(name: string, fields: Fields = {}, folder = "Dock"): TaskItem {
   } as WorkData;
   return {
     id: uri,
-    uri,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     body: "",
     data,
   };
@@ -113,10 +111,8 @@ describe("doneLog", () => {
   it("leaves an open task and a broken note out", () => {
     const broken: TaskItem = {
       id: "content://vault/Dock/Broken.md",
-      uri: "content://vault/Dock/Broken.md",
-      fileName: "Broken.md",
       name: "Broken",
-      text: "",
+      rev: "",
       body: "",
       data: null,
       errors: ["a task note needs a created date"],

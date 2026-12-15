@@ -8,7 +8,7 @@ import { readJson, writeJson } from "./json-store";
  */
 export type ActionFailure = {
   id: string;
-  uri: string;
+  taskId: string;
   name: string;
   action: AlertAction;
   message: string;
@@ -18,8 +18,8 @@ export type ActionFailure = {
 const FILE_NAME = "monkey-tasks-action-failures.json";
 const WEB_KEY = "monkey-tasks.action-failures";
 
-export function failureId(uri: string, action: AlertAction): string {
-  return `${uri}|${action.kind}`;
+export function failureId(taskId: string, action: AlertAction): string {
+  return `${taskId}|${action.kind}`;
 }
 
 function isFailure(value: unknown): value is ActionFailure {
@@ -30,7 +30,7 @@ function isFailure(value: unknown): value is ActionFailure {
   const action = entry.action;
   return (
     typeof entry.id === "string" &&
-    typeof entry.uri === "string" &&
+    typeof entry.taskId === "string" &&
     typeof entry.name === "string" &&
     typeof entry.message === "string" &&
     typeof entry.at === "number" &&
@@ -68,7 +68,7 @@ export function recordActionFailure(failure: ActionFailure): boolean {
     (entry) =>
       entry.id !== failure.id &&
       !(
-        entry.uri === failure.uri &&
+        entry.taskId === failure.taskId &&
         entry.action.kind === failure.action.kind
       ),
   );
@@ -83,12 +83,12 @@ export function recordActionFailure(failure: ActionFailure): boolean {
  * then say otherwise.
  */
 export function clearActionFailuresFor(
-  uri: string,
+  taskId: string,
   kind: AlertAction["kind"],
 ): string[] {
   const all = loadActionFailures();
   const gone = all.filter(
-    (entry) => entry.uri === uri && entry.action.kind === kind,
+    (entry) => entry.taskId === taskId && entry.action.kind === kind,
   );
   if (gone.length === 0) {
     return [];

@@ -96,7 +96,7 @@ vi.mock("@/lib/notifications", () => ({
   listScheduledDetailed: async () =>
     [...os.alarms.values()].map((ring) => ({
       id: ring.id,
-      data: { uri: ring.uri, base: ring.base, weight: ring.weight },
+      data: { taskId: ring.taskId, base: ring.base, weight: ring.weight },
     })),
   listDeliveredDetailed: async () => [],
   dismissDelivered: async () => undefined,
@@ -118,6 +118,7 @@ import { TasksProvider } from "./tasks-provider";
 import type { CachedRows } from "./row-cache";
 import type { TaskListData } from "./query";
 import type { TaskItem } from "@/types/task";
+import { taskRevision } from "./revision";
 import { spawnContent } from "./spawn";
 import type { VaultFailure } from "./use-vault-failures";
 
@@ -258,8 +259,10 @@ function row(): TaskItem {
   return byFile("Call.md");
 }
 
+/** A row loaded from the vault: its id is the note's uri. */
 function byFile(fileName: string): TaskItem {
-  const task = latest?.tasks.find((item) => item.fileName === fileName);
+  const id = `${TASKS}/${fileName}`;
+  const task = latest?.tasks.find((item) => item.id === id);
   if (task == null) {
     throw new Error(`the task ${fileName} is not in the store`);
   }
@@ -315,11 +318,14 @@ function waterFiles(): string[] {
     .sort();
 }
 
-/** The file names of the Water plants rows, sorted. */
+const FIRST_DUE = "2026-10-20";
+const NEXT_DUE = "2026-10-27";
+
+/** The due dates of the Water plants rows, sorted: one per occurrence. */
 function waterRows(tasks: TaskItem[] = store().tasks): string[] {
   return tasks
     .filter((item) => item.name === "Water plants")
-    .map((item) => item.fileName)
+    .map((item) => item.data?.due ?? "")
     .sort();
 }
 
@@ -437,7 +443,7 @@ describe("TasksProvider", () => {
     // The write is still pending, and the row is already done.
     expect(writes).toHaveLength(1);
     expect(row().data?.completed).toBeDefined();
-    expect(row().text).toContain("completed:");
+    expect(row().rev).not.toBe(taskRevision(CALL_TEXT));
     // The tick is in the cache, which is where every row consumer reads.
     const cached = cachedList();
     const cachedRow = cached?.tasks.find((item) => item.name === "Call");
@@ -515,8 +521,10 @@ describe("TasksProvider", () => {
 
     expect(store().tasks.length).toBe(before + 1);
     const captured = byName("Water plants");
-    expect(captured.uri).toBe(`${TASKS}/Water plants.md`);
-    expect(vault.hooks.read("Tasks/Water plants.md")).toBe(captured.text);
+    expect(vault.hooks.read("Tasks/Water plants.md")).toContain("due: 2026-10-23");
+    expect(captured.rev).toBe(
+      taskRevision(vault.hooks.read("Tasks/Water plants.md") as string),
+    );
     // A capture still reads no notes: only the boot load happened.
     expect(loadCalls).toBe(1);
   });
@@ -533,8 +541,11 @@ describe("TasksProvider", () => {
     await flush();
 
     const captured = byName("Milk");
-    expect(captured.uri).toBe(`${DOCK}/Milk.md`);
-    expect(vault.hooks.read("Dock/Milk.md")).toBe(captured.text);
+    expect(vault.hooks.read("Dock/Milk.md")).not.toBeNull();
+    expect(vault.hooks.read("Tasks/Milk.md")).toBeNull();
+    expect(captured.rev).toBe(
+      taskRevision(vault.hooks.read("Dock/Milk.md") as string),
+    );
   });
 
   it("captures a board deed into Tasks when there is no Dock", async () => {
@@ -548,7 +559,7 @@ describe("TasksProvider", () => {
     // Board capture writes the same folder as any other: the note's
     // kind and status decide where it shows, not where it sits.
     const captured = byName("Trim the hedge");
-    expect(captured.uri).toBe(`${TASKS}/Trim the hedge.md`);
+    expect(vault.hooks.read("Tasks/Trim the hedge.md")).not.toBeNull();
     expect(captured.data?.kind).toBe("[[deeds]]");
     expect(captured.data?.status).toBe("[[backlog]]");
   });
@@ -564,7 +575,9 @@ describe("TasksProvider", () => {
     });
     await flush();
 
-    expect(byName("Trim the hedge").uri).toBe(`${DOCK}/Trim the hedge.md`);
+    expect(byName("Trim the hedge").data?.kind).toBe("[[deeds]]");
+    expect(vault.hooks.read("Dock/Trim the hedge.md")).not.toBeNull();
+    expect(vault.hooks.read("Tasks/Trim the hedge.md")).toBeNull();
   });
 
   it("shows both rows when a name sits in Dock and Tasks, and writes only one", async () => {
@@ -575,7 +588,7 @@ describe("TasksProvider", () => {
     });
     const rows = store().tasks.filter((item) => item.name === "Call");
 
-    expect(rows.map((item) => item.uri)).toEqual([
+    expect(rows.map((item) => item.id)).toEqual([
       `${DOCK}/Call.md`,
       `${TASKS}/Call.md`,
     ]);
@@ -602,10 +615,16 @@ describe("TasksProvider", () => {
     await flush();
 
     const captured = byName("Water plants");
-    expect(captured.fileName).toBe("Water plants (1).md");
-    // The row carries the text and data the file really has, so the
+    expect(Object.keys(vault.hooks.files()).sort()).toEqual([
+      "Tasks/Call.md",
+      "Tasks/Lists/Focus.md",
+      "Tasks/Water plants (1).md",
+    ]);
+    // The row carries the revision and data the file really has, so the
     // next write compares against the right bytes.
-    expect(captured.text).toContain("title: Water plants");
+    const made = vault.hooks.read("Tasks/Water plants (1).md") as string;
+    expect(made).toContain("title: Water plants");
+    expect(captured.rev).toBe(taskRevision(made));
     expect(captured.data?.title).toBe("Water plants");
   });
 
@@ -627,13 +646,14 @@ describe("TasksProvider", () => {
     await flush();
 
     const after = row();
-    expect(after.uri).toBe(before.uri);
     expect(after.id).toBe(before.id);
     expect(after.data?.due).toBe("2026-10-25");
-    expect(after.text).toContain("due: 2026-10-25");
     expect(after.body).toBe("\nNew body.\n");
     expect(writes).toHaveLength(1);
-    expect(writes[0].text).toBe(after.text);
+    expect(writes[0].uri).toBe(before.id);
+    expect(writes[0].text).toContain("due: 2026-10-25");
+    expect(vault.hooks.read("Tasks/Call.md")).toBe(writes[0].text);
+    expect(after.rev).toBe(taskRevision(writes[0].text));
     // The edit moved the rows, not the tabs.
     const cached = cachedList();
     expect(cached?.lists.map((item) => item.name)).toEqual(["Focus"]);
@@ -662,7 +682,8 @@ describe("TasksProvider", () => {
     await flush();
 
     const after = row();
-    expect(after.text).toBe(before.text);
+    expect(after.rev).toBe(before.rev);
+    expect(vault.hooks.read("Tasks/Call.md")).toBe(CALL_TEXT);
     expect(after.data?.due).toBeUndefined();
     expect(after.name).toBe("Call");
     // The editor shows the refusal, so the failure list stays clear.
@@ -691,7 +712,6 @@ describe("TasksProvider", () => {
 
     const edited = cachedList()?.tasks.find((item) => item.id === before.id);
     expect(edited?.name).toBe("Water the ferns");
-    expect(edited?.fileName).toBe("Water the ferns.md");
     expect(edited?.body).toBe("\nNew body.\n");
     // The save keeps the frontmatter the row already had.
     expect(edited?.data?.kind).toBe("[[tasks]]");
@@ -701,7 +721,9 @@ describe("TasksProvider", () => {
     expect(edited?.data?.reminders).toEqual(["2026-10-30T09:00"]);
     expect(failures()).toEqual([]);
     // The rename is a new note in the vault, and the old one is gone.
-    expect(vault.hooks.read("Tasks/Water the ferns.md")).toBe(edited?.text);
+    expect(edited?.rev).toBe(
+      taskRevision(vault.hooks.read("Tasks/Water the ferns.md") as string),
+    );
     expect(vault.hooks.read("Tasks/Water the plants.md")).toBeNull();
     // A write never reads the vault again.
     expect(loadCalls).toBe(1);
@@ -723,7 +745,7 @@ describe("delete and Undo", () => {
     await flush();
 
     expect(vault.hooks.read("Tasks/Call.md")).toBeNull();
-    expect(store().tasks.map((item) => item.fileName)).toEqual([]);
+    expect(store().tasks.map((item) => item.name)).toEqual([]);
     expect(deleted?.text).toBe(CALL_TEXT);
     expect(failures()).toEqual([]);
   });
@@ -738,7 +760,7 @@ describe("delete and Undo", () => {
     });
     await flush();
 
-    expect(row().text).toBe(CALL_TEXT);
+    expect(row().rev).toBe(taskRevision(CALL_TEXT));
     expect(vault.hooks.read("Tasks/Call.md")).toBe(CALL_TEXT);
   });
 
@@ -754,8 +776,7 @@ describe("delete and Undo", () => {
 
     expect(vault.hooks.read("Tasks/Call.md")).toBe(CALL_TEXT);
     expect(row().id).toBe(before.id);
-    expect(row().uri).toBe(before.uri);
-    expect(row().text).toBe(CALL_TEXT);
+    expect(row().rev).toBe(taskRevision(CALL_TEXT));
   });
 
   it("takes the row away again when the restore fails", async () => {
@@ -909,7 +930,7 @@ describe("vault writes are mutations (ADR 0037)", () => {
     await flush();
 
     const pending = byName("Milk");
-    expect(pending.uri).toMatch(/^pending:\/\//);
+    expect(pending.id).toMatch(/^pending:\/\//);
     expect(vault.hooks.read("Tasks/Milk.md")).toBeNull();
 
     createGate = null;
@@ -921,8 +942,9 @@ describe("vault writes are mutations (ADR 0037)", () => {
 
     const landed = byName("Milk");
     expect(landed.id).toBe(pending.id);
-    expect(landed.uri).toBe(`${TASKS}/Milk.md`);
-    expect(vault.hooks.read("Tasks/Milk.md")).toBe(landed.text);
+    expect(landed.rev).toBe(
+      taskRevision(vault.hooks.read("Tasks/Milk.md") as string),
+    );
   });
 
   it("writes two captures into Tasks when the vault has no Dock", async () => {
@@ -1016,10 +1038,8 @@ describe("recurring completion", () => {
 
     const old = byFile("Water plants.md");
     expect(old.data?.completed).toBeDefined();
-    expect(old.data?.due).toBe("2026-10-20");
-    expect(store().tasks.map((item) => item.fileName)).toContain(
-      "Water plants 2026-10-27.md",
-    );
+    expect(old.data?.due).toBe(FIRST_DUE);
+    expect(waterRows()).toEqual([FIRST_DUE, NEXT_DUE]);
     expect(writes.at(-1)?.text).toContain("completed:");
   });
 
@@ -1035,7 +1055,7 @@ describe("recurring completion", () => {
 
     expect(writes).toHaveLength(0);
     expect(byFile("Water plants.md").data?.completed).toBeUndefined();
-    expect(store().tasks.map((item) => item.fileName)).not.toContain(SPAWN_FILE);
+    expect(waterRows()).toEqual([FIRST_DUE]);
     expect(failures()).toEqual(["tick: no space"]);
   });
 
@@ -1052,9 +1072,7 @@ describe("recurring completion", () => {
     expect(deletes).toEqual([SPAWN_URI]);
     expect(vault.hooks.read(`Tasks/${SPAWN_FILE}`)).toBeNull();
     expect(byFile("Water plants.md").data?.completed).toBeUndefined();
-    expect(store().tasks.map((item) => item.fileName)).not.toContain(
-      "Water plants 2026-10-27.md",
-    );
+    expect(waterRows()).toEqual([FIRST_DUE]);
     expect(failures()).toEqual(["tick: disk full"]);
   });
 
@@ -1081,11 +1099,11 @@ describe("recurring completion", () => {
     const shown = await retryFailure(failure);
 
     // The row already shows the tick, so the retry puts up no row.
-    expect(waterRows(shown)).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows(shown)).toEqual([FIRST_DUE, NEXT_DUE]);
     // The note already holds the tick, so the retry writes nothing.
     expect(waterFiles()).toEqual([`Tasks/${SPAWN_FILE}`, "Tasks/Water plants.md"]);
     expect(writes).toHaveLength(writesBefore);
-    expect(waterRows()).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows()).toEqual([FIRST_DUE, NEXT_DUE]);
     expect(byFile("Water plants.md").data?.completed).toBeDefined();
     expect(failures()).toEqual([]);
   });
@@ -1131,7 +1149,7 @@ describe("recurring completion", () => {
       await store().toggle(byFile("Water plants.md"));
     });
     await flush();
-    expect(waterRows()).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows()).toEqual([FIRST_DUE, NEXT_DUE]);
     const [failure] = store().failures;
     expect(failure.kind).toBe("failure");
 
@@ -1140,20 +1158,20 @@ describe("recurring completion", () => {
     deleteFails = false;
     failNext = true;
     let shown = await retryFailure(failure);
-    expect(waterRows(shown)).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows(shown)).toEqual([FIRST_DUE, NEXT_DUE]);
     expect(deletes).toEqual([]);
-    expect(waterRows()).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows()).toEqual([FIRST_DUE, NEXT_DUE]);
     const [again] = store().failures;
     expect(failures()).toEqual(["tick: disk full"]);
 
     shown = await retryFailure(again);
 
     // The retry completes the note and keeps the next note it has.
-    expect(waterRows(shown)).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows(shown)).toEqual([FIRST_DUE, NEXT_DUE]);
     expect(waterFiles()).toEqual([`Tasks/${SPAWN_FILE}`, "Tasks/Water plants.md"]);
     expect(creates).toHaveLength(1);
     expect(vault.hooks.read("Tasks/Water plants.md")).toContain("completed:");
-    expect(waterRows()).toEqual([SPAWN_FILE, "Water plants.md"]);
+    expect(waterRows()).toEqual([FIRST_DUE, NEXT_DUE]);
     const ids = store().tasks.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(failures()).toEqual([]);
@@ -1174,9 +1192,7 @@ describe("recurring completion", () => {
 
     expect(deletes).toEqual([SPAWN_URI]);
     expect(byFile("Water plants.md").data?.completed).toBeUndefined();
-    expect(store().tasks.map((item) => item.fileName)).not.toContain(
-      "Water plants 2026-10-27.md",
-    );
+    expect(waterRows()).toEqual([FIRST_DUE]);
     expect(failures()).toEqual([]);
   });
 
@@ -1219,9 +1235,9 @@ describe("recurring completion", () => {
     expect(vault.hooks.read("Tasks/Buy stamps.md")).toBeNull();
     expect(vault.hooks.read("Tasks/Water the fern.md")).toBeNull();
     expect(vault.hooks.read("Tasks/Fix bike light.md")).not.toBeNull();
-    expect(store().tasks.map((item) => item.fileName).sort()).toEqual([
-      "Call.md",
-      "Fix bike light.md",
+    expect(store().tasks.map((item) => item.name).sort()).toEqual([
+      "Call",
+      "Fix bike light",
     ]);
     expect(loadCalls).toBe(before + 1);
     expect(failures()).toEqual([]);
@@ -1245,9 +1261,9 @@ describe("recurring completion", () => {
       `${TASKS}/Water the fern.md`,
     ]);
     expect(byFile("Fix bike light.md")).toBeDefined();
-    expect(store().tasks.map((item) => item.fileName).sort()).toEqual([
-      "Call.md",
-      "Fix bike light.md",
+    expect(store().tasks.map((item) => item.name).sort()).toEqual([
+      "Call",
+      "Fix bike light",
     ]);
     const [notice] = store().failures;
     expect(notice.kind).toBe("notice");
@@ -1264,11 +1280,11 @@ describe("recurring completion", () => {
     await flush();
 
     expect(deletes).toEqual([]);
-    expect(store().tasks.map((item) => item.fileName).sort()).toEqual([
-      "Buy stamps.md",
-      "Call.md",
-      "Fix bike light.md",
-      "Water the fern.md",
+    expect(store().tasks.map((item) => item.name).sort()).toEqual([
+      "Buy stamps",
+      "Call",
+      "Fix bike light",
+      "Water the fern",
     ]);
     expect(failures()).toEqual([
       "clear completed: 2 of 2 completed tasks stayed: locked",
@@ -1394,7 +1410,7 @@ describe("deeds", () => {
       "Call",
       "Water the beds",
     ]);
-    expect(byName("Water the beds").folder).toBe("deeds");
+    expect(vault.hooks.read(DEED)).not.toBeNull();
     expect(byName("Water the beds").data?.status).toBe("[[active]]");
   });
 
@@ -1514,10 +1530,8 @@ describe("deeds", () => {
 describe("the cached first frame (ADR 20261126-a-cached-first-frame)", () => {
   const cachedNote: TaskItem = {
     id: `content://vault/Tasks/From last time.md`,
-    uri: `content://vault/Tasks/From last time.md`,
-    fileName: "From last time.md",
+    rev: "",
     name: "From last time",
-    text: "",
     data: { kind: "[[tasks]]", created: "2026-10-20", "alert weight": "harsh" },
     body: "",
   };
@@ -1529,7 +1543,7 @@ describe("the cached first frame (ADR 20261126-a-cached-first-frame)", () => {
       tasksDir: TASKS,
       tab,
       tasks: [cachedNote],
-      lists: [{ name: "Focus", uri: `${TASKS}/Lists/Focus.md` }],
+      lists: [{ id: `${TASKS}/Lists/Focus.md`, name: "Focus" }],
       brokenLists: [],
     };
   }

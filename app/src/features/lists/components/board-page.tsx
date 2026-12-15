@@ -67,7 +67,7 @@ export function BoardPage({
   const blockers = React.useMemo(() => {
     const found = new Map<string, string | null>();
     for (const deed of deeds) {
-      found.set(deed.uri, blockerOf(deed, byName));
+      found.set(deed.id, blockerOf(deed, byName));
     }
     return found;
   }, [deeds, byName]);
@@ -154,7 +154,7 @@ export function BoardPage({
               to,
               keys,
               Object.fromEntries(
-                source.data.map((task, index) => [task.uri, index]),
+                source.data.map((task, index) => [task.id, index]),
               ),
             );
       if (span === null) {
@@ -207,7 +207,7 @@ export function BoardPage({
         index={index}
         count={section.data.length}
         canDrag={sortMode === "manual"}
-        blockedBy={blockers.get(item.uri) ?? null}
+        blockedBy={blockers.get(item.id) ?? null}
         onToggle={onToggle}
         onOpen={open}
         onTickSettled={tickHold.settle}

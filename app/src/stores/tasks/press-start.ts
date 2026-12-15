@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
-import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { resumePresses } from "./alert-actions";
+import { openTaskStore } from "./open-store";
 
 /**
  * Every JavaScript start runs the presses a kill left waiting. A
@@ -9,5 +9,5 @@ import { resumePresses } from "./alert-actions";
  * was killed mid-write. Press files exist on Android alone.
  */
 if (Platform.OS === "android") {
-  void resumePresses(defaultAdapter());
+  void resumePresses(openTaskStore());
 }

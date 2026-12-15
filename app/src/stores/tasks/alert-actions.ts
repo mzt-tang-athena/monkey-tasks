@@ -1,4 +1,3 @@
-import { taskIsDone } from "@monkey-tasks/schemas";
 import type { AlertAction } from "@/lib/alerts/actions";
 import { actionLabel, buttonAction } from "@/lib/alerts/actions";
 import {
@@ -19,27 +18,14 @@ import {
   postActionFailure,
   type AlertResponse,
 } from "@/lib/notifications";
-import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
-import { runInLane } from "@/lib/vault/lane";
-import type { TaskItem } from "@/types/task";
 import {
   acknowledgeRingNow,
   dismissRingNow,
   inTurn,
   reconcileTask,
-  ringsAt,
 } from "./reminder-sync";
-import {
-  completeTask,
-  dropTask,
-  findSuccessor,
-  messageOf,
-  rescheduleTask,
-  SuccessorKeptError,
-  taskIsDropped,
-  type ReadTask,
-} from "./task-actions";
-import { taskFromText } from "./task-notes";
+import { messageOf, SuccessorKeptError } from "./task-actions";
+import type { Applied, TaskStore } from "./task-store";
 
 /**
  * The press behind a tap on a button, or null for a tap on the
@@ -56,7 +42,7 @@ export function pressOf(
   return action == null
     ? null
     : {
-        uri: response.uri,
+        taskId: response.taskId,
         base: response.base,
         action,
         name: response.name,
@@ -65,8 +51,8 @@ export function pressOf(
       };
 }
 
-function clearSpentFailures(uri: string, kind: AlertAction["kind"]): void {
-  for (const id of clearActionFailuresFor(uri, kind)) {
+function clearSpentFailures(taskId: string, kind: AlertAction["kind"]): void {
+  for (const id of clearActionFailuresFor(taskId, kind)) {
     void clearActionFailureNotice(id).catch(() => undefined);
   }
 }
@@ -76,101 +62,13 @@ function clearSpentFailures(uri: string, kind: AlertAction["kind"]): void {
  * Its record and its notice go, or the app would report a failure that
  * no longer exists.
  */
-export function clearDoneFailure(uri: string): void {
-  clearSpentFailures(uri, "done");
+export function clearDoneFailure(taskId: string): void {
+  clearSpentFailures(taskId, "done");
 }
 
 /** The app dropped the task itself, so a Didn't do press that failed is spent. */
-export function clearDropFailure(uri: string): void {
-  clearSpentFailures(uri, "drop");
-}
-
-/** What a press wrote, or the end state a replay found on disk. */
-export type Applied = {
-  before: ReadTask | null;
-  after: TaskItem;
-  successor?: TaskItem;
-};
-
-/**
- * Read the note a press names, as the list would: file name and all.
- * The folder listing gives the name, and the names taken beside it.
- */
-async function readTask(
-  adapter: VaultReader,
-  uri: string,
-): Promise<{ task: ReadTask; taken: Set<string> }> {
-  const entries = await adapter.list(adapter.parentOf(uri));
-  const entry = entries.find((candidate) => candidate.uri === uri);
-  if (entry == null) {
-    throw new Error("the note is gone");
-  }
-  const base = {
-    id: uri,
-    uri,
-    fileName: entry.name,
-    name: entry.name.replace(/\.md$/, ""),
-  };
-  const text = await adapter.read(uri);
-  const task = taskFromText(base, text);
-  if (task?.data == null) {
-    throw new Error(`${entry.name} has no readable frontmatter`);
-  }
-  return {
-    task: { ...task, data: task.data },
-    taken: new Set(entries.map((candidate) => candidate.name)),
-  };
-}
-
-function holdsEndState(task: ReadTask, press: Press): boolean {
-  switch (press.action.kind) {
-    case "reschedule":
-      return task.data?.due === press.action.target;
-    case "done":
-      return taskIsDone(task.data);
-    case "drop":
-      return taskIsDropped(task.data);
-  }
-}
-
-/**
- * Write what a button asks for. A note already done or dropped stays as
- * it is, so a second press makes no second next occurrence. A note that
- * no longer rings at the pressed minute stays too: a later edit moved
- * the ring, and the press must not undo it. A note that already holds
- * the end state returns its state, so the press can arm what it moved.
- */
-export async function applyAlertAction(
-  adapter: VaultWriter,
-  press: Press,
-): Promise<Applied | null> {
-  const { task, taken } = await readTask(adapter, press.uri);
-  if (holdsEndState(task, press)) {
-    return {
-      before: null,
-      after: task,
-      successor:
-        press.action.kind === "reschedule"
-          ? undefined
-          : ((await findSuccessor(adapter, task, new Date(press.at))) ??
-            undefined),
-    };
-  }
-  if (taskIsDone(task.data) || taskIsDropped(task.data)) {
-    return null;
-  }
-  if (press.base != null && !ringsAt(task, press.base)) {
-    return null;
-  }
-  const when = new Date(press.at);
-  switch (press.action.kind) {
-    case "reschedule":
-      return rescheduleTask(adapter, task, press.action.target);
-    case "drop":
-      return dropTask(adapter, task, { spawn: true, taken, at: when });
-    case "done":
-      return completeTask(adapter, task, { spawn: true, taken, at: when });
-  }
+export function clearDropFailure(taskId: string): void {
+  clearSpentFailures(taskId, "drop");
 }
 
 async function moveAlarms(applied: Applied | null, press: Press) {
@@ -178,7 +76,7 @@ async function moveAlarms(applied: Applied | null, press: Press) {
     // The pressed group leaves the tray and the schedule first, so a
     // moved task never keeps the ring it just answered.
     try {
-      await acknowledgeRingNow({ uri: press.uri, base: press.base });
+      await acknowledgeRingNow({ taskId: press.taskId, base: press.base });
     } catch {
       // The rebuild below clears what this missed.
     }
@@ -201,12 +99,12 @@ async function reportFailure(
   press: Press,
   error: unknown,
 ): Promise<void> {
-  const id = failureId(press.uri, press.action);
+  const id = failureId(press.taskId, press.action);
   const message = messageOf(error);
   const { name } = press;
   recordActionFailure({
     id,
-    uri: press.uri,
+    taskId: press.taskId,
     name,
     action: press.action,
     message,
@@ -222,7 +120,7 @@ async function reportFailure(
       id,
       title: `${actionLabel(press.action)} did not save`,
       body: `${name}: ${message}`,
-      uri: press.uri,
+      taskId: press.taskId,
     });
   } catch {
     // The record above still shows in the app.
@@ -237,20 +135,11 @@ async function reportFailure(
  * presses keep their order. Two presses never move the alarms at once.
  * Never throws: a failure is kept and shown, and its file goes.
  */
-function runPress(
-  adapter: VaultReader,
-  press: Press,
-): Promise<Applied | null> {
-  const id = failureId(press.uri, press.action);
+function runPress(store: TaskStore, press: Press): Promise<Applied | null> {
+  const id = failureId(press.taskId, press.action);
   // The lane holds both presses, so the task read they deferred runs
   // once the queue drains (ADR 20261210-how-the-app-writes-the-vault).
-  const write = runInLane(
-    `press ${press.action.kind}`,
-    adapter,
-    (vault) => applyAlertAction(vault, press),
-    { defersTaskRead: true },
-  );
-  return write.then(
+  return store.press(press).then(
     (applied) =>
       inTurn(async () => {
         try {
@@ -280,18 +169,18 @@ function runPress(
  * adds nothing.
  */
 export async function performAlertPress(
-  adapter: VaultReader,
+  store: TaskStore,
   press: Press,
 ): Promise<Applied | null> {
   if (!keepPress(press)) {
     return null;
   }
   if (press.base != null) {
-    await dismissRingNow({ uri: press.uri, base: press.base }).catch(
+    await dismissRingNow({ taskId: press.taskId, base: press.base }).catch(
       () => undefined,
     );
   }
-  return runPress(adapter, press);
+  return runPress(store, press);
 }
 
 /**
@@ -300,17 +189,17 @@ export async function performAlertPress(
  * deferred task read runs once, after the last.
  */
 export async function resumePresses(
-  adapter: VaultReader,
+  store: TaskStore,
 ): Promise<(Applied | null)[]> {
   const waiting = sweepPresses();
   await Promise.all(
     waiting.map((press) =>
       press.base == null
         ? undefined
-        : dismissRingNow({ uri: press.uri, base: press.base }).catch(
+        : dismissRingNow({ taskId: press.taskId, base: press.base }).catch(
             () => undefined,
           ),
     ),
   );
-  return Promise.all(waiting.map((press) => runPress(adapter, press)));
+  return Promise.all(waiting.map((press) => runPress(store, press)));
 }

@@ -1,39 +1,36 @@
-import type { TaskStatus } from "@monkey-tasks/schemas";
-import { monthEndRule, nextAfter } from "@/lib/recurrence";
+import { monthEndRule } from "@/lib/recurrence";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { NoteChangedError, createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { tickPauseMs } from "@/lib/vault/test-hooks";
-import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/dates";
-import { isOptional, kindOf, rulesOf } from "@/lib/work-rules";
+import { nowStamp } from "@/utils/dates";
+import { kindOf, rulesOf } from "@/lib/work-rules";
 import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
 import { applyPatchText } from "./patch";
 import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
-import { taskFromText } from "./task-notes";
+import {
+  nextDue,
+  spawnFields,
+  statusFor,
+  taskIsDropped,
+  tickedDue,
+} from "./task-domain";
+import { taskFromText, type StoredTask } from "./task-notes";
 
-/**
- * The writes behind a tick and a reschedule, with no React and no
- * query cache in reach. The in-app tick and the notification buttons
- * both call them, so a button on a killed app writes the same note a
- * tap in the list does.
- */
+export { nextDue, statusFor, taskIsDropped, tickedDue };
 
-/** A task whose frontmatter read. */
-export type ReadTask = TaskItem & { data: WorkData };
+export type ReadTask = StoredTask & { data: WorkData };
 
-/** A write's fresh read, and the note it left behind. Equal when it wrote nothing. */
-export type PatchedTask = { before: ReadTask; after: TaskItem };
+export type PatchedTask = { before: ReadTask; after: StoredTask };
 
-/** How many times a patch reads a note again before it gives up. */
 export const PATCH_TRIES = 3;
 
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** One task note's text, read as the patch's base row. */
-function taskIn(base: TaskItem, text: string): ReadTask {
+function taskIn(base: StoredTask, text: string): ReadTask {
   const fresh = taskFromText(base, text);
   if (fresh?.data == null) {
     throw new Error(`${base.fileName} has no readable frontmatter`);
@@ -41,17 +38,9 @@ function taskIn(base: TaskItem, text: string): ReadTask {
   return { ...fresh, data: fresh.data };
 }
 
-/**
- * Read the note, apply a change to that text, and write only while the
- * file still holds the text read. Another app can land between the read
- * and the write, and the check sees it. The change is applied again to
- * the new text, up to three tries, and the third failure is the
- * write's failure. A change that leaves the text as it was writes
- * nothing, so a replay is safe.
- */
 export async function patchTaskText(
   adapter: VaultWriter,
-  base: TaskItem,
+  base: StoredTask,
   change: (task: ReadTask) => string | null,
 ): Promise<PatchedTask> {
   for (let attempt = 1; attempt <= PATCH_TRIES; attempt += 1) {
@@ -62,7 +51,10 @@ export async function patchTaskText(
     }
     try {
       await writeNoteIfUnchanged(adapter, base.uri, before.text, next);
-      return { before, after: taskFromText(before, next) ?? { ...before, text: next } };
+      return {
+        before,
+        after: taskFromText(before, next) ?? { ...before, text: next },
+      };
     } catch (error) {
       if (!(error instanceof NoteChangedError) || attempt === PATCH_TRIES) {
         throw error;
@@ -72,15 +64,9 @@ export async function patchTaskText(
   throw new Error("the patch made no attempt");
 }
 
-/**
- * Patch a task note's frontmatter with an end state. Every field is set,
- * never flipped, so a retry or a replayed press writes the same note.
- * This is the one write for a task note's frontmatter. A failed try
- * costs no parse, because the patch is applied to the text alone.
- */
 export async function patchTaskNote(
   adapter: VaultWriter,
-  base: TaskItem,
+  base: StoredTask,
   patch: WorkPatch,
 ): Promise<PatchedTask> {
   for (let attempt = 1; attempt <= PATCH_TRIES; attempt += 1) {
@@ -102,153 +88,40 @@ export async function patchTaskNote(
   throw new Error("the patch made no attempt");
 }
 
-/**
- * A completion that failed after its next occurrence was made, and the
- * delete of that occurrence failed too. The new note stays, so its row
- * stays.
- */
 export class SuccessorKeptError extends Error {
   readonly successor: TaskItem;
 
-  constructor(cause: unknown, removal: unknown, successor: TaskItem) {
+  constructor(
+    cause: unknown,
+    removal: unknown,
+    successor: TaskItem,
+    message?: string,
+  ) {
     super(
-      `${messageOf(cause)}. The next occurrence could not be taken back: ${messageOf(removal)}`,
+      message ??
+        `${messageOf(cause)}. The next occurrence could not be taken back: ${messageOf(removal)}`,
     );
     this.name = "SuccessorKeptError";
     this.successor = successor;
   }
 }
 
-/**
- * The day a quest tick records: today, keeping the quest's time of day.
- * A tick means "I went", so the completed note moves onto the day it
- * was ticked (ADR `20261124-optional-quests-and-evergreens`).
- */
-export function tickedDue(task: TaskItem, now: Date = new Date()): string {
-  const stored = task.data?.due ? parseStoredDate(task.data.due) : null;
-  const day = startOfDay(now);
-  if (stored?.hasTime) {
-    return formatLocal(
-      new Date(
-        day.getFullYear(),
-        day.getMonth(),
-        day.getDate(),
-        stored.date.getHours(),
-        stored.date.getMinutes(),
-      ),
-      true,
-    );
-  }
-  return formatLocal(day, false);
-}
-
-/**
- * A quest's due never rings, so its next note carries only the
- * reminders the operator set, moved by the same whole days the due
- * moved. A quest with none gets none.
- */
-function shiftedReminders(
-  reminders: readonly string[] | null | undefined,
-  from: string | null,
-  to: string,
-): string[] {
-  const before = from ? parseStoredDate(from) : null;
-  const after = parseStoredDate(to);
-  if (before == null || after == null || !reminders?.length) {
-    return [];
-  }
-  const days = Math.round(
-    (startOfDay(after.date).getTime() - startOfDay(before.date).getTime()) /
-      86400000,
-  );
-  const shifted: string[] = [];
-  for (const value of reminders) {
-    const parsed = parseStoredDate(value);
-    if (parsed == null) {
-      continue;
-    }
-    const moved = new Date(parsed.date);
-    moved.setDate(moved.getDate() + days);
-    shifted.push(formatLocal(moved, parsed.hasTime));
-  }
-  return shifted;
-}
-
-/** Everything the next occurrence of `task` keeps, due on `due`. */
 export function spawnInput(
-  task: TaskItem,
+  task: StoredTask,
   due: string,
   now: Date = new Date(),
 ): SpawnInput {
-  const data = task.data;
-  const series =
-    data != null && "series" in data
-      ? ((data as { series?: string | null }).series ?? null)
-      : null;
-  // A quest's rule follows the day it was ticked, because the tick
-  // moved its due there. A task's follows its stored due.
-  const anchor = isOptional(task) ? tickedDue(task, now) : (data?.due ?? null);
   return {
-    title: data?.title ?? task.name,
+    ...spawnFields(task, due, now),
     previous: task.fileName.replace(/\.md$/, ""),
-    // Only a quest keeps its kind; a deed's next note is a plain task.
-    kind: data?.kind === "[[quests]]" ? "[[quests]]" : "[[tasks]]",
-    series,
-    due,
-    // A bare rule on a late due day becomes the month-end rule, so the
-    // next note keeps the day (ADR 0042).
-    recurrence:
-      data?.recurrence == null || anchor == null
-        ? (data?.recurrence ?? "")
-        : monthEndRule(data.recurrence, anchor),
-    list: data?.list ?? null,
-    reminders: isOptional(task)
-      ? shiftedReminders(data?.reminders, data?.due ?? null, due)
-      : // A date-only due carries no time of day, so no alarm.
-        due.includes("T")
-        ? [due]
-        : [],
-    alertWeight: data?.["alert weight"] ?? "quiet",
-    body: task.body,
   };
-}
-
-/**
- * The status a toggle writes beside `completed`. A deed ends with a
- * status, and the contract keeps the two in step: a tick makes the deed
- * done, and a reopen returns it to Active, because the note does not
- * record which status it held before. A task ends with its tick alone,
- * so it writes none.
- */
-export function statusFor(
-  task: TaskItem,
-  to: "done" | "open",
-): TaskStatus | undefined {
-  if (rulesOf(task)?.ends !== "status") {
-    return undefined;
-  }
-  return to === "done" ? "[[done]]" : "[[active]]";
-}
-
-/**
- * The next date of a recurring task, or null for a plain one. A quest
- * counts from the day it is ticked, because its tick writes `due: D`
- * first (ADR `20261124-optional-quests-and-evergreens`).
- */
-export function nextDue(task: TaskItem, now: Date = new Date()): string | null {
-  const rule = task.data?.recurrence;
-  if (!rule) {
-    return null;
-  }
-  const due = isOptional(task) ? tickedDue(task, now) : task.data?.due;
-  return nextAfter(rule, due);
 }
 
 export type Completion = {
   before: ReadTask;
-  after: TaskItem;
+  after: StoredTask;
   /** The next occurrence this tick made. */
-  successor?: TaskItem;
+  successor?: StoredTask;
 };
 
 export type CompleteOptions = {
@@ -262,28 +135,12 @@ export type CompleteOptions = {
   at?: Date;
 };
 
-/** A task the operator gave up on: its status is dropped. */
-export function taskIsDropped(data: WorkData): boolean {
-  return data.status === "[[dropped]]";
-}
-
-/**
- * Complete a task as the list's tick does. The write checks the file
- * still holds the text it was read from, because a button and a tick
- * can reach the same note from two queues. The next occurrence comes
- * first: a failed create leaves the series as it was. A failed
- * completion takes the new note back, so the worst case is two open
- * occurrences, never a lost series (ADR 0027).
- */
 export function completeTask(
   adapter: VaultWriter,
   before: ReadTask,
   options: CompleteOptions,
 ): Promise<Completion> {
   const at = options.at ?? new Date();
-  // A quest tick writes the day it was ticked before the next note is
-  // made, so a skipped weekly quest lands on today and spawns next
-  // week's. An evergreen is optional too, but it has no due to move.
   const moved =
     kindOf(before) === "quests" ? { due: tickedDue(before, at) } : {};
   return settleTask(
@@ -295,15 +152,6 @@ export function completeTask(
   );
 }
 
-/**
- * Drop a task: it takes the dropped status and no `completed`, because
- * the contract keeps a completed date for done alone. Only a deed ends
- * with a status, so a plain task becomes a dropped deed on this press:
- * that is the shape the old status write left, and it keeps the task
- * off the lists and on the board's Dropped group. A repeating task
- * makes its next occurrence first, as a tick does, so skipping one
- * occurrence never ends the series (ADR 20261125-reminder-actions).
- */
 export function dropTask(
   adapter: VaultWriter,
   before: ReadTask,
@@ -332,16 +180,11 @@ function counterOf(name: string, stem: string): number | null {
   return counter >= 2 ? counter : null;
 }
 
-/**
- * The next note this tick already made, or null, beside the names a
- * create has to avoid. A kill can leave that note beside an open task,
- * so the tick looks before it makes one.
- */
 async function findNextNote(
   adapter: VaultReader,
-  task: TaskItem,
+  task: StoredTask,
   input: SpawnInput,
-): Promise<{ found: TaskItem | null; names: ReadonlySet<string> }> {
+): Promise<{ found: StoredTask | null; names: ReadonlySet<string> }> {
   const first = spawnFileName(input.title, input.due, new Set());
   const stem = first.slice(0, -".md".length);
   const folder = adapter.parentOf(task.uri);
@@ -360,8 +203,6 @@ async function findNextNote(
     try {
       text = await adapter.read(entry.uri);
     } catch (error) {
-      // The list that named it can be stale. Only a file the folder no
-      // longer has is a skip; any other read error must reach the tick.
       if ((await adapter.list(folder)).some((it) => it.name === entry.name)) {
         throw error;
       }
@@ -380,9 +221,9 @@ async function findNextNote(
 
 export async function findSuccessor(
   adapter: VaultReader,
-  task: TaskItem,
+  task: StoredTask,
   at: Date,
-): Promise<TaskItem | null> {
+): Promise<StoredTask | null> {
   const due = nextDue(task, at);
   if (due == null) {
     return null;
@@ -450,14 +291,8 @@ async function settleTask(
   }
 }
 
-export type Rescheduled = { before: ReadTask; after: TaskItem };
+export type Rescheduled = { before: ReadTask; after: StoredTask };
 
-/**
- * Move a task to a target moment: `due` and its one reminder both go to
- * `target`, a stored datetime, so the alarm rings then. The patch reads
- * the note fresh and checks it. A month-end rule keeps its day with the
- * new due (ADR 0042).
- */
 export function rescheduleTask(
   adapter: VaultWriter,
   before: ReadTask,
@@ -478,3 +313,6 @@ export function rescheduleTask(
     return healDeedKind(text);
   });
 }
+
+// Keep these imports used through the shared domain module.
+export type { TaskItem };

@@ -1,14 +1,14 @@
 import { readJson, writeJson } from "./json-store";
 
 /**
- * Alert groups the operator has cleared, keyed by task uri and alarm
+ * Alert groups the operator has cleared, keyed by task id and alarm
  * minute. A group outlives the app process, so a rebuild after a
  * restart cannot ring it again.
  */
 export type AckedGroups = Record<string, number>;
 
 /** One group: every ring a task makes from one alarm minute. */
-export type AckTarget = { uri: string; base: number };
+export type AckTarget = { taskId: string; base: number };
 
 /** The longest an escalation runs, plus a margin for a late rebuild. */
 export const ACK_TTL_MS = 20 * 60_000;
@@ -16,16 +16,16 @@ export const ACK_TTL_MS = 20 * 60_000;
 const FILE_NAME = "monkey-tasks-acked-alerts.json";
 const WEB_KEY = "monkey-tasks.acked-alerts";
 
-export function ackKey(uri: string, base: number): string {
-  return `${uri}|${base}`;
+export function ackKey(taskId: string, base: number): string {
+  return `${taskId}|${base}`;
 }
 
 export function isAcked(
   acked: AckedGroups,
-  uri: string,
+  taskId: string,
   base: number,
 ): boolean {
-  return acked[ackKey(uri, base)] != null;
+  return acked[ackKey(taskId, base)] != null;
 }
 
 /** Drop groups whose last ring has surely passed. */
@@ -46,7 +46,7 @@ export function withAcks(
 ): AckedGroups {
   let next = acked;
   for (const group of groups) {
-    const key = ackKey(group.uri, group.base);
+    const key = ackKey(group.taskId, group.base);
     if (next[key] == null) {
       if (next === acked) {
         next = { ...acked };

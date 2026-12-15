@@ -2,7 +2,7 @@ import type { AlertAction } from "./actions";
 import { deleteJson, listJson, readJson, writeJson } from "./json-store";
 
 export type Press = {
-  uri: string;
+  taskId: string;
   /** The alarm minute the pressed ring belongs to. */
   base?: number;
   action: AlertAction;
@@ -62,7 +62,7 @@ function parsePress(value: unknown): Press | null {
   const action = parseAction(entry.action);
   if (
     action == null ||
-    typeof entry.uri !== "string" ||
+    typeof entry.taskId !== "string" ||
     typeof entry.name !== "string" ||
     typeof entry.key !== "string" ||
     typeof entry.at !== "number" ||
@@ -71,7 +71,7 @@ function parsePress(value: unknown): Press | null {
     return null;
   }
   return {
-    uri: entry.uri,
+    taskId: entry.taskId,
     base: entry.base ?? undefined,
     action,
     name: entry.name,

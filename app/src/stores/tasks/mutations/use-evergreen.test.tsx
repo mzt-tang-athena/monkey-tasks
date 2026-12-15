@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
 import { tasksKey, type TaskListData } from "../query";
+import { TaskStoreContext } from "../store-context";
+import { createVaultTaskStore } from "../vault-store";
 
 vi.mock("../reminder-sync", () => ({
   syncTaskReminders: async () => undefined,
@@ -21,14 +23,15 @@ vi.mock("@/lib/vault/vault-provider", () => ({
 import { usePlaceEvergreen } from "./use-evergreen";
 import type { TaskItem } from "@/types/task";
 
+const EVERGREEN_TEXT =
+  '---\nkind: "[[series]]"\ncreated: 2026-10-01\nmakes: "[[tasks]]"\n---\n';
+
 function evergreen(): TaskItem {
   const uri = `${MEMORY_ROOT}/Dock/Read a novel.md`;
   return {
     id: uri,
-    uri,
-    fileName: "Read a novel.md",
+    rev: "",
     name: "Read a novel",
-    text: "",
     data: { kind: "[[series]]", created: "2026-10-01", makes: "[[tasks]]" },
     body: "",
   };
@@ -43,8 +46,12 @@ function names(vault: ReturnType<typeof createMemoryVault>): string[] {
 }
 
 function setup() {
-  const vault = createMemoryVault({ "Dock/Other.md": "x\n" });
+  const vault = createMemoryVault({
+    "Dock/Other.md": "x\n",
+    "Dock/Read a novel.md": EVERGREEN_TEXT,
+  });
   held.vault = vault;
+  const store = createVaultTaskStore(vault, MEMORY_ROOT);
   const client = new QueryClient();
   client.setQueryData<TaskListData>(tasksKey(MEMORY_ROOT), {
     tasksDir: `${MEMORY_ROOT}/Dock`,
@@ -53,7 +60,9 @@ function setup() {
     broken: [],
   });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <TaskStoreContext.Provider value={store}>{children}</TaskStoreContext.Provider>
+    </QueryClientProvider>
   );
   return {
     vault,

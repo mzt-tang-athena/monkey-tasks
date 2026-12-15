@@ -37,8 +37,8 @@ function Rows() {
   return (
     <>
       {tasks.map((task) => (
-        <Landing key={task.id} id={task.uri}>
-          <span data-testid={`uri:${task.uri}`}>Buy stamps</span>
+        <Landing key={task.id} id={task.id}>
+          <span data-testid={`id:${task.id}`}>Buy stamps</span>
         </Landing>
       ))}
     </>
@@ -63,9 +63,6 @@ async function flush(): Promise<void> {
     }
   });
 }
-
-const settle = () =>
-  act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
 
 /** The view that carries the entrance: the one around the row. */
 function entranceOf(element: HTMLElement) {
@@ -110,19 +107,19 @@ beforeEach(() => {
 });
 
 describe("the capture landing", () => {
-  it("plays on the provisional id and not on the remount under the file uri", async () => {
+  it("plays on the provisional id and keeps it when the create lands", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "capture" }));
     await flush();
 
     const provisional = screen
-      .getAllByTestId(/^uri:/)
-      .map((node) => node.dataset.testid?.slice(4) ?? "")
-      .find((uri) => uri.startsWith("pending://"));
+      .getAllByTestId(/^id:/)
+      .map((node) => node.dataset.testid?.slice(3) ?? "")
+      .find((id) => id.startsWith("pending://"));
     expect(provisional, "the row mounts under its provisional id").toBeTruthy();
 
     await waitFor(() =>
-      expect(entranceOf(screen.getByTestId(`uri:${provisional}`)).style.animationName).not.toBe(""),
+      expect(entranceOf(screen.getByTestId(`id:${provisional}`)).style.animationName).not.toBe(""),
     );
 
     await act(async () => {
@@ -131,23 +128,11 @@ describe("the capture landing", () => {
     });
     await flush();
 
-    const fileUri = await waitFor(() => {
-      const uri = screen
-        .getAllByTestId(/^uri:/)
-        .map((node) => node.dataset.testid?.slice(4) ?? "")
-        .find((value) => value.startsWith("content://") || value.startsWith("memory://"));
-      if (uri == null) {
-        throw new Error("the row took no file uri");
-      }
-      return uri;
-    });
-
-    render(
-      <Landing id={fileUri}>
-        <span data-testid="remount">Buy stamps</span>
-      </Landing>,
-    );
-    await settle();
-    expect(entranceOf(screen.getByTestId("remount")).style.animationName).toBe("");
+    // The id is stable: the row keeps it when the create lands, so
+    // nothing remounts and the entrance does not play again.
+    const landed = screen
+      .getAllByTestId(/^id:/)
+      .map((node) => node.dataset.testid?.slice(3) ?? "");
+    expect(landed).toEqual([provisional]);
   });
 });

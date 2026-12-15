@@ -18,10 +18,8 @@ import {
 function row(name: string, data: WorkData | null): TaskItem {
   return {
     id: name,
-    uri: `vault:${name}`,
-    fileName: `${name}.md`,
+    rev: "",
     name,
-    text: "",
     data,
     body: "",
   };

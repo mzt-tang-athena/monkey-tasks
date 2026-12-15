@@ -7,7 +7,7 @@ import * as React from "react";
  * tap that starts the app sets it before the host mounts.
  */
 export type SnoozeRequest = {
-  uri: string;
+  taskId: string;
   /** The alarm minute the pressed ring belongs to. */
   base?: number;
   /** The task's name. */

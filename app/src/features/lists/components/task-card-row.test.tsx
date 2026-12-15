@@ -18,13 +18,11 @@ vi.mock("@/components/task-row", async () => {
   return { TaskRow: Row };
 });
 
-const uri = "content://vault/Tasks/Apple.md";
+const id = "content://vault/Tasks/Apple.md";
 const apple: TaskItem = {
-  id: uri,
-  uri,
-  fileName: "Apple.md",
+  id,
+  rev: "r1",
   name: "Apple",
-  text: "",
   body: "",
   data: {
     kind: "[[tasks]]",
@@ -70,7 +68,7 @@ describe("TaskCardRow", () => {
     const before = spy.renders;
 
     rerender(
-      <Screen {...props} task={{ ...apple, name: "Banana", uri: "b" }} />,
+      <Screen {...props} task={{ ...apple, name: "Banana", id: "b" }} />,
     );
 
     expect(spy.renders).toBeGreaterThan(before);

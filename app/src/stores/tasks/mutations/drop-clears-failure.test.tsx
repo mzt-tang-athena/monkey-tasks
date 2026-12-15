@@ -10,7 +10,8 @@ import {
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 import type { TaskEdit } from "@/types/task";
 import { tasksKey, type TaskListData } from "../query";
-import { taskFromText } from "../task-notes";
+import { TaskStoreContext } from "../store-context";
+import { createVaultTaskStore } from "../vault-store";
 
 // A drop in the app, from the editor's status picker or a drag onto
 // the Board's Dropped header. Both write through the shared vault
@@ -57,25 +58,24 @@ const draft: TaskEdit = {
   body: "Body.\n",
 };
 
-function setup() {
+async function setup() {
   const vault = createMemoryVault({
     "Tasks/Call Mum.md":
       '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-11-20\ntitle: Call Mum\n---\nBody.\n',
   });
   held.vault = vault;
+  const store = createVaultTaskStore(vault, MEMORY_ROOT);
   const client = new QueryClient();
-  const row = taskFromText(
-    { id: uri, uri, fileName: "Call Mum.md", name: "Call Mum" },
-    vault.hooks.read("Tasks/Call Mum.md") ?? "",
-  )!;
-  client.setQueryData<TaskListData>(tasksKey(MEMORY_ROOT), {
-    tasksDir: `${MEMORY_ROOT}/Tasks`,
-    tasks: [row],
-    lists: [],
-    broken: [],
-  });
+  const snapshot = await store.load();
+  const row = snapshot.tasks.find((task) => task.id === uri);
+  if (row == null) {
+    throw new Error("the seeded note did not load as a row");
+  }
+  client.setQueryData<TaskListData>(tasksKey(MEMORY_ROOT), snapshot);
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <TaskStoreContext.Provider value={store}>{children}</TaskStoreContext.Provider>
+    </QueryClientProvider>
   );
   return {
     row,
@@ -90,7 +90,7 @@ beforeEach(() => {
   for (const kind of ["drop", "done"] as const) {
     recordActionFailure({
       id: `${uri}|${kind}`,
-      uri,
+      taskId: uri,
       name: "Call Mum",
       action: { kind },
       message: "disk full",
@@ -101,7 +101,7 @@ beforeEach(() => {
 
 describe("a drop in the app", () => {
   it("clears a failed Didn't do press when the editor drops the task", async () => {
-    const { row, edit } = setup();
+    const { row, edit } = await setup();
 
     await edit.current(row, { ...draft, status: "[[dropped]]" });
 
@@ -112,7 +112,7 @@ describe("a drop in the app", () => {
   });
 
   it("clears it when a Board drag patches the status to dropped", async () => {
-    const { row, patch } = setup();
+    const { row, patch } = await setup();
 
     await patch.current(row, { status: "[[dropped]]" });
 
@@ -123,7 +123,7 @@ describe("a drop in the app", () => {
   });
 
   it("keeps the record when the write leaves the task in another status", async () => {
-    const { row, edit, patch } = setup();
+    const { row, edit, patch } = await setup();
 
     await edit.current(row, { ...draft, status: "[[active]]" });
     await patch.current(row, { status: "[[someday]]" });

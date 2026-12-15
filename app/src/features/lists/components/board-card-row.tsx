@@ -58,7 +58,7 @@ function BoardCardRowBase({
     <View style={styles.slot}>
       <BoardReorder.Item
         payload={payload}
-        id={task.uri}
+        id={task.id}
         group={section.status}
         index={index}
         count={count}
@@ -66,7 +66,7 @@ function BoardCardRowBase({
         testID={`board-card:${task.name}`}
       >
         <View style={styles.main}>
-          <Landing id={task.uri}>
+          <Landing id={task.id}>
             <View style={styles.card}>
               {blockedBy == null ? null : (
                 <View

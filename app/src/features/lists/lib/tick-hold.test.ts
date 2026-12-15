@@ -4,13 +4,11 @@ import { myOrderKey, type ListsSection } from "./list-sections";
 import { applyTickHold, startTickHold, type TickHold } from "./tick-hold";
 
 function task(name: string, completed?: string): TaskItem {
-  const uri = `content://vault/Tasks/${name}.md`;
+  const id = `content://vault/Tasks/${name}.md`;
   return {
-    id: uri,
-    uri,
-    fileName: `${name}.md`,
+    id,
+    rev: "r1",
     name,
-    text: "",
     body: "",
     data: {
       kind: "[[tasks]]",
@@ -45,13 +43,13 @@ function hold(
   title: string | null = section,
 ): TickHold {
   return {
-    uri: target.uri,
+    id: target.id,
     section,
     title,
     tone,
     sectionIndex,
-    after: after?.uri ?? null,
-    before: before?.uri ?? null,
+    after: after?.id ?? null,
+    before: before?.id ?? null,
     index,
   };
 }
@@ -248,12 +246,12 @@ describe("startTickHold", () => {
     ];
 
     expect(startTickHold(sections, task("C"))).toEqual({
-      uri: task("C").uri,
+      id: task("C").id,
       section: "No date",
       title: "No date",
       tone: "muted",
       sectionIndex: 1,
-      after: task("B").uri,
+      after: task("B").id,
       before: null,
       index: 1,
     });

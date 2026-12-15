@@ -10,14 +10,13 @@ import {
   useVaultMutation,
   type VaultMutationSpec,
 } from "./use-vault-mutation";
-import { patchTaskNote } from "../task-actions";
 
 export type PatchVariables = { id: string; patch: WorkPatch };
 
-/** The row before the tap, and the text the tap put on it. */
-export type RowStep = { previous: TaskItem; text: string };
+/** The row before the tap, and the revision the tap put on it. */
+export type RowStep = { previous: TaskItem; token: string };
 
-/** A task note before and after one write. */
+/** A task before and after one write. */
 export type Written = { before: TaskItem; after: TaskItem };
 
 const spec: VaultMutationSpec<PatchVariables, Written, RowStep | undefined> = {
@@ -30,30 +29,21 @@ const spec: VaultMutationSpec<PatchVariables, Written, RowStep | undefined> = {
     const updated = applyPatch(previous, patch);
     return {
       rows: patchRow(rows, id, () => updated),
-      context: { previous, text: updated.text },
+      context: { previous, token: updated.rev },
     };
   },
   async run({ id, patch }, io) {
-    const written = await patchTaskNote(
-      io.adapter,
-      requireRow(io.rows(), id),
-      patch,
-    );
+    requireRow(io.rows(), id);
+    const written = await io.store.patch(id, patch);
     return { before: written.before, after: written.after };
   },
   settle: (rows, { id }, r, c) =>
-    c == null ? rows : settleRow(rows, id, c.text, r.after),
+    c == null ? rows : settleRow(rows, id, c.token, r.after),
   rollback: (rows, { id }, c) =>
-    c == null ? rows : rollbackRow(rows, id, c.text, c.previous),
+    c == null ? rows : rollbackRow(rows, id, c.token, c.previous),
   alarms: (r) => [[r.before, r.after]],
 };
 
-/**
- * Write one or more frontmatter fields of a task, as a drag to a day
- * does. The row changes at once. A patch that changes nothing on the
- * row writes nothing. The promise settles when the write does and
- * never rejects: a failure goes to the failure list.
- */
 export function usePatchTask(): (
   task: TaskItem,
   patch: WorkPatch,
@@ -64,7 +54,7 @@ export function usePatchTask(): (
   return React.useCallback(
     async (task, patch) => {
       const current = rowById(cachedRows(client, root), task.id) ?? task;
-      if (applyPatch(current, patch).text === current.text) {
+      if (applyPatch(current, patch) === current) {
         return;
       }
       await mutateAsync({ id: current.id, patch }).catch(() => undefined);

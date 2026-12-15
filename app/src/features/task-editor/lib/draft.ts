@@ -1,4 +1,3 @@
-import { parseFrontmatter } from "@monkey-tasks/schemas";
 import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
 /** The link form of a work note's kind, for the editor's draft. */
@@ -71,15 +70,14 @@ export function isWorkNote(task: TaskItem): boolean {
 }
 
 /**
- * Frontmatter as the reader shows it: keys in file order with their
- * values, lists joined on one line. The vault parser already reads
- * the block between the --- fences, so a non-task note keeps every
- * property it carries.
+ * Frontmatter as the reader shows it: keys in order with their values,
+ * lists joined on one line. A note keeps every property it carries.
  */
-export function frontmatterEntries(text: string): [string, string][] {
-  const { values } = parseFrontmatter("", text);
-  return Object.entries(values).map(([key, value]): [string, string] => [
+export function frontmatterEntries(
+  data: TaskItem["data"] | TaskItem["frontmatter"] | null,
+): [string, string][] {
+  return Object.entries(data ?? {}).map(([key, value]): [string, string] => [
     key,
-    Array.isArray(value) ? value.join(", ") : value ?? "",
+    Array.isArray(value) ? value.join(", ") : value == null ? "" : String(value),
   ]);
 }

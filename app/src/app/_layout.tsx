@@ -30,7 +30,7 @@ import { SnoozeHost } from "@/features/snooze/snooze-sheet";
 import { performAlertPress, pressOf } from "@/stores/tasks/alert-actions";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { TASKS_KEY } from "@/stores/tasks/query";
-import { defaultAdapter } from "@/lib/vault/default-adapter";
+import { openTaskStore } from "@/stores/tasks/open-store";
 import { markOnce } from "@/lib/startup-marks";
 import { probeTaskDb } from "@/stores/tasks/db-probe";
 import { startTaskSync } from "@/lib/sync/task-sync";
@@ -53,7 +53,7 @@ function useAlertResponses(queryClient: QueryClient): void {
     const handle = (alert: AlertResponse) => {
       if (alert.button === SNOOZE_BUTTON) {
         requestSnooze({
-          uri: alert.uri,
+          taskId: alert.taskId,
           base: alert.base,
           name: alert.name,
           key: alert.key,
@@ -66,16 +66,16 @@ function useAlertResponses(queryClient: QueryClient): void {
         if (press != null) {
           // The app is in front, so this listener runs the press.
           recordBreadcrumb("press", "listener");
-          void performAlertPress(defaultAdapter(), press).then(() =>
+          void performAlertPress(openTaskStore(), press).then(() =>
             queryClient.invalidateQueries({ queryKey: [TASKS_KEY] }),
           );
         }
         return;
       }
       if (alert.base != null) {
-        void acknowledgeRing({ uri: alert.uri, base: alert.base });
+        void acknowledgeRing({ taskId: alert.taskId, base: alert.base });
       }
-      openTask(alert.uri);
+      openTask(alert.taskId);
     };
     const last = takeAlertResponse();
     if (last != null) {

@@ -12,7 +12,6 @@ import {
   type ReadTask,
 } from "./task-actions";
 import { taskFromText } from "./task-notes";
-import type { TaskItem } from "@/types/task";
 
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 
@@ -50,7 +49,7 @@ function frontmatter(text: string): Record<string, unknown> {
 function read(
   vault: ReturnType<typeof createMemoryVault>,
   name: string,
-  folder?: TaskItem["folder"],
+  folder?: "deeds",
 ): ReadTask {
   const uri = `${TASKS}/${name}`;
   const task = taskFromText(
@@ -367,7 +366,7 @@ describe("completeTask", () => {
     }).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(SuccessorKeptError);
-    expect((failure as SuccessorKeptError).successor.fileName).toBe(
+    expect((failure as SuccessorKeptError).successor.id).toContain(
       "Stretch 2026-11-26.md",
     );
     expect(vault.hooks.read("Tasks/Stretch 2026-11-26.md")).not.toBeNull();

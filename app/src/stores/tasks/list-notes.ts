@@ -19,13 +19,6 @@ export type ParsedList = {
   errors: string[];
 };
 
-/**
- * A note is a list when its frontmatter kind is the wikilink
- * [[lists]]. The tab's name is the file name, so a note renamed in the
- * vault renames the tab on the next read. A note that fails the
- * frontmatter returns no name and its issues, so the store can offer
- * it for repair instead of hiding it.
- */
 export function parseListNote(fileName: string, text: string): ParsedList {
   const result = validateNote(fileName, text, listFrontmatter);
   const list = bareKind(result.note.values.kind) === "lists";
@@ -39,15 +32,6 @@ export function parseListNote(fileName: string, text: string): ParsedList {
   return { name: fileName.replace(/\.md$/, ""), list: true, errors: [] };
 }
 
-/**
- * The list notes among notes a folder read already holds, sorted by
- * name. Dock holds the work notes beside the lists, so only a note
- * that names the list kind is a candidate there. The old Lists folder
- * held nothing else, so `anyNote` reads every note in it, and a note
- * with no kind at all is reported as broken instead of vanishing. A
- * note that fails the list frontmatter is reported as broken, never
- * counted as a tab.
- */
 export function listsFromNotes(
   notes: NoteText[],
   { anyNote = false }: { anyNote?: boolean } = {},
@@ -57,7 +41,7 @@ export function listsFromNotes(
       const { name, list, errors } = parseListNote(fileName, text);
       return {
         name: name ?? fileName.replace(/\.md$/, ""),
-        uri,
+        id: uri,
         errors,
         list,
       };
@@ -65,11 +49,11 @@ export function listsFromNotes(
     .filter((item) => anyNote || item.list);
   const lists = read
     .filter((item) => item.errors.length === 0)
-    .map(({ name, uri }) => ({ name, uri }))
+    .map(({ id, name }) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const broken = read
     .filter((item) => item.errors.length > 0)
-    .map(({ name, uri, errors }) => ({ name, uri, errors }))
+    .map(({ id, name, errors }) => ({ id, name, errors }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { lists, broken };
 }

@@ -192,7 +192,7 @@ export default function ListsScreen({ dock }: { dock: DockSlot }) {
               to,
               keys,
               Object.fromEntries(
-                source.data.map((task, index) => [task.uri, index]),
+                source.data.map((task, index) => [task.id, index]),
               ),
             );
       if (span === null) {

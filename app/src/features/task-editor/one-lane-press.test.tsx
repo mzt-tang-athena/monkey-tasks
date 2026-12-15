@@ -17,6 +17,7 @@ import { makeQueryClient } from "@/lib/react-query";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
 import { performAlertPress } from "@/stores/tasks/alert-actions";
+import { createVaultTaskStore } from "@/stores/tasks/vault-store";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 import { TaskEditorProvider } from "./task-editor-provider";
@@ -142,8 +143,8 @@ describe("the task editor and a press", () => {
     await flush();
 
     await act(async () => {
-      await performAlertPress(vault, {
-        uri: CALL,
+      await performAlertPress(createVaultTaskStore(vault, MEMORY_ROOT), {
+        taskId: CALL,
         action: { kind: "done" },
         name: "Call",
         key: "press-done",

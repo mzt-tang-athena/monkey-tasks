@@ -11,10 +11,8 @@ import {
 function item(overrides: Partial<TaskItem> = {}): TaskItem {
   return {
     id: "content://vault/Tasks/Call.md",
-    uri: "content://vault/Tasks/Call.md",
-    fileName: "Call.md",
+    rev: "r1",
     name: "Call",
-    text: "",
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",
@@ -169,27 +167,37 @@ describe("draftOf", () => {
 });
 
 describe("frontmatterEntries", () => {
-  it("lists the keys in file order, with lists joined", () => {
-    const text =
-      '---\nkind: "[[deeds]]"\nstatus: "[[active]]"\ncreated: 2026-10-20\n---\n\nBody\n';
-    const entries = frontmatterEntries(text);
+  it("lists the keys in order, with lists joined", () => {
+    const entries = frontmatterEntries({
+      kind: "[[tasks]]",
+      created: "2026-10-20",
+      reminders: ["2026-10-28T09:00", "2026-10-29T09:00"],
+      "alert weight": "quiet",
+    });
 
-    expect(entries.map(([key]) => key)).toEqual(["kind", "status", "created"]);
-    expect(entries[0]).toEqual(["kind", "[[deeds]]"]);
+    expect(entries.map(([key]) => key)).toEqual([
+      "kind",
+      "created",
+      "reminders",
+      "alert weight",
+    ]);
+    expect(entries[0]).toEqual(["kind", "[[tasks]]"]);
+    expect(entries[2]).toEqual([
+      "reminders",
+      "2026-10-28T09:00, 2026-10-29T09:00",
+    ]);
   });
 
   it("returns nothing for a note with no frontmatter", () => {
-    expect(frontmatterEntries("Just text\n")).toEqual([]);
+    expect(frontmatterEntries(null)).toEqual([]);
   });
 });
 
 describe("an evergreen in the editor", () => {
   const evergreen: TaskItem = {
     id: "vault:Read",
-    uri: "vault:Read",
-    fileName: "Read.md",
+    rev: "r1",
     name: "Read",
-    text: "",
     data: { kind: "[[series]]", created: "2026-10-01", makes: "[[tasks]]" },
     body: "",
   };

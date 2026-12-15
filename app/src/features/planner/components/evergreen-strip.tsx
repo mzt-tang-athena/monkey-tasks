@@ -27,7 +27,7 @@ export function EvergreenStrip({ copy = false }: { copy?: boolean }) {
   if (evergreens == null) {
     return null;
   }
-  // Two notes may show one name, so the controls key on the file name.
+  // Two notes may show one name, so the controls key on the id then.
   const named = new Map<string, number>();
   for (const task of evergreens) {
     named.set(task.name, (named.get(task.name) ?? 0) + 1);
@@ -37,9 +37,10 @@ export function EvergreenStrip({ copy = false }: { copy?: boolean }) {
       <SectionHeader label="Evergreen" tone="muted" />
       <View style={styles.wrap}>
         {evergreens.map((task) => {
-          const file = task.fileName.replace(/\.md$/, "");
+          const duplicate = (named.get(task.name) ?? 0) > 1;
+          const file = duplicate ? task.id : task.name;
           const label = `open evergreen ${task.name}${
-            (named.get(task.name) ?? 0) > 1 ? ` ${file}` : ""
+            duplicate ? ` ${task.id}` : ""
           }`;
           const face = (
             <>

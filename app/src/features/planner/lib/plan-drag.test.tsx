@@ -7,10 +7,8 @@ function task(due?: string): TaskItem {
   const uri = "content://vault/Tasks/Review budget.md";
   return {
     id: uri,
-    uri,
-    fileName: "Review budget.md",
+    rev: "",
     name: "Review budget",
-    text: "",
     body: "",
     data: {
       kind: "[[tasks]]",

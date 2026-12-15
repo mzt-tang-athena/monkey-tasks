@@ -19,10 +19,8 @@ function item(
   const kind = data.status == null ? "[[tasks]]" : "[[deeds]]";
   return {
     id: name,
-    uri: `vault:${name}`,
-    fileName: `${name}.md`,
+    rev: "r1",
     name,
-    text: "",
     data: {
       kind,
       created: "2026-10-20",

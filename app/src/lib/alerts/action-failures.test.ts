@@ -28,10 +28,10 @@ const OTHER = "content://vault/Tasks/Stretch.md";
 
 function failure(
   id: string,
-  uri: string,
+  taskId: string,
   action: ActionFailure["action"],
 ): ActionFailure {
-  return { id, uri, name: "Call Mum", action, message: "disk full", at: 1 };
+  return { id, taskId, name: "Call Mum", action, message: "disk full", at: 1 };
 }
 
 beforeEach(() => {

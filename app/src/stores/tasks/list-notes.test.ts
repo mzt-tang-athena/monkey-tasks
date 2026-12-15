@@ -128,8 +128,8 @@ describe("listsFromNotes", () => {
 
     expect(result).toEqual({
       lists: [
-        { name: "Focus", uri: `${listsDir}/Focus.md` },
-        { name: "Work", uri: `${listsDir}/Work.md` },
+        { id: `${listsDir}/Focus.md`, name: "Focus" },
+        { id: `${listsDir}/Work.md`, name: "Work" },
       ],
       broken: [],
     });
@@ -145,15 +145,15 @@ describe("listsFromNotes", () => {
     const result = await readLists(vault, listsDir, { anyNote: true });
 
     expect(result.lists).toEqual([
-      { name: "Focus", uri: `${listsDir}/Focus.md` },
+      { id: `${listsDir}/Focus.md`, name: "Focus" },
     ]);
     expect(result.broken.map((note) => note.name)).toEqual([
       "Errands",
       "Tasks",
     ]);
     expect(result.broken[0]).toEqual({
+      id: `${listsDir}/Errands.md`,
       name: "Errands",
-      uri: `${listsDir}/Errands.md`,
       errors: [expect.stringMatching(/^created: /)],
     });
     expect(result.broken[1].errors).toEqual([
@@ -171,7 +171,7 @@ describe("listsFromNotes", () => {
     const result = await readLists(vault, listsDir, { anyNote: true });
 
     expect(result).toEqual({
-      lists: [{ name: "Focus", uri: `${listsDir}/Focus.md` }],
+      lists: [{ id: `${listsDir}/Focus.md`, name: "Focus" }],
       broken: [],
     });
   });
