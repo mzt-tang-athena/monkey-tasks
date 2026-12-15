@@ -722,6 +722,11 @@ The build runs in this order, contracts first:
 - `20261214-retire-the-task-vault-path`, last
 - `20261214-obsidian-plugin-for-tasks`, after the web build
 
+The app opens the database with `expo-sqlite`. Its driver and
+repository live in `app/src/lib/task-db/` and `app/src/stores/tasks/`.
+No screen reads it yet. The browser build has no driver until the web
+ticket lands.
+
 Open feature tickets:
 
 - 0039 home screen widgets
