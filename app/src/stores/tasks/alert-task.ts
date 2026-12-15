@@ -4,6 +4,7 @@ import * as TaskManager from "expo-task-manager";
 import { performAlertPress, pressOf } from "./alert-actions";
 import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
+import { probeTaskDb } from "./db-probe";
 import {
   isButtonPayload,
   postActionFailure,
@@ -20,6 +21,7 @@ export const ALERT_ACTION_TASK = "monkey-tasks-alert-action";
 
 if (Platform.OS === "android") {
   TaskManager.defineTask(ALERT_ACTION_TASK, async ({ data }) => {
+    void probeTaskDb("headless");
     const response = readTaskResponse(data);
     if (response != null) {
       const press = pressOf(response);

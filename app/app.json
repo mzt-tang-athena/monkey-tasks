@@ -59,6 +59,15 @@
             "./assets/sounds/alarm.wav"
           ]
         }
+      ],
+      "expo-sqlite",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class * extends io.github.expo.modules.v2.SharedObject"
+          }
+        }
       ]
     ]
   }
