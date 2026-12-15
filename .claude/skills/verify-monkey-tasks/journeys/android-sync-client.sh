@@ -177,8 +177,6 @@ press_phase() {
   [[ $(server_title) != "$before" ]] || fail "the server's probe row did not change"
 }
 
-# The device clock can sit a little off the host's, so each press is
-# matched to the first push within two seconds of it, after the skew.
 check_phase() {
   local log=${SYNC_SERVER_LOG:?SYNC_SERVER_LOG names the scratch server log} device host
   adb logcat -d -v epoch -s ReactNativeJS:V | grep "sync-probe press" >"$run/press-probe.log" || true
@@ -195,8 +193,12 @@ if (wrote.length === 0) { console.error("FAIL: no headless press wrote the probe
 console.log(`device clock is ${skew} ms ahead of the host`);
 let worst = 0;
 for (const ms of wrote) {
-  const push = pushes.find((p) => Date.parse(p.ts) >= ms - 2000);
-  if (!push) { console.error(`FAIL: the press at ${ms} never reached the server`); process.exit(1); }
+  const at = pushes.findIndex((p) => {
+    const ts = Date.parse(p.ts);
+    return ts >= ms - 2000 && ts <= ms + 60000;
+  });
+  if (at < 0) { console.error(`FAIL: the press at ${ms} never reached the server within a minute`); process.exit(1); }
+  const [push] = pushes.splice(at, 1);
   const delay = Date.parse(push.ts) - ms;
   worst = Math.max(worst, delay);
   console.log(`press wrote at ${new Date(ms).toISOString()}, the server took the push ${delay} ms later`);

@@ -102,6 +102,11 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     why: "checks the tick's wash while the write is slow, and reduce's own",
   },
 
+  "web-db.spec.ts": {
+    runsIn: "once",
+    why: "the database worker, the sync card and its stored state; no frame",
+  },
+
   "a11y.spec.ts": {
     runsIn: "once",
     why: "names, roles, targets and axe; every read waits for the end state",

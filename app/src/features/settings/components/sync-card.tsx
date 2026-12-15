@@ -2,10 +2,15 @@ import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { loadSyncConfig, normalizeServerUrl, saveSyncConfig } from "@/lib/sync/config";
+import {
+  loadSyncConfig,
+  normalizeServerUrl,
+  saveSyncConfig,
+  suggestedServerUrl,
+} from "@/lib/sync/config";
 import { describeLastSync, describeUnsent } from "@/lib/sync/format";
 import { readProbeTitle, syncProbeOn, writeProbeTitle } from "@/lib/sync/probe";
-import { taskSync } from "@/lib/sync/task-sync";
+import { readyTaskSync } from "@/lib/sync/task-sync";
 import { useSyncStatus } from "@/lib/sync/use-sync-status";
 import { spacing, touchTarget, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
@@ -20,9 +25,9 @@ function readProbeTitleSafely(): string | null {
 
 export function SyncCard() {
   const { styles } = useThemedStyles(makeStyles);
-  const { status, now } = useSyncStatus();
+  const { status, now, unavailable } = useSyncStatus();
   const saved = React.useMemo(() => loadSyncConfig(), []);
-  const [url, setUrl] = React.useState(saved?.url ?? "");
+  const [url, setUrl] = React.useState(saved?.url ?? suggestedServerUrl());
   const [token, setToken] = React.useState(saved?.token ?? "");
   const [urlError, setUrlError] = React.useState<string | null>(null);
   const [tokenError, setTokenError] = React.useState<string | null>(null);
@@ -32,7 +37,8 @@ export function SyncCard() {
   const syncNow = React.useCallback(async () => {
     setBusy(true);
     try {
-      await taskSync().sync();
+      await (await readyTaskSync()).sync();
+    } catch {
     } finally {
       setBusy(false);
     }
@@ -82,7 +88,7 @@ export function SyncCard() {
       <View style={styles.infoRow}>
         <Text style={styles.infoLabel}>Last error</Text>
         <Text style={styles.infoValue} testID="sync-error">
-          {status?.error ?? "None"}
+          {unavailable ?? status?.error ?? "None"}
         </Text>
       </View>
       <View style={styles.divider} />
@@ -119,7 +125,7 @@ export function SyncCard() {
             tone="muted"
             label="Sync now"
             accessibilityLabel="Sync now"
-            disabled={!configured || busy}
+            disabled={!configured || busy || unavailable !== null}
             busy={busy}
             onPress={() => void syncNow()}
           />

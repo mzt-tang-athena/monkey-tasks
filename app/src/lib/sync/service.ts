@@ -41,7 +41,7 @@ export type SyncService = {
   stop(): void;
 };
 
-type Run = { pull: boolean; timeoutMs: number };
+type Run = { pull: boolean; timeoutMs: number; budgetMs?: number };
 
 export function createSyncService(deps: SyncServiceDeps): SyncService {
   const { db } = deps;
@@ -53,7 +53,10 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 
   const announce = () => {
     for (const listener of listeners) {
-      listener();
+      try {
+        listener();
+      } catch {
+      }
     }
   };
 
@@ -82,12 +85,18 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     }
     cancelTimer?.();
     cancelTimer = null;
+    const budget = new AbortController();
+    const cancelBudget =
+      run.budgetMs === undefined
+        ? null
+        : deps.setTimer(() => budget.abort(), run.budgetMs);
     const transport = {
       db,
       clock: deps.clock,
       config,
       fetch: deps.fetch,
       timeoutMs: run.timeoutMs,
+      signal: budget.signal,
     };
     let outcome: SyncOutcome;
     try {
@@ -102,6 +111,8 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       } catch {
       }
       outcome = { kind: "failed", error: message };
+    } finally {
+      cancelBudget?.();
     }
     try {
       if (unsentCount(db) > 0) {
@@ -120,12 +131,12 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     const promise = tail.then(() => execute(run));
     const mine = { promise, pull: run.pull };
     flight = mine;
-    tail = promise;
-    void promise.then(() => {
+    const settled = () => {
       if (flight === mine) {
         flight = null;
       }
-    });
+    };
+    tail = promise.then(settled, settled);
     return promise;
   };
 
@@ -141,7 +152,12 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       announce();
     },
     sync: () => enqueue({ pull: true, timeoutMs: DEFAULT_TIMEOUT_MS }),
-    pushOnce: () => enqueue({ pull: false, timeoutMs: HEADLESS_TIMEOUT_MS }),
+    pushOnce: () =>
+      enqueue({
+        pull: false,
+        timeoutMs: HEADLESS_TIMEOUT_MS,
+        budgetMs: HEADLESS_TIMEOUT_MS,
+      }),
     status: () => readSyncStatus(db, deps.config() !== null),
     subscribe(listener) {
       listeners.add(listener);

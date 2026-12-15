@@ -26,6 +26,12 @@ describe("ensureNodeId", () => {
     expect(ensureNodeId(db, () => 0.1)).toBe(first);
   });
 
+  it("names a browser install with its own prefix", () => {
+    const node = ensureNodeId(memoryDb(), () => 0.5, "web");
+    expect(node).toBe("web-88888888");
+    expect(nodeId.safeParse(node).success).toBe(true);
+  });
+
   it("gives two installs two names", () => {
     expect(ensureNodeId(memoryDb())).not.toBe(ensureNodeId(memoryDb()));
   });

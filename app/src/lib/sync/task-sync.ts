@@ -1,5 +1,10 @@
-import { AppState, Platform } from "react-native";
-import { onTaskDbCommit, openTaskClock, openTaskDb } from "@/lib/task-db/open";
+import { AppState } from "react-native";
+import {
+  onTaskDbCommit,
+  openTaskClock,
+  openTaskDb,
+  prepareTaskDb,
+} from "@/lib/task-db/open";
 import { loadSyncConfig } from "./config";
 import { probeLog } from "./probe";
 import { createSyncService, type SyncService } from "./service";
@@ -23,10 +28,12 @@ export function taskSync(): SyncService {
   return service;
 }
 
-export function startTaskSync(): () => void {
-  if (Platform.OS === "web") {
-    return () => undefined;
-  }
+export async function readyTaskSync(): Promise<SyncService> {
+  await prepareTaskDb();
+  return taskSync();
+}
+
+function wireTaskSync(): () => void {
   const pull = () => {
     try {
       if (loadSyncConfig() !== null) {
@@ -45,6 +52,23 @@ export function startTaskSync(): () => void {
   return () => {
     stopCommits();
     subscription.remove();
+  };
+}
+
+export function startTaskSync(): () => void {
+  let stopped = false;
+  let unwire: () => void = () => undefined;
+  void prepareTaskDb().then(
+    () => {
+      if (!stopped) {
+        unwire = wireTaskSync();
+      }
+    },
+    () => undefined,
+  );
+  return () => {
+    stopped = true;
+    unwire();
   };
 }
 

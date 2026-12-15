@@ -31,6 +31,7 @@ export type SyncDeps = {
   config: SyncConfig;
   fetch: FetchLike;
   timeoutMs?: number;
+  signal?: AbortSignal;
 };
 
 export const PUSH_BATCH = 500;
@@ -53,49 +54,58 @@ async function call(
     () => controller.abort(),
     deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   );
-  let response: Awaited<ReturnType<FetchLike>>;
+  const abort = () => controller.abort();
+  if (deps.signal?.aborted) {
+    abort();
+  }
+  deps.signal?.addEventListener("abort", abort, { once: true });
+  const timedOut = () =>
+    new SyncError("The server did not answer in time");
   try {
-    response = await deps.fetch(`${clean(deps.config.url)}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${deps.config.token}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    throw new SyncError(
-      controller.signal.aborted
-        ? "The server did not answer in time"
-        : "Cannot reach the server",
-      { cause: error },
-    );
+    let response: Awaited<ReturnType<FetchLike>>;
+    try {
+      response = await deps.fetch(`${clean(deps.config.url)}${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${deps.config.token}`,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      throw controller.signal.aborted
+        ? timedOut()
+        : new SyncError("Cannot reach the server", { cause: error });
+    }
+    if (response.status === 401) {
+      throw new SyncError("The server refused the token");
+    }
+    if (!response.ok) {
+      let reason = "";
+      try {
+        const payload = (await response.json()) as { error?: unknown };
+        reason = typeof payload.error === "string" ? payload.error : "";
+      } catch {
+      }
+      throw new SyncError(
+        reason === "stamp-ahead"
+          ? "A change is stamped too far ahead. Check the phone's clock"
+          : `The server answered ${response.status}`,
+      );
+    }
+    try {
+      return await response.json();
+    } catch (error) {
+      throw controller.signal.aborted
+        ? timedOut()
+        : new SyncError("The server's reply was not understood", {
+            cause: error,
+          });
+    }
   } finally {
     clearTimeout(timer);
-  }
-  if (response.status === 401) {
-    throw new SyncError("The server refused the token");
-  }
-  if (!response.ok) {
-    let reason = "";
-    try {
-      const payload = (await response.json()) as { error?: unknown };
-      reason = typeof payload.error === "string" ? payload.error : "";
-    } catch {
-    }
-    throw new SyncError(
-      reason === "stamp-ahead"
-        ? "A change is stamped too far ahead. Check the phone's clock"
-        : `The server answered ${response.status}`,
-    );
-  }
-  try {
-    return await response.json();
-  } catch (error) {
-    throw new SyncError("The server's reply was not understood", {
-      cause: error,
-    });
+    deps.signal?.removeEventListener("abort", abort);
   }
 }
 

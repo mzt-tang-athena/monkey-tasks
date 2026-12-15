@@ -9,7 +9,7 @@ import {
   type FakeTime,
 } from "@/testing/fake-phone";
 import { PUSH_BATCH } from "./engine";
-import { DEBOUNCE_MS } from "./service";
+import { DEBOUNCE_MS, HEADLESS_TIMEOUT_MS } from "./service";
 import { backoffMs } from "./state";
 
 const TASK = "a1".repeat(10) as RowId;
@@ -185,7 +185,7 @@ describe("push after a write", () => {
     await settle();
     a.write(TASK, { title: "during" });
     a.service.noteWrite();
-    expect(time.pending()).toEqual([]);
+    expect(time.pending()).toEqual([HEADLESS_TIMEOUT_MS]);
     athena.gate = null;
     open();
     await first;
@@ -366,5 +366,73 @@ describe("status", () => {
     expect(heard).toBe(1);
     await a.service.sync();
     expect(heard).toBe(2);
+  });
+});
+
+describe("a headless push", () => {
+  it("has one deadline across every batch of a big backlog", async () => {
+    const a = phone("phone-aaaaaaaa");
+    for (let at = 0; at < 180; at++) {
+      a.write(`${at.toString(16).padStart(2, "0")}${"c3".repeat(9)}` as RowId, base);
+    }
+    expect(a.service.status().unsent).toBeGreaterThan(PUSH_BATCH);
+    let open = () => {};
+    athena.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const run = a.service.pushOnce();
+    await settle();
+    expect(athena.requests).toEqual(["POST /push"]);
+    time.advance(HEADLESS_TIMEOUT_MS - 1000);
+    athena.gate = null;
+    athena.hang = true;
+    open();
+    await settle();
+    expect(athena.requests).toEqual(["POST /push", "POST /push"]);
+    time.advance(1000);
+    expect(await run).toEqual({
+      kind: "failed",
+      error: "The server did not answer in time",
+    });
+    expect(a.service.status().unsent).toBeGreaterThan(0);
+    expect(a.service.status().unsent).toBeLessThan(180 * 3);
+  });
+
+  it("leaves no deadline timer behind when the push ends", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    expect(await a.service.pushOnce()).toMatchObject({ kind: "ok", sent: 3 });
+    expect(time.pending()).toEqual([]);
+  });
+});
+
+describe("a listener that throws", () => {
+  it("fails neither the run nor the runs after it", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.service.subscribe(() => {
+      throw new Error("screen is gone");
+    });
+    a.write(TASK, base);
+    expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 3 });
+    a.write(TASK, { title: "after" });
+    expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 1 });
+    a.write(TASK, { title: "again" });
+    a.service.noteWrite();
+    expect(time.pending()).toEqual([DEBOUNCE_MS]);
+  });
+
+  it("does not hold a flight open for a later write", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.service.subscribe(() => {
+      throw new Error("screen is gone");
+    });
+    a.write(TASK, base);
+    await a.service.pushOnce();
+    a.write(TASK, { title: "later" });
+    a.service.noteWrite();
+    expect(time.pending()).toEqual([DEBOUNCE_MS]);
+    time.advance(DEBOUNCE_MS);
+    await settle();
+    expect(a.service.status().unsent).toBe(0);
   });
 });

@@ -6,13 +6,13 @@ const world = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   appState: new Set<(state: string) => void>(),
   opened: 0,
+  prepare: (() => Promise.resolve()) as () => Promise<void>,
   db: null as unknown,
   fetch: vi.fn(),
 }));
 
 vi.mock("react-native", async (original) => ({
   ...(await original<typeof import("react-native")>()),
-  Platform: { OS: "android" },
   AppState: {
     addEventListener: (_event: string, listener: (state: string) => void) => {
       world.appState.add(listener);
@@ -22,6 +22,7 @@ vi.mock("react-native", async (original) => ({
 }));
 
 vi.mock("@/lib/task-db/open", () => ({
+  prepareTaskDb: () => world.prepare(),
   openTaskDb: () => {
     world.opened++;
     return world.db as Db;
@@ -56,14 +57,16 @@ beforeEach(() => {
   world.listeners.clear();
   world.appState.clear();
   world.opened = 0;
+  world.prepare = () => Promise.resolve();
   world.db = emptyDb;
   world.fetch.mockReset();
   vi.stubGlobal("fetch", world.fetch);
 });
 
 describe("startTaskSync", () => {
-  it("opens no database until a server is saved or a write happens", () => {
+  it("opens no database until a server is saved or a write happens", async () => {
     const stop = startTaskSync();
+    await vi.waitFor(() => expect(world.listeners.size).toBe(1));
     commit();
     for (const listener of world.appState) {
       listener("active");
@@ -92,11 +95,47 @@ describe("startTaskSync", () => {
     stop();
   });
 
-  it("keeps a commit from creating the service while the database opens", () => {
+  it("keeps a commit from creating the service while the database opens", async () => {
     world.config = { url: "http://athena.test", token: "t".repeat(40) };
     const stop = startTaskSync();
+    await vi.waitFor(() => expect(world.listeners.size).toBe(1));
     expect(() => commit()).not.toThrow();
     stop();
+  });
+
+  it("wires nothing until the browser's database is open", async () => {
+    let open: () => void = () => undefined;
+    world.prepare = () => new Promise<void>((resolve) => (open = resolve));
+    const stop = startTaskSync();
+    await Promise.resolve();
+    expect(world.listeners.size).toBe(0);
+    expect(world.appState.size).toBe(0);
+    open();
+    await vi.waitFor(() => expect(world.listeners.size).toBe(1));
+    expect(world.appState.size).toBe(1);
+    stop();
+    expect(world.listeners.size).toBe(0);
+  });
+
+  it("wires nothing when stopped before the database opens", async () => {
+    let open: () => void = () => undefined;
+    world.prepare = () => new Promise<void>((resolve) => (open = resolve));
+    const stop = startTaskSync();
+    stop();
+    open();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(world.listeners.size).toBe(0);
+    expect(world.appState.size).toBe(0);
+  });
+
+  it("wires nothing and never throws when the page cannot open it", async () => {
+    world.prepare = () => Promise.reject(new Error("The page is not secure"));
+    const stop = startTaskSync();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(world.listeners.size).toBe(0);
+    expect(() => stop()).not.toThrow();
   });
 });
 

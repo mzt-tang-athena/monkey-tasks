@@ -10,6 +10,9 @@ export type ExpoHandle = {
 export const OPEN_PRAGMAS =
   "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;";
 
+export const WEB_PRAGMAS =
+  "PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;";
+
 // expo-sqlite says null for a missing row. The contracts test for undefined.
 // BEGIN IMMEDIATE takes the write lock up front, like the Node driver.
 export function dbFromExpo(handle: ExpoHandle, onCommit?: () => void): Db {

@@ -45,6 +45,9 @@ export function createFakeAthena(
     close: () => db.close(),
     fetch: async (input, init) => {
       const url = new URL(input);
+      if (init.signal.aborted) {
+        throw new DOMException("aborted", "AbortError");
+      }
       athena.requests.push(`${init.method} ${url.pathname}`);
       if (athena.offline) {
         throw new TypeError("Network request failed");
