@@ -725,7 +725,8 @@ The build runs in this order, contracts first:
 The app opens the database with `expo-sqlite`. Its driver and
 repository live in `app/src/lib/task-db/` and `app/src/stores/tasks/`.
 No screen reads it yet. The browser build has no driver until the web
-ticket lands.
+ticket lands. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
+read times for the cold-start script.
 
 Open feature tickets:
 
