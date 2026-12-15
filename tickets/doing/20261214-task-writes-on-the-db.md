@@ -2,7 +2,7 @@
 title: Tasks write to the database
 created: 2026-12-14
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-tasks-read-from-the-db]
 ---

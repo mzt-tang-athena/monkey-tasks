@@ -2,7 +2,7 @@
 title: Screens read tasks from the database
 created: 2026-12-14
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-task-db-in-the-app, 20261214-task-import-and-export, 20261214-web-build-on-the-db]
 ---
