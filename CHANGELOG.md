@@ -22,6 +22,8 @@ fails a bullet that wraps or runs past 64 characters.
 - A tick finds the next note it made, so a restart adds none.
 - Fast taps play the tick once and write the note once.
 - The app opens a task database. No screen reads it yet.
+- The app pushes and pulls task changes to athena.
+- Settings has a Sync section: server, token and status.
 
 ## 1.5.0 - 2026-12-08
 

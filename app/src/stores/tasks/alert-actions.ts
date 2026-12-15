@@ -193,9 +193,9 @@ async function moveAlarms(applied: Applied | null, press: Press) {
 }
 
 /**
- * A press whose write failed. The note is unchanged and the reminder
- * stays in the tray. A notification says so, the app lists it when it
- * opens, and the press can be tried again from there.
+ * A press whose write failed. The note is unchanged. The ring left the
+ * tray before the write, so a notification says so, the app lists it
+ * when it opens, and the press can be tried again from there.
  */
 async function reportFailure(
   press: Press,

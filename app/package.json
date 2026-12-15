@@ -17,6 +17,7 @@
     "expo-linking": "~58.0.13",
     "expo-notifications": "~58.1.5",
     "expo-router": "~58.0.24",
+    "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.14",
     "expo-sqlite": "58.0.13",
     "expo-status-bar": "~58.0.3",
@@ -69,6 +70,13 @@
     "e2e:dev": "E2E_BASE_URL=http://localhost:8081 playwright test -c e2e/playwright.config.ts",
     "icons:build": "tsx scripts/icons/cli.ts",
     "app-icon:build": "tsx scripts/app-icon/cli.ts"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "expo-sqlite"
+      ]
+    }
   },
   "private": true
 }

@@ -8,7 +8,8 @@
 #   <tag> Daily      Done writes completed and makes the next note
 #   <tag> Dropone    Didn't do writes status dropped and no completed
 #   <tag> Dropdaily  Didn't do drops this day and makes the next note
-#   <tag> Gone       the note is deleted first, so Done fails and says so
+#   <tag> Gone       the note is deleted first, so Done fails and says so,
+#                    then the app's Retry lands it
 #
 # The shade fits only a few reminders and the press script does not scroll
 # it, so WAVE picks one set per run: tick (the default), drop or snooze.
@@ -290,19 +291,25 @@ if [[ $wave == tick ]]; then
     sleep 2
   done
   adb shell dumpsys notification --noredact >"$run/tray-failure.txt"
-  [[ $(in_tray "$gone") -gt 0 ]] || fail "a failed press cleared the reminder"
+  # The press rang out the reminder before its write, so a failed write
+  # leaves the failure notice and nothing else in the tray.
+  [[ $(in_tray "$gone") -eq 0 ]] || fail "a failed press left the reminder in the tray"
+  grep -q "NotificationRecord(.*tag=action-failed:.*${gone// /%20}\.md|done" "$run/tray-failure.txt" ||
+    fail "a failed press posted no failure notice for $gone"
   adb shell cmd statusbar expand-notifications
   sleep 2
   adb exec-out screencap -p >"$run/failure-notice.png"
   adb shell cmd statusbar collapse
 
-  # A failed press gives its claim back, so the same button acts again.
+  # A failed press gives its claim back, and the reminder is gone from
+  # the tray, so the retry is the Retry button on the app's failure banner.
   # The note comes back, and the press that just failed must now land.
   "$drive" note "Tasks/$gone.md" gone-missing >/dev/null || true
   write_note "$gone" ""
-  press_button "$gone" Done gone-retry
+  "$drive" restart >/dev/null || true
+  "$drive" tap "retry Done: $gone" >/dev/null || fail "the app shows no Retry for $gone"
   until [[ "$(note_text "$gone")" == *completed:* ]]; do
-    ((SECONDS < deadline + 300)) || fail "a second press on the failed reminder did nothing"
+    ((SECONDS < deadline + 300)) || fail "a retry on the failed press did nothing"
     sleep 2
   done
   "$drive" note "Tasks/$gone.md" gone-after-retry >/dev/null

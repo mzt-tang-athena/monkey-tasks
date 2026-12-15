@@ -722,11 +722,26 @@ The build runs in this order, contracts first:
 - `20261214-retire-the-task-vault-path`, last
 - `20261214-obsidian-plugin-for-tasks`, after the web build
 
-The app opens the database with `expo-sqlite`. Its driver and
-repository live in `app/src/lib/task-db/` and `app/src/stores/tasks/`.
+The app opens the database with `expo-sqlite`, pinned to exactly
+58.0.13. Version 58.0.19 breaks: its prebuilt library calls a runtime
+that `expo-modules-core` here does not load. `npx expo install --fix`
+would move the pin to it. Keep the pin until the Expo SDK moves. The
+driver and repository live in `app/src/lib/task-db/` and
+`app/src/stores/tasks/`.
 No screen reads it yet. The browser build has no driver until the web
 ticket lands. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
 read times for the cold-start script.
+
+The sync client is in `app/src/lib/sync/` (ADR `20261215-app-sync-client`).
+It pushes two seconds after a write and pulls when the app opens or
+returns to the front. A press in a headless task pushes once, then ends.
+A failure backs off from 5 seconds to 2 minutes. Settings has a Sync
+section with the server, the token and the status. The token lives in
+the Android keystore, never in the repo. The driver tells a listener
+after each commit, so a later writer needs no call of its own.
+`EXPO_PUBLIC_SYNC_PROBE=1` adds a probe row to Settings, and a headless
+press writes it. Only the verify journeys use it. Run the server on
+another port to prove a change, never against athena's live database.
 
 Open feature tickets:
 

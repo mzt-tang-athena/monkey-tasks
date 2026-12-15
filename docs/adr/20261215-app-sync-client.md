@@ -1,0 +1,59 @@
+# The app syncs to athena over http, with the token in the keystore
+
+- **Status:** accepted
+- **Date:** 2026-12-15
+- **Amends:** 20261214-tasks-live-in-sqlite
+
+## Context
+
+The phone now holds tasks in SQLite. Athena holds the central copy.
+The app needs a client that pushes its changes and pulls the rest.
+
+No screen writes the database yet. The client must still work when
+they do, and must never make a write wait for the network.
+
+The server speaks plain http on the tailnet. The tailnet encrypts
+the link. The token is a secret, so it needs a safe place on the phone.
+
+## Decision
+
+The client is small. It lives in `app/src/lib/sync/`.
+
+- **Trigger.** The driver tells a listener after each committed write.
+  The listener arms a two second timer. A write never waits for it.
+- **Pull.** The app pulls when it opens and when it returns to the
+  front. The Settings button pulls too.
+- **Backoff.** A failed run keeps its reason and a retry time in the
+  database. The wait starts at 5 seconds, doubles, and stops at 2
+  minutes. Settings and the pull on open ignore the wait.
+- **Headless press.** It pushes once with a 10 second timeout, then
+  ends. It starts no pull. The next open sends what failed.
+- **Token.** The server address and token live in `expo-secure-store`.
+  That is the Android Keystore. They never touch the repo or the vault.
+- **Cleartext.** The app allows http. Sync rides the tailnet, which
+  encrypts the link, as LiveSync does.
+- **Status.** Last sync, unsent count and last error live in the
+  database's meta table. A headless press and a screen agree.
+
+We rejected three options.
+
+- An explicit "push now" call in every writer. A later writer could
+  skip it. The driver hook runs on every commit.
+- A plain JSON file for the token, like the other settings. Anyone with
+  the app's files could read it.
+- Cleartext for tailnet addresses only. The operator picks the
+  address, and the network config cannot match a range.
+
+## Consequences
+
+- Every future writer gets push for free. The cost is one listener
+  call per commit, and it reads one indexed count.
+- The app allows cleartext http to any host. The app talks to no other
+  server today. A later feature that calls a public host should use
+  https.
+- A device reinstall loses the token. The operator types it again.
+- A phone off the tailnet cannot sync. Writes still land, and the
+  unsent count shows in Settings.
+- The first build with the keystore module is a full native build.
+- A change stamped over a day ahead stops all pushes. Settings shows
+  the reason. The fix is the phone's clock.

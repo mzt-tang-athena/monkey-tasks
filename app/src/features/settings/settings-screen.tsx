@@ -28,6 +28,7 @@ import {
 import { useThemedStyles } from "@/theme/theme-provider";
 import { ThemePicker } from "./components/theme-picker";
 import { CrashLogCard } from "./components/crash-log-card";
+import { SyncCard } from "./components/sync-card";
 
 const REPO = "https://github.com/mzt-tang-athena/monkey-tasks";
 
@@ -301,6 +302,12 @@ export default function SettingsScreen() {
               </View>
             </Section>
           ) : null}
+
+          {Platform.OS === "web" ? null : (
+            <Section label="Sync">
+              <SyncCard />
+            </Section>
+          )}
 
           <Section label="Diagnostics">
             <CrashLogCard />

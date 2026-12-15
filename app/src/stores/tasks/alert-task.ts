@@ -5,6 +5,8 @@ import { performAlertPress, pressOf } from "./alert-actions";
 import { defaultAdapter } from "@/lib/vault/default-adapter";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { probeTaskDb } from "./db-probe";
+import { probePressWrite } from "@/lib/sync/probe";
+import { pushAfterPress } from "@/lib/sync/task-sync";
 import {
   isButtonPayload,
   postActionFailure,
@@ -28,6 +30,8 @@ if (Platform.OS === "android") {
       if (press != null) {
         recordBreadcrumb("press", "headless");
         await performAlertPress(defaultAdapter(), press);
+        probePressWrite();
+        await pushAfterPress();
       }
       return;
     }
