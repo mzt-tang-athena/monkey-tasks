@@ -1,9 +1,12 @@
-import { openDatabaseAsync } from "expo-sqlite";
 import { migrate, type Clock, type Db } from "@monkey-tasks/schemas";
 import { dbFromExpo, WEB_PRAGMAS } from "./driver";
 import { announceCommit, clockOf, TASK_DB_FILE } from "./shared";
 
 export { onTaskDbCommit, TASK_DB_FILE } from "./shared";
+
+type WebHandle = Awaited<
+  ReturnType<typeof import("expo-sqlite").openDatabaseAsync>
+>;
 
 export const NOT_ISOLATED =
   "The task database needs a secure page. Open the app over https, or on localhost.";
@@ -20,8 +23,9 @@ async function open(): Promise<void> {
   if (!globalThis.crossOriginIsolated) {
     throw new Error(NOT_ISOLATED);
   }
-  let handle: Awaited<ReturnType<typeof openDatabaseAsync>>;
+  let handle: WebHandle;
   try {
+    const { openDatabaseAsync } = await import("expo-sqlite");
     handle = await openDatabaseAsync(TASK_DB_FILE);
   } catch (error) {
     throw error instanceof Error && LOCKED.test(error.message)

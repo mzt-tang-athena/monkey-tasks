@@ -11,16 +11,21 @@ type Reading = {
   unavailable: string | null;
 };
 
+function readNow(): Reading {
+  try {
+    return { status: taskSync().status(), now: Date.now(), unavailable: null };
+  } catch {
+    return { status: null, now: Date.now(), unavailable: null };
+  }
+}
+
 export function useSyncStatus(): Reading {
-  const [state, setState] = React.useState<Reading>(() => ({
-    status: null,
-    now: Date.now(),
-    unavailable: null,
-  }));
+  const [state, setState] = React.useState<Reading>(readNow);
   React.useEffect(() => {
     let off: (() => void) | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
     let cancelled = false;
+    let prepared = false;
     const read = () => {
       try {
         setState({
@@ -29,6 +34,9 @@ export function useSyncStatus(): Reading {
           unavailable: null,
         });
       } catch (error) {
+        if (!prepared) {
+          return;
+        }
         setState({
           status: null,
           now: Date.now(),
@@ -36,17 +44,34 @@ export function useSyncStatus(): Reading {
         });
       }
     };
+    const begin = () => {
+      if (cancelled) {
+        return;
+      }
+      try {
+        off?.();
+      } catch {
+      }
+      off = null;
+      try {
+        off = taskSync().subscribe(read);
+      } catch {
+      }
+      read();
+      timer ??= setInterval(read, REFRESH_MS);
+    };
+    begin();
     prepareTaskDb().then(
       () => {
         if (cancelled) {
           return;
         }
-        try {
-          off = taskSync().subscribe(read);
-        } catch {
+        prepared = true;
+        if (off === null) {
+          begin();
+        } else {
+          read();
         }
-        read();
-        timer = setInterval(read, REFRESH_MS);
       },
       (error: unknown) => {
         if (!cancelled) {

@@ -27,15 +27,23 @@ vi.mock("expo-constants", () => ({
   default: { expoConfig: { version: "1.0.0" } },
 }));
 
-vi.mock("@/lib/sync/task-sync", () => ({
-  taskSync: () => ({
+vi.mock("@/lib/sync/task-sync", () => {
+  const service = {
     status: () => fake.state.status,
     subscribe: (listener: () => void) => {
       fake.listeners.add(listener);
       return () => fake.listeners.delete(listener);
     },
     sync: fake.sync,
-  }),
+  };
+  return {
+    taskSync: () => service,
+    readyTaskSync: async () => service,
+  };
+});
+
+vi.mock("@/lib/task-db/open", () => ({
+  prepareTaskDb: async () => undefined,
 }));
 
 vi.mock("@/lib/sync/config", async (original) => ({
@@ -110,7 +118,7 @@ describe("SyncCard", () => {
     );
   });
 
-  it("saves a typed server and token, then syncs", () => {
+  it("saves a typed server and token, then syncs", async () => {
     mount();
     fireEvent.change(screen.getByLabelText("Server"), {
       target: { value: "10.0.2.2:8791" },
@@ -120,7 +128,7 @@ describe("SyncCard", () => {
     });
     fireEvent.click(screen.getByLabelText("Save sync settings"));
     expect(fake.saved).toEqual([{ url: "http://10.0.2.2:8791", token: "abc123" }]);
-    expect(fake.sync).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fake.sync).toHaveBeenCalledTimes(1));
   });
 
   it("refuses a save with no token, and a bad address", () => {
