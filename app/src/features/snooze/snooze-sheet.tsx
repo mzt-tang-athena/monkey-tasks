@@ -53,14 +53,13 @@ function SnoozeSheet({
   const { styles } = useThemedStyles(makeStyles);
   const client = useQueryClient();
 
-  const choose = (id: string, target: string) => {
+  const choose = (target: string) => {
     clearSnoozeRequest();
     void performAlertPress(openTaskStore(), {
       taskId: request.taskId,
       base: request.base,
       action: { kind: "reschedule", target },
       name: request.name,
-      key: `${request.key}|${id}`,
       at: request.at,
     }).then(() => client.invalidateQueries({ queryKey: [TASKS_KEY] }));
   };
@@ -94,7 +93,7 @@ function SnoozeSheet({
           <Row
             key={choice.id}
             label={choice.title}
-            onPress={() => choose(choice.id, choice.target(new Date()))}
+            onPress={() => choose(choice.target(new Date()))}
           />
         ))}
         <Row label="Pick a day" onPress={pickDay} />

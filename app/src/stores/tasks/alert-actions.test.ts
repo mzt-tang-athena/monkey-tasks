@@ -36,7 +36,6 @@ vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
   return {
-    Directory: sharedFakeAppFiles.Directory,
     File: sharedFakeAppFiles.File,
     Paths: { document: sharedFakeAppFiles.document },
   };
@@ -121,11 +120,7 @@ vi.mock("./reminder-sync", async (importOriginal) => {
   };
 });
 
-import {
-  sweepPresses,
-  pressFileName,
-  type Press,
-} from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import { alertRingId } from "@/lib/alerts/rings";
 import {
   loadActionFailures,
@@ -138,9 +133,9 @@ import {
   clearDropFailure,
   performAlertPress,
   pressOf,
-  resumePresses,
 } from "./alert-actions";
 import { ringsAt, syncReminders } from "./reminder-sync";
+import { pendingChanges } from "@monkey-tasks/schemas";
 import { testTaskDb, type TestTaskDb } from "@/testing/task-db";
 import type { DbStoreOptions } from "./db-store";
 
@@ -230,7 +225,6 @@ function make(seed: Record<string, string>, options: MakeOptions = {}): World {
 function press(
   name: string,
   action: Press["action"],
-  key = `${name}|${action.kind}`,
   taskId = current.idOf(name),
 ): Press {
   return {
@@ -238,7 +232,6 @@ function press(
     base: when(DUE),
     action,
     name,
-    key,
     at: NOW.getTime(),
   };
 }
@@ -364,15 +357,20 @@ describe("Done", () => {
     expect(world.dismissed).toEqual([ring.id]);
   });
 
-  it("acts once when the same press arrives twice", async () => {
+  it("changes nothing when the same press arrives twice", async () => {
     const db = make({ "Tasks/Stretch.md": daily });
     await arm(db);
-    const same = press("Stretch", { kind: "done" }, "ring-1|done");
+    const same = press("Stretch", { kind: "done" });
 
     await performAlertPress(db.store, same);
+    const landed = db.files();
+    const changes = pendingChanges(db.db).length;
+    const scheduled = [...world.os.keys()].sort();
     await performAlertPress(db.store, same);
 
-    expect(Object.keys(db.files())).toHaveLength(2);
+    expect(db.files()).toEqual(landed);
+    expect(pendingChanges(db.db)).toHaveLength(changes);
+    expect([...world.os.keys()].sort()).toEqual(scheduled);
   });
 
   it("makes one next occurrence when two presses race", async () => {
@@ -380,8 +378,8 @@ describe("Done", () => {
     await arm(db);
 
     await Promise.all([
-      performAlertPress(db.store, press("Stretch", { kind: "done" }, "a|done")),
-      performAlertPress(db.store, press("Stretch", { kind: "done" }, "b|done")),
+      performAlertPress(db.store, press("Stretch", { kind: "done" })),
+      performAlertPress(db.store, press("Stretch", { kind: "done" })),
     ]);
 
     expect(Object.keys(db.files())).toHaveLength(2);
@@ -414,7 +412,7 @@ describe("alarm order", () => {
 
     const second = performAlertPress(
       db.store,
-      press("Pay Rent", { kind: "reschedule", target: later }, "b|snooze"),
+      press("Pay Rent", { kind: "reschedule", target: later }),
     );
     await until(
       () => frontmatter(db.read("Tasks/Pay Rent.md") ?? "").due === later,
@@ -437,13 +435,13 @@ describe("alarm order", () => {
 });
 
 describe("a failed alarm move", () => {
-  it("reports it after the note landed, and drops the press file", async () => {
+  it("reports it after the note landed", async () => {
     const db = make({ "Tasks/Call Mum.md": plain });
     await arm(db);
     world.reconcileError = new Error("alarm chain broke");
 
     await expect(
-      performAlertPress(db.store, press("Call Mum", { kind: "done" }, "ring-1|done")),
+      performAlertPress(db.store, press("Call Mum", { kind: "done" })),
     ).resolves.toMatchObject({ after: { id: db.idOf("Call Mum") } });
 
     expect(frontmatter(db.read("Tasks/Call Mum.md") ?? "").completed).toBe(
@@ -454,7 +452,6 @@ describe("a failed alarm move", () => {
       title: "Done did not save",
       body: "Call Mum: alarm chain broke",
     });
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 });
 
@@ -511,24 +508,28 @@ describe("Didn't do", () => {
     ).toBe(true);
   });
 
-  it("does nothing on a note that is already dropped, whatever the press key", async () => {
+  it("does nothing on a task that is already dropped, and reports nothing", async () => {
     const db = make({ "Tasks/Stretch.md": daily });
     await arm(db);
-    await performAlertPress(db.store, press("Stretch", { kind: "drop" }, "a|didnt"));
+    await performAlertPress(db.store, press("Stretch", { kind: "drop" }));
     const after = db.files();
+    const changes = pendingChanges(db.db).length;
 
-    await performAlertPress(db.store, press("Stretch", { kind: "drop" }, "b|didnt"));
-    await performAlertPress(db.store, press("Stretch", { kind: "done" }, "c|done"));
+    await performAlertPress(db.store, press("Stretch", { kind: "drop" }));
+    await performAlertPress(db.store, press("Stretch", { kind: "done" }));
 
     expect(db.files()).toEqual(after);
+    expect(pendingChanges(db.db)).toHaveLength(changes);
+    expect(world.posted).toEqual([]);
+    expect(loadActionFailures()).toEqual([]);
   });
 
-  it("gives its claim back after a failed write, so a second press lands", async () => {
+  it("acts again after a failed write, so a second press lands", async () => {
     const db = make({ "Tasks/Call Mum.md": plain });
     await arm(db);
     const before = db.read("Tasks/Call Mum.md");
     db.failNext("write", "Call Mum.md");
-    const same = press("Call Mum", { kind: "drop" }, "ring|didnt");
+    const same = press("Call Mum", { kind: "drop" });
 
     await performAlertPress(db.store, same);
 
@@ -625,7 +626,7 @@ describe("a failed write", () => {
     const at = new Date(2026, 10, 25, 9, 59, 0).getTime();
 
     await performAlertPress(db.store, {
-      ...press("Call Mum", { kind: "done" }, "ring-1|done"),
+      ...press("Call Mum", { kind: "done" }),
       at,
     });
 
@@ -654,7 +655,7 @@ describe("a failed write", () => {
 
     await performAlertPress(
       db.store,
-      press("Call Mum", { kind: "done" }, "gone|done", "gone-task"),
+      press("Call Mum", { kind: "done" }, "gone-task"),
     );
 
     expect(world.posted[0].body).toBe("Call Mum: the task is gone");
@@ -664,7 +665,7 @@ describe("a failed write", () => {
     const db = make({ "Tasks/Call Mum.md": plain });
     await arm(db);
     db.failNext("write", "Call Mum.md");
-    const same = press("Call Mum", { kind: "done" }, "ring-1|done");
+    const same = press("Call Mum", { kind: "done" });
     await performAlertPress(db.store, same);
     expect(loadActionFailures()).toHaveLength(1);
 
@@ -678,15 +679,14 @@ describe("a failed write", () => {
     expect(world.os.size).toBe(0);
   });
 
-  it("drops the press file, so a second press on the same reminder acts", async () => {
+  it("lets a second press on the same reminder act", async () => {
     const db = make({ "Tasks/Call Mum.md": plain });
     db.failNext("write", "Call Mum.md");
     const before = db.read("Tasks/Call Mum.md");
-    const same = press("Call Mum", { kind: "done" }, "ring-1|done");
+    const same = press("Call Mum", { kind: "done" });
 
     await performAlertPress(db.store, same);
     expect(db.read("Tasks/Call Mum.md")).toBe(before);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
 
     await performAlertPress(db.store, same);
 
@@ -699,7 +699,7 @@ describe("a failed write", () => {
 
   it("still acts once when a delivered press arrives twice and lands", async () => {
     const db = make({ "Tasks/Stretch.md": daily });
-    const same = press("Stretch", { kind: "done" }, "ring-1|done");
+    const same = press("Stretch", { kind: "done" });
 
     await performAlertPress(db.store, same);
     await performAlertPress(db.store, same);
@@ -708,48 +708,41 @@ describe("a failed write", () => {
   });
 });
 
-describe("a press file", () => {
+describe("the ring payload", () => {
+  it("carries the row id, not a file name", async () => {
+    const db = make({ "Tasks/Call Mum.md": plain });
+    await arm(db);
+    const id = db.idOf("Call Mum");
+
+    expect(id).toMatch(/^[0-9a-f]{20}$/);
+    expect([...world.os.values()].map((entry) => entry.data.taskId)).toEqual([
+      id,
+    ]);
+    expect([...world.os.keys()]).toEqual(ringIdsOf("Call Mum", DUE));
+  });
+});
+
+describe("the order of a press", () => {
   const DONE = "2026-11-25T10:00:00";
 
-  /** Plant the file a kill left, target or temporary, waiting or landed. */
-  function plant(
-    entry: Press,
-    state: "waiting" | "landed" = "waiting",
-    temp = false,
-  ): void {
-    const name = pressFileName(entry.key);
-    const kept =
-      state === "landed"
-        ? { press: entry, state, landedAt: NOW.getTime() }
-        : { press: entry, state };
-    sharedFakeAppFiles.files.set(
-      `file:///documents/${name}${temp ? ".tmp" : ""}`,
-      JSON.stringify(kept),
-    );
-  }
-
-  it("clears the ring before the note write ends", async () => {
+  it("keeps the ring in the tray until the write lands", async () => {
     let hold: (() => Promise<void>) | null = null;
     const db = make(
       { "Tasks/Call Mum.md": plain },
       { delay: () => hold?.() ?? Promise.resolve() },
     );
     await arm(db);
-    const before = db.read("Tasks/Call Mum.md");
     const [ring] = [...world.os.values()];
     world.os.delete(ring.id);
     world.delivered.set(ring.id, ring);
     const gate = Promise.withResolvers<void>();
     hold = () => gate.promise;
 
-    const running = performAlertPress(
-      db.store,
-      press("Call Mum", { kind: "done" }, "ring-1|done"),
-    );
-    await until(() => world.dismissed.includes(ring.id));
+    const running = performAlertPress(db.store, press("Call Mum", { kind: "done" }));
+    await sleep(20);
 
-    expect(db.read("Tasks/Call Mum.md")).toBe(before);
-    expect(world.delivered.size).toBe(0);
+    expect(world.delivered.size).toBe(1);
+    expect(world.dismissed).toEqual([]);
 
     hold = null;
     gate.resolve();
@@ -757,174 +750,142 @@ describe("a press file", () => {
     expect(frontmatter(db.read("Tasks/Call Mum.md") ?? "").completed).toBe(
       DONE,
     );
+    expect(world.dismissed).toEqual([ring.id]);
   });
 
-  it("runs one press file once, even when two starts find it", async () => {
-    const db = make({ "Tasks/Stretch.md": daily });
-    plant(press("Stretch", { kind: "done" }, "ring-1|done"));
-
-    await resumePresses(db.store);
-    await resumePresses(db.store);
-
-    expect(Object.keys(db.files()).sort()).toEqual([
-      "Tasks/Stretch 2026-11-26.md",
-      "Tasks/Stretch.md",
-    ]);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
-  });
-
-  it("hands every waiting press to the lane in one start", async () => {
-    const db = make({
-      "Tasks/Call Mum.md": plain,
-      "Tasks/Stretch.md": daily,
-    });
-    plant(press("Call Mum", { kind: "done" }, "a|done"));
-    plant(press("Stretch", { kind: "done" }, "b|done"));
-
-    await resumePresses(db.store);
-
-    expect(Object.keys(db.files()).sort()).toEqual([
-      "Tasks/Call Mum.md",
-      "Tasks/Stretch 2026-11-26.md",
-      "Tasks/Stretch.md",
-    ]);
-    expect(frontmatter(db.read("Tasks/Call Mum.md") ?? "").completed).toBe(
-      DONE,
-    );
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
-  });
-
-  it("runs a whole temporary file with no target, and lands it", async () => {
+  it("leaves the ring when a kill lands after the commit, and a replay ends it", async () => {
     const db = make({ "Tasks/Call Mum.md": plain });
-    const entry = press("Call Mum", { kind: "done" }, "ring-1|done");
-    plant(entry, "waiting", true);
+    await arm(db);
+    const [ring] = [...world.os.values()];
+    world.os.delete(ring.id);
+    world.delivered.set(ring.id, ring);
+    const pressed = press("Call Mum", { kind: "done" });
 
-    await resumePresses(db.store);
+    await db.store.press(pressed);
 
     expect(frontmatter(db.read("Tasks/Call Mum.md") ?? "").completed).toBe(
       DONE,
     );
-    expect(
-      sharedFakeAppFiles.files.has(
-        `file:///documents/${pressFileName(entry.key)}.tmp`,
-      ),
-    ).toBe(false);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
+    expect(world.delivered.size).toBe(1);
+    const landed = db.files();
+    const changes = pendingChanges(db.db).length;
+
+    await performAlertPress(db.store, pressed);
+
+    expect(db.files()).toEqual(landed);
+    expect(pendingChanges(db.db)).toHaveLength(changes);
+    expect(world.delivered.size).toBe(0);
+    expect(world.os.size).toBe(0);
   });
 
-  it("drops a torn temporary file and writes nothing", async () => {
+  it("moves the alarms to the rows as they stand after the commit", async () => {
     const db = make({ "Tasks/Call Mum.md": plain });
-    const before = db.read("Tasks/Call Mum.md");
-    const entry = press("Call Mum", { kind: "done" }, "ring-1|done");
-    const temp = `file:///documents/${pressFileName(entry.key)}.tmp`;
-    sharedFakeAppFiles.files.set(temp, '{"press":');
+    await arm(db);
+    const id = db.idOf("Call Mum");
+    const noon = "2026-11-25T12:30";
+    const later = "2026-11-25T14:30";
+    const hold = Promise.withResolvers<void>();
+    world.noticeHold = hold.promise;
+    world.noticeHoldOn = `${id}|reschedule`;
+    world.noticeHoldOnce = true;
 
-    await resumePresses(db.store);
+    const running = performAlertPress(
+      db.store,
+      press("Call Mum", { kind: "reschedule", target: noon }),
+    );
+    await until(
+      () => frontmatter(db.read("Tasks/Call Mum.md") ?? "").due === noon,
+    );
+    await db.store.patch(id, { due: later, reminders: [later] });
+    hold.resolve();
+    await running;
 
-    expect(db.read("Tasks/Call Mum.md")).toBe(before);
-    expect(sharedFakeAppFiles.files.has(temp)).toBe(false);
+    expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
+      when(later),
+    ]);
   });
+});
+
+describe("a replayed press", () => {
+  const DONE = "2026-11-25T10:00:00";
+  const next = (title: string) =>
+    note(
+      {
+        title,
+        due: "2026-11-26T10:30",
+        recurrence: "FREQ=DAILY",
+        "recurrence previous": `"[[${title}]]"`,
+      },
+      ["2026-11-26T10:30"],
+    );
 
   it("does not write a note that already holds the end state", async () => {
     const done = plain.replace("due:", `completed: ${DONE}\ndue:`);
     const db = make({ "Tasks/Call Mum.md": done });
     const before = db.read("Tasks/Call Mum.md");
-    plant(press("Call Mum", { kind: "done" }, "ring-1|done"));
 
-    await resumePresses(db.store);
+    await performAlertPress(db.store, press("Call Mum", { kind: "done" }));
 
     expect(db.read("Tasks/Call Mum.md")).toBe(before);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
-  it("arms the next occurrence's alarm when a replay finds the note done", async () => {
-    const next = note(
-      {
-        title: "Stretch",
-        due: "2026-11-26T10:30",
-        recurrence: "FREQ=DAILY",
-        "recurrence previous": '"[[Stretch]]"',
-      },
-      ["2026-11-26T10:30"],
-    );
+  it("arms the next occurrence's alarm when it finds the note done", async () => {
     const done = daily.replace("due:", `completed: ${DONE}\ndue:`);
     const db = make({
       "Tasks/Stretch.md": done,
-      "Tasks/Stretch 2026-11-26.md": next,
+      "Tasks/Stretch 2026-11-26.md": next("Stretch"),
     });
     const parent = db.read("Tasks/Stretch.md");
-    plant(press("Stretch", { kind: "done" }, "ring-1|done"));
 
-    await resumePresses(db.store);
+    await performAlertPress(db.store, press("Stretch", { kind: "done" }));
 
     expect(db.read("Tasks/Stretch.md")).toBe(parent);
     expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
       when("2026-11-26T10:30"),
     ]);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
-  it("arms a skipped next occurrence's alarm when a replay finds the note dropped", async () => {
-    const next = note(
-      {
-        title: "Stretch",
-        due: "2026-11-26T10:30",
-        recurrence: "FREQ=DAILY",
-        "recurrence previous": '"[[Stretch]]"',
-      },
-      ["2026-11-26T10:30"],
-    );
+  it("arms a skipped next occurrence's alarm when it finds the note dropped", async () => {
     const dropped = daily.replace("due:", 'status: "[[dropped]]"\ndue:');
     const db = make({
       "Tasks/Stretch.md": dropped,
-      "Tasks/Stretch 2026-11-26.md": next,
+      "Tasks/Stretch 2026-11-26.md": next("Stretch"),
     });
     const parent = db.read("Tasks/Stretch.md");
-    plant(press("Stretch", { kind: "drop" }, "ring-1|didnt"));
 
-    await resumePresses(db.store);
+    await performAlertPress(db.store, press("Stretch", { kind: "drop" }));
 
     expect(db.read("Tasks/Stretch.md")).toBe(parent);
     expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
       when("2026-11-26T10:30"),
     ]);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
-  it("arms the moved ring when a replay finds the new due on disk", async () => {
+  it("arms the moved ring when it finds the new due on disk", async () => {
     const target = "2026-11-25T12:30";
     const moved = note({ title: "Call Mum", due: target }, [target]);
     const db = make({ "Tasks/Call Mum.md": moved });
     const before = db.read("Tasks/Call Mum.md");
-    plant(press("Call Mum", { kind: "reschedule", target }, "ring-1|snooze"));
 
-    await resumePresses(db.store);
+    await performAlertPress(
+      db.store,
+      press("Call Mum", { kind: "reschedule", target }),
+    );
 
     expect(db.read("Tasks/Call Mum.md")).toBe(before);
     expect([...world.os.values()].map((entry) => entry.data.base)).toEqual([
       when(target),
     ]);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
   it("keeps a next note a killed repeat already made", async () => {
-    const next = note(
-      {
-        title: "Stretch",
-        due: "2026-11-26T10:30",
-        recurrence: "FREQ=DAILY",
-        "recurrence previous": '"[[Stretch]]"',
-      },
-      ["2026-11-26T10:30"],
-    );
     const db = make({
       "Tasks/Stretch.md": daily,
-      "Tasks/Stretch 2026-11-26.md": next,
+      "Tasks/Stretch 2026-11-26.md": next("Stretch"),
     });
     const kept = db.read("Tasks/Stretch 2026-11-26.md");
-    plant(press("Stretch", { kind: "done" }, "ring-1|done"));
 
-    await resumePresses(db.store);
+    await performAlertPress(db.store, press("Stretch", { kind: "done" }));
 
     expect(Object.keys(db.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
@@ -934,29 +895,18 @@ describe("a press file", () => {
       DONE,
     );
     expect(db.read("Tasks/Stretch 2026-11-26.md")).toBe(kept);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 
-  it("does nothing for a landed file", async () => {
-    const db = make({ "Tasks/Call Mum.md": plain });
-    const before = db.read("Tasks/Call Mum.md");
-    plant(press("Call Mum", { kind: "done" }, "ring-1|done"), "landed");
-
-    await resumePresses(db.store);
-
-    expect(db.read("Tasks/Call Mum.md")).toBe(before);
-  });
-
-  it("replays a quest press a day later with the press's own day", async () => {
+  it("names the press's own day when a quest press replays a day later", async () => {
     const quest = note(
       { title: "Stretch", due: "2026-11-25", recurrence: "FREQ=DAILY" },
       ["2026-11-25T10:30"],
     ).replace('kind: "[[tasks]]"', 'kind: "[[quests]]"');
     const db = make({ "Tasks/Stretch.md": quest });
-    plant(press("Stretch", { kind: "done" }, "ring-1|done"));
+    const pressed = press("Stretch", { kind: "done" });
     vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0));
 
-    await resumePresses(db.store);
+    await performAlertPress(db.store, pressed);
 
     expect(Object.keys(db.files()).sort()).toEqual([
       "Tasks/Stretch 2026-11-26.md",
@@ -965,7 +915,6 @@ describe("a press file", () => {
     expect(frontmatter(db.read("Tasks/Stretch.md") ?? "").completed).toBe(
       "2026-11-26T10:00:00",
     );
-    expect(sweepPresses(Date.now())).toEqual([]);
   });
 
   it("writes nothing when a later edit moved the ring", async () => {
@@ -977,12 +926,10 @@ describe("a press file", () => {
       { ringsAt: (task, base) => ringsAt(task, base) },
     );
     const before = db.read("Tasks/Call Mum.md");
-    plant(press("Call Mum", { kind: "done" }, "ring-1|done"));
 
-    await resumePresses(db.store);
+    await performAlertPress(db.store, press("Call Mum", { kind: "done" }));
 
     expect(db.read("Tasks/Call Mum.md")).toBe(before);
-    expect(sweepPresses(NOW.getTime())).toEqual([]);
   });
 });
 
@@ -1059,7 +1006,7 @@ describe("clearDropFailure", () => {
 });
 
 describe("pressOf", () => {
-  const base = { taskId: "u", name: "Call Mum", key: "k" };
+  const base = { taskId: "u", name: "Call Mum" };
 
   it("reads the Done button", () => {
     const at = new Date(1795600800000);
@@ -1068,7 +1015,6 @@ describe("pressOf", () => {
       base: 5,
       action: { kind: "done" },
       name: "Call Mum",
-      key: "k",
       at: at.getTime(),
     });
   });

@@ -13,7 +13,7 @@ import {
 } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Press } from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import { makeQueryClient } from "@/lib/react-query";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
 import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
@@ -125,15 +125,11 @@ async function mount(): Promise<void> {
   await flush();
 }
 
-let key = 0;
-
 function press(overrides: Partial<Press> = {}): Press {
-  key += 1;
   return {
     taskId: db.idOf("Call"),
     action: { kind: "done" },
     name: "Call",
-    key: `press-${key}`,
     at: Date.now(),
     ...overrides,
   };
@@ -164,7 +160,6 @@ beforeEach(() => {
   loads = 0;
   latest = null;
   client = null;
-  key = 0;
   sharedFakeAppFiles.reset();
 });
 

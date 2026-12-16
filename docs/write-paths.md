@@ -1,6 +1,6 @@
 # How the app writes today
 
-This map lists every path that writes, as of 2026-12-15. Tasks, deeds,
+This map lists every path that writes, as of 2026-12-16. Tasks, deeds,
 quests, series and lists write rows to the SQLite database. The
 Journal and the Inbox still write notes in the vault. ADR
 `20261214-tasks-live-in-sqlite` decides the task side. ADR
@@ -13,8 +13,8 @@ this file current when a write path changes.
 flowchart LR
   tap[Tap, drop, capture, editor] --> vq[Vault queue, TanStack]
   vq --> store[Task store]
-  button[Button, Snooze sheet, Retry] --> kept[Press file]
-  kept --> store
+  button[Button, Snooze sheet, Retry] --> press[performAlertPress]
+  press --> store
   store -->|one transaction| db[(tasks.db)]
   db --> sync[Sync to athena]
   sync --> md[Markdown copy, Obsidian]
@@ -37,32 +37,44 @@ flowchart LR
 - **Sync.** A commit tells the sync service to push. The markdown copy
   in Obsidian comes from the server's export, not from the app.
 
-## A press is a file
+## A press is one transaction
 
-`app/src/lib/alerts/press-file.ts` keeps each reminder press in its own
-file, named after the press's key. The file is the press's one record,
-waiting or landed.
+Every reminder press runs `performAlertPress` in
+`app/src/stores/tasks/alert-actions.ts`. The press file went.
 
 - A button, the Snooze sheet and Retry each make a press. The press
-  names the task, the action, the ring it answered and its press time.
-- `keepPress` writes a temporary file, then moves it into place. A
-  key that already has a file adds nothing. The headless task and
-  the live listener then act on one press once.
-- The ring leaves the tray once that file is in place, before the
-  write starts. `store.press` runs after, in one transaction.
-- `markPressLanded` writes the landed state. A landed file stays six
-  hours, so a replay of the same press adds nothing.
-- A press that fails records its failure, then its file goes. The same
+  names the row id, the action, the ring it answered and its time.
+- `store.press` runs in one transaction. The end state is the row's
+  state, so a repeated press writes nothing.
+- The press writes its end state first, then clears the ring from the
+  tray. A kill between the two leaves the ring. A replay of the press
+  ends it.
+- The alarms then move after the commit, in press order. Each move
+  reads the rows again with `store.rows`, so a later edit is not
+  undone.
+- A press writes nothing when its task no longer rings at the pressed
+  minute. Its ring leaves the tray, and the app records no failure.
+- A press that fails records its failure and posts a notice. The same
   button acts again, and Retry makes a new press.
-- `resumePresses` runs at each JavaScript start, from
-  `app/src/stores/tasks/press-start.ts`. It hands every waiting press
-  to the store.
+- The headless task (`alert-task.ts`), the listener in `_layout.tsx`
+  and the Snooze sheet all call the same function. Two deliveries of
+  one press both find the row in its end state.
 - A press never waits for the vault lane. The lane holds only
   Journal and Inbox writes.
-- A press writes nothing when its task no longer rings at the pressed
-  minute. A later edit is never undone.
-- The press file goes when `20261214-presses-and-alarms-on-the-db`
-  lands.
+- Notification payloads carry the row id, which never changes.
+
+## The alert stores
+
+`app/src/lib/alerts/json-store.ts` keeps one small JSON file in the
+app's folder, written to a temporary file then moved into place.
+
+- **Acks.** `acked.ts` remembers each ring group an app or press
+  cleared, for 20 minutes. A rebuild after a restart cannot ring it
+  again.
+- **Action failures.** `action-failures.ts` keeps a failed press until
+  the app shows it and the operator dismisses or retries it.
+- The press file went, and `listJson` and `deleteJson` with it. Those
+  two stores use only read and write.
 
 ## The vault lane
 

@@ -1,18 +1,15 @@
-import type { AlertAction } from "@/lib/alerts/actions";
-import { actionLabel, buttonAction } from "@/lib/alerts/actions";
+import {
+  actionLabel,
+  buttonAction,
+  type AlertAction,
+  type Press,
+} from "@/lib/alerts/actions";
 import {
   clearActionFailure,
   clearActionFailuresFor,
   failureId,
   recordActionFailure,
 } from "@/lib/alerts/action-failures";
-import {
-  forgetPress,
-  keepPress,
-  markPressLanded,
-  sweepPresses,
-  type Press,
-} from "@/lib/alerts/press-file";
 import {
   clearActionFailureNotice,
   postActionFailure,
@@ -46,7 +43,6 @@ export function pressOf(
         base: response.base,
         action,
         name: response.name,
-        key: response.key,
         at: now.getTime(),
       };
 }
@@ -71,29 +67,36 @@ export function clearDropFailure(taskId: string): void {
   clearSpentFailures(taskId, "drop");
 }
 
-async function moveAlarms(applied: Applied | null, press: Press) {
+async function settleAlarms(
+  store: TaskStore,
+  press: Press,
+  applied: Applied | null,
+) {
   if (press.base != null) {
-    // The pressed group leaves the tray and the schedule first, so a
-    // moved task never keeps the ring it just answered.
     try {
       await acknowledgeRingNow({ taskId: press.taskId, base: press.base });
     } catch {
-      // The rebuild below clears what this missed.
+      // The rebuild at the next start clears what this missed.
     }
   }
   if (applied == null) {
     return;
   }
-  await reconcileTask(applied.before, applied.after);
+  const ids = [applied.after.id];
   if (applied.successor != null) {
-    await reconcileTask(null, applied.successor);
+    ids.push(applied.successor.id);
+  }
+  const [after, successor] = await store.rows(ids);
+  await reconcileTask(applied.before, after);
+  if (successor != null) {
+    await reconcileTask(null, successor);
   }
 }
 
 /**
- * A press whose write failed. The note is unchanged. The ring left the
- * tray before the write, so a notification says so, the app lists it
- * when it opens, and the press can be tried again from there.
+ * A press whose write failed. The row is unchanged. A notification
+ * says so, the app lists it when it opens, and the press can be tried
+ * again from there.
  */
 async function reportFailure(
   press: Press,
@@ -123,73 +126,43 @@ async function reportFailure(
   }
 }
 
-/**
- * Run one press. The row write commits first, then the alarms move in
- * a turn queued in press order. Two presses never move the alarms at
- * once. Never throws: a failure is kept and shown, and its file goes.
- */
-function runPress(store: TaskStore, press: Press): Promise<Applied | null> {
-  const id = failureId(press.taskId, press.action);
-  return store.press(press).then(
-    (applied) =>
-      inTurn(async () => {
-        try {
-          clearActionFailure(id);
-          await clearActionFailureNotice(id).catch(() => undefined);
-          await moveAlarms(applied, press);
-          markPressLanded(press);
-        } catch (error) {
-          // The note may have landed, so a retry only moves the alarms
-          // again. The failure is reported and the file goes.
-          await reportFailure(press, error).catch(() => undefined);
-          forgetPress(press.key);
-        }
-        return applied;
-      }),
-    async (error: unknown) => {
-      // Its file goes, so the same button acts again.
-      await inTurn(() => reportFailure(press, error)).catch(() => undefined);
-      forgetPress(press.key);
-      return null;
-    },
-  );
+function dismissPressRing(press: Press): Promise<void> {
+  return press.base == null
+    ? Promise.resolve()
+    : dismissRingNow({ taskId: press.taskId, base: press.base }).catch(
+        () => undefined,
+      );
 }
 
 /**
- * Its file is the press's one record, so a delivery of the same press
- * adds nothing.
+ * Run one press. The row write is one transaction and commits first.
+ * The ring leaves the tray after it, so a kill between the two leaves
+ * a ring, and pressing it again changes nothing and clears it. The
+ * alarms then move in a turn queued in press order. Two presses never
+ * move the alarms at once. Never throws: a failure is kept and shown.
  */
 export async function performAlertPress(
   store: TaskStore,
   press: Press,
 ): Promise<Applied | null> {
-  if (!keepPress(press)) {
+  let applied: Applied | null;
+  try {
+    applied = await store.press(press);
+  } catch (error) {
+    await inTurn(() => reportFailure(press, error)).catch(() => undefined);
+    await dismissPressRing(press);
     return null;
   }
-  if (press.base != null) {
-    await dismissRingNow({ taskId: press.taskId, base: press.base }).catch(
-      () => undefined,
-    );
-  }
-  return runPress(store, press);
-}
-
-/**
- * Hand every press a kill left waiting to the store, at each JavaScript
- * start, in order.
- */
-export async function resumePresses(
-  store: TaskStore,
-): Promise<(Applied | null)[]> {
-  const waiting = sweepPresses();
-  await Promise.all(
-    waiting.map((press) =>
-      press.base == null
-        ? undefined
-        : dismissRingNow({ taskId: press.taskId, base: press.base }).catch(
-            () => undefined,
-          ),
-    ),
-  );
-  return Promise.all(waiting.map((press) => runPress(store, press)));
+  await dismissPressRing(press);
+  const id = failureId(press.taskId, press.action);
+  return inTurn(async () => {
+    try {
+      clearActionFailure(id);
+      await clearActionFailureNotice(id).catch(() => undefined);
+      await settleAlarms(store, press, applied);
+    } catch (error) {
+      await reportFailure(press, error).catch(() => undefined);
+    }
+    return applied;
+  });
 }

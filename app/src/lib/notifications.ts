@@ -32,8 +32,7 @@ export type RingNotification = { id: string; data: RingData | null };
 
 /**
  * A tap on a reminder. `button` is the identifier of one of its
- * buttons, absent for a tap on the notification itself. `key`
- * names the press, so one press acts once.
+ * buttons, absent for a tap on the notification itself.
  */
 export type AlertResponse = {
   taskId: string;
@@ -41,7 +40,6 @@ export type AlertResponse = {
   button?: string;
   /** The notification's title: the task's name. */
   name: string;
-  key: string;
 };
 
 export type AlertResponseSubscription = { remove(): void };
@@ -364,7 +362,6 @@ function readResponse(
   const alert: AlertResponse = {
     taskId: data.taskId,
     name: request.content.title ?? "",
-    key: `${request.identifier}|${response.actionIdentifier}`,
   };
   if (typeof data.base === "number") {
     alert.base = data.base;

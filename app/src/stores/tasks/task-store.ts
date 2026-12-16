@@ -1,4 +1,4 @@
-import type { Press } from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import type {
   BrokenList,
   ListItem,
@@ -85,4 +85,5 @@ export interface TaskStore {
   restore(deleted: DeletedTask): Promise<TaskItem>;
   clearCompleted(tasks: TaskItem[]): Promise<Cleared>;
   press(press: Press): Promise<Applied | null>;
+  rows(ids: string[]): Promise<(TaskItem | null)[]>;
 }

@@ -56,7 +56,6 @@ function useAlertResponses(queryClient: QueryClient): void {
           taskId: alert.taskId,
           base: alert.base,
           name: alert.name,
-          key: alert.key,
           at: Date.now(),
         });
         return;

@@ -12,8 +12,6 @@ export type SnoozeRequest = {
   base?: number;
   /** The task's name. */
   name: string;
-  /** Names the press, so each choice claims its own key. */
-  key: string;
   /** The time the Snooze button was pressed. */
   at: number;
 };

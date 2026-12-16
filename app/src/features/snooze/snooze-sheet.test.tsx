@@ -50,7 +50,6 @@ const request = {
   taskId: "content://vault/Tasks/Call Mum.md",
   base: 1234,
   name: "Call Mum",
-  key: "alert:x|snooze",
   at: NOW.getTime(),
 };
 
@@ -112,7 +111,6 @@ describe("the Snooze sheet", () => {
       base: 1234,
       action: { kind: "reschedule", target: "2026-11-26T11:05" },
       name: "Call Mum",
-      key: "alert:x|snooze|later",
       at: NOW.getTime(),
     });
     expect(spy.open).not.toHaveBeenCalled();
@@ -128,7 +126,6 @@ describe("the Snooze sheet", () => {
       "store",
       expect.objectContaining({
         action: { kind: "reschedule", target: "2026-11-27T09:00" },
-        key: "alert:x|snooze|tomorrow",
       }),
     );
   });
