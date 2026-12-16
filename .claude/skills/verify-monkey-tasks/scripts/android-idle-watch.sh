@@ -19,7 +19,7 @@ note() { printf '%s %s\n' "$(date -Is)" "$*" >>"$LOGFILE"; }
 # cannot tell an idle emulator from a busy one. A script that hangs
 # keeps the emulator, which android-cleanup.sh ends.
 script_running() {
-  pgrep -f -- "$SKILL_DIR/(scripts|journeys)/android-" 2>/dev/null |
+  pgrep -f -- "(scripts|journeys)/android-" 2>/dev/null |
     grep -qv "^$$\$"
 }
 

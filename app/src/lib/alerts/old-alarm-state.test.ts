@@ -41,6 +41,12 @@ import {
 } from "./old-alarm-state";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 
+const OLD_FILES = [
+  "monkey-tasks-handled-actions.json",
+  "monkey-tasks-acked-alerts.json",
+  "monkey-tasks-action-failures.json",
+];
+
 let db: Db;
 
 beforeEach(() => {
@@ -67,6 +73,9 @@ function seedOldRecords(): void {
   writeJson("monkey-tasks-handled-actions.json", "monkey-tasks.handled-actions", {
     "content://vault/Tasks/Call.md|done": 10,
   });
+  for (const name of OLD_FILES) {
+    sharedFakeAppFiles.files.set(`file:///documents/${name}.tmp`, '{"stale":1}');
+  }
 }
 
 describe("the first launch on the database", () => {
@@ -77,13 +86,16 @@ describe("the first launch on the database", () => {
 
     expect(world.cancelledAll).toBe(1);
     expect(world.dismissedAll).toBe(1);
+    for (const name of OLD_FILES) {
+      expect(sharedFakeAppFiles.files.has(`file:///documents/${name}`)).toBe(
+        false,
+      );
+      expect(sharedFakeAppFiles.files.has(`file:///documents/${name}.tmp`)).toBe(
+        false,
+      );
+    }
     expect(loadAcked()).toEqual({});
     expect(loadActionFailures()).toEqual([]);
-    expect(
-      sharedFakeAppFiles.files.has(
-        "file:///documents/monkey-tasks-handled-actions.json",
-      ),
-    ).toBe(false);
     expect(oldAlarmStateRetired(db)).toBe(true);
   });
 

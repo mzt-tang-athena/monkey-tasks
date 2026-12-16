@@ -77,6 +77,10 @@ vi.mock("@/lib/alerts/acked", () => ({
   recordAcks: () => undefined,
 }));
 
+vi.mock("@/lib/alerts/old-alarm-state", () => ({
+  retireOldAlarmState: async () => false,
+}));
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

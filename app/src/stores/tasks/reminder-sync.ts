@@ -222,13 +222,10 @@ async function rebuild(
 
   try {
     // The first rebuild on the database drops every alarm record that
-    // names a note by uri, before the channels re-arm any old ring.
-    try {
-      const { retireOldAlarmState } = await import("@/lib/alerts/old-alarm-state");
-      await retireOldAlarmState();
-    } catch {
-      // The flag stays unset, so the next rebuild tries again.
-    }
+    // names a note by uri, before the channels re-arm any old ring. A
+    // failed reset skips this rebuild, so old and new rings never mix.
+    const { retireOldAlarmState } = await import("@/lib/alerts/old-alarm-state");
+    await retireOldAlarmState();
     await ensureChannels();
     const now = Date.now();
     const scheduled = await listScheduledDetailed();
