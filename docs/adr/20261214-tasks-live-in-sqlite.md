@@ -157,6 +157,8 @@ and its claim logic. The alert stores keep their files.
 
 - A press commits in one transaction, then clears its ring.
 - A kill between the two leaves a ring that a replay ends.
+- A kill before the commit loses that tap. The ring stays, so a
+  second press lands. No press file resumes it any more.
 - Notification payloads carry the row id.
 - Alarm moves read the rows again after the commit.
 - `acked.ts` keeps ring groups for 20 minutes.
