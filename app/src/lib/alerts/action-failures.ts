@@ -1,5 +1,5 @@
 import type { AlertAction } from "./actions";
-import { readJson, writeJson } from "./json-store";
+import { clearJson, readJson, writeJson } from "./json-store";
 
 /**
  * Button presses whose vault write failed. A press from a killed app has
@@ -110,4 +110,10 @@ export function clearActionFailure(id: string): void {
     writeJson(FILE_NAME, WEB_KEY, rest);
     changed();
   }
+}
+
+export function clearAllActionFailures(): boolean {
+  const cleared = clearJson(FILE_NAME, WEB_KEY);
+  changed();
+  return cleared;
 }

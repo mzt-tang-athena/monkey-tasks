@@ -24,6 +24,7 @@ import {
   scheduleRing,
   type RingNotification,
 } from "@/lib/notifications";
+import { retireOldAlarmState } from "@/lib/alerts/old-alarm-state";
 import { TASKS_KEY, type TaskListData } from "./query";
 import { taskIsDropped } from "./task-domain";
 
@@ -221,6 +222,13 @@ async function rebuild(
   }
 
   try {
+    // The first rebuild on the database drops every alarm record that
+    // names a note by uri, before the channels re-arm any old ring.
+    try {
+      await retireOldAlarmState();
+    } catch {
+      // The flag stays unset, so the next rebuild tries again.
+    }
     await ensureChannels();
     const now = Date.now();
     const scheduled = await listScheduledDetailed();

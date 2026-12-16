@@ -271,6 +271,14 @@ export async function cancelScheduled(id: string): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(id);
 }
 
+export async function cancelAllScheduled(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
+export async function dismissAllDelivered(): Promise<void> {
+  await Notifications.dismissAllNotificationsAsync();
+}
+
 export async function listScheduledDetailed(): Promise<RingNotification[]> {
   const requests = await Notifications.getAllScheduledNotificationsAsync();
   return requests.map((request) => ({

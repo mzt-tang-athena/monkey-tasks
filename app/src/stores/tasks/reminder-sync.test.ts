@@ -76,6 +76,12 @@ vi.mock("@/lib/notifications", () => ({
       world.delivered.delete(id);
     }
   },
+  cancelAllScheduled: async () => undefined,
+  dismissAllDelivered: async () => undefined,
+}));
+
+vi.mock("@/lib/alerts/old-alarm-state", () => ({
+  retireOldAlarmState: async () => false,
 }));
 
 vi.mock("@/lib/alerts/acked", () => ({
