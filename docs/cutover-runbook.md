@@ -122,6 +122,8 @@ ansible athena -m include_role -a name=tasks-server
 Check:
 
 - The role ends with `tasks server baseline OK`.
+- `docker exec tasks-server printenv TASKS_EXPORT` reads `on`.
+  If it reads nothing, run `$tasks up -d` and check again.
 - `docker logs --since 5m tasks-server | grep export` shows a job line.
 - No `export-edited` line appears. The job saw no hand edit.
 - `ls ~/vault/main/Tasks | wc -l` and `Deeds/` match the export copy.
