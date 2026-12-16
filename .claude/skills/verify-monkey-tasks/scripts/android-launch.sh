@@ -58,6 +58,7 @@ else
     >>"$LOGFILE" 2>&1 </dev/null &
   pid=$!
   state_set pid "$pid"
+  state_set watcher ""
 fi
 run=$(new_run)
 
