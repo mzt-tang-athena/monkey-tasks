@@ -160,7 +160,12 @@ titles=()
 for choice in "${choices[@]}"; do titles+=("$(snooze_title "$choice")"); done
 deadline=$((SECONDS + 420))
 for title in "${titles[@]}"; do
-  until [[ $(in_tray "$title") -gt 0 ]]; do
+  while :; do
+    if [[ $title == "$gone" ]]; then
+      [[ $(in_tray "$title" "$gone_id") -gt 0 ]] && break
+    else
+      [[ $(in_tray "$title") -gt 0 ]] && break
+    fi
     ((SECONDS < deadline)) || fail "no reminder for $title"
     sleep 5
   done
