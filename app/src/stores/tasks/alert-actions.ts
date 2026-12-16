@@ -129,21 +129,27 @@ async function reportFailure(
   }
 }
 
-function dismissPressRing(press: Press): Promise<void> {
-  return press.base == null
+type RingRef = Pick<Press, "taskId" | "base">;
+
+function dismissPressRing(ring: RingRef): Promise<void> {
+  return ring.base == null
     ? Promise.resolve()
-    : dismissRingNow({ taskId: press.taskId, base: press.base }).catch(
+    : dismissRingNow({ taskId: ring.taskId, base: ring.base }).catch(
         () => undefined,
       );
 }
 
-async function cancelOldRing(press: Press): Promise<void> {
-  if (press.base != null) {
-    await cancelScheduled(alertRingId(press.taskId, press.base)).catch(
+export function isOldRingId(taskId: string): boolean {
+  return !rowId.safeParse(taskId).success;
+}
+
+export async function cancelOldRing(ring: RingRef): Promise<void> {
+  if (ring.base != null) {
+    await cancelScheduled(alertRingId(ring.taskId, ring.base)).catch(
       () => undefined,
     );
   }
-  await dismissPressRing(press);
+  await dismissPressRing(ring);
 }
 
 /**
@@ -157,7 +163,7 @@ export async function performAlertPress(
   store: TaskStore,
   press: Press,
 ): Promise<Applied | null> {
-  if (!rowId.safeParse(press.taskId).success) {
+  if (isOldRingId(press.taskId)) {
     await cancelOldRing(press);
     return null;
   }
