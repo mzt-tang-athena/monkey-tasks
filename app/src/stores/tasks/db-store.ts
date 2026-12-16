@@ -16,7 +16,7 @@ import {
   type TaskRow,
   type TaskRowPatch,
 } from "@monkey-tasks/schemas";
-import type { Press } from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import { nestable } from "@/lib/task-db/nested";
 import { updateProperty } from "@/lib/vault/frontmatter";
 import { NoteChangedError } from "@/lib/vault/notes";
@@ -345,8 +345,27 @@ function drop(ctx: Ctx, row: TaskRow, before: TaskItem, at: Date): Dropped {
   };
 }
 
+function pressedRow(ctx: Ctx, press: Press): TaskRow {
+  const row = readTaskRow(ctx.db, press.taskId as RowId);
+  if (row === null || !row.deleted || press.action.kind !== "drop") {
+    return liveRow(ctx, press.taskId);
+  }
+  const directory = directoryOf(ctx.db);
+  const replacement = ctx.db
+    .all<{ id: RowId }>(
+      "SELECT id FROM tasks WHERE deleted=0 AND kind='deeds' AND name=?",
+      row.name,
+    )
+    .flatMap(({ id }) => readTaskRow(ctx.db, id) ?? [])
+    .find((deed) => {
+      const data = itemOf(deed, directory)?.data;
+      return data != null && taskIsDropped(data);
+    });
+  return replacement ?? liveRow(ctx, press.taskId);
+}
+
 function applyPress(ctx: Ctx, press: Press): Applied | null {
-  const row = liveRow(ctx, press.taskId);
+  const row = pressedRow(ctx, press);
   const directory = directoryOf(ctx.db);
   const task = publicItem(row, directory);
   const at = new Date(press.at);
@@ -612,5 +631,15 @@ export function createDbTaskStore(
 
     press: (given: Press): Promise<Applied | null> =>
       write((ctx) => applyPress(ctx, given)),
+
+    async rows(ids: string[]): Promise<(TaskItem | null)[]> {
+      await pause();
+      const ctx = await handle();
+      const directory = directoryOf(ctx.db);
+      return ids.map((id) => {
+        const row = readTaskRow(ctx.db, id as RowId);
+        return row === null || row.deleted ? null : itemOf(row, directory);
+      });
+    },
   };
 }

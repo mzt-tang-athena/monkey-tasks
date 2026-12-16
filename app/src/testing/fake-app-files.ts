@@ -15,7 +15,6 @@ export function createFakeAppFiles() {
   let writeFailure = false;
   let tearWrite = false;
   let moveKill: "before" | "during" | null = null;
-  let listFailure = false;
   const document = { uri: "file:///documents" };
 
   class File {
@@ -90,44 +89,8 @@ export function createFakeAppFiles() {
     }
   }
 
-  class Directory {
-    readonly uri: string;
-
-    constructor(...parts: (string | { uri: string })[]) {
-      this.uri = parts
-        .map((part) => (typeof part === "string" ? part : part.uri))
-        .join("/");
-    }
-
-    get exists(): boolean {
-      return true;
-    }
-
-    get name(): string {
-      return this.uri.split("/").pop() ?? "";
-    }
-
-    create(): void {}
-
-    list(): File[] {
-      if (listFailure) {
-        listFailure = false;
-        throw new Error("the folder would not list");
-      }
-      const prefix = `${this.uri}/`;
-      return [...files.keys()]
-        .filter(
-          (uri) =>
-            uri.startsWith(prefix) &&
-            !uri.slice(prefix.length).includes("/"),
-        )
-        .map((uri) => new File(uri));
-    }
-  }
-
   return {
     File,
-    Directory,
     document,
     files,
     writes,
@@ -145,9 +108,6 @@ export function createFakeAppFiles() {
     failWrites(): void {
       writeFailure = true;
     },
-    failNextList(): void {
-      listFailure = true;
-    },
     reset(): void {
       files.clear();
       writes.length = 0;
@@ -155,7 +115,6 @@ export function createFakeAppFiles() {
       writeFailure = false;
       tearWrite = false;
       moveKill = null;
-      listFailure = false;
     },
   };
 }

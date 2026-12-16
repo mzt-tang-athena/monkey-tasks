@@ -33,7 +33,6 @@ describe("readTaskResponse", () => {
       base: 5,
       name: "Call Mum",
       button: "done",
-      key: "alert:abc:0|done",
     });
   });
 

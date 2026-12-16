@@ -13,7 +13,7 @@ import {
 } from "@monkey-tasks/schemas";
 import { openSqlite } from "@monkey-tasks/schemas/sqlite";
 import { sampleSeed } from "@/lib/vault/sample/seed";
-import type { Press } from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { captureDraft } from "./capture-draft";
 import { createDbTaskStore } from "./db-store";
@@ -81,7 +81,6 @@ const pressOf = (
   base,
   action,
   name: "x",
-  key: `${taskId}:${action.kind}`,
   at: AT.getTime(),
 });
 
@@ -584,6 +583,36 @@ describe("a press", () => {
     expect(replay?.before).toBeNull();
     expect(replay?.successor?.id).toBe(applied?.successor?.id);
     expect(pendingChanges(db)).toHaveLength(changes);
+  });
+
+  it.each([
+    ["Supplements", { kind: "done" } as const],
+    ["Supplements", { kind: "drop" } as const],
+    [
+      "Pay water bill",
+      { kind: "reschedule", target: "2026-10-30T09:00" } as const,
+    ],
+  ])("changes nothing when %s gets the same press again (%o)", async (name, action) => {
+    const { store, db } = setup(["default"]);
+    const item = await itemNamed(store, name);
+    const press = pressOf(item.id, action);
+    await store.press(press);
+    const snapshot = JSON.stringify([
+      db.all("SELECT * FROM tasks ORDER BY id"),
+      db.all("SELECT * FROM log ORDER BY stamp, tbl, row, col"),
+    ]);
+    const pending = pendingChanges(db).length;
+
+    await store.press(press);
+    await store.press(press);
+
+    expect(pendingChanges(db)).toHaveLength(pending);
+    expect(
+      JSON.stringify([
+        db.all("SELECT * FROM tasks ORDER BY id"),
+        db.all("SELECT * FROM log ORDER BY stamp, tbl, row, col"),
+      ]),
+    ).toBe(snapshot);
   });
 
   it("drops a task into a dropped deed and spawns a repeat", async () => {

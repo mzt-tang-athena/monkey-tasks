@@ -76,7 +76,7 @@ import { PREVIEW_SEEDS } from "@/lib/vault/sample/seed";
 import { storeProbe } from "@/testing/store-probe";
 import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
 import { testTaskDb, type TestTaskDb } from "@/testing/task-db";
-import type { Press } from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import type { TaskItem } from "@/types/task";
 import type { DbStoreOptions } from "./db-store";
 import { openTaskStore } from "./open-store";
@@ -1444,7 +1444,6 @@ describe("the first frame", () => {
       taskId: row().id,
       action: { kind: "done" },
       name: "Call",
-      key: `${row().id}:done`,
       at: Date.now(),
     };
 
