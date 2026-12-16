@@ -13,7 +13,7 @@ import { useThemedStyles } from "@/theme/theme-provider";
  */
 export function VaultPrompt({
   onGrant,
-  hint = "Pick the Obsidian vault to use this app with real tasks.",
+  hint = "Pick the Obsidian vault folder.",
 }: {
   onGrant: () => void;
   hint?: string;

@@ -635,9 +635,9 @@ function AddStrip({
 
 /** What a failed write means for the user, by its reason. */
 const failedWords: Record<WriteFailure, string> = {
-  changed: "The note changed on disk. Retry writes this change onto it.",
-  gone: "The task is no longer in the vault.",
-  failed: "The file did not change. Retry writes it again.",
+  changed: "The task changed since you opened it. Retry writes this change onto it.",
+  gone: "The task is no longer here.",
+  failed: "The task did not save. Retry writes it again.",
 };
 
 /** A property's glyph, sized to read beside its label. */

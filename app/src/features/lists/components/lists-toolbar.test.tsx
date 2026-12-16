@@ -180,7 +180,7 @@ describe("the list overflow menu", () => {
     });
     expect(dialog.textContent).toContain("Delete 3 completed tasks?");
     expect(dialog.textContent).toContain(
-      "This removes their notes from the vault.",
+      "This deletes them from your tasks.",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -222,6 +222,6 @@ describe("the list overflow menu", () => {
       name: "Delete completed tasks",
     });
     expect(dialog.textContent).toContain("Delete 1 completed task?");
-    expect(dialog.textContent).toContain("This removes its note from the vault.");
+    expect(dialog.textContent).toContain("This deletes it from your tasks.");
   });
 });

@@ -1,12 +1,10 @@
 import * as React from "react";
-import { Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toast } from "@/components/ui/toast";
 import {
   TaskEditorContext,
   type TaskEditorValue,
 } from "@/hooks/use-task-editor";
-import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
 import {
   useDeleteTask,
@@ -28,25 +26,6 @@ import {
   type EditorEvent,
   type EditorState,
 } from "./lib/session";
-
-/**
- * SAF has no rename call: a rename writes the new file, copies the
- * text, and deletes the old one. Obsidian reads that as a delete plus
- * a create, so links to the old name do not follow. The first rename
- * in a session says so once; later ones stay quiet.
- */
-let renameWarned = false;
-
-/** React Native Web's Alert is a no-op, so the web gets the browser's. */
-function warnRename(): void {
-  const message =
-    "Obsidian sees a delete and a create, so links to the old name will not follow.";
-  if (Platform.OS === "web") {
-    globalThis.alert(message);
-    return;
-  }
-  Alert.alert("Rename changes the note file", message, [{ text: "OK" }]);
-}
 
 /** How long a toast with an action stays. */
 const TOAST_MS = 5000;
@@ -122,16 +101,6 @@ export function TaskEditorProvider({
           }).state,
         );
         return;
-      }
-      // The rename warning follows the note name the write will use,
-      // not the display text: only a new file loses the old links.
-      if (
-        target.data?.title == null &&
-        safeFileName(edit.name) !== target.name &&
-        !renameWarned
-      ) {
-        renameWarned = true;
-        warnRename();
       }
       try {
         const written = await editTask(target, edit, expected);

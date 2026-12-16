@@ -23,7 +23,7 @@ export function ClearCompletedSheet({
   onExited,
 }: {
   open: boolean;
-  /** The notes the confirm deletes, fixed when the menu item opened it. */
+  /** The tasks the confirm deletes, fixed when the menu item opened it. */
   tasks: readonly TaskItem[];
   onCancel: () => void;
   onConfirm: (tasks: readonly TaskItem[]) => void;
@@ -56,8 +56,8 @@ export function ClearCompletedSheet({
       </Text>
       <Text style={styles.body}>
         {count === 1
-          ? "This removes its note from the vault."
-          : "This removes their notes from the vault."}
+          ? "This deletes it from your tasks."
+          : "This deletes them from your tasks."}
       </Text>
       <View style={styles.actions}>
         <Button variant="text" tone="muted" label="Cancel" onPress={onCancel} />

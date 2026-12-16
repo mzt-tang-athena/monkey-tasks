@@ -112,7 +112,7 @@ function publicItem(
 ): TaskItem & { data: WorkData } {
   const item = itemOf(row, directory);
   if (item?.data == null) {
-    throw new Error(`${row.name} has no readable frontmatter`);
+    throw new Error(`${row.name} could not be read as a task`);
   }
   return { ...item, data: item.data };
 }
