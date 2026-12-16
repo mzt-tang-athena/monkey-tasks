@@ -61,39 +61,69 @@ The athena server and the app PRs are in. The operator does the rest.
    Check: load `https://athena.tail41a2d1.ts.net:8792/` in a browser.
    The page must load. Plain http on the tailnet address is not secure.
 
-## 1. Freeze the vault and stop the phone
+## 1. Freeze the vault and turn LiveSync off
 
-- On the phone, close the app and Obsidian. LiveSync off.
-- On the desktop, stop editing task notes in Obsidian.
-  Keep LiveSync on, so the copy reaches Obsidian.
-- Ask other vault writers to stop until the run ends.
-- On athena, stop the vault commit timer and LiveSync.
+Turn LiveSync off on both devices first, then on athena. No device edit
+can then reach the vault behind the import.
 
-  ```sh
-  systemctl --user stop vault-git-push.timer vault-git-push.service
-  systemctl --user stop livesync-cli.service livesync-hc.service
-  ```
+1. Stop editing task notes on the phone and the desktop. Write down the
+   clock time. This is the freeze time. Wait one minute, so LiveSync
+   sends the last edits.
+2. On the desktop, open Obsidian Settings, then Community plugins. Turn
+   off Self-hosted LiveSync.
+3. On the phone, turn off Self-hosted LiveSync the same way. Close
+   Obsidian and the app.
+4. Connect the phone by adb. Mark the freeze on the phone:
 
-  Check: `systemctl --user is-active` reads `inactive` for all three
-  units `vault-git-push.timer`, `livesync-cli.service` and
-  `livesync-hc.service`.
+   ```sh
+   adb shell touch /sdcard/Documents/cutover-freeze-mark
+   ```
 
-- Check the vault is clean and record its SHA.
+   The mark sits outside the vault. The return check compares notes
+   to it.
+5. Ask other vault writers to stop until the run ends.
+6. On athena, stop the vault commit timer and LiveSync.
 
-  ```sh
-  cd ~/vault/main
-  git status --short Tasks Tasks/Lists Deeds
-  git rev-parse HEAD
-  ```
+   ```sh
+   systemctl --user stop vault-git-push.timer vault-git-push.service
+   systemctl --user stop livesync-cli.service livesync-hc.service
+   ```
 
-  Record the SHA it prints. Commit any note the status lists first.
-  Rollback restores these folders from that SHA.
+   Check: `systemctl --user is-active` reads `inactive` for all three
+   units `vault-git-push.timer`, `livesync-cli.service` and
+   `livesync-hc.service`.
+
+7. Commit the vault only when dirty. Then record its SHA.
+
+   ```sh
+   cd ~/vault/main
+   if [ -n "$(git status --porcelain)" ]; then
+     git add -A
+     git commit -m "vault: snapshot before the tasks cutover"
+   fi
+   git status --porcelain
+   git rev-parse HEAD
+   ```
+
+   Check: the status prints nothing. Record the SHA it prints. Rollback
+   restores `Tasks/` and `Deeds/` from that SHA.
+
+8. Record the note count in each folder.
+
+   ```sh
+   cd ~/vault/main
+   for d in Tasks Tasks/Lists Deeds; do
+     echo "$d $(find "$d" -maxdepth 1 -type f -name '*.md' | wc -l)"
+   done
+   ```
+
+   Record the three counts and their sum. Rehearsal: `Tasks 46`,
+   `Tasks/Lists 1`, `Deeds 61`, sum 108.
 
 Check: nobody writes `Tasks/`, `Tasks/Lists/` or `Deeds/` from now on.
-The import is safe to repeat. A phone write after the import misses the
-import. That write stays a note and the export replaces it later.
-The phone's LiveSync stays off, so it cannot push old notes over the
-adopted copies. Athena's LiveSync is off, so the vault stays frozen.
+The import is safe to repeat. LiveSync is off on athena, the desktop and
+the phone. A device edit stays on that device. The return check catches
+it before that device's LiveSync comes back.
 
 ## 2. Import the live vault
 
@@ -126,16 +156,29 @@ Check the JSON output:
 - `edited` is an empty list. Stop if it names a note.
 - `removed` is an empty list.
 - `missingLinks` is 0.
+- `notes` matches the sum from step 1.
 - Rehearsal: `notes` 108, `written` 108, `edited` 0.
 
-Start LiveSync on athena, so the copy reaches desktop Obsidian. Start
-both units. A plain start of cli leaves hc stopped.
+Check every note is now a copy:
+
+```sh
+grep -rl '^generated:' ~/vault/main/Tasks ~/vault/main/Deeds | wc -l
+```
+
+Check: it matches `notes`. Rehearsal: 108.
+
+Start LiveSync on athena. Start both units. A plain start of cli leaves
+hc stopped.
 
 ```sh
 systemctl --user start livesync-cli.service livesync-hc.service
 ```
 
 Check: `systemctl --user is-active` reads `active` for both units.
+Wait one minute, so athena sends the copy to CouchDB.
+
+Bring the desktop's LiveSync back. Follow
+[Bring a device's LiveSync back](#bring-a-devices-livesync-back).
 
 Check on the desktop: Obsidian shows the copy under `Tasks/`,
 `Tasks/Lists/` and `Deeds/`. Rehearsal: 108 files, same names as the
@@ -174,8 +217,11 @@ Check: the output reads `0.11.0`.
 Check the copy files match the export job:
 
 ```sh
-find ~/vault/main/Tasks ~/vault/main/Tasks/Lists ~/vault/main/Deeds \
-  -type f | wc -l
+cd ~/vault/main
+for d in Tasks Tasks/Lists Deeds; do
+  echo "$d $(find "$d" -maxdepth 1 -type f -name '*.md' | wc -l)"
+done
+find Tasks Deeds -type f -name '*.md' | wc -l
 ```
 
 Check:
@@ -186,9 +232,10 @@ Check:
 - The log shows an export job line:
   `docker logs --since 5m tasks-server | grep export`.
 - No `export-edited` line appears. The job saw no hand edit.
-- The find count matches `notes` in the export job line.
-- `ls ~/vault/main/Deeds | wc -l` matches the deed notes.
-- `ls ~/vault/main/Tasks/Lists | wc -l` reads 1.
+- Each folder count matches its count from step 1.
+  Rehearsal: `Tasks 46`, `Tasks/Lists 1`, `Deeds 61`.
+- The last line matches `notes` in the export job line.
+  Rehearsal: 108.
 - The Healthchecks `tasks-export` check reads Up.
 - Obsidian on the desktop still shows the copy.
 
@@ -251,10 +298,14 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
 
 ## 8. Final checks
 
+Bring the phone's LiveSync back. Follow
+[Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+The 1.6.0 app never writes task notes, so only Obsidian edits count.
+
 - The 1.6.0 release download check passed.
 - The phone runs 1.6.0 and passed the checks in steps 5 to 7.
 - The log has no `export-edited` line.
-- Obsidian on the desktop shows the read-only copy.
+- Obsidian on the desktop and the phone shows the read-only copy.
 - `Tasks/`, `Tasks/Lists/` and `Deeds/` hold exported notes.
 - A reminder rings with buttons, and Done writes the row.
 - The phone and the web page show the same rows.
@@ -267,7 +318,64 @@ systemctl --user start vault-git-push.timer
 ```
 
 Check: `systemctl --user is-active vault-git-push.timer` reads
-`active`. Turn LiveSync back on for the phone.
+`active`.
+
+## Bring a device's LiveSync back
+
+A device keeps its frozen notes while its LiveSync is off. On restart,
+Obsidian scans those files before it pulls. A note changed since the
+freeze becomes a new version with no conflict check. It can beat the
+copy, and a conflict setting can drop a version. Check the device
+first. On athena, set `pre_sha=<sha from step 1>`.
+
+Check the phone with adb:
+
+```sh
+v=/sdcard/Documents/obsidian-vault
+adb shell find "$v/Tasks" "$v/Deeds" -name '*.md' \
+  -newer /sdcard/Documents/cutover-freeze-mark
+adb shell find "$v/Tasks" "$v/Deeds" -name '*.md' | wc -l
+```
+
+Check: the first prints nothing. The second matches the sum from step 1.
+
+Check the desktop in its file manager. Open the vault folder. Sort
+`Tasks`, `Tasks/Lists` and `Deeds` by date modified.
+
+Check: no note is newer than the freeze time. Each folder holds its
+count from step 1.
+
+If a check names a note, fix it while LiveSync is still off. `<path>`
+is the note's path in the vault, such as `Tasks/<name>.md`.
+
+- Save the note's text outside the vault, to redo the change later.
+- Put back the frozen text from git. On the desktop, paste the output
+  of `git -C ~/vault/main show "$pre_sha:<path>"` over the whole note.
+- Delete a note that git does not hold. Restore a note the device lost.
+- Make each saved change again in the app once it syncs.
+
+On the phone, save the note, put back the frozen text and check it:
+
+```sh
+mkdir -p ~/cutover-phone-edits
+adb pull "$v/<path>" ~/cutover-phone-edits/
+git -C ~/vault/main show "$pre_sha:<path>" > /tmp/frozen.md
+adb push /tmp/frozen.md "$v/<path>"
+adb shell cat "'$v/<path>'" | diff - /tmp/frozen.md
+```
+
+Check: the last line prints nothing.
+
+The device then holds only frozen text. LiveSync then sees no local
+change and makes no conflict.
+
+Turn LiveSync on. Open Obsidian Settings, then Community plugins. Turn
+on Self-hosted LiveSync. Keep Obsidian open and wait one minute.
+
+Check: open a known task note in Obsidian. Its `generated` line matches
+athena's note. Athena prints it with
+`grep '^generated:' ~/vault/main/Tasks/<name>.md`. No line on athena
+means none on the device.
 
 ## Rehearsal timings
 
@@ -291,11 +399,12 @@ The phone had 1.5.0 installed and then upgraded to the 1.6.0 APK.
 | Web tick to the server | about 3 s |
 | Reload pull after a phone edit | under 3 s |
 
-Operator time on the live run is about 15 minutes in total:
+Operator time on the live run is about 20 minutes in total:
 
 - Athena steps: about 3 minutes, import to role run.
 - Phone steps: about 6 minutes, install to Settings.
 - Desktop steps: about 2 minutes.
+- LiveSync off and back on: about 5 minutes, waits included.
 - Waits: up to 3 minutes for one reminder to ring.
 
 ## Rollback
@@ -361,20 +470,47 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    git status --short Tasks Tasks/Lists Deeds
    ```
 
-   Check: the status shows no change when both logs are empty. If a log
-   lists a snapshot, the timer committed the export or pushed it to
-   origin. Then commit the restore and push it after that snapshot.
-   Do not force-push.
+   The status shows no change when both logs are empty. If a log lists
+   a snapshot, the timer committed the export or pushed it to origin.
+   Then commit the restore and push it after that snapshot. Do not
+   force-push. The commit runs only when the status lists a change:
 
    ```sh
-   git commit -m "rollback: restore task notes before the cutover"
-   git push origin HEAD
+   if [ -n "$(git status --porcelain -- Tasks Deeds)" ]; then
+     git commit -m "rollback: restore task notes before the cutover"
+     git push origin HEAD
+   fi
+   git status --short Tasks Deeds
+   grep -rl '^generated:' Tasks Deeds | wc -l
    ```
 
-   Check: `git status --short` shows no change under those folders.
-   Obsidian on the desktop shows the old notes again.
+   Check: the status prints nothing. The grep count reads 0, so no copy
+   remains.
 
-3. Reinstall 1.5.0 on the phone. `-d` allows the version code drop.
+3. Start LiveSync on athena, so the old notes reach CouchDB.
+
+   ```sh
+   systemctl --user start livesync-cli.service livesync-hc.service
+   ```
+
+   Check: `systemctl --user is-active` reads `active` for both units.
+   Wait one minute.
+
+4. If the desktop's LiveSync is still off, follow
+   [Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+
+   Check: Obsidian on the desktop shows the old notes again. A known
+   task note has no `generated` line.
+
+5. Put the phone back on the tailnet. If its LiveSync is still off,
+   follow
+   [Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+   Open Obsidian on the phone and wait one minute.
+
+   Check: a known task note on the phone has no `generated` line. The
+   phone now holds the old notes, whichever copy it held before.
+
+6. Reinstall 1.5.0 on the phone. `-d` allows the version code drop.
 
    ```sh
    adb install -r -d ~/code/monkey-tasks/archive/release-1.5.0/monkey-tasks-1.5.0.apk
@@ -384,13 +520,16 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    them. The 1.5.0 app ignores the SQLite file and the Sync section.
    Clear the Token field in Settings if a later build shows it.
 
-4. Turn the web page off, if the run got that far.
+7. Turn the web page off, if the run got that far.
 
    ```sh
    tailscale serve --https=8792 off
    ```
 
-5. Check: the phone reads and writes its old notes. Athena no longer
+8. Check: the phone reads and writes its old notes. Athena no longer
    holds the imported rows. Nothing else writes `Tasks/` or `Deeds/`.
-   Start the vault commit timer and LiveSync units again after the
-   check.
+   Start the vault commit timer again after the check.
+
+   ```sh
+   systemctl --user start vault-git-push.timer
+   ```
