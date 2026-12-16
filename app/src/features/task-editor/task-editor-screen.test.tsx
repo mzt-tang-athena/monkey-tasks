@@ -137,7 +137,7 @@ describe("TaskEditorScreen", () => {
   it("waits for the store, then opens the task", () => {
     state.status = "loading";
     const { opened, rerender } = renderWithEditor();
-    expect(screen.getByText("Loading note...")).toBeTruthy();
+    expect(screen.getByText("Loading task...")).toBeTruthy();
     expect(opened).toEqual([]);
 
     state.status = "ready";

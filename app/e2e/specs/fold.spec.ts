@@ -129,7 +129,7 @@ test("Cancel changes nothing", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Delete completed tasks" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Delete 3 completed tasks?");
-  await expect(dialog).toContainText("This removes their notes from the vault.");
+  await expect(dialog).toContainText("This deletes them from your tasks.");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
 
   await dialog.getByRole("button", { name: "Cancel" }).click();

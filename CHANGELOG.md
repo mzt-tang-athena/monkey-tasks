@@ -22,6 +22,8 @@ fails a bullet that wraps or runs past 64 characters.
 - A reminder rings at its minute, with the phone asleep.
 - A button clears its reminder at once, then saves the task.
 - A headless push ends inside one 10 second deadline.
+- Task messages no longer say a note or the vault holds a task.
+- A rename no longer warns about a changed note file.
 
 ### Journal
 

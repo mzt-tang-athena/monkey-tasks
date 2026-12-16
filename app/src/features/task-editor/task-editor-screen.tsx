@@ -55,8 +55,8 @@ export default function TaskEditorScreen() {
           <View style={styles.holder}>
             <Text style={styles.empty}>
               {status === "loading"
-                ? "Loading note..."
-                : "That note is no longer here."}
+                ? "Loading task..."
+                : "That task is no longer here."}
             </Text>
           </View>
         </>

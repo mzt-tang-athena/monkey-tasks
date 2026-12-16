@@ -157,7 +157,7 @@ describe("the task editor and a press", () => {
 
     expect(
       await screen.findByText(
-        "The note changed on disk. Retry writes this change onto it.",
+        "The task changed since you opened it. Retry writes this change onto it.",
         undefined,
       ),
     ).toBeTruthy();

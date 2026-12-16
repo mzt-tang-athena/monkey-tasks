@@ -271,16 +271,16 @@ describe("the task editor sheet", () => {
 
     expect(await screen.findByText("Not saved.", undefined, { timeout: 4000 })).toBeTruthy();
     expect(
-      screen.getByText("The file did not change. Retry writes it again."),
+      screen.getByText("The task did not save. Retry writes it again."),
     ).toBeTruthy();
-    // The raw error names a file call, not a next step.
+    // The raw error names a storage call, not a next step.
     expect(screen.queryByText(/disk full/)).toBeNull();
     // The new value stays on screen.
     expect(screen.getByRole("button", { name: "change due date" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "retry save" })).toBeTruthy();
   }, 15000);
 
-  it("says so when the note changed on disk before the write", async () => {
+  it("says so when the task changed before the write", async () => {
     store.edit.mockRejectedValueOnce(new NoteChangedError("content://vault/Tasks/Call.md"));
     mount();
     openTask();
@@ -290,7 +290,7 @@ describe("the task editor sheet", () => {
 
     expect(
       await screen.findByText(
-        "The note changed on disk. Retry writes this change onto it.",
+        "The task changed since you opened it. Retry writes this change onto it.",
         undefined,
         { timeout: 4000 },
       ),
