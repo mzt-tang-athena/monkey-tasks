@@ -25,6 +25,10 @@ from the series rule. The `recurrence previous` chain retires.
 - List the 11 repeating notes to migrate, and get the operator's
   yes first.
 
+## Decision
+
+- A series is a parent row with a rule, as repeats-on-the-db does. Close as superseded by monkey-tasks/20261214-repeats-on-the-db. (2026-12-16)
+
 ## Acceptance
 
 - [ ] A weekly task and a weekly quest repeat from their series.
@@ -33,3 +37,5 @@ from the series rule. The `recurrence previous` chain retires.
 - [ ] Old chained notes still read.
 
 ## Outcome
+
+Superseded by 20261214-repeats-on-the-db. The app writes no series notes.

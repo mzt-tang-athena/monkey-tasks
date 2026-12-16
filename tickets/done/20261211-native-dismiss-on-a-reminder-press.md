@@ -57,6 +57,10 @@ expo-notifications 58.1.5 has no dismiss-on-action option.
    - Open the app on a tap, as Snooze does, and act there.
    - Loses the one-tap press and the killed case.
 
+## Decision
+
+- Option 4, keep the JS dismiss. Look again after presses-and-alarms-on-the-db. (2026-12-16)
+
 ## Acceptance
 
 - [ ] Pick an option, or close this ticket with why not.
@@ -68,4 +72,4 @@ expo-notifications 58.1.5 has no dismiss-on-action option.
 
 ## Outcome
 
-(filled in before moving to done/)
+Chose option 4: keep the JS dismiss. No native patch to maintain. Look again after 20261214-presses-and-alarms-on-the-db changes the press path.
