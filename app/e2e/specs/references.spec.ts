@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { references } from "../data";
 import { press, row, openMain } from "../locators";
-import { noteText, putNote, returnToTab } from "../vault";
+import { noteText, putNote, returnToTab, stripGenerated } from "../vault";
 
 // A task can point at a note in the References folder (ticket 0091).
 // The link lives in the task body under `## Reference`, so Obsidian
@@ -66,8 +66,8 @@ test("a reference attaches, previews, survives a re-read and detaches", async ({
     );
   // Only the body changed: the note keeps its frontmatter as it was.
   const attached = (await noteText(page, references.path)) ?? "";
-  expect(attached).toBe(
-    `${before}## Reference\n\n[[${references.eggs}]]\n[[${references.oatmeal}]]\n`,
+  expect(stripGenerated(attached)).toBe(
+    `${stripGenerated(before)}## Reference\n\n[[${references.eggs}]]\n[[${references.oatmeal}]]\n`,
   );
 
   // The whole folder opens for a finger that does not type.

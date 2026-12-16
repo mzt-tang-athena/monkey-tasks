@@ -1,8 +1,7 @@
 import { expect, test } from "../fixtures";
-import { sections, supplements, tabs, undated, warnedWeight } from "../data";
+import { sections, supplements, tabs, undated } from "../data";
 import { holdDrag, swipe, touchSwipe } from "../gestures";
 import {
-  completedToggle,
   expectAbove,
   listTab,
   openCompleted,
@@ -12,7 +11,6 @@ import {
   useDueOrder,
   openMain,
 } from "../locators";
-import { noteText, putNote, returnToTab } from "../vault";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -396,63 +394,5 @@ test.describe("on a wide screen", () => {
 
     expect(paint.left).toBe(paint.middle);
     expect(paint.right).toBe(paint.middle);
-  });
-});
-
-test.describe("a note that needs repair", () => {
-  test.beforeEach(async ({ page }) => {
-    await putNote(
-      page,
-      "Tasks/Broken note.md",
-      '---\nkind: "[[tasks]]"\n---\n\nNo created date.\n',
-    );
-    await returnToTab(page);
-    // The neighbouring page's peek draws the same notice, so read the
-    // live one.
-    await expect(
-      page.getByTestId("pager-live").getByText("Needs repair"),
-    ).toBeVisible();
-  });
-
-  test("the notice scrolls with the list", async ({ page }) => {
-    // Bug 7: the notice sat fixed above the list, 168 points tall, and
-    // cards slid under its edge. It is the list's header now.
-    await page.setViewportSize({ width: 412, height: 560 });
-    // The re-read fills the rows in stages, and a wheel into a page that
-    // is still short scrolls nothing. Wait for the whole list.
-    await expect(completedToggle(page)).toBeVisible();
-    const notice = page.getByTestId("pager-live").getByText("Needs repair");
-    const before = (await notice.boundingBox())?.y ?? Number.NaN;
-
-    await page.mouse.move(206, 450);
-    await page.mouse.wheel(0, 150);
-
-    await expect
-      .poll(async () => (await notice.boundingBox())?.y ?? Number.NaN)
-      .toBeLessThan(before - 50);
-  });
-
-  test("the notice names the file and its error", async ({ page }) => {
-    await expect(
-      page.getByTestId("pager-live").getByText("Broken note.md"),
-    ).toBeVisible();
-  });
-});
-
-test.describe("a note whose alert weight is a typo", () => {
-  test("keeps its row and names the warning", async ({ page }) => {
-    await expect(
-      page.getByTestId("pager-live").getByText(warnedWeight.warning),
-    ).toBeVisible();
-
-    await press(page, listTab(page, tabs.focus));
-    await expect(listTab(page, tabs.focus)).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(row(page, warnedWeight.name)).toBeVisible();
-    expect(await noteText(page, warnedWeight.path)).toContain(
-      "alert weight: loud",
-    );
   });
 });

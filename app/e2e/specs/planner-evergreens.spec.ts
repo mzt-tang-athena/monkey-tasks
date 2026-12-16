@@ -19,7 +19,7 @@ import {
 
 const SEED = "default,evergreens";
 const planner = (query: string) => `/planner?${query}&vault=${SEED}`;
-const NOVEL = "Dock/Read a novel.md";
+const NOVEL = "Tasks/Read a novel.md";
 
 const strip = (page: Page) => page.getByTestId("evergreen-strip");
 const chip = (page: Page, name: string) =>
@@ -107,8 +107,8 @@ for (const input of ["mouse", "touch"] as Input[]) {
         page.getByTestId("week-day:2026-10-28"),
       );
       await expect
-        .poll(() => notePaths(page, "Dock/Read a novel "))
-        .toEqual(["Dock/Read a novel 2026-10-28.md"]);
+        .poll(() => notePaths(page, "Tasks/Read a novel "))
+        .toEqual(["Tasks/Read a novel 2026-10-28.md"]);
 
       await dragWith(
         page,
@@ -117,16 +117,16 @@ for (const input of ["mouse", "touch"] as Input[]) {
         page.getByTestId("week-day:2026-10-29"),
       );
       await expect
-        .poll(() => notePaths(page, "Dock/Read a novel "))
+        .poll(() => notePaths(page, "Tasks/Read a novel "))
         .toEqual([
-          "Dock/Read a novel 2026-10-28.md",
-          "Dock/Read a novel 2026-10-29.md",
+          "Tasks/Read a novel 2026-10-28.md",
+          "Tasks/Read a novel 2026-10-29.md",
         ]);
 
       const wed =
-        (await noteText(page, "Dock/Read a novel 2026-10-28.md")) ?? "";
+        (await noteText(page, "Tasks/Read a novel 2026-10-28.md")) ?? "";
       const thu =
-        (await noteText(page, "Dock/Read a novel 2026-10-29.md")) ?? "";
+        (await noteText(page, "Tasks/Read a novel 2026-10-29.md")) ?? "";
       for (const [text, due] of [
         [wed, "2026-10-28"],
         [thu, "2026-10-29"],
@@ -162,7 +162,7 @@ test.describe("a drop on the other surfaces", () => {
     );
 
     await expect
-      .poll(() => noteText(page, "Dock/Study an artist 2026-10-29.md"))
+      .poll(() => noteText(page, "Tasks/Study an artist 2026-10-29.md"))
       .toContain("due: 2026-10-29");
     await expect(chip(page, "Study an artist")).toBeVisible();
   });
@@ -179,7 +179,7 @@ test.describe("a drop on the other surfaces", () => {
     );
 
     await expect
-      .poll(() => noteText(page, "Dock/Play a Steam game 2026-10-27.md"))
+      .poll(() => noteText(page, "Tasks/Play a Steam game 2026-10-27.md"))
       .toContain("due: 2026-10-27T20:00");
     await expect(chip(page, "Play a Steam game")).toBeVisible();
   });
@@ -190,15 +190,15 @@ test.describe("a drop on the other surfaces", () => {
 
     await dragWith(page, "mouse", source(page, "Read a novel"), target);
     await expect
-      .poll(() => notePaths(page, "Dock/Read a novel "))
-      .toEqual(["Dock/Read a novel 2026-10-30.md"]);
+      .poll(() => notePaths(page, "Tasks/Read a novel "))
+      .toEqual(["Tasks/Read a novel 2026-10-30.md"]);
     await dragWith(page, "mouse", source(page, "Read a novel"), target);
 
     await expect
-      .poll(() => notePaths(page, "Dock/Read a novel "))
+      .poll(() => notePaths(page, "Tasks/Read a novel "))
       .toEqual([
-        "Dock/Read a novel 2026-10-30 2.md",
-        "Dock/Read a novel 2026-10-30.md",
+        "Tasks/Read a novel 2026-10-30 2.md",
+        "Tasks/Read a novel 2026-10-30.md",
       ]);
   });
 });
@@ -212,7 +212,7 @@ test.describe("a drag that is only a tap", () => {
       page.getByRole("button", { name: /^change kind/ }),
     ).toBeVisible();
 
-    expect(await notePaths(page, "Dock/Read a novel ")).toEqual([]);
+    expect(await notePaths(page, "Tasks/Read a novel ")).toEqual([]);
   });
 });
 
@@ -263,7 +263,7 @@ test.describe("retiring an evergreen", () => {
 
     await expect(chip(page, "Study an artist")).toHaveCount(0);
     await expect
-      .poll(() => noteText(page, "Dock/Study an artist.md"))
+      .poll(() => noteText(page, "Tasks/Study an artist.md"))
       .toContain("completed:");
     await expect(chip(page, "Read a novel")).toBeVisible();
   });
@@ -279,7 +279,7 @@ test.describe("retiring an evergreen", () => {
 
     await expect(chip(page, "Play a Steam game")).toHaveCount(0);
     await expect
-      .poll(() => noteText(page, "Dock/Play a Steam game.md"))
+      .poll(() => noteText(page, "Tasks/Play a Steam game.md"))
       .toBeNull();
     await expect(chip(page, "Read a novel")).toBeVisible();
   });
@@ -294,7 +294,7 @@ test.describe("the Kind chip", () => {
   }) => {
     await page.goto(planner("mode=day&day=2026-10-26"));
     await expect(chip(page, "Read a novel")).toBeVisible();
-    await putNote(page, "Dock/Stretch.md", stretch);
+    await putNote(page, "Tasks/Stretch.md", stretch);
     await returnToTab(page);
     await expect(row(page, "Stretch")).toBeVisible();
 
@@ -309,9 +309,9 @@ test.describe("the Kind chip", () => {
     );
 
     await expect
-      .poll(() => noteText(page, "Dock/Stretch.md"))
+      .poll(() => noteText(page, "Tasks/Stretch.md"))
       .toContain('kind: "[[series]]"');
-    const text = (await noteText(page, "Dock/Stretch.md")) ?? "";
+    const text = (await noteText(page, "Tasks/Stretch.md")) ?? "";
     expect(text).toContain('makes: "[[tasks]]"');
     expect(text).not.toContain("recurrence");
     expect(text).not.toContain("due:");
@@ -353,9 +353,9 @@ test.describe("add from the strip", () => {
 
     await expect(chip(page, "Practice piano")).toBeVisible();
     await expect
-      .poll(() => noteText(page, "Dock/Practice piano.md"))
+      .poll(() => noteText(page, "Tasks/Practice piano.md"))
       .toContain('kind: "[[series]]"');
-    const text = (await noteText(page, "Dock/Practice piano.md")) ?? "";
+    const text = (await noteText(page, "Tasks/Practice piano.md")) ?? "";
     expect(text).toContain('makes: "[[tasks]]"');
     expect(text).not.toContain("due:");
     expect(text).not.toContain("recurrence");
@@ -394,7 +394,7 @@ test.describe("the strip on a 360pt screen", () => {
       await expect(chip(page, "Read a novel")).toBeVisible();
       await putNote(
         page,
-        `Dock/${longName}.md`,
+        `Tasks/${longName}.md`,
         '---\nkind: "[[series]]"\ncreated: 2026-10-01\nmakes: "[[tasks]]"\n---\n',
       );
       await returnToTab(page);
@@ -437,7 +437,7 @@ test.describe("the strip on a 360pt screen, tall", () => {
       await expect(chip(page, "Read a novel")).toBeVisible();
       await putNote(
         page,
-        `Dock/${longName}.md`,
+        `Tasks/${longName}.md`,
         '---\nkind: "[[series]]"\ncreated: 2026-10-01\nmakes: "[[tasks]]"\n---\n',
       );
       await returnToTab(page);
@@ -476,6 +476,6 @@ test("a chip lifts a ghost while it is dragged", async ({ page }) => {
   await expect(page.getByTestId("drag-ghost")).toContainText("Read a novel");
   await pointer.up();
   await expect
-    .poll(() => noteText(page, "Dock/Read a novel 2026-10-28.md"))
+    .poll(() => noteText(page, "Tasks/Read a novel 2026-10-28.md"))
     .not.toBeNull();
 });

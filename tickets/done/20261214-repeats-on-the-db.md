@@ -2,8 +2,8 @@
 title: Repeating tasks are rows
 created: 2026-12-14
 priority: normal
-assignee:
-pr:
+assignee: omp
+pr: 315
 depends: [20261214-task-writes-on-the-db]
 ---
 
@@ -22,10 +22,20 @@ one due day make one row. Two due days make two rows.
   land first, the id comes from the series and the day.
 
 ## Acceptance
-- [ ] Two devices tick one repeat for one due day: one next row
-- [ ] Two ticks with different next due days make two rows
-- [ ] The spawn tests pass on rows
-- [ ] Untick removes an unedited next row
+- [x] Two devices tick one repeat for one due day: one next row
+- [x] Two ticks with different next due days make two rows
+- [x] The spawn tests pass on rows
+- [x] Untick removes an unedited next row
 
 ## Outcome
-(filled in before moving to done/)
+PR 315 completes the repeat move on the database store.
+
+- A tick writes the next row in the same transaction, with
+  `nextRepeatId` from contracts.
+- Untick tombstones an untouched next row and keeps an edited one.
+- The successor look and the file name chain go. The name counter
+  stays for a unique markdown copy name.
+- Successor cells come from the app's spawn rules. They stay in the
+  app for now; moving them to contracts is a later decision.
+- ADR 0027 has a dated amendment.
+

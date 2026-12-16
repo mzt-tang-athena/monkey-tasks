@@ -11,7 +11,13 @@ import {
   openMain,
 } from "../locators";
 import { setTheme } from "../theme";
-import { notePaths, noteText, putNote, returnToTab } from "../vault";
+import {
+  notePaths,
+  noteText,
+  putNote,
+  returnToTab,
+  stripGenerated,
+} from "../vault";
 
 /**
  * Ticket 20261116: the Completed group folds by default and the list
@@ -151,7 +157,9 @@ test("keeps a note another app reopened while the confirmation is up", async ({
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(dialog).toHaveCount(0);
 
-  await expect.poll(() => noteText(page, "Tasks/Buy stamps.md")).toBe(REOPENED);
+  await expect
+    .poll(async () => stripGenerated(await noteText(page, "Tasks/Buy stamps.md")))
+    .toBe(REOPENED);
   await expect.poll(() => noteText(page, "Tasks/Fix bike light.md")).toBeNull();
   await expect.poll(() => noteText(page, "Tasks/Water the fern.md")).toBeNull();
   await expect(row(page, "Buy stamps")).toBeVisible();

@@ -20,6 +20,23 @@ export function onTaskDbCommit(listener: () => void): () => void {
   };
 }
 
+const pullListeners = new Set<() => void>();
+
+export function announcePull(): void {
+  for (const listener of pullListeners) {
+    try {
+      listener();
+    } catch {}
+  }
+}
+
+export function onTaskDbPull(listener: () => void): () => void {
+  pullListeners.add(listener);
+  return () => {
+    pullListeners.delete(listener);
+  };
+}
+
 const clocks = new WeakMap<Db, Clock>();
 
 export function clockOf(db: Db, prefix: string): Clock {

@@ -157,6 +157,39 @@ describe("tick and untick", () => {
     expect(nexts).toHaveLength(1);
   });
 
+  it("makes one next row id when two devices tick one repeat for one due day", async () => {
+    const a = setup(["default"]);
+    const b = setup(["default"]);
+    const ia = await itemNamed(a.store, "Supplements");
+    const ib = await itemNamed(b.store, "Supplements");
+    const da = await a.store.tick(ia.id, { to: "done", spawn: true, at: AT });
+    const db = await b.store.tick(ib.id, { to: "done", spawn: true, at: AT });
+    expect(ia.id).toBe(ib.id);
+    expect(da.successor?.id).toBe(db.successor?.id);
+  });
+
+  it("makes two next rows when two devices tick for different due days", async () => {
+    const a = setup(["default"]);
+    const b = setup(["default"]);
+    const ia = await itemNamed(a.store, "Supplements");
+    const ib = await itemNamed(b.store, "Supplements");
+    await a.store.patch(ia.id, { due: "2026-11-02T19:00" });
+    const da = await a.store.tick(ia.id, { to: "done", spawn: true, at: AT });
+    const db = await b.store.tick(ib.id, { to: "done", spawn: true, at: AT });
+    expect(da.successor?.id).not.toBe(db.successor?.id);
+    const after = readTaskRow(b.db, db.successor!.id as RowId)!;
+    const { id: _id, ...cells } = after;
+    writeCells(a.db, a.clock, "tasks", db.successor!.id as RowId, cells);
+    const ids = new Set([da.successor!.id, db.successor!.id]);
+    const live = (await a.store.load()).tasks.filter((task) =>
+      ids.has(task.id),
+    );
+    expect(live.map((task) => task.data?.due).sort()).toEqual([
+      "2026-10-27T19:00",
+      "2026-11-03T19:00",
+    ]);
+  });
+
   it("does nothing for a tick the task already holds", async () => {
     const { store, db } = setup(["default"]);
     const item = await itemNamed(store, "Pay water bill");
@@ -428,6 +461,18 @@ describe("the editor", () => {
     );
   });
 
+  it("refuses a save after a same-length edit changed the row", async () => {
+    const { store, db, clock } = setup(["default"]);
+    const item = await itemNamed(store, "Pay water bill");
+    const before = rowNamed(db, "Pay water bill");
+    const same = (before.title ?? before.name).replace("Pay", "Buy");
+    expect(same.length).toBe((before.title ?? before.name).length);
+    writeCells(db, clock, "tasks", item.id as RowId, { title: same });
+    await expect(
+      store.saveEdit(item.id, edit(item, { due: "2026-11-03" }), item.rev),
+    ).rejects.toThrow("changed");
+  });
+
   it("renames by setting the title, never the name", async () => {
     const { store, db } = setup(["default"]);
     const item = await itemNamed(store, "Pay water bill");
@@ -578,6 +623,43 @@ describe("a press", () => {
     const applied = await store.press(pressOf(item.id, { kind: "done" }, 123));
     expect(applied).toBeNull();
     expect(pendingChanges(db)).toHaveLength(changes);
+  });
+
+  it("lands a reminder press on a task just captured", async () => {
+    const { store, db, clock } = setup(["default"]);
+    const created = await store.create(
+      captureDraft({ name: "Milk", due: "2026-10-27" }, { kind: "main" }),
+    );
+    const cold = createDbTaskStore(async () => ({ db, clock }), {
+      ringsAt: () => true,
+    });
+    const applied = await cold.press(
+      pressOf(created.id, { kind: "done" }, 123),
+    );
+    expect(applied?.after.id).toBe(created.id);
+    expect(applied?.after.data?.completed).toBeTruthy();
+    expect(readTaskRow(db, created.id as RowId)?.completed).toBeTruthy();
+  });
+
+  it("lands a reminder press on a spawned successor", async () => {
+    const { store, db, clock } = setup(["default"]);
+    const item = await itemNamed(store, "Supplements");
+    const ticked = await store.tick(item.id, {
+      to: "done",
+      spawn: true,
+      at: AT,
+    });
+    const successor = ticked.successor;
+    expect(successor).not.toBeNull();
+    const cold = createDbTaskStore(async () => ({ db, clock }), {
+      ringsAt: () => true,
+    });
+    const applied = await cold.press(
+      pressOf(successor!.id, { kind: "drop" }, 123),
+    );
+    expect(applied?.after.data?.status).toBe("[[dropped]]");
+    expect(applied?.before?.id).toBe(successor!.id);
+    expect(readTaskRow(db, applied!.after.id as RowId)?.deleted).toBe(false);
   });
 
   it("fails for a task that is gone", async () => {

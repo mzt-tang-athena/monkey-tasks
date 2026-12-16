@@ -140,3 +140,12 @@ cutover cancels every ring and clears old press, ack and failure
 records. Then it plans the alarms again from the database. The
 cutover ticket holds that step. The cost is one launch where a ring
 may arrive late.
+
+## Amendment, 2026-12-15: the screens read and write the database
+
+The app's screens read and write the task database now (PRs 314 and
+315). We deleted the vault task read, the vault store, the lane bridge
+and the row cache. Journal, Inbox and References keep the vault.
+The press file stays until `20261214-presses-and-alarms-on-the-db`.
+The store edits a row as note text, per ADR
+`20261215-the-task-store-edits-rows-as-text`.

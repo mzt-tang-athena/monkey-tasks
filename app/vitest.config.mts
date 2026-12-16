@@ -105,6 +105,10 @@ export default defineConfig({
               find: /^@react-native\/assets-registry\/registry$/,
               replacement: `${src}/testing/asset-registry-stub.ts`,
             },
+            {
+              find: /^@monkey-tasks\/schemas\/sqlite$/,
+              replacement: `${src}/testing/sqlite.ts`,
+            },
           ],
           // Metro's web build picks a `.web` file over its sibling.
           // The component project resolves the same way, so a library

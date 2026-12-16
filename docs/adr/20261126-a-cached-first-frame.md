@@ -60,3 +60,11 @@ read that changes the rows. That is one small write per session at most.
 
 The Board, the planner and other tabs wait for the read. Those tabs do
 not sit where a cold start opens.
+
+## Amendment, 2026-12-15: the database replaces the cache
+
+Tasks and lists live in SQLite now (ADR
+`20261214-tasks-live-in-sqlite`). We removed the cache file, the
+dimmed rows and the "Syncing your vault" line. The provider draws the
+store's synchronous read in its first render. No row on screen is a
+guess. ADR `20261215-screens-read-the-task-database` holds the detail.

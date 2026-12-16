@@ -13,7 +13,6 @@ import type { NoteDraft } from "./capture-draft";
 export type ReadTask = TaskItem & { data: WorkData };
 
 export type TaskSnapshot = {
-  tasksDir: string | null;
   tasks: TaskItem[];
   lists: ListItem[];
   broken: BrokenList[];
@@ -63,13 +62,14 @@ export type Applied = {
 };
 
 /**
- * The one seam every task read and write goes through. The vault store
- * keeps notes and the lane behind it. The database store keeps rows
- * and transactions behind it.
+ * The one seam every task read and write goes through. The store keeps
+ * rows and transactions behind it.
  */
 export interface TaskStore {
-  readonly backing: "vault" | "db";
+  readonly backing: "db";
   load(signal?: AbortSignal): Promise<TaskSnapshot>;
+  /** The rows now, when the database opens without waiting. Else null. */
+  peek(): TaskSnapshot | null;
   tick(id: string, input: TickInput): Promise<Toggled>;
   patch(id: string, patch: WorkPatch): Promise<Written>;
   reorder(changes: { id: string; order: number }[]): Promise<Moved[]>;

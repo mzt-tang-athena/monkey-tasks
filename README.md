@@ -1,7 +1,8 @@
 # monkey-tasks
 
-Personal tasks, reminders, and calendar, built on the Obsidian vault. The
-phone vault folder `Documents/obsidian-vault` is the store. The app is a
+Personal tasks, reminders, and calendar. Tasks, deeds, quests, series
+and lists live in a SQLite file on the phone and sync to athena. Athena
+writes a read only markdown copy into the Obsidian vault. The app is a
 standalone Android app. See `docs/adr/` for the decisions and
 `tickets/open/` for the queue, with `doing/` and `done/` beside it.
 
@@ -31,12 +32,11 @@ npm run android
 npm run web
 ```
 
-The browser build is the desktop client and a preview. Its screens
-run on a memory vault, seeded from sample notes. It runs the same
-write path as the phone (ADR 0037). Their changes last until the page
-reloads. It also keeps a task database in the browser and syncs it
-to athena (ADR `20261215-web-build-is-the-desktop-client`).
-Notifications need a device. See [The preview's vault](#the-previews-vault).
+The browser build is the desktop client and a preview. Its tasks run on
+the browser's task database, seeded from sample notes, and sync to
+athena (ADR `20261215-web-build-is-the-desktop-client`). Journal and
+Inbox still run on a memory vault (ADR 0037). Notifications need a
+device. See [The preview's vault](#the-previews-vault).
 
 Run the app tests from `app`:
 
@@ -292,7 +292,7 @@ then. That keeps every group on the list full.
 | Seed | Holds |
 |---|---|
 | `default` | 16 tasks, 9 list notes, one journal day and one reference. `vault:check` finds nothing. |
-| `repair` | `Broken note.md` and `Lists/Garden.md`, for the repair block. |
+| `repair` | `Broken note.md` and `Lists/Garden.md`; the broken note fails the import and is not a row. |
 | `inbox` | Seven `Inbox/` notes with the name shapes the cards must read. |
 | `deeds` | A plain task, a deed with a status and a deed without one, for the deed journey. |
 
@@ -309,12 +309,17 @@ npm run sample:build
 
 A test fails when `index.ts` is out of date with the notes.
 
+The task seeds fill the browser database. Every `Dock/`, `Tasks/` and
+`Deeds/` note maps to a row. Journal, Inbox and References stay in the
+memory vault.
+
 ### Test hooks
 
-A dev build has the vault test hooks. A build made with
+A dev build has the test hooks. A build made with
 `EXPO_PUBLIC_VAULT_TEST_HOOKS=1` has them too, and `npm run web:export`
 sets that flag. A release APK has neither. A build without hooks
-ignores the page query, and `globalThis.__vault` stays undefined.
+ignores the page query, and `globalThis.__vault` and
+`globalThis.__tasks` stay undefined.
 
 | Page query | Effect |
 |---|---|
@@ -332,6 +337,20 @@ ignores the page query, and `globalThis.__vault` stays undefined.
 | `reset(seed)` | Replace every file with a seed name, a comma list of seeds, or a map of files. |
 | `setLatency(ms)` | Delay every later call. |
 | `failNext(call, name)` | Fail the next call of this kind on the file with this name. |
+
+`globalThis.__tasks` reaches the task database, beside `__vault`. It
+shows each row as the note the export would write, like
+`"Tasks/Call Mum.md"` or `"Deeds/Ship the app.md"`.
+
+| Member | Effect |
+|---|---|
+| `files()` | Every row as a note, by export path, to its text. |
+| `read(path)` | The note text of one row, or null. |
+| `write(path, text)` | Update the row at this path, as another app would. |
+| `putNote(path, text)` | Replace the row at this path with this note. |
+| `reset(seed)` | Replace every row with a seed name, a comma list, or a map. |
+| `setLatency(ms)` | Delay every later task write and read. |
+| `failNext(call, name)` | Fail the next `write`, `create` or `remove` of this file. |
 
 ## Layout
 

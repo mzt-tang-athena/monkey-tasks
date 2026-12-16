@@ -2,7 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
 import type { Page } from "@playwright/test";
 import {
-  failNextCreate,
+  failNextVaultCreate,
   notePaths,
   noteText,
   putNote,
@@ -162,7 +162,7 @@ test("a failed capture keeps the draft and sends again", async ({ page }) => {
   await openInbox(page);
   await stopClock(page);
   const stamp = await stampNow(page);
-  await failNextCreate(page, `${stamp}.md`);
+  await failNextVaultCreate(page, `${stamp}.md`);
 
   await sendNote(page, "still here");
   await tick(page);

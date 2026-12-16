@@ -9,13 +9,7 @@ import { writerOf } from "./writer";
 
 /** What a listener hears. Idle means no job runs and none waits. */
 export type LaneEvent =
-  | {
-      state: "start";
-      label: string;
-      n: number;
-      /** True for a press: the cached task read must be deferred. */
-      defersTaskRead: boolean;
-    }
+  | { state: "start"; label: string; n: number }
   | { state: "idle" };
 
 export type LaneListener = (event: LaneEvent) => void;
@@ -23,12 +17,8 @@ export type LaneListener = (event: LaneEvent) => void;
 /** One queued turn. It settles its own promise, so it never rejects. */
 type Job = {
   label: string;
-  defersTaskRead: boolean;
   run: () => Promise<void>;
 };
-
-/** What a job tells the bridge. Only a press defers the task read. */
-export type LaneJobOptions = { defersTaskRead?: boolean };
 
 const listeners = new Set<LaneListener>();
 const queue: Job[] = [];
@@ -71,12 +61,7 @@ function pump(): void {
   running = true;
   number += 1;
   recordBreadcrumb("lane", `#${number} ${next.label}`);
-  announce({
-    state: "start",
-    label: next.label,
-    n: number,
-    defersTaskRead: next.defersTaskRead,
-  });
+  announce({ state: "start", label: next.label, n: number });
   void next.run().then(() => {
     running = false;
     pump();
@@ -92,12 +77,10 @@ export function runInLane<T>(
   label: string,
   reader: VaultReader,
   job: (writer: VaultWriter) => Promise<T>,
-  options: LaneJobOptions = {},
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     queue.push({
       label,
-      defersTaskRead: options.defersTaskRead ?? false,
       run: async () => {
         try {
           resolve(await job(writerOf(reader)));

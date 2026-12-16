@@ -15,7 +15,7 @@ import {
   useVaultFailures,
   type VaultFailure,
 } from "@/stores/tasks/use-vault-failures";
-import { useGrantFolder, useRefreshTasks } from "@/stores/tasks/use-vault-read";
+import { useRefreshTasks } from "@/stores/tasks/use-vault-read";
 import type { TaskItem } from "@/types/task";
 
 /** The store as one screen sees it: rows, meta, writes and failures. */
@@ -30,7 +30,6 @@ export type StoreSnapshot = StoreMeta & {
   remove: ReturnType<typeof useDeleteTask>;
   restore: ReturnType<typeof useRestoreTask>;
   refresh: ReturnType<typeof useRefreshTasks>;
-  grant: ReturnType<typeof useGrantFolder>;
   failures: VaultFailure[];
 };
 
@@ -52,7 +51,6 @@ export function useStoreSnapshot(): StoreSnapshot {
     remove: useDeleteTask(),
     restore: useRestoreTask(),
     refresh: useRefreshTasks(),
-    grant: useGrantFolder(),
     failures: useVaultFailures(),
   };
 }

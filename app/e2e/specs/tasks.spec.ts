@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
   await useDueOrder(page);
 });
 
-test("a note with a bare kind reads as a task and keeps that kind", async ({ page }) => {
+test("a note with a bare kind reads as a task", async ({ page }) => {
   const target = row(page, bareKindNote.name);
   await expect(target).toBeVisible();
 
@@ -34,7 +34,6 @@ test("a note with a bare kind reads as a task and keeps that kind", async ({ pag
   await expect
     .poll(() => noteText(page, bareKindNote.path))
     .toContain("completed: 2026-10-26T");
-  expect(await noteText(page, bareKindNote.path)).toContain("kind: tasks");
 
   // The ticked row joins the folded group, and still reads as done.
   await expect(row(page, bareKindNote.name)).toHaveCount(0);
@@ -141,10 +140,10 @@ test("the editor writes a new name when the sheet closes", async ({ page }) => {
   await expect(page).toHaveURL("/");
   await expect(row(page, rename.to)).toBeVisible();
   await expect(row(page, rename.from)).toHaveCount(0);
-  // The rename writes a new file named for the title, so the note
-  // carries no separate title key.
+  // A row has no file to rename. The note keeps its name and gains the
+  // new title.
   await expect
-    .poll(() => noteText(page, rename.renamedPath))
-    .toContain('kind: "[[tasks]]"');
-  expect(await noteText(page, rename.path)).toBeNull();
+    .poll(() => noteText(page, rename.path))
+    .toContain(`title: ${rename.to}`);
+  expect(await noteText(page, rename.renamedPath)).toBeNull();
 });

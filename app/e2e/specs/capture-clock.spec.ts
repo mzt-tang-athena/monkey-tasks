@@ -216,7 +216,7 @@ for (const input of inputs) {
 
       // The note write takes longer than the sheet's exit. The sheet
       // must leave before the file lands (ADR 0021).
-      await page.evaluate(() => globalThis.__vault?.setLatency(1500));
+      await page.evaluate(() => globalThis.__tasks?.setLatency(1500));
       // Step the exit on the page clock, so a loaded runner cannot skip
       // every frame between the sheet's open and closed states.
       await pauseClock(page);
@@ -228,7 +228,7 @@ for (const input of inputs) {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(row(page, capture.name)).toBeVisible();
       expect(
-        await notePaths(page, "Dock/"),
+        await notePaths(page, "Tasks/"),
         "the sheet leaves before the write lands",
       ).not.toContain(capture.path);
 
@@ -292,7 +292,7 @@ for (const input of inputs) {
       expect(frames.at(-1)!.rows, "the row stays").toBe(1);
 
       await expect
-        .poll(() => notePaths(page, "Dock/"), { timeout: 5000 })
+        .poll(() => notePaths(page, "Tasks/"), { timeout: 5000 })
         .toContain(capture.path);
     });
 

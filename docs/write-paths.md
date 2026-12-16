@@ -1,33 +1,41 @@
-# How the app writes the vault today
+# How the app writes today
 
-This map lists every path that writes a note, as of 2026-12-11. ADR
-`20261210-how-the-app-writes-the-vault` decides the model. Keep this
-file current when a write path changes.
+This map lists every path that writes, as of 2026-12-15. Tasks, deeds,
+quests, series and lists write rows to the SQLite database. The
+Journal and the Inbox still write notes in the vault. ADR
+`20261214-tasks-live-in-sqlite` decides the task side. ADR
+`20261210-how-the-app-writes-the-vault` decides the vault side. Keep
+this file current when a write path changes.
 
-## One lane
+## Task rows
 
 ```mermaid
 flowchart LR
-  tap[Tap, Journal, Inbox] --> vq[Vault queue, TanStack]
-  vq --> lane[One vault lane]
+  tap[Tap, drop, capture, editor] --> vq[Vault queue, TanStack]
+  vq --> store[Task store]
   button[Button, Snooze sheet, Retry] --> kept[Press file]
-  kept --> lane
-  lane -->|read, patch, check| note[Note file]
-  gate[Read gate] -. waits for .-> vq
-  gate -. waits for .-> lane
-  note --> ls[Obsidian and LiveSync]
+  kept --> store
+  store -->|one transaction| db[(tasks.db)]
+  db --> sync[Sync to athena]
+  sync --> md[Markdown copy, Obsidian]
 ```
 
-- **Vault queue.** Every in-app write is a TanStack mutation in one
-  scope, `VAULT_SCOPE`. It keeps tap order, the rows on screen and the
-  failure list (ADR 0037).
-- **Lane.** One plain module, `app/src/lib/vault/lane.ts`, runs each
-  note write one job at a time. It needs no React and no query client.
-- **One owner.** The vault queue's file work, the Journal, the Inbox
-  and every reminder press run in the lane. A press and a tap can no
-  longer write one note at once.
-- A write leaves the lane before its alarms move, so no write waits for
-  the alarm chain in `reminder-sync.ts`.
+- **Vault queue.** Every in-app task write is a TanStack mutation in
+  one scope, `VAULT_SCOPE`. The name is old. The queue keeps tap order,
+  the rows on screen and the failure list (ADR 0037).
+- **Task store.** `createDbTaskStore` runs each write in one
+  `BEGIN IMMEDIATE` transaction. A write that fails rolls back whole.
+  A killed process leaves the old rows or the new ones, never a mix.
+- **No lane for tasks.** Tasks use no vault lane, checked patch or
+  re-read. A row has no file to change under it.
+- **The store edits text.** It renders the row as note text and applies
+  the old pure text change. It parses the result and writes only the
+  cells that differ (ADR `20261215-the-task-store-edits-rows-as-text`).
+- **Reads.** The read gate still makes a read wait for the queue.
+  After a write the screen never reads. A sync pull and a press that
+  ran outside the queue each ask for one read.
+- **Sync.** A commit tells the sync service to push. The markdown copy
+  in Obsidian comes from the server's export, not from the app.
 
 ## A press is a file
 
@@ -36,124 +44,70 @@ file, named after the press's key. The file is the press's one record,
 waiting or landed.
 
 - A button, the Snooze sheet and Retry each make a press. The press
-  names the note, the action, the ring it answered and its press time.
+  names the task, the action, the ring it answered and its press time.
 - `keepPress` writes a temporary file, then moves it into place. A
   key that already has a file adds nothing. The headless task and
   the live listener then act on one press once.
 - The ring leaves the tray once that file is in place, before the
-  write starts. The lane runs the press after.
+  write starts. `store.press` runs after, in one transaction.
 - `markPressLanded` writes the landed state. A landed file stays six
   hours, so a replay of the same press adds nothing.
 - A press that fails records its failure, then its file goes. The same
   button acts again, and Retry makes a new press.
 - `resumePresses` runs at each JavaScript start, from
   `app/src/stores/tasks/press-start.ts`. It hands every waiting press
-  to the lane at once, and the lane orders them.
-- `readJson` takes a whole temporary file with no target as the press,
-  and drops a torn one. `listJson` and `deleteJson` list and remove a
-  key's file and its temporary file.
-- A press writes nothing when its note no longer rings at the pressed
+  to the store.
+- A press never waits for the vault lane. The lane holds only
+  Journal and Inbox writes.
+- A press writes nothing when its task no longer rings at the pressed
   minute. A later edit is never undone.
+- The press file goes when `20261214-presses-and-alarms-on-the-db`
+  lands.
 
-## Reader and writer
+## The vault lane
 
-`app/src/lib/vault/adapter.ts` splits the port in two:
-
-- **Reader.** `list`, `read`, the folder lookups and the granted root.
-  `useVault()` and `defaultAdapter()` hand out a reader, and tsc stops
-  a `write` call on it.
-- **Writer.** `write`, `create`, `remove` and `makeFolder`. Only a lane
-  job holds it, through `runInLane`.
-- A lint rule keeps the writer's import inside `lib/vault`. Together
-  they keep every write in the lane.
+Journal and Inbox writes keep the lane in `app/src/lib/vault/lane.ts`.
+It runs each note write one job at a time. The reader and writer split
+in `adapter.ts` stays: only a lane job holds the writer.
 
 ## The read gate
 
 `vaultIdle` in `read-gate.ts` waits for the vault queue and the lane.
-It resolves when both are empty. A read awaits it before it touches the
-folder.
-
-A press runs outside the vault queue. The lane tells listeners when a
-job starts and when its queue drains. One listener, mounted once in
-`tasks-provider.tsx`, bridges the two:
-
-- a start calls `deferRead` on the task read and does not await it;
-- an idle with no vault mutation pending runs the deferred reads.
-
-The listener covers the cached task read only. A press writes task
-notes. The task editor keeps its own text check. A save built on a
-stale draft refuses and says "The note changed on disk".
-
-## The checked patch
-
-`patchTaskNote` in `app/src/stores/tasks/task-actions.ts` is the one
-frontmatter write for a task note. It reads the file, applies an end
-state to that text, and writes with `writeNoteIfUnchanged`. A file
-another app changed between the read and the write means read and apply
-again, up to three tries. The third failure is the write's failure. A
-change the note already holds writes nothing, so a replay is safe. The
-tick, untick, field change, reorder and its undo, and the reminder
-writes all use it.
-
-`writeNoteIfUnchanged` in `app/src/lib/vault/notes.ts` reads the file
-and compares it with the text the caller started from. It writes only
-on a match. SAF has no atomic compare-and-write, so a writer can still
-land between that read and the write. The window is one read long.
+It resolves when both are empty. A task read awaits it before it
+touches the database, so a read never lands over a write.
 
 ## Every write
 
-Each path reads and writes inside the lane.
-
-| Write | Entry | Reads first | Stale guard | Retry |
-| --- | --- | --- | --- | --- |
-| Tick | `useToggleTask` | note, fresh | checked patch, skip if done | three tries |
-| Untick | `reopen` | note, fresh | checked patch | three tries |
-| Field change | `usePatchTask` | note, fresh | checked patch | three tries |
-| Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
-| Editor save | `saveTaskEdit` | editor's text | text check | editor shows it |
-| Rename | `renameNote` | editor's text | check, then create | editor shows it |
-| Capture | `createNote` | nothing | provider adds `(1)` | capture bar |
-| Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
-| Delete | `useDeleteTask` | note, for Undo | none | toast |
-| Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
-| Clear done | `useClearCompleted` | each note | still done? | Retry |
-| Button Done | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
-| Didn't do | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
-| Later, Tomorrow | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
-| Journal line | `editNote` | whole note | note must equal page | page keeps text |
-| Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
-| Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
-| Daily note create | `editNote` | the folder | drops its own `(1)` copy | page keeps text |
+| Write | Entry | Store call | Stale guard |
+| --- | --- | --- | --- |
+| Tick, untick | `useToggleTask` | `tick` | skip if already there |
+| Field change | `usePatchTask` | `patch` | none |
+| Reorder | `useReorderSection` | `reorder` | none |
+| Editor save | `useEditTask` | `saveEdit` | revision of the text |
+| Capture | `useCaptureTask` | `create` | counter on a taken name |
+| Evergreen drop | `useEvergreen` | `placeOccurrence` | counter on a taken name |
+| Delete | `useDeleteTask` | `remove` | none |
+| Restore | `useRestoreTask` | `restore` | counter on a taken name |
+| Clear done | `useClearCompleted` | `clearCompleted` | still done? |
+| Button Done, Didn't do, Later | `performAlertPress` | `press` | skip if done or moved |
+| Journal line | `editNote` | vault lane | note must equal page |
+| Inbox note save | `saveInboxNote` | vault lane | text check |
+| Inbox note create | `createInboxNote` | vault lane | provider adds `(1)` |
+| Daily note create | `editNote` | vault lane | drops its own `(1)` copy |
 
 Notes on the table:
 
-- "Note, fresh" means the write reads the file inside the lane, then
-  patches only the lines it changes. A change another app made before
-  that read survives. The checked patch reads again when one lands
-  between the read and the write.
-- A tick on a repeating task also creates the next note. Untick
-  deletes that note when nobody edited it (ADR 0027).
-- The reminder writes are plain functions in `task-actions.ts`, so a
-  tick and a button change a note the same way.
-- "Moved" means the note no longer rings at the ring the press
+- A tick on a repeating task also writes the next row, in the same
+  transaction, with contracts `tickTask`. Untick takes it back with
+  `untickTask` when nobody edited it (ADR 0027).
+- A kind change replaces the row and points links at the new id.
+- A rename sets `title`. The row keeps its name.
+- "Moved" means the task no longer rings at the ring the press
   answered. The press writes nothing, and its file lands.
-- A fresh tap, a retry after `SuccessorKeptError`, and a tick after an
-  untick all need the same look. Each finds the kept note by its
-  `recurrence previous` link. One row survives for it.
 - The journal merges a block edit into the note's current bullets with
   the `from` lines. A changed note stops the save, and the page reads
   it again (ADR `20261127-journal-tap-to-write`).
-- Each lane job leaves a numbered breadcrumb. The app log carries the
-  same line, so one crash log holds one sequence for presses and taps.
-
-## What each write sends
-
-- Task writes patch frontmatter lines with `updateProperty`, and
-  leave every other byte alone.
-- The editor replaces the whole body, and patches its fields.
-- The journal rewrites only the lines of one block.
-- A create writes a whole new note. A rename is a create and a delete,
-  because SAF has no rename.
+- Each lane job leaves a numbered breadcrumb.
 
 ## Where the ADRs are
 
@@ -167,7 +121,9 @@ Notes on the table:
   `20261125-reminder-buttons-run-in-the-background`.
 - Drops: `20261124-a-drop-rebases-on-the-rows-it-shows` and
   `20261126-a-drop-and-its-write-share-a-commit`.
-- Reads and the first frame: `20261125-notes-read-on-the-io-pool` and
-  `20261126-a-cached-first-frame`.
+- Reads and the first frame: `20261126-a-cached-first-frame`, which
+  the database read amends.
+- Tasks in the database: `20261214-tasks-live-in-sqlite` and
+  `20261215-the-task-store-edits-rows-as-text`.
 - Journal: `20261112-journal-format` and
   `20261127-journal-tap-to-write`.

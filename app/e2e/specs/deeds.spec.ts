@@ -2,7 +2,6 @@ import { expect, test } from "../fixtures";
 import { deeds } from "../data";
 import { press, row, openMain } from "../locators";
 import { noteText } from "../vault";
-import { sampleSeed } from "../../src/lib/vault/sample/seed";
 
 /**
  * A deed is a task with a status (ADR
@@ -12,9 +11,6 @@ import { sampleSeed } from "../../src/lib/vault/sample/seed";
  * its day, and an edit keeps the deed kind. A read never writes, so
  * each note keeps its exact bytes.
  */
-
-/** The seed's own notes, exactly as the preview loads them. */
-const FIXTURES = sampleSeed([deeds.seed], deeds.seedDay);
 
 /** The seed's URL query, for the first load of a page. */
 const query = `vault=${deeds.seed}`;
@@ -29,7 +25,7 @@ test.describe("deeds", () => {
     await expect(row(page, deeds.reference)).toHaveCount(0);
   });
 
-  test("a dated deed shows on its day, and its notes are unchanged", async ({
+  test("a dated deed shows on its day, and its row is unchanged", async ({
     page,
   }) => {
     await page.goto(`/planner?mode=day&day=${deeds.day}&${query}`);
@@ -38,16 +34,16 @@ test.describe("deeds", () => {
     await expect(row(page, deeds.active)).toBeVisible();
     await expect(row(page, deeds.reference)).toHaveCount(0);
 
-    // The read leaves both notes byte-identical, and the second read,
-    // after a reload, finds them still untouched.
-    expect(await noteText(page, deeds.note)).toBe(FIXTURES[deeds.note]);
-    expect(await noteText(page, deeds.referenceNote)).toBe(
-      FIXTURES[deeds.referenceNote],
-    );
+    // A read writes nothing, and a reload finds the same rows.
+    const before = await noteText(page, deeds.note);
+    const reference = await noteText(page, deeds.referenceNote);
+    expect(before).toContain('status: "[[active]]"');
+    expect(before).toContain("Water the beds before the heat.");
 
     await page.reload();
     await expect(row(page, deeds.active)).toBeVisible();
-    expect(await noteText(page, deeds.note)).toBe(FIXTURES[deeds.note]);
+    expect(await noteText(page, deeds.note)).toBe(before);
+    expect(await noteText(page, deeds.referenceNote)).toBe(reference);
   });
 
   test("an edit of a deed keeps its kind and its properties", async ({
@@ -72,7 +68,7 @@ test.describe("deeds", () => {
     expect(written).toContain('parent deed: "[[Garden]]"');
     expect(written).toContain('categories:\n  - "[[digital]]"');
     expect(written).toContain('types:\n  - "[[project]]"');
-    expect(written).toContain('after: "[[Order things]]"');
+    expect(written).toContain('after:\n  - "[[Order things]]"');
     expect(written).toContain("Water the beds before the heat.");
     expect(written).not.toContain('kind: "[[tasks]]"');
   });

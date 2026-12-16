@@ -8,6 +8,7 @@ import {
   type Clock,
   type Db,
 } from "@monkey-tasks/schemas";
+import { announcePull } from "@/lib/task-db/shared";
 
 export type SyncConfig = { url: string; token: string };
 
@@ -152,5 +153,8 @@ export async function pullChanges(deps: SyncDeps): Promise<number> {
     ),
   );
   applyPull(deps.db, deps.clock, reply);
+  if (reply.changes.length > 0) {
+    announcePull();
+  }
   return reply.changes.length;
 }

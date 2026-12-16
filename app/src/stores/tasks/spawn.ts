@@ -1,6 +1,5 @@
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
-import type { TaskFields } from "@/types/task";
 import type { SpawnFields, SpawnInput } from "./task-domain";
 
 export type { SpawnInput };
@@ -42,39 +41,6 @@ export function spawnContent(input: SpawnInput, created: string): string {
     text = updateProperty(text, key, value);
   }
   return `${text}${input.body}`;
-}
-
-function sameOrder(
-  actual: readonly string[] | null | undefined,
-  expected: readonly string[],
-): boolean {
-  const values = actual ?? [];
-  return (
-    values.length === expected.length &&
-    values.every((value, index) => value === expected[index])
-  );
-}
-
-export function isUntouchedSpawn(
-  spawn: TaskFields,
-  expected: SpawnInput,
-): boolean {
-  const data = spawn.data;
-  if (data == null || data.completed != null) {
-    return false;
-  }
-  return (
-    data.title === expected.title &&
-    data.kind === expected.kind &&
-    (data.series ?? null) === (expected.series ?? null) &&
-    data.due === expected.due &&
-    data.recurrence === expected.recurrence &&
-    (data.list ?? null) === (expected.list ?? null) &&
-    sameOrder(data.reminders, expected.reminders) &&
-    data["alert weight"] === expected.alertWeight &&
-    data["recurrence previous"] === link(expected.previous) &&
-    spawn.body === expected.body
-  );
 }
 
 export type { SpawnFields };

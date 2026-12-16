@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryVault } from "./adapters/memory";
 import { defaultAdapter } from "./default-adapter.web";
-import { installTestHooks, parseVaultQuery, testHooksOn, tickPauseMs } from "./test-hooks";
+import { installTestHooks, parseVaultQuery, testHooksOn } from "./test-hooks";
 
 afterEach(() => {
   globalThis.__vault = undefined;
@@ -15,16 +15,6 @@ describe("testHooksOn", () => {
     expect(testHooksOn(false, "1")).toBe(true);
     expect(testHooksOn(false, undefined)).toBe(false);
     expect(testHooksOn(false, "true")).toBe(false);
-  });
-});
-
-describe("tickPauseMs", () => {
-  it("holds only with the hooks on", () => {
-    expect(tickPauseMs(true, "10000")).toBe(10000);
-    expect(tickPauseMs(false, "10000")).toBe(0);
-    expect(tickPauseMs(true, undefined)).toBe(0);
-    expect(tickPauseMs(true, "soon")).toBe(0);
-    expect(tickPauseMs(true, "-5")).toBe(0);
   });
 });
 
@@ -88,17 +78,32 @@ describe("the browser's vault", () => {
 
   it("takes its seed, latency and failure from the page with the hooks on", async () => {
     vi.stubEnv("EXPO_PUBLIC_VAULT_TEST_HOOKS", "1");
-    vi.stubGlobal("location", { search: "?vault=repair&fail=read:Broken note.md" });
+    vi.stubGlobal("location", {
+      search: "?vault=inbox&fail=read:declarative-vault-port.md",
+    });
 
     const vault = defaultAdapter();
 
     expect(Object.keys(globalThis.__vault?.files() ?? {})).toEqual([
-      "Tasks/Broken note.md",
-      "Tasks/Descale the kettle.md",
-      "Tasks/Lists/Garden.md",
+      "Inbox/20261022-indented-paste.md",
+      "Inbox/20261023-flight-email-tracker.md",
+      "Inbox/20261024-1830-thought-dump.md",
+      "Inbox/202610251945.md",
+      "Inbox/202610260830.md",
+      "Inbox/declarative-vault-port.md",
+      "Inbox/have an agent monitor, organise and automate my emails.md",
     ]);
     await expect(
-      vault.read("memory://vault/Tasks/Broken note.md"),
-    ).rejects.toThrow("read failed: Broken note.md");
+      vault.read("memory://vault/Inbox/declarative-vault-port.md"),
+    ).rejects.toThrow("read failed: declarative-vault-port.md");
+  });
+
+  it("leaves the task notes to the task database", () => {
+    vi.stubEnv("EXPO_PUBLIC_VAULT_TEST_HOOKS", "1");
+    vi.stubGlobal("location", { search: "?vault=repair" });
+
+    defaultAdapter();
+
+    expect(globalThis.__vault?.files()).toEqual({});
   });
 });
