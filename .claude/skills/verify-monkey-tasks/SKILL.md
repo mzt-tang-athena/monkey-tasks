@@ -189,7 +189,10 @@ that script from main, after the version bump has merged through a pull
 request and `scripts/gate.sh full` has passed. It
 checks:
 
-- Lists: the tabs, a tick, Completed and delete all done.
+- Lists: the tabs, a tick, Completed and delete all done. It reads the
+  task's row with `sqlite3` on the device: a tick sets `completed`, and
+  delete all done marks every completed row `deleted`. It never expects
+  a task note to change, because the notes are a read-only copy.
 - The task sheet's drag, a Journal line, a food line picked with @, and
   Inbox Notes.
 - The planner split and the theme switch.

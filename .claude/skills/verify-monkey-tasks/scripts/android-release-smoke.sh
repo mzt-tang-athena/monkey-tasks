@@ -15,6 +15,8 @@ COLOR=$S/android-color.mjs
 APK=${1:?apk}
 VAULT=/sdcard/Documents/obsidian-vault
 PKG=dev.monkey.monkeytasks
+DB=/data/data/$PKG/files/SQLite/tasks.db
+GROCERIES="Groceries milk, eggs, oats"
 cleanup() {
   echo "== cleanup"
   adb -s $SERIAL shell settings put secure show_ime_with_hard_keyboard 0 >/dev/null 2>&1
@@ -48,6 +50,8 @@ alive() {
   if adb -s $SERIAL shell pidof $PKG >/dev/null 2>&1; then pass "app alive after $1"; else fail "app died after $1"; fi
 }
 note() { adb -s $SERIAL shell "cat '$VAULT/$1'" 2>/dev/null; }
+db_query() { adb -s $SERIAL shell "sqlite3 '$DB' \"$1\"" 2>&1 | tr -d '\r'; }
+done_rows() { db_query "SELECT count(*) FROM tasks WHERE deleted=0 AND IFNULL(completed,'')<>''"; }
 
 step "launch"
 launch_out=$(FRESH=1 $S/android-launch.sh "$APK" 2>&1) && launch_rc=0 || launch_rc=$?
@@ -68,7 +72,9 @@ grep -q 'desc="Inbox Notes"' "$RUN/s01-lists.txt" && pass "bar names Inbox Notes
 step "tick a task"
 $D tap "task-row:Groceries: milk, eggs, oats>>~Groceries" >/dev/null
 sleep 2
-note "Tasks/Groceries milk, eggs, oats.md" | grep -q "^completed: " && pass "tick wrote completed" || fail "tick did not write completed"
+row="SELECT IFNULL(completed,'') FROM tasks WHERE name='$GROCERIES' AND deleted=0"
+[ -n "$(db_query "$row")" ] && pass "tick set completed on the task row" || fail "tick left the task row open"
+note "Tasks/$GROCERIES.md" | grep -q "^completed: " && echo "INFO: tick wrote the vault note" || pass "tick left the vault note alone"
 alive "tick"
 
 step "open Completed and delete all completed"
@@ -79,14 +85,16 @@ $D scroll-to "~Completed" >/dev/null 2>&1
 $D tap "~Completed" >/dev/null && sleep 1
 $D scroll-to "task-row:Groceries: milk, eggs, oats" >/dev/null 2>&1 && pass "Completed opens and shows the tick" || fail "Completed did not open"
 $D shot s02-completed >/dev/null
-before=$(adb -s $SERIAL shell "ls $VAULT/Tasks/ | wc -l" | tr -d '\r')
+before=$(done_rows)
 $D tap "list menu" >/dev/null && sleep 1
 $D tap "Delete all completed tasks" >/dev/null && sleep 1
 $D shot s03-confirm >/dev/null
 $D tap "Delete" >/dev/null && sleep 2
-after=$(adb -s $SERIAL shell "ls $VAULT/Tasks/ | wc -l" | tr -d '\r')
-echo "task notes: $before before, $after after"
-[ "$after" -lt "$before" ] && pass "delete removed done notes" || fail "delete removed nothing"
+after=$(done_rows)
+echo "completed task rows: $before before, $after after"
+[ "$before" -gt 0 ] && [ "$after" = 0 ] && pass "delete removed the completed rows" || fail "delete left completed rows"
+[ "$(db_query "SELECT deleted FROM tasks WHERE name='$GROCERIES' ORDER BY deleted DESC LIMIT 1")" = 1 ] &&
+  pass "the ticked row is tombstoned" || fail "the ticked row is not tombstoned"
 alive "delete"
 
 step "task sheet opens, drag closes it"
