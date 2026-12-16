@@ -125,10 +125,14 @@ jobs:
   # code job.
   e2e-web:
     runs-on: ubuntu-latest
-    # Two projects of about 220 tests each take 8 to 10 minutes with the
-    # install and the export. The old 10 minute limit cancelled a run
-    # one second after its last test passed.
+    # The suite took 19 to 20 minutes as one job and hit this limit.
+    # Two shards split the tests of both projects, so each shard takes
+    # about half. Each shard exports its own build.
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     permissions:
       contents: read
       packages: read
@@ -182,11 +186,11 @@ jobs:
         run: npm run web:export
         working-directory: app
       - name: Run Playwright
-        run: npx playwright test -c e2e/playwright.config.ts
+        run: npx playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/2
         working-directory: app
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: app/e2e/playwright-report
           retention-days: 7
