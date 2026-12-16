@@ -2,8 +2,8 @@
 title: The web build pull runs out of shared memory
 created: 2026-12-16
 priority: high
-assignee:
-pr:
+assignee: omp
+pr: 320
 depends: []
 ---
 
@@ -43,4 +43,7 @@ Fix the cause, then bound the work:
 - [ ] A pull over 500 changes takes more than one page
 
 ## Outcome
-(filled in before moving to done/)
+The web worker reuses one `SharedArrayBuffer` per worker. The pull
+pages at 500 changes, so a full import commits page by page. A fresh
+web build pulled 723 changes in two pages and showed the rows.
+Upstream issue: https://github.com/expo/expo/issues/55619.

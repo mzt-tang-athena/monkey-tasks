@@ -8,7 +8,7 @@ import {
   type Db,
 } from "@monkey-tasks/schemas";
 import { openSqlite, type SqliteDb } from "@monkey-tasks/schemas/sqlite";
-import type { FetchLike } from "@/lib/sync/engine";
+import { PULL_PAGE, type FetchLike } from "@/lib/sync/engine";
 
 export type FakeAthena = {
   db: Db;
@@ -83,7 +83,20 @@ export function createFakeAthena(
       if (init.method === "GET" && url.pathname === "/pull") {
         const parsed = pullRequest.parse(Object.fromEntries(url.searchParams));
         const { changes, seq } = centralChangesSince(db, parsed.since, parsed.node);
-        return reply(200, { changes, seq, now: athena.now() });
+        const page = changes.slice(0, PULL_PAGE);
+        let nextSeq = seq;
+        if (changes.length > PULL_PAGE) {
+          const last = page[page.length - 1];
+          const row = db.get<{ seq: number }>(
+            "SELECT seq FROM changes WHERE stamp=? AND tbl=? AND row=? AND col=?",
+            last.stamp,
+            last.table,
+            last.row,
+            last.column,
+          );
+          nextSeq = row === undefined ? seq : row.seq;
+        }
+        return reply(200, { changes: page, seq: nextSeq, now: athena.now() });
       }
       return reply(404, { error: "not-found" });
     },
