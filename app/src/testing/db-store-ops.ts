@@ -1,5 +1,5 @@
 import type { Db } from "@monkey-tasks/schemas";
-import type { Press } from "@/lib/alerts/press-file";
+import type { Press } from "@/lib/alerts/actions";
 import type { FaultPoint } from "@/stores/tasks/db-store";
 import { captureDraft } from "@/stores/tasks/capture-draft";
 import type { TaskStore } from "@/stores/tasks/task-store";
@@ -22,13 +22,27 @@ async function named(store: TaskStore, name: string): Promise<TaskItem> {
   return found;
 }
 
-const press = (taskId: string, action: Press["action"]): Press => ({
+export type PressCase = { name: string; action: Press["action"] };
+
+export const pressCases = {
+  pressDone: { name: "Supplements", action: { kind: "done" } },
+  pressDrop: { name: "Supplements", action: { kind: "drop" } },
+  pressReschedule: {
+    name: "Pay water bill",
+    action: { kind: "reschedule", target: "2026-10-30T09:00" },
+  },
+} satisfies Record<string, PressCase>;
+
+export const pressFor = (taskId: string, { action }: PressCase): Press => ({
   taskId,
   action,
   name: "x",
-  key: `${taskId}:${action.kind}`,
   at: AT.getTime(),
 });
+
+async function pressed(store: TaskStore, which: PressCase) {
+  return store.press(pressFor((await named(store, which.name)).id, which));
+}
 
 const DEFAULT = ["default"];
 
@@ -174,25 +188,17 @@ export const dbOps: Record<string, DbOp> = {
   },
   pressDone: {
     seeds: DEFAULT,
-    run: async (store) =>
-      store.press(press((await named(store, "Supplements")).id, { kind: "done" })),
+    run: (store) => pressed(store, pressCases.pressDone),
     points: ["after-next", "after-complete", "before-commit"],
   },
   pressDrop: {
     seeds: DEFAULT,
-    run: async (store) =>
-      store.press(press((await named(store, "Supplements")).id, { kind: "drop" })),
+    run: (store) => pressed(store, pressCases.pressDrop),
     points: ["after-row", "before-commit"],
   },
   pressReschedule: {
     seeds: DEFAULT,
-    run: async (store) =>
-      store.press(
-        press((await named(store, "Pay water bill")).id, {
-          kind: "reschedule",
-          target: "2026-10-30T09:00",
-        }),
-      ),
+    run: (store) => pressed(store, pressCases.pressReschedule),
     points: ["before-commit"],
   },
 };

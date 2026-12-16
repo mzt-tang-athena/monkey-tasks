@@ -143,7 +143,6 @@ describe("the task editor and a press", () => {
         taskId: callId,
         action: { kind: "done" },
         name: "Call",
-        key: "press-done",
         at: Date.now(),
       });
     });

@@ -150,6 +150,21 @@ The press file stays until `20261214-presses-and-alarms-on-the-db`.
 The store edits a row as note text, per ADR
 `20261215-the-task-store-edits-rows-as-text`.
 
+## Amendment, 2026-12-16: presses run on the database
+
+Ticket `20261214-presses-and-alarms-on-the-db` deleted the press file
+and its claim logic. The alert stores keep their files.
+
+- A press commits in one transaction, then clears its ring.
+- A kill between the two leaves a ring that a replay ends.
+- A kill before the commit loses that tap. The ring stays, so a
+  second press lands. No press file resumes it any more.
+- Notification payloads carry the row id.
+- Alarm moves read the rows again after the commit.
+- `acked.ts` keeps ring groups for 20 minutes.
+- `action-failures.ts` keeps a failed press until the app shows it.
+- Both use `json-store.ts`, which keeps read and write only.
+
 ## Amendment, 2026-12-16: deeds join the read-only copy
 
 The deeds ticket settled its open questions.

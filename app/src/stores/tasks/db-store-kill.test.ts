@@ -3,10 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { Clock, importNotes, type Db } from "@monkey-tasks/schemas";
+import {
+  Clock,
+  importNotes,
+  pendingChanges,
+  type Db,
+} from "@monkey-tasks/schemas";
 import { openSqlite } from "@monkey-tasks/schemas/sqlite";
 import { sampleSeed } from "@/lib/vault/sample/seed";
-import { dbOps } from "@/testing/db-store-ops";
+import { dbOps, pressCases, pressFor } from "@/testing/db-store-ops";
 import { createDbTaskStore } from "./db-store";
 
 const dir = mkdtempSync(join(tmpdir(), "db-store-kill-"));
@@ -80,5 +85,40 @@ describe("a killed process leaves a write whole or absent", () => {
         }, 30000);
       }
     });
+  }
+});
+
+describe("a press killed right after its commit", () => {
+  for (const [name, pressed] of Object.entries(pressCases)) {
+    it(`${name} holds its end state, and a replay changes nothing`, async () => {
+      const file = await seeded(name, `${name}-after-commit`);
+      const before = openSqlite(file);
+      const baseline = dump(before);
+      const id = before.get<{ id: string }>(
+        "SELECT id FROM tasks WHERE name=? AND deleted=0",
+        pressed.name,
+      )!.id;
+      before.close();
+      const result = spawnSync(
+        process.execPath,
+        ["--import", "tsx", child, file, name, "after-commit"],
+        { encoding: "utf8", cwd: appRoot },
+      );
+      expect(result.stderr).toBe("");
+      expect(result.signal).toBe("SIGKILL");
+
+      const after = openSqlite(file);
+      const landed = dump(after);
+      expect(landed).not.toBe(baseline);
+      const pending = pendingChanges(after).length;
+      const clock = new Clock(after, "phone");
+      const store = createDbTaskStore(async () => ({ db: after, clock }), {
+        ringsAt: () => true,
+      });
+      await store.press(pressFor(id, pressed));
+      expect(dump(after)).toBe(landed);
+      expect(pendingChanges(after)).toHaveLength(pending);
+      after.close();
+    }, 30000);
   }
 });

@@ -11,6 +11,14 @@ export type AlertAction =
   | { kind: "drop" }
   | { kind: "reschedule"; target: string };
 
+export type Press = {
+  taskId: string;
+  base?: number;
+  action: AlertAction;
+  name: string;
+  at: number;
+};
+
 export const DONE_BUTTON = "done";
 export const DROP_BUTTON = "didnt";
 export const SNOOZE_BUTTON = "snooze";
