@@ -3,7 +3,7 @@ title: The release smoke checks the task database
 created: 2026-12-16
 priority: high
 assignee: omp
-pr:
+pr: 328
 depends: []
 ---
 
