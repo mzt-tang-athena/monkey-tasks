@@ -40,7 +40,8 @@ The athena server and the app PRs are in. The operator does the rest.
    Check: the 1.6.0 heading has a date. The receipt is for that head.
 
 4. Cut the release on `main`. The script runs the emulator smoke and
-   publishes the tag and APK.
+   publishes the tag and APK. The smoke needs the
+   release-smoke-on-the-db ticket's fix on the epic first.
 
    ```sh
    scripts/release.sh 1.6.0
@@ -197,11 +198,12 @@ Check: `systemctl --user is-active` reads `active` for both units.
 Wait one minute, so athena sends the copy to CouchDB.
 
 Bring the desktop's LiveSync back. Follow
-[Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+[Bring the desktop back](#bring-the-desktop-back).
 
 Check on the desktop: Obsidian shows the copy under `Tasks/`,
-`Tasks/Lists/` and `Deeds/`. Rehearsal: 108 files, same names as the
-notes. The export rewrote all 108 notes in place.
+`Tasks/Lists/` and `Deeds/`. The file count matches `notes`, with the
+same names as before. The export rewrote each note in place. The
+rehearsal's scratch export wrote 108.
 
 ## 4. Turn on the export job
 
@@ -291,7 +293,7 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
    Check: `Last sync` reads `Just now`, `Not sent yet` reads
    `Nothing waiting`, and `Last error` reads `None`.
    Rehearsal: 60 s for typing and the pull.
-7. Turn on Board under Lists and planner in Settings. Board starts off.
+7. Turn on Board under Built-in lists in Settings. Board starts off.
    Only that tab shows deeds.
 8. Return to Lists. The tabs read Today, Main, Board, then Focus.
    Check a known task on Main or Focus, and a known deed on Board.
@@ -308,7 +310,9 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
    shows there as done.
    Rehearsal: 17 s from the press to the completed row on athena.
    A ring after the update carries the row id, not a note path.
-   Check: the server row has `completed` set. The old note stays as is.
+   Check: the server row has `completed` set. Within about 5 minutes,
+   the export job rewrites the task's copy note with `completed`.
+   Obsidian then shows that line in the note.
 
 ## 7. Check the desktop web build
 
@@ -319,18 +323,23 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
    Check: `Last sync` reads `Just now` and `Last error` reads `None`.
    Rehearsal: 3 s to sync. The pull came in pages of 500 changes.
    The pull covered all 108 imported rows.
-3. Return to Lists. The page shows the same rows as the phone.
-4. Tick a task on the page. Wait 3 seconds, a push runs 2 s after the
-   edit. Check the server and the phone see it done.
-   Rehearsal: the web tick reached the server and the phone.
-5. Tick a different task on the phone. Reload the page or bring it
+3. Turn on Board under Built-in lists in Settings. Board starts off
+   on the web build too. Turn on Today list if the phone shows Today.
+4. Return to Lists. The page shows the same tabs and rows as the
+   phone. Check the known deed on Board.
+5. Tick a task on the page. Wait 3 seconds. A push runs 2 s after the
+   edit. Check the server sees it done.
+6. The phone pulls only when it opens or comes to the front. Reopen
+   the app, or bring it to the front. Check the phone shows it done.
+   Rehearsal: the web tick reached the server, then the phone.
+7. Tick a different task on the phone. Reload the page or bring it
    forward. Check the page shows it done.
    Rehearsal: 2.5 s for the reload pull; the phone's Done arrived.
 
 ## 8. Final checks
 
 Bring the phone's LiveSync back. Follow
-[Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+[Bring the phone back](#bring-the-phone-back).
 The 1.6.0 app never writes task notes, so only Obsidian edits count.
 
 - The 1.6.0 release download check passed.
@@ -340,7 +349,10 @@ The 1.6.0 app never writes task notes, so only Obsidian edits count.
 - `Tasks/`, `Tasks/Lists/` and `Deeds/` hold exported notes.
 - A reminder rings with buttons, and Done writes the row.
 - The phone and the web page show the same rows.
-- Each side reaches the other within about 5 seconds.
+- A web edit reaches the server within about 3 seconds.
+- The phone shows it within about 10 seconds of a reopen.
+  Rehearsal: 8 s.
+- A phone edit shows on the page after a reload.
 
 Restart the hourly vault commit timer, so it commits the copy.
 
@@ -357,7 +369,63 @@ A device keeps its frozen notes while its LiveSync is off. On restart,
 Obsidian scans those files before it pulls. A note changed since the
 freeze becomes a new version with no conflict check. It can beat the
 copy, and a conflict setting can drop a version. Check the device
-first.
+first. Run only the part for the device you bring back.
+
+If a check names a note, fix it while LiveSync is still off. `<path>`
+is the note's path in the vault, such as `Tasks/<name>.md`. The frozen
+text lives in git on athena, at the SHA from step 1.
+
+- Save the device's note outside the vault, to redo the change later.
+- Put back the frozen text, or restore a note the device lost.
+- A note git does not hold is new since the freeze. Delete it.
+- Make each saved change again in the app once it syncs.
+
+The device then holds only frozen text. LiveSync then sees no local
+change and makes no conflict.
+
+### Bring the desktop back
+
+Check the desktop in its file manager. Open the vault folder. Sort
+`Tasks`, `Tasks/Lists` and `Deeds` by date modified.
+
+Check: no desktop note is newer than the freeze time. Each folder holds
+its count from step 1.
+
+To fix a note, open a terminal on the desktop. It reaches athena by
+ssh. Fill in the SHA and the path. This fetches the frozen text to
+`~/frozen.md`.
+
+```sh
+(
+  pre_sha='<sha from step 1>'
+  p='<path>'
+  ssh monkey@athena "cd ~/vault/main &&
+    git rev-parse -q --verify '$pre_sha^{commit}' >/dev/null || exit 3
+    git cat-file -e '$pre_sha:$p' 2>/dev/null || exit 4
+    git show '$pre_sha:$p'" > ~/frozen.md
+  case $? in
+    0) [ -s ~/frozen.md ] && echo "FETCHED $p" || echo "STOP: empty text" ;;
+    4) echo "NEW since the freeze: $p" ;;
+    *) echo "STOP: check pre_sha and ssh" ;;
+  esac
+)
+```
+
+On `FETCHED <path>`, copy the desktop note outside the vault. Then copy
+`~/frozen.md` over the note in the vault folder. On `STOP`, leave the
+note as is and fix the cause. On `NEW since the freeze`, copy the note
+outside the vault, then delete it from the vault folder.
+
+Turn LiveSync on for the desktop. Open Obsidian Settings, then
+Community plugins. Turn on Self-hosted LiveSync. Keep Obsidian open and
+wait one minute.
+
+Check: open a known task note in Obsidian on the desktop. Its
+`generated` line matches athena's note. Athena prints it with
+`grep '^generated:' ~/vault/main/Tasks/<name>.md`. No line on athena
+means none on the desktop.
+
+### Bring the phone back
 
 Check the phone with adb on athena:
 
@@ -371,23 +439,8 @@ adb shell find "$v/Tasks" "$v/Deeds" -name "'*.md'" | wc -l
 
 Check: the first prints nothing. The second matches the sum from step 1.
 
-Check the desktop in its file manager. Open the vault folder. Sort
-`Tasks`, `Tasks/Lists` and `Deeds` by date modified.
-
-Check: no note is newer than the freeze time. Each folder holds its
-count from step 1.
-
-If a check names a note, fix it while LiveSync is still off. `<path>`
-is the note's path in the vault, such as `Tasks/<name>.md`. The frozen
-text lives in git on athena, at the SHA from step 1.
-
-- Save the device's note outside the vault, to redo the change later.
-- Put back the frozen text, or restore a note the device lost.
-- A note git does not hold is new since the freeze. Delete it.
-- Make each saved change again in the app once it syncs.
-
-On the phone, run this on athena. Fill in the SHA and the path. It
-saves the note, then puts back the frozen text and checks it.
+To fix a note, run this on athena. Fill in the SHA and the path. It
+saves the phone's note, then puts back the frozen text and checks it.
 
 ```sh
 (
@@ -422,40 +475,14 @@ again:
 ~/Android/Sdk/platform-tools/adb shell rm "'/sdcard/Documents/obsidian-vault/<path>'"
 ```
 
-On the desktop, open a terminal. It reaches athena by ssh. Fill in the
-SHA and the path. This fetches the frozen text to `~/frozen.md`.
+Turn LiveSync on for the phone. Open Obsidian Settings, then Community
+plugins. Turn on Self-hosted LiveSync. Keep Obsidian open and wait one
+minute.
 
-```sh
-(
-  pre_sha='<sha from step 1>'
-  p='<path>'
-  ssh monkey@athena "cd ~/vault/main &&
-    git rev-parse -q --verify '$pre_sha^{commit}' >/dev/null || exit 3
-    git cat-file -e '$pre_sha:$p' 2>/dev/null || exit 4
-    git show '$pre_sha:$p'" > ~/frozen.md
-  case $? in
-    0) [ -s ~/frozen.md ] && echo "FETCHED $p" || echo "STOP: empty text" ;;
-    4) echo "NEW since the freeze: $p" ;;
-    *) echo "STOP: check pre_sha and ssh" ;;
-  esac
-)
-```
-
-On `FETCHED <path>`, copy the desktop note outside the vault. Then copy
-`~/frozen.md` over the note in the vault folder. On `STOP`, leave the
-note as is and fix the cause. On `NEW since the freeze`, copy the note
-outside the vault, then delete it from the vault folder.
-
-The device then holds only frozen text. LiveSync then sees no local
-change and makes no conflict.
-
-Turn LiveSync on. Open Obsidian Settings, then Community plugins. Turn
-on Self-hosted LiveSync. Keep Obsidian open and wait one minute.
-
-Check: open a known task note in Obsidian. Its `generated` line matches
-athena's note. Athena prints it with
+Check: open a known task note in Obsidian on the phone. Its `generated`
+line matches athena's note. Athena prints it with
 `grep '^generated:' ~/vault/main/Tasks/<name>.md`. No line on athena
-means none on the device.
+means none on the phone.
 
 ## Rehearsal timings
 
@@ -585,30 +612,36 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    Wait one minute.
 
 4. If the desktop's LiveSync is still off, follow
-   [Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+   [Bring the desktop back](#bring-the-desktop-back).
 
    Check: Obsidian on the desktop shows the old notes again. A known
    task note has no `generated` line.
 
 5. Put the phone back on the tailnet. If its LiveSync is still off,
-   follow
-   [Bring a device's LiveSync back](#bring-a-devices-livesync-back).
+   follow [Bring the phone back](#bring-the-phone-back).
    Open Obsidian on the phone and wait one minute.
 
    Check: a known task note on the phone has no `generated` line. The
    phone now holds the old notes, whichever copy it held before.
 
-6. Reinstall 1.5.0 on the phone by adb on athena. `-d` allows the
-   version code drop.
+6. Remove 1.6.0 from the phone, then install 1.5.0 by adb on athena.
+   1.6.0 keeps its rows in a SQLite file in the app data. It keeps the
+   server and token in Android secure storage, under the app's
+   Keystore key. A plain downgrade keeps both. A later return to 1.6.0
+   would then push stale rows to the new server. The uninstall deletes
+   the app data and the Keystore key. The vault notes sit outside it.
 
    ```sh
    PATH="$HOME/Android/Sdk/platform-tools:$PATH"
-   adb install -r -d ~/code/monkey-tasks/archive/release-1.5.0/monkey-tasks-1.5.0.apk
+   adb uninstall dev.monkey.monkeytasks
+   adb shell pm path dev.monkey.monkeytasks
+   adb install ~/code/monkey-tasks/archive/release-1.5.0/monkey-tasks-1.5.0.apk
    ```
 
-   Check: the app opens on the old vault notes and schedules rings from
-   them. The 1.5.0 app ignores the SQLite file and the Sync section.
-   Clear the Token field in Settings if a later build shows it.
+   Check: `uninstall` reads `Success` and `pm path` prints nothing.
+   Open the app. Tap Connect your vault folder and pick
+   `Documents/obsidian-vault`. The app shows the old vault notes and
+   schedules rings from them.
 
 7. Turn the web page off, if the run got that far.
 
