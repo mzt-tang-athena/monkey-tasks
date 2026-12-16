@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+const notifications = vi.hoisted(() => ({
+  presented: [] as unknown[],
+}));
+
 vi.mock("expo-notifications", () => ({
   DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
   SchedulableTriggerInputTypes: { DATE: "date" },
@@ -7,9 +11,14 @@ vi.mock("expo-notifications", () => ({
   AndroidAudioUsage: { ALARM: 4 },
   AndroidAudioContentType: { SONIFICATION: 4 },
   setNotificationHandler: () => undefined,
+  getPresentedNotificationsAsync: async () => notifications.presented,
 }));
 
-import { isButtonPayload, readTaskResponse } from "./notifications";
+import {
+  isButtonPayload,
+  listDeliveredDetailed,
+  readTaskResponse,
+} from "./notifications";
 
 const DEFAULT = "expo.modules.notifications.actions.DEFAULT";
 const URI = "content://vault/Tasks/Call%20Mum.md";
@@ -42,6 +51,17 @@ describe("readTaskResponse", () => {
     ).toMatchObject({ taskId: URI, button: "done" });
   });
 
+  it("reads a ring scheduled before the rename, by uri", () => {
+    const dataString = JSON.stringify({ uri: URI, base: 5, weight: "quiet" });
+
+    expect(readTaskResponse(payload({ dataString }, "done"))).toEqual({
+      taskId: URI,
+      base: 5,
+      name: "Call Mum",
+      button: "done",
+    });
+  });
+
   it("reads a tap on the notification as no button", () => {
     const response = readTaskResponse(
       payload({ dataString: JSON.stringify({ taskId: URI }) }, DEFAULT),
@@ -64,5 +84,27 @@ describe("isButtonPayload", () => {
     expect(isButtonPayload(payload({}, "done"))).toBe(true);
     expect(isButtonPayload(payload({}, DEFAULT))).toBe(false);
     expect(isButtonPayload({ remote: true })).toBe(false);
+  });
+});
+
+describe("listDeliveredDetailed", () => {
+  it("reads an old delivered ring's uri as its task id", async () => {
+    notifications.presented = [
+      {
+        request: {
+          identifier: "alert:old:5",
+          content: {
+            data: { uri: URI, base: 5, weight: "quiet", buttons: "full" },
+          },
+        },
+      },
+    ];
+
+    await expect(listDeliveredDetailed()).resolves.toEqual([
+      {
+        id: "alert:old:5",
+        data: { taskId: URI, base: 5, weight: "quiet", buttons: "full" },
+      },
+    ]);
   });
 });
