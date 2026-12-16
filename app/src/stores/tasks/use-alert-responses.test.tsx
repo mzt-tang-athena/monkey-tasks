@@ -77,9 +77,14 @@ vi.mock("@/lib/task-route", () => ({
   openTask: (id: string) => {
     state.opened.push(id);
   },
+  openLists: () => {
+    state.opened.push("lists");
+  },
 }));
 vi.mock("@/lib/alerts/snooze-request", () => ({
-  requestSnooze: () => undefined,
+  requestSnooze: () => {
+    state.trace.push("snooze");
+  },
 }));
 vi.mock("@/lib/breadcrumbs", () => ({
   recordBreadcrumb: () => undefined,
@@ -90,6 +95,7 @@ import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 import { useAlertResponses } from "./use-alert-responses";
 
 const URI = "content://vault/Tasks/Call%20Mum.md";
+const ROW = "0123456789abcdef0123";
 const BASE = 1_795_600_000_000;
 
 function Probe({ client }: { client: QueryClient }) {
@@ -168,5 +174,66 @@ describe("a foreground listener press", () => {
     expect(state.pressCalls).toBe(0);
     expect(state.posted).toEqual([]);
     expect(loadActionFailures()).toEqual([]);
+  });
+});
+
+describe("a foreground listener Snooze press", () => {
+  it("runs the reset, then cancels an old ring and opens no sheet", async () => {
+    await mount();
+
+    await act(async () => {
+      state.listener?.({ ...oldPress(), button: "snooze" });
+    });
+    await flush();
+
+    expect(state.trace[0]).toBe("reset");
+    expect(state.trace).toContain("cancel");
+    expect(state.trace).toContain("dismiss");
+    expect(state.trace).not.toContain("snooze");
+    expect(state.posted).toEqual([]);
+  });
+
+  it("runs the reset, then opens the sheet for a row", async () => {
+    await mount();
+
+    await act(async () => {
+      state.listener?.({
+        taskId: ROW,
+        base: BASE,
+        button: "snooze",
+        name: "Call Mum",
+      });
+    });
+    await flush();
+
+    expect(state.trace).toEqual(["reset", "snooze"]);
+  });
+});
+
+describe("a foreground listener tap on the notification", () => {
+  it("cancels an old ring and opens the lists screen", async () => {
+    await mount();
+
+    await act(async () => {
+      state.listener?.({ taskId: URI, base: BASE, name: "Call Mum" });
+    });
+    await flush();
+
+    expect(state.trace[0]).toBe("reset");
+    expect(state.trace).toContain("cancel");
+    expect(state.trace).toContain("dismiss");
+    expect(state.opened).toEqual(["lists"]);
+  });
+
+  it("opens the task for a row", async () => {
+    await mount();
+
+    await act(async () => {
+      state.listener?.({ taskId: ROW, base: BASE, name: "Call Mum" });
+    });
+    await flush();
+
+    expect(state.opened).toEqual([ROW]);
+    expect(state.trace).not.toContain("cancel");
   });
 });

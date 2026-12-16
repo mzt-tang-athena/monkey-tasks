@@ -8,3 +8,7 @@ export function openTask(id: string, options?: { picker?: "due" }): void {
   const path = `/task/${encodeURIComponent(id)}`;
   router.push(options?.picker == null ? path : `${path}?picker=${options.picker}`);
 }
+
+export function openLists(): void {
+  router.navigate("/");
+}

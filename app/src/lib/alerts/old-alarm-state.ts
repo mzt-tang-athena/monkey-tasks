@@ -24,12 +24,23 @@ export function oldAlarmStateRetired(db: Db): boolean {
   );
 }
 
+let inFlight: Promise<boolean> | null = null;
+
 /**
  * Cancel every scheduled ring, clear the tray, and delete the old press,
  * ack and failure records. It marks the work done last, so a kill in the
  * middle runs it again on the next launch. Every step is safe to repeat.
+ * Callers that overlap share one run, so a late copy never cancels the
+ * rings a rebuild just planned. A failed run frees the next call to retry.
  */
-export async function retireOldAlarmState(): Promise<boolean> {
+export function retireOldAlarmState(): Promise<boolean> {
+  inFlight ??= retire().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+async function retire(): Promise<boolean> {
   const { openTaskDb } = await import("@/lib/task-db/open");
   const db = openTaskDb();
   if (oldAlarmStateRetired(db)) {
