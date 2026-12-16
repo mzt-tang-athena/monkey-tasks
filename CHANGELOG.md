@@ -6,27 +6,32 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
-## 1.5.1 - unreleased
+## 1.6.0 - unreleased
+
+### Tasks
+
+- Tasks, lists, deeds, quests and series now live in the app.
+- Athena keeps the central copy. The app syncs when it opens.
+- Obsidian shows a read-only copy of tasks, lists and deeds.
+- The server replaces an Obsidian edit and logs it.
+- Open Settings and enter the server address and the key.
+- The first launch clears old alarms, then plans them from rows.
+- A tick finds the next task it made, so a restart adds none.
+- Fast taps play the tick once and save the task once.
+- A reminder rings at its minute, with the phone asleep.
+- A button clears its reminder at once, then saves the task.
+- A headless push ends inside one 10 second deadline.
 
 ### Journal
 
 - The Journal opens at its end, no slide as Done today loads.
 
-### Reminders
+### Web and sync
 
-- A reminder rings at its minute, with the phone asleep.
-- A button clears its reminder at once, then writes the note.
-
-### Tasks
-
-- A tick finds the next note it made, so a restart adds none.
-- Fast taps play the tick once and write the note once.
-- The app opens a task database. No screen reads it yet.
-- The app pushes and pulls task changes to athena.
-- Settings has a Sync section: server, token and status.
-- The web build keeps a task database and syncs it to athena.
-- The web build pulls a full vault in pages.
-- A headless push now ends inside one 10 second deadline.
+- The web build opens the same tasks and syncs to athena.
+- The web build pulls the full vault in pages.
+- Settings has a Sync section: server, key and status.
+- The app keeps the key in the Android keystore.
 
 ## 1.5.0 - 2026-12-08
 
