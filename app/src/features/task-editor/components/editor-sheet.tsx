@@ -148,8 +148,6 @@ export function EditorSheet({
     typed.current = draft.name;
   }, [draft.name]);
 
-  // A title writes on blur, on submit and on close, never per keystroke:
-  // a rename writes a new file under SAF. An empty title never writes.
   const commitTitle = () => {
     const name = typed.current.trim();
     setTitle(null);

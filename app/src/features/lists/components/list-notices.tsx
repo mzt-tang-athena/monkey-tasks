@@ -10,12 +10,6 @@ function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/**
- * The notes that fail validation, with the file and each reason, so
- * they can be fixed in the vault. A warned note is here too, and keeps
- * its row. The notice is the list's header, so it scrolls away with the
- * list and never takes room from the rows.
- */
 export function RepairNotice({ repairs }: { repairs: Repair[] }) {
   const { styles } = useThemedStyles(makeStyles);
   if (repairs.length === 0) {
