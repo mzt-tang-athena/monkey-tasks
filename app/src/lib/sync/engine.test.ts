@@ -4,6 +4,8 @@ import { openSqlite } from "@monkey-tasks/schemas/sqlite";
 import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
 import { describeSyncError, pullChanges, pushPending, SyncError } from "./engine";
 
+const PULL_PAGE = 500;
+
 const TASK = "a1".repeat(10) as RowId;
 
 let athena: FakeAthena | null = null;
@@ -115,5 +117,71 @@ describe("a call", () => {
     athena!.offline = true;
     await expect(pullChanges(deps)).rejects.toBeInstanceOf(SyncError);
     expect(deps.db.get("SELECT v FROM meta WHERE k='cursor'")).toBeUndefined();
+  });
+});
+
+async function seedLongFeed(): Promise<number> {
+  const other = openSqlite(":memory:");
+  const otherClock = new Clock(other, "other-aaaaaaaa");
+  const count = Math.ceil((PULL_PAGE + 1) / 3);
+  for (let i = 1; i <= count; i++) {
+    writeCells(other, otherClock, "tasks", i.toString(16).padStart(20, "0") as RowId, {
+      kind: "tasks",
+      name: `Task ${i}`,
+      created: "2026-12-15",
+    });
+  }
+  await pushPending({
+    db: other,
+    clock: otherClock,
+    config: { url: "http://athena.test", token: athena!.token },
+    fetch: athena!.fetch,
+    timeoutMs: 50,
+  });
+  other.close();
+  athena!.requests.length = 0;
+  return count * 3;
+}
+
+describe("a long pull", () => {
+  it("asks again until a page is short", async () => {
+    const { deps } = client();
+    const total = await seedLongFeed();
+    const count = total / 3;
+
+    expect(await pullChanges(deps)).toBe(total);
+    expect(athena!.requests).toEqual(["GET /pull", "GET /pull"]);
+    expect(
+      deps.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM tasks"),
+    ).toEqual({ n: count + 1 });
+    const top = athena!.db.get<{ n: number }>(
+      "SELECT COALESCE(MAX(seq),0) AS n FROM changes",
+    );
+    expect(deps.db.get("SELECT v FROM meta WHERE k='cursor'")).toEqual({
+      v: String(top?.n),
+    });
+  });
+
+  it("keeps the first page when a later page fails", async () => {
+    const { deps } = client();
+    const total = await seedLongFeed();
+    const count = total / 3;
+    let pulls = 0;
+    const fetch: typeof deps.fetch = async (input, init) => {
+      if (new URL(input).pathname === "/pull") {
+        pulls++;
+        if (pulls === 2) throw new TypeError("Network request failed");
+      }
+      return athena!.fetch(input, init);
+    };
+    await expect(pullChanges({ ...deps, fetch })).rejects.toThrow(
+      "Cannot reach the server",
+    );
+    expect(deps.db.get("SELECT v FROM meta WHERE k='cursor'")).toEqual({
+      v: String(PULL_PAGE),
+    });
+    expect(
+      deps.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM tasks"),
+    ).toEqual({ n: count + 1 });
   });
 });
