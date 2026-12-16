@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
+  gate: null as Promise<void> | null,
   cancelledAll: 0,
   dismissedAll: 0,
   failCancel: false,
@@ -16,6 +17,7 @@ vi.mock("expo-file-system", async () => {
 });
 vi.mock("@/lib/notifications", () => ({
   cancelAllScheduled: async () => {
+    await world.gate;
     if (world.failCancel) {
       throw new Error("os refused");
     }
@@ -51,6 +53,7 @@ let db: Db;
 
 beforeEach(() => {
   sharedFakeAppFiles.reset();
+  world.gate = null;
   world.cancelledAll = 0;
   world.dismissedAll = 0;
   world.failCancel = false;
@@ -123,5 +126,60 @@ describe("the first launch on the database", () => {
     expect(db.get("SELECT v FROM meta WHERE k=?", OLD_ALARM_STATE_KEY)).toEqual({
       v: "1",
     });
+  });
+
+  it("runs the work once for callers that overlap", async () => {
+    seedOldRecords();
+    let release = () => {};
+    world.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const calls = [
+      retireOldAlarmState(),
+      retireOldAlarmState(),
+      retireOldAlarmState(),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+
+    await expect(Promise.all(calls)).resolves.toEqual([true, true, true]);
+    expect(world.cancelledAll).toBe(1);
+    expect(world.dismissedAll).toBe(1);
+  });
+
+  it("lets the next call retry after overlapping callers fail", async () => {
+    seedOldRecords();
+    let release = () => {};
+    world.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    world.failCancel = true;
+
+    const calls = [retireOldAlarmState(), retireOldAlarmState()];
+    const settled = Promise.allSettled(calls);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    const results = await settled;
+
+    expect(results.map((result) => result.status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+    expect(world.cancelledAll).toBe(0);
+
+    world.gate = null;
+    world.failCancel = false;
+    await expect(retireOldAlarmState()).resolves.toBe(true);
+    expect(world.cancelledAll).toBe(1);
+    expect(oldAlarmStateRetired(db)).toBe(true);
+  });
+
+  it("returns on the flag after a success, with no more work", async () => {
+    await retireOldAlarmState();
+    await expect(
+      Promise.all([retireOldAlarmState(), retireOldAlarmState()]),
+    ).resolves.toEqual([false, false]);
+    expect(world.cancelledAll).toBe(1);
   });
 });

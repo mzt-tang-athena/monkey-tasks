@@ -16,6 +16,7 @@ fails a bullet that wraps or runs past 64 characters.
 - The server replaces an Obsidian edit and logs it.
 - Open Settings and enter the server address and the token.
 - The first launch clears old alarms, then plans them from rows.
+- A tap on an old reminder clears it and opens Lists.
 - A tick finds the next task it made, so a restart adds none.
 - Fast taps play the tick once and save the task once.
 - A reminder rings at its minute, with the phone asleep.
