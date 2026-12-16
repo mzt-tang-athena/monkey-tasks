@@ -1,5 +1,4 @@
 import type { Db } from "@monkey-tasks/schemas";
-import { openTaskDb } from "@/lib/task-db/open";
 import { clearAcked } from "./acked";
 import { clearAllActionFailures } from "./action-failures";
 import { clearJson } from "./json-store";
@@ -31,6 +30,7 @@ export function oldAlarmStateRetired(db: Db): boolean {
  * middle runs it again on the next launch. Every step is safe to repeat.
  */
 export async function retireOldAlarmState(): Promise<boolean> {
+  const { openTaskDb } = await import("@/lib/task-db/open");
   const db = openTaskDb();
   if (oldAlarmStateRetired(db)) {
     return false;
