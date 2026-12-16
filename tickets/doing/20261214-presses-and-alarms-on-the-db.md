@@ -2,7 +2,7 @@
 title: Reminder presses and alarms run on the database
 created: 2026-12-14
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-task-writes-on-the-db]
 ---
