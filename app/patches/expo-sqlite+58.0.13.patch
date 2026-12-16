@@ -1,0 +1,276 @@
+# expo-sqlite 58.0.13 web: reuse one SharedArrayBuffer per worker.
+# Upstream issue: https://github.com/expo/expo/issues/55619
+diff --git a/node_modules/expo-sqlite/web/WorkerChannel.ts b/node_modules/expo-sqlite/web/WorkerChannel.ts
+index 2c5ff82..f6660bc 100644
+--- a/node_modules/expo-sqlite/web/WorkerChannel.ts
++++ b/node_modules/expo-sqlite/web/WorkerChannel.ts
+@@ -13,11 +13,44 @@ let messageId = 0;
+ const deferredMap = new Map<number, Deferred>();
+ const PENDING = 1;
+ const RESOLVED = 2;
++const GROW = 3;
++const SYNC_HEADER_BYTES = 8;
++const INITIAL_SYNC_BUFFER_BYTES = 1024 * 1024 + SYNC_HEADER_BYTES;
+ 
+ let hasWarnedSync = false;
+ 
++type SyncBuffer = {
++  buffer: SharedArrayBuffer;
++  state: Int32Array;
++  length: Uint32Array;
++  payload: Uint8Array;
++};
++
++const syncBuffers = new WeakMap<Worker, SyncBuffer>();
++
++function makeSyncBuffer(byteLength: number): SyncBuffer {
++  const buffer = new SharedArrayBuffer(byteLength);
++  return {
++    buffer,
++    state: new Int32Array(buffer, 0, 1),
++    length: new Uint32Array(buffer, 4, 1),
++    payload: new Uint8Array(buffer, SYNC_HEADER_BYTES),
++  };
++}
++
++function syncBufferFor(worker: Worker, minimumBytes: number): SyncBuffer {
++  const have = syncBuffers.get(worker);
++  if (have !== undefined && have.buffer.byteLength >= minimumBytes) {
++    return have;
++  }
++  const made = makeSyncBuffer(Math.max(minimumBytes, INITIAL_SYNC_BUFFER_BYTES));
++  syncBuffers.set(worker, made);
++  return made;
++}
++
+ /**
+  * For worker to send result to the main thread.
++ * The sync buffer layout is the lock state, the payload length, then the payload.
+  */
+ export function sendWorkerResult({
+   id,
+@@ -29,35 +62,35 @@ export function sendWorkerResult({
+   result: ResultType | null;
+   error: Error | null;
+   syncTrait?: {
+-    lockBuffer: SharedArrayBuffer;
+-    resultBuffer: SharedArrayBuffer;
++    buffer: SharedArrayBuffer;
+   };
+-}) {
++}): boolean {
+   // Send the message as a string. An Error doesn't survive JSON, and `String(error)` keeps it non-empty.
+   const errorMessage = error != null ? error.message || String(error) : null;
+   if (syncTrait) {
+-    const { lockBuffer, resultBuffer } = syncTrait;
+-    const lock = new Int32Array(lockBuffer);
+-    let resultBytes = new TextEncoder().encode(
++    const { buffer } = syncTrait;
++    const state = new Int32Array(buffer, 0, 1);
++    const length = new Uint32Array(buffer, 4, 1);
++    const payload = new Uint8Array(buffer, SYNC_HEADER_BYTES);
++    const resultBytes = new TextEncoder().encode(
+       errorMessage != null ? serialize({ error: errorMessage }) : serialize({ result })
+     );
+-    if (resultBytes.length + 4 > resultBuffer.byteLength) {
+-      resultBytes = new TextEncoder().encode(
+-        serialize({
+-          error: `The synchronous result is ${resultBytes.length} bytes, which is more than the ${resultBuffer.byteLength - 4} bytes that synchronous calls can return on web. Use the async API for large results.`,
+-        })
+-      );
++    if (resultBytes.length > payload.length) {
++      length[0] = SYNC_HEADER_BYTES + resultBytes.length;
++      Atomics.store(state, 0, GROW);
++      return false;
+     }
+-    new Uint32Array(resultBuffer, 0, 1)[0] = resultBytes.length;
+-    new Uint8Array(resultBuffer).set(resultBytes, 4);
+-    Atomics.store(lock, 0, RESOLVED);
++    length[0] = resultBytes.length;
++    payload.set(resultBytes);
++    Atomics.store(state, 0, RESOLVED);
++    return true;
++  }
++  if (error != null) {
++    self.postMessage({ id, error: errorMessage });
+   } else {
+-    if (error != null) {
+-      self.postMessage({ id, error: errorMessage });
+-    } else {
+-      self.postMessage({ id, result });
+-    }
++    self.postMessage({ id, result });
+   }
++  return true;
+ }
+ 
+ /**
+@@ -109,47 +142,48 @@ export function invokeWorkerSync<T extends SQLiteWorkerMessageType & keyof Resul
+   }
+ 
+   const id = messageId++;
+-  const lockBuffer = new SharedArrayBuffer(4);
+-  const lock = new Int32Array(lockBuffer);
+-  const resultBuffer = new SharedArrayBuffer(1024 * 1024);
+-  const resultArray = new Uint8Array(resultBuffer);
+-
+-  Atomics.store(lock, 0, PENDING);
+-  worker.postMessage({
+-    type,
+-    id,
+-    data,
+-    isSync: true,
+-    lockBuffer,
+-    resultBuffer,
+-  });
+-
++  let sync = syncBufferFor(worker, INITIAL_SYNC_BUFFER_BYTES);
++  let retry = false;
+   let i = 0;
+   // @ts-expect-error: Remove this when TypeScript supports Atomics.pause
+   const useAtomicsPause = typeof Atomics.pause === 'function';
+-  while (Atomics.load(lock, 0) === PENDING) {
+-    ++i;
++  for (;;) {
++    const { buffer, state, length, payload } = sync;
++    Atomics.store(state, 0, PENDING);
++    worker.postMessage({
++      type,
++      id,
++      data,
++      isSync: true,
++      syncRetry: retry,
++      buffer,
++    });
++    while (Atomics.load(state, 0) === PENDING) {
++      ++i;
+ 
+-    if (useAtomicsPause) {
+-      if (i > 1_000_000) {
+-        throw new Error('Sync operation timeout');
+-      }
+-      // @ts-expect-error: Remove this when TypeScript supports Atomics.pause
+-      Atomics.pause();
+-    } else {
+-      // NOTE(kudo): Unfortunate for the busy loop,
+-      // because we don't have a way for main thread to yield its execution to other callbacks.
+-      if (i > 1000_000_000) {
+-        throw new Error('Sync operation timeout');
++      if (useAtomicsPause) {
++        if (i > 1_000_000) {
++          throw new Error('Sync operation timeout');
++        }
++        // @ts-expect-error: Remove this when TypeScript supports Atomics.pause
++        Atomics.pause();
++      } else {
++        // NOTE(kudo): Unfortunate for the busy loop,
++        // because we don't have a way for main thread to yield its execution to other callbacks.
++        if (i > 1000_000_000) {
++          throw new Error('Sync operation timeout');
++        }
+       }
+     }
++    if (Atomics.load(state, 0) === GROW) {
++      sync = syncBufferFor(worker, length[0]);
++      retry = true;
++      continue;
++    }
++    const resultCopy = payload.slice(0, length[0]);
++    const resultJson = new TextDecoder().decode(resultCopy);
++    const { result, error } = deserialize<{ result: ResultTypeMap[T]; error?: string }>(resultJson);
++    if (error) throw new Error(error);
++    return result;
+   }
+-
+-  const length = new Uint32Array(resultArray.buffer, 0, 1)[0];
+-  const resultCopy = new Uint8Array(length);
+-  resultCopy.set(new Uint8Array(resultArray.buffer, 4, length));
+-  const resultJson = new TextDecoder().decode(resultCopy);
+-  const { result, error } = deserialize<{ result: ResultTypeMap[T]; error?: string }>(resultJson);
+-  if (error) throw new Error(error);
+-  return result;
+ }
+diff --git a/node_modules/expo-sqlite/web/web.types.ts b/node_modules/expo-sqlite/web/web.types.ts
+index 6b2d2e3..2e58566 100644
+--- a/node_modules/expo-sqlite/web/web.types.ts
++++ b/node_modules/expo-sqlite/web/web.types.ts
+@@ -14,8 +14,8 @@ import { type SQLAction } from './SQLAction';
+ export interface SyncWorkerMessage {
+   id: number;
+   isSync: true;
+-  lockBuffer: SharedArrayBuffer;
+-  resultBuffer: SharedArrayBuffer;
++  syncRetry?: boolean;
++  buffer: SharedArrayBuffer;
+ }
+ 
+ export interface AsyncWorkerMessage {
+diff --git a/node_modules/expo-sqlite/web/worker.ts b/node_modules/expo-sqlite/web/worker.ts
+index 8564322..54cf4f2 100644
+--- a/node_modules/expo-sqlite/web/worker.ts
++++ b/node_modules/expo-sqlite/web/worker.ts
+@@ -62,6 +62,7 @@ let _webOptions: SQLiteWebOptions = {};
+ const databaseIdMap = new Map<number, DatabaseEntity>();
+ const statementIdMap = new Map<number, StatementEntity>();
+ const sessionIdMap = new Map<number, SessionEntity>();
++const pendingSyncResults = new Map<number, { result: ResultType | null; error: Error | null }>();
+ 
+ class SQLiteErrorException extends Error {}
+ 
+@@ -73,25 +74,39 @@ self.onmessage = async (event: MessageEvent<SQLiteWorkerMessage | ConfigureWorke
+ 
+   let result: ResultType | null = null;
+   let error: Error | null = null;
+-  try {
+-    const message = event.data as MessageTypeMap[typeof event.data.type];
+-    result = await handleMessageImpl(message);
+-  } catch (e) {
+-    error = e instanceof Error ? e : new Error(String(e));
++  if (event.data.isSync && event.data.syncRetry === true) {
++    const cached = pendingSyncResults.get(event.data.id);
++    if (cached === undefined) {
++      error = new Error('The synchronous result is no longer available');
++    } else {
++      result = cached.result;
++      error = cached.error;
++    }
++  } else {
++    try {
++      const message = event.data as MessageTypeMap[typeof event.data.type];
++      result = await handleMessageImpl(message);
++    } catch (e) {
++      error = e instanceof Error ? e : new Error(String(e));
++    }
+   }
+ 
+-  const syncTrait = event.data.isSync
+-    ? {
+-        lockBuffer: event.data.lockBuffer,
+-        resultBuffer: event.data.resultBuffer,
+-      }
+-    : undefined;
+-  sendWorkerResult({
+-    id: event.data.id,
+-    result,
+-    error,
+-    syncTrait,
+-  });
++  const syncTrait = event.data.isSync ? { buffer: event.data.buffer } : undefined;
++  if (syncTrait) {
++    const sent = sendWorkerResult({
++      id: event.data.id,
++      result,
++      error,
++      syncTrait,
++    });
++    if (sent) {
++      pendingSyncResults.delete(event.data.id);
++    } else {
++      pendingSyncResults.set(event.data.id, { result, error });
++    }
++  } else {
++    sendWorkerResult({ id: event.data.id, result, error });
++  }
+ };
+ 
+ async function handleMessageImpl<T extends SQLiteWorkerMessageType>({

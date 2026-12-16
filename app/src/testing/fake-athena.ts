@@ -8,9 +8,7 @@ import {
   type Db,
 } from "@monkey-tasks/schemas";
 import { openSqlite, type SqliteDb } from "@monkey-tasks/schemas/sqlite";
-import type { FetchLike } from "@/lib/sync/engine";
-
-const PULL_PAGE = 500;
+import { PULL_PAGE, type FetchLike } from "@/lib/sync/engine";
 
 export type FakeAthena = {
   db: Db;

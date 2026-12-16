@@ -752,10 +752,15 @@ driver and repository live in `app/src/lib/task-db/` and
 No screen reads it yet. The browser build runs the same driver in a
 worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
 read times for the cold-start script.
+`app/patches/expo-sqlite+58.0.13.patch` makes the web worker reuse one
+`SharedArrayBuffer` per worker (expo/expo#55619). The app's postinstall
+applies it through `patch-package`.
 
 The sync client is in `app/src/lib/sync/` (ADR `20261215-app-sync-client`).
 It pushes two seconds after a write and pulls when the app opens or
-returns to the front. A press in a headless task pushes once, then ends.
+returns to the front. Push batches hold 500 changes. Pulls use pages of
+500 changes, so a full import commits page by page. A press in
+a headless task pushes once, then ends.
 A failure backs off from 5 seconds to 2 minutes. Settings has a Sync
 section with the server, the token and the status. The token lives in
 the Android keystore, never in the repo. The driver tells a listener
