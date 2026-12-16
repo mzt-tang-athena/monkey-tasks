@@ -51,12 +51,14 @@ else
     exit 1
   fi
   lap "booting $AVD on port $EMU_PORT"
+  : >"$LOGFILE"
   # -no-window runs the headless qemu, which needs no audio or Qt libs.
   setsid emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-2048}" -cores 2 \
-    >"$LOGFILE" 2>&1 </dev/null &
+    >>"$LOGFILE" 2>&1 </dev/null &
   pid=$!
   state_set pid "$pid"
+  state_set watcher ""
 fi
 run=$(new_run)
 
