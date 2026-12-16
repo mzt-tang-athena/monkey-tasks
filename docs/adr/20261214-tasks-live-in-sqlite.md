@@ -164,3 +164,23 @@ and its claim logic. The alert stores keep their files.
 - `acked.ts` keeps ring groups for 20 minutes.
 - `action-failures.ts` keeps a failed press until the app shows it.
 - Both use `json-store.ts`, which keeps read and write only.
+
+## Amendment, 2026-12-16: deeds join the read-only copy
+
+The deeds ticket settled its open questions.
+
+- The import already made deed rows: a task with kind `deeds`. On a
+  copy of the vault, all 61 deeds imported and no note failed.
+- The export writes deeds too. It keeps each deed's name, so all 41
+  wikilinks from 20 notes still resolve by name.
+- The copy writes the folders the live notes use: `Tasks/`,
+  `Tasks/Lists/` and `Deeds/`. Contracts holds them in
+  `exportFolders`.
+- Ticket `20261130-vault-moves-to-dock` waits on the operator's yes.
+  No folder moves now, and the folder constant does not change.
+- When the Dock move lands, `exportFolders` in contracts becomes one
+  `Dock` folder. The app already owns `Dock/` paths.
+- That move also needs one cleanup of marked copies under the retired
+  folders. The delete scan walks only the current export folders.
+- The Board reads rows. A phone app pulled the rows from a scratch
+  server and showed all 61 deeds.
