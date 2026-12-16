@@ -237,7 +237,7 @@ delays the rest.
 
 A full gate leaves the web suite to CI. CI runs e2e-web on every PR,
 and it costs nothing in a public repo. The merge bar is the local
-receipt plus CI's e2e-web green on the same head
+receipt plus CI's e2e-web green (both shards) on the same head
 (ADR `20261126-ci-carries-the-web-suite`). Run `scripts/gate.sh full
 --web` when CI is down or the change touches the web build.
 

@@ -17,7 +17,7 @@ decision record. The tickets in `tickets/` are the work queue.
   Prose-only changes get `fast`.
 - The web suite rides CI. CI runs e2e-web on every PR, and this public
   repo's runners cost nothing. A full gate leaves the suite out. The
-  merge bar is the local receipt plus CI's e2e-web green on the same
+  merge bar is the local receipt plus CI's e2e-web green (both shards) on the same
   head. `scripts/gate.sh full --web` runs the suite here, for when CI
   is down.
 - A full gate runs in one capped heavy unit. It takes turns with a

@@ -63,3 +63,11 @@ field (project-template ADR `20261126-gate-web-skip-and-prelude`). The
 heavy lock moved into `scripts/gate-prelude.sh`, which a full gate
 sources first. That file is repo owned, so the template names no path
 that only this repo has. The gate behaves as before.
+
+## Amendment 2026-12-16: two shards
+
+The suite grew to 19 or 20 minutes in one job and hit the 20 minute
+limit. e2e-web is now a matrix of two Playwright shards. Each shard
+exports its own build. We kept the limit at 20 minutes. "CI's e2e-web
+green" means both shards are green. Ticket
+`20261216-e2e-web-shards` has the timings.
