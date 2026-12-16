@@ -1,10 +1,5 @@
 import type { TaskEdit } from "@/types/task";
 
-/**
- * Why a write failed, as the sheet explains it: the note changed on
- * disk since the editor read it, the task left the vault, or the write
- * itself failed.
- */
 export type WriteFailure = "changed" | "gone" | "failed";
 
 /** Where the one write of a task stands. */
