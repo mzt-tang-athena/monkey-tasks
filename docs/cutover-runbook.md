@@ -29,8 +29,9 @@ The athena server and the app PRs are in. The operator does the rest.
 
    Check the output reads `0.11.0`. Rehearsal: under 1 s.
 
-2. Merge the prep PRs into `epic/20261214-tasks-on-the-db`. Merge the
-   epic into `main` with a merge commit.
+2. Merge the prep PRs into `epic/20261214-tasks-on-the-db`. They
+   include the release-smoke-on-the-db fix, which step 4 needs.
+   Merge the epic into `main` with a merge commit.
 
 3. Cut the release PR on `main`, as 1.5 did. Create and claim
    `tickets/doing/<date>-release-1-6.md`. Date the 1.6.0 section with
@@ -40,8 +41,7 @@ The athena server and the app PRs are in. The operator does the rest.
    Check: the 1.6.0 heading has a date. The receipt is for that head.
 
 4. Cut the release on `main`. The script runs the emulator smoke and
-   publishes the tag and APK. The smoke needs the
-   release-smoke-on-the-db ticket's fix on the epic first.
+   publishes the tag and APK.
 
    ```sh
    scripts/release.sh 1.6.0
@@ -324,7 +324,7 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
    Rehearsal: 3 s to sync. The pull came in pages of 500 changes.
    The pull covered all 108 imported rows.
 3. Turn on Board under Built-in lists in Settings. Board starts off
-   on the web build too. Turn on Today list if the phone shows Today.
+   on the web build too. Today list starts on, as on the phone.
 4. Return to Lists. The page shows the same tabs and rows as the
    phone. Check the known deed on Board.
 5. Tick a task on the page. Wait 3 seconds. A push runs 2 s after the
@@ -497,7 +497,7 @@ The phone had 1.5.0 installed and then upgraded to the 1.6.0 APK.
 | Install 1.5.0 on the emulator | 5 s |
 | First launch and old rings scheduled | 20 s |
 | Press Done on a ring, success and failure | 22 s and 16 s |
-| Upgrade install with adb -d | 1 s |
+| Upgrade install to 1.6.0 | 1 s |
 | First 1.6.0 launch clears old state | under 12 s |
 | Settings, token, save and first pull | 60 s |
 | Phone reopen and pull | 8 s |
@@ -638,9 +638,12 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    adb install ~/code/monkey-tasks/archive/release-1.5.0/monkey-tasks-1.5.0.apk
    ```
 
-   Check: `uninstall` reads `Success` and `pm path` prints nothing.
+   Check: `pm path` prints nothing and `install` reads `Success`.
+   `uninstall` reads `Success`, or a failure if no app is there.
    Open the app. Tap Connect your vault folder and pick
-   `Documents/obsidian-vault`. The app shows the old vault notes and
+   `Documents/obsidian-vault`. Tap Use this folder, then Allow.
+   Grant notifications, exact alarms and Do Not Disturb access again.
+   The uninstall reset them. The app shows the old vault notes and
    schedules rings from them.
 
 7. Turn the web page off, if the run got that far.
