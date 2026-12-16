@@ -14,7 +14,7 @@ fails a bullet that wraps or runs past 64 characters.
 - Athena keeps the central copy. The app syncs when it opens.
 - Obsidian shows a read-only copy of tasks, lists and deeds.
 - The server replaces an Obsidian edit and logs it.
-- Open Settings and enter the server address and the key.
+- Open Settings and enter the server address and the token.
 - The first launch clears old alarms, then plans them from rows.
 - A tick finds the next task it made, so a restart adds none.
 - Fast taps play the tick once and save the task once.
@@ -30,8 +30,8 @@ fails a bullet that wraps or runs past 64 characters.
 
 - The web build opens the same tasks and syncs to athena.
 - The web build pulls the full vault in pages.
-- Settings has a Sync section: server, key and status.
-- The app keeps the key in the Android keystore.
+- Settings has a Sync section: server, token and status.
+- The app keeps the token in the Android keystore.
 
 ## 1.5.0 - 2026-12-08
 
