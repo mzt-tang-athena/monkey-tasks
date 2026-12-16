@@ -24,10 +24,16 @@ The athena server and the app PRs are in. The operator does the rest.
    Check the output reads `0.11.0`. Rehearsal: under 1 s.
 
 2. Merge the prep PRs into `epic/20261214-tasks-on-the-db`. Merge the
-   epic into `main` with a merge commit. Run `scripts/gate.sh full` on
-   `main`.
+   epic into `main` with a merge commit.
 
-3. Cut the release on `main`. The script runs the emulator smoke and
+3. Cut the release PR on `main`, as 1.5 did. Create and claim
+   `tickets/doing/<date>-release-1-6.md`. Date the 1.6.0 section with
+   the run date. Land both through a PR and merge it. Pull `main` and
+   run `scripts/gate.sh full` on that head.
+
+   Check: the 1.6.0 heading has a date. The receipt is for that head.
+
+4. Cut the release on `main`. The script runs the emulator smoke and
    publishes the tag and APK.
 
    ```sh
@@ -37,7 +43,7 @@ The athena server and the app PRs are in. The operator does the rest.
    Check: it ends with `1.6.0 is live at v1.6.0`. The receipt must pass
    for the head. Stop on a failed smoke or download check.
 
-4. Build and copy the web build. The server serves it over https on the
+5. Build and copy the web build. The server serves it over https on the
    tailnet. Rehearsal: 55 s for the export.
 
    ```sh
@@ -46,7 +52,7 @@ The athena server and the app PRs are in. The operator does the rest.
    rsync -a --delete dist/ ~/services/tasks-server/web/
    ```
 
-5. Turn on the https page. Run this once. Only one serve entry changes.
+6. Turn on the https page. Run this once. Only one serve entry changes.
 
    ```sh
    tailscale serve --bg --https=8792 http://100.124.248.125:8790
@@ -55,15 +61,39 @@ The athena server and the app PRs are in. The operator does the rest.
    Check: load `https://athena.tail41a2d1.ts.net:8792/` in a browser.
    The page must load. Plain http on the tailnet address is not secure.
 
-## 1. Stop the phone writing task notes
+## 1. Freeze the vault and stop the phone
 
-- On the phone, stop using the app. Close it.
+- On the phone, close the app and Obsidian. LiveSync off.
 - On the desktop, stop editing task notes in Obsidian.
-- Ask the other writers in the vault to stop until the run ends.
+  Keep LiveSync on, so the copy reaches Obsidian.
+- Ask other vault writers to stop until the run ends.
+- On athena, stop the vault commit timer and LiveSync.
+
+  ```sh
+  systemctl --user stop vault-git-push.timer vault-git-push.service
+  systemctl --user stop livesync-cli.service livesync-hc.service
+  ```
+
+  Check: `systemctl --user is-active` reads `inactive` for all three
+  units `vault-git-push.timer`, `livesync-cli.service` and
+  `livesync-hc.service`.
+
+- Check the vault is clean and record its SHA.
+
+  ```sh
+  cd ~/vault/main
+  git status --short Tasks Tasks/Lists Deeds
+  git rev-parse HEAD
+  ```
+
+  Record the SHA it prints. Commit any note the status lists first.
+  Rollback restores these folders from that SHA.
 
 Check: nobody writes `Tasks/`, `Tasks/Lists/` or `Deeds/` from now on.
 The import is safe to repeat. A phone write after the import misses the
 import. That write stays a note and the export replaces it later.
+The phone's LiveSync stays off, so it cannot push old notes over the
+adopted copies. Athena's LiveSync is off, so the vault stays frozen.
 
 ## 2. Import the live vault
 
@@ -98,25 +128,54 @@ Check the JSON output:
 - `missingLinks` is 0.
 - Rehearsal: `notes` 108, `written` 108, `edited` 0.
 
+Start LiveSync on athena, so the copy reaches desktop Obsidian. Start
+both units. A plain start of cli leaves hc stopped.
+
+```sh
+systemctl --user start livesync-cli.service livesync-hc.service
+```
+
+Check: `systemctl --user is-active` reads `active` for both units.
+
 Check on the desktop: Obsidian shows the copy under `Tasks/`,
 `Tasks/Lists/` and `Deeds/`. Rehearsal: 108 files, same names as the
 notes. The export rewrote all 108 notes in place.
 
 ## 4. Turn on the export job
 
+Ask the operator to add a Healthchecks check `tasks-export`. Give it
+a 10 minute period. The export job pings it on each run.
+
 Ask the operator to edit `~/services/tasks-server/.env` themselves.
-Never print the file. Add these two keys:
+Never print the file. Add these two lines:
 
 ```sh
 TASKS_EXPORT=on
 TASKS_EXPORT_HOST_DIR=/home/monkey/vault/main
 ```
 
-Run the tasks server role again. It picks up the new `.env`.
+Run the tasks server role from `~/code/athena-infra/main`. That tree
+ships schemas 0.11.0. It picks up the new `.env`.
 
 ```sh
 cd ~/code/athena-infra/main
 ansible athena -m include_role -a name=tasks-server
+```
+
+Check the container runs schemas 0.11.0 after the role run:
+
+```sh
+docker exec tasks-server node -e \
+  "console.log(require('/app/node_modules/@mzt-tang-athena/schemas/package.json').version)"
+```
+
+Check: the output reads `0.11.0`.
+
+Check the copy files match the export job:
+
+```sh
+find ~/vault/main/Tasks ~/vault/main/Tasks/Lists ~/vault/main/Deeds \
+  -type f | wc -l
 ```
 
 Check:
@@ -124,15 +183,19 @@ Check:
 - The role ends with `tasks server baseline OK`.
 - `docker exec tasks-server printenv TASKS_EXPORT` reads `on`.
   If it reads nothing, run `$tasks up -d` and check again.
-- `docker logs --since 5m tasks-server | grep export` shows a job line.
+- The log shows an export job line:
+  `docker logs --since 5m tasks-server | grep export`.
 - No `export-edited` line appears. The job saw no hand edit.
-- `ls ~/vault/main/Tasks | wc -l` and `Deeds/` match the export copy.
+- The find count matches `notes` in the export job line.
+- `ls ~/vault/main/Deeds | wc -l` matches the deed notes.
+- `ls ~/vault/main/Tasks/Lists | wc -l` reads 1.
+- The Healthchecks `tasks-export` check reads Up.
 - Obsidian on the desktop still shows the copy.
 
 ## 5. Set up the phone
 
-Ask the operator to read the key on athena. Never send it through chat
-or an agent. The command prints it to the operator's screen only.
+Ask the operator to read the token on athena. Never send it through
+chat or an agent. The command prints it to the operator's screen only.
 
 ```sh
 grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
@@ -149,7 +212,7 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
 4. Set Server. Use the tailnet URL. Either works:
    - `http://100.124.248.125:8790`
    - `https://athena.tail41a2d1.ts.net:8792`
-5. Paste the key from athena into Token.
+5. Paste that token into Token.
 6. Tap Save sync settings.
    Check: Last sync reads `Just now`, unsent reads `Nothing waiting`,
    and error reads `None`. Rehearsal: 60 s for typing and the pull.
@@ -173,7 +236,7 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
 
 1. Open `https://athena.tail41a2d1.ts.net:8792/` in a browser.
    The page needs https or localhost. A tailnet http address fails.
-2. Open Settings. Set Server to the page address and paste the key.
+2. Open Settings. Set Server to the page address and paste the token.
    Tap Save sync settings.
    Check: Last sync reads `Just now` and error reads `None`.
    Rehearsal: 3 s to sync. The pull came in pages of 500 changes.
@@ -188,14 +251,23 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
 
 ## 8. Final checks
 
-- `scripts/release.sh 1.6.0` ended with its download check passing.
+- The 1.6.0 release download check passed.
 - The phone runs 1.6.0 and passed the checks in steps 5 to 7.
-- `docker logs --since 10m tasks-server | grep export-edited` is empty.
+- The log has no `export-edited` line.
 - Obsidian on the desktop shows the read-only copy.
-- The pages in `Tasks/`, `Tasks/Lists/` and `Deeds/` hold exported notes.
+- `Tasks/`, `Tasks/Lists/` and `Deeds/` hold exported notes.
 - A reminder rings with buttons, and Done writes the row.
 - The phone and the web page show the same rows.
-- A write on each side reaches the other within about 5 seconds.
+- Each side reaches the other within about 5 seconds.
+
+Restart the hourly vault commit timer, so it commits the copy.
+
+```sh
+systemctl --user start vault-git-push.timer
+```
+
+Check: `systemctl --user is-active vault-git-push.timer` reads
+`active`. Turn LiveSync back on for the phone.
 
 ## Rehearsal timings
 
@@ -212,7 +284,7 @@ The phone had 1.5.0 installed and then upgraded to the 1.6.0 APK.
 | Press Done on a ring, success and failure | 22 s and 16 s |
 | Upgrade install with adb -d | 1 s |
 | First 1.6.0 launch clears old state | under 12 s |
-| Settings, key, save and first pull | 60 s |
+| Settings, token, save and first pull | 60 s |
 | Phone reopen and pull | 8 s |
 | Press Done on a row-id ring and push | 17 s |
 | Web settings and full pull | 3 s to sync |
@@ -221,42 +293,82 @@ The phone had 1.5.0 installed and then upgraded to the 1.6.0 APK.
 
 Operator time on the live run is about 15 minutes in total:
 
-- Athena steps: about 3 minutes, import, export, env edit and role run.
-- Phone steps: about 6 minutes, install, first launch, Settings, checks.
+- Athena steps: about 3 minutes, import to role run.
+- Phone steps: about 6 minutes, install to Settings.
 - Desktop steps: about 2 minutes.
 - Waits: up to 3 minutes for one reminder to ring.
 
 ## Rollback
 
 Do these in order. Keep the phones off the tailnet while you restore.
+Stop the vault commit timer and LiveSync units before the restore:
+
+```sh
+systemctl --user stop vault-git-push.timer vault-git-push.service
+systemctl --user stop livesync-cli.service livesync-hc.service
+```
 
 1. Turn the export off and reset the server database. Ask the operator
-   to edit `.env` and set `TASKS_EXPORT=off`. Then run:
+   to edit `.env` and set `TASKS_EXPORT=off`. Run the role from
+   `~/code/athena-infra/main`:
 
    ```sh
    cd ~/code/athena-infra/main
    ansible athena -m include_role -a name=tasks-server
+   ```
+
+   Check the container runs schemas 0.11.0 after the role run:
+
+   ```sh
+   docker exec tasks-server node -e \
+     "console.log(require('/app/node_modules/@mzt-tang-athena/schemas/package.json').version)"
+   ```
+
+   Check: the output reads `0.11.0`. Then reset the database:
+
+   ```sh
    tasks="docker compose -f $HOME/services/tasks-server/compose.yaml"
    $tasks stop
    cd ~/services/tasks-server/data
    mv tasks.db "tasks.db.rolled-back-$(date +%s)"
    mv tasks.db-wal "tasks.db-wal.rolled-back-$(date +%s)" 2>/dev/null || true
    mv tasks.db-shm "tasks.db-shm.rolled-back-$(date +%s)" 2>/dev/null || true
+   mv backups "backups.rolled-back-$(date +%s)" 2>/dev/null || true
    $tasks start
    ```
 
    Check: `curl -fsS http://100.124.248.125:8790/healthz` reads
-   `{"ok":true}`. The database is new and empty.
+   `{"ok":true}`. The database is new and empty. Old backups remain on
+   disk under `backups.rolled-back-*`.
 
-2. Restore the vault folders from the vault git snapshot. This brings
-   back the old task notes. The export changed them in place, so a
-   checkout is enough. `git clean` removes any file the export added.
+2. Restore the vault folders from the pre-cutover SHA. This brings back
+   the old task notes. Use the SHA recorded in step 1 before the import.
 
    ```sh
    cd ~/vault/main
-   git status --short Tasks Tasks/Lists Deeds
-   git checkout -- Tasks Tasks/Lists Deeds
+   pre_sha=<sha from step 1>
+   git fetch origin
+   git log --oneline "$pre_sha"..HEAD
+   git log --oneline "$pre_sha"..origin/main
+   ```
+
+   If origin has a snapshot this clone lacks, run `git pull --ff-only`.
+   Then restore the folders:
+
+   ```sh
+   git restore --source="$pre_sha" --staged --worktree -- Tasks Tasks/Lists Deeds
    git clean -fd -- Tasks Tasks/Lists Deeds
+   git status --short Tasks Tasks/Lists Deeds
+   ```
+
+   Check: the status shows no change when both logs are empty. If a log
+   lists a snapshot, the timer committed the export or pushed it to
+   origin. Then commit the restore and push it after that snapshot.
+   Do not force-push.
+
+   ```sh
+   git commit -m "rollback: restore task notes before the cutover"
+   git push origin HEAD
    ```
 
    Check: `git status --short` shows no change under those folders.
@@ -270,7 +382,7 @@ Do these in order. Keep the phones off the tailnet while you restore.
 
    Check: the app opens on the old vault notes and schedules rings from
    them. The 1.5.0 app ignores the SQLite file and the Sync section.
-   Clear the sync key in Settings if a later build shows it.
+   Clear the Token field in Settings if a later build shows it.
 
 4. Turn the web page off, if the run got that far.
 
@@ -280,3 +392,5 @@ Do these in order. Keep the phones off the tailnet while you restore.
 
 5. Check: the phone reads and writes its old notes. Athena no longer
    holds the imported rows. Nothing else writes `Tasks/` or `Deeds/`.
+   Start the vault commit timer and LiveSync units again after the
+   check.
