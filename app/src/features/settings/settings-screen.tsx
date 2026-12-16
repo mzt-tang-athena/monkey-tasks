@@ -102,8 +102,6 @@ export default function SettingsScreen() {
   const channel = buildChannel();
   const root = vault.root ?? "Not granted";
 
-  // One row per optional built-in list. Off is the default, so a fresh
-  // install sees Main and the list notes alone until a switch turns on.
   const builtinRows = [
     {
       key: "today",
