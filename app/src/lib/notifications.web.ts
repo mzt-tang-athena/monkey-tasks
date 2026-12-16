@@ -28,6 +28,12 @@ export const scheduleRing: typeof Native.scheduleRing = async () => {
 export const cancelScheduled: typeof Native.cancelScheduled = async () =>
   undefined;
 
+export const cancelAllScheduled: typeof Native.cancelAllScheduled =
+  async () => undefined;
+
+export const dismissAllDelivered: typeof Native.dismissAllDelivered =
+  async () => undefined;
+
 export const listScheduledDetailed: typeof Native.listScheduledDetailed =
   async () => [];
 

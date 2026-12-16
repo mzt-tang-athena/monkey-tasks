@@ -88,3 +88,22 @@ export function writeJson(
     return false;
   }
 }
+
+/** Remove a value and its temporary file. A value that is not there stays gone. */
+export function clearJson(fileName: string, webKey: string): boolean {
+  try {
+    if (Platform.OS === "web") {
+      globalThis.localStorage?.removeItem(webKey);
+      return true;
+    }
+    for (const name of [fileName, fileName + TEMP]) {
+      const file = documentFile(name);
+      if (file.exists) {
+        file.delete();
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}

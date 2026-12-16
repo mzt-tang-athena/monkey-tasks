@@ -32,6 +32,10 @@ vi.mock("@/lib/alerts/acked", () => ({
   recordAcks: () => undefined,
 }));
 
+vi.mock("@/lib/alerts/old-alarm-state", () => ({
+  retireOldAlarmState: async () => false,
+}));
+
 vi.mock("@/lib/notifications", () => ({
   ensureNotificationPermission: async () => {
     await bridge();

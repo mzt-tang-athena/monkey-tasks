@@ -2,7 +2,7 @@
 title: Cut the live tasks over to the database
 created: 2026-12-15
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: [20261214-tasks-read-from-the-db, 20261214-task-writes-on-the-db, 20261214-presses-and-alarms-on-the-db, 20261214-repeats-on-the-db, 20261214-deeds-into-the-db, 20261216-web-pull-runs-out-of-shared-memory]
 ---

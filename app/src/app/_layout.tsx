@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
-import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -17,20 +17,8 @@ import { ThemedStatusBar } from "@/theme/status-bar";
 import { ThemeProvider } from "@/theme/theme-provider";
 import { installErrorAlert } from "@/lib/errors";
 import { installCrashTestHooks } from "@/lib/crash-test-hooks";
-import { openTask } from "@/lib/task-route";
-import {
-  addAlertResponseListener,
-  takeAlertResponse,
-  type AlertResponse,
-} from "@/lib/notifications";
-import { acknowledgeRing } from "@/stores/tasks/reminder-sync";
-import { SNOOZE_BUTTON } from "@/lib/alerts/actions";
-import { requestSnooze } from "@/lib/alerts/snooze-request";
 import { SnoozeHost } from "@/features/snooze/snooze-sheet";
-import { performAlertPress, pressOf } from "@/stores/tasks/alert-actions";
-import { recordBreadcrumb } from "@/lib/breadcrumbs";
-import { TASKS_KEY } from "@/stores/tasks/query";
-import { openTaskStore } from "@/stores/tasks/open-store";
+import { useAlertResponses } from "@/stores/tasks/use-alert-responses";
 import { markOnce } from "@/lib/startup-marks";
 import { probeTaskDb } from "@/stores/tasks/db-probe";
 import { startTaskSync } from "@/lib/sync/task-sync";
@@ -39,51 +27,6 @@ import { startTaskSync } from "@/lib/sync/task-sync";
 // uncaught error, and a closed app cannot report what broke.
 installErrorAlert();
 installCrashTestHooks();
-
-/**
- * A tap on an alert clears the group it rang for and opens its task.
- * The listener covers a tap while the app runs; the stored response
- * covers the tap that started the app. A button never opens the task:
- * the app runs it here, and the background task runs it when no screen
- * is up. Either way one press acts once. Snooze is the exception: it
- * opens the app on its own sheet, and the sheet's choice is the press.
- */
-function useAlertResponses(queryClient: QueryClient): void {
-  useEffect(() => {
-    const handle = (alert: AlertResponse) => {
-      if (alert.button === SNOOZE_BUTTON) {
-        requestSnooze({
-          taskId: alert.taskId,
-          base: alert.base,
-          name: alert.name,
-          at: Date.now(),
-        });
-        return;
-      }
-      if (alert.button != null) {
-        const press = pressOf(alert);
-        if (press != null) {
-          // The app is in front, so this listener runs the press.
-          recordBreadcrumb("press", "listener");
-          void performAlertPress(openTaskStore(), press).then(() =>
-            queryClient.invalidateQueries({ queryKey: [TASKS_KEY] }),
-          );
-        }
-        return;
-      }
-      if (alert.base != null) {
-        void acknowledgeRing({ taskId: alert.taskId, base: alert.base });
-      }
-      openTask(alert.taskId);
-    };
-    const last = takeAlertResponse();
-    if (last != null) {
-      handle(last);
-    }
-    const subscription = addAlertResponseListener(handle);
-    return () => subscription.remove();
-  }, [queryClient]);
-}
 
 export default function RootLayout() {
   markOnce("root-render");
