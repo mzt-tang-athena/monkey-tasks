@@ -3,7 +3,7 @@ title: Old ring reset runs once and covers every press
 created: 2026-12-16
 priority: high
 assignee: omp
-pr: 323
+pr: 325
 depends: []
 ---
 
