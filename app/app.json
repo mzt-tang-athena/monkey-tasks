@@ -3,7 +3,7 @@
     "name": "monkey-tasks",
     "slug": "monkey-tasks",
     "scheme": "monkeytasks",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "dev.monkey.monkeytasks",
-      "versionCode": 7,
+      "versionCode": 8,
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
         "USE_EXACT_ALARM",
