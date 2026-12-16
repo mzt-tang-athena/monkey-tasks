@@ -2,7 +2,7 @@
 title: The web build pull runs out of shared memory
 created: 2026-12-16
 priority: high
-assignee:
+assignee: omp
 pr:
 depends: []
 ---
