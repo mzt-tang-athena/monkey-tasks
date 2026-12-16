@@ -2,11 +2,17 @@
 
 Live run: move tasks, lists, deeds, quests and series from markdown notes
 to the SQLite copy on athena. Run the steps in order on athena as
-`monkey`. None needs sudo. The rehearsal ran every step on scratch data
-and a scratch server. The times below come from that rehearsal.
+`monkey`, unless a step names the desktop. None needs sudo.
 
-Times in this runbook are from the rehearsal of 2026-12-16. The scratch
-copy was `~/vault/main` on that date. The import found 418 notes, 107
+A rehearsal on 2026-12-16 ran the server, phone and web steps. It used
+scratch data, a scratch server and an emulator. It ran the import, the
+first export and the web export. It ran the 1.5.0 to 1.6.0 upgrade,
+sync, a ring's Done and the web sync. It did not run the LiveSync or
+Obsidian steps, the tailscale serve page, the release script or the
+role run. Those steps carry no rehearsal time and no rehearsal evidence.
+
+Times in this runbook are from that rehearsal. The scratch copy was
+`~/vault/main` on that date. The import found 418 notes, 107
 tasks and 1 list, with 0 failed. The live count can differ if the vault
 changed. Judge by `failed` and `edited`, never by an exact total.
 
@@ -61,26 +67,39 @@ The athena server and the app PRs are in. The operator does the rest.
    Check: load `https://athena.tail41a2d1.ts.net:8792/` in a browser.
    The page must load. Plain http on the tailnet address is not secure.
 
+7. Connect the phone to adb on athena. Every adb block in this runbook
+   runs on athena. `adb` is not on the PATH there, so each block sets
+   it. Plug the phone into athena by USB. Or pair Wireless debugging
+   with `adb pair` and `adb connect`.
+
+   ```sh
+   PATH="$HOME/Android/Sdk/platform-tools:$PATH"
+   adb devices
+   ```
+
+   Check: the phone shows as `device`, not `unauthorized`.
+
 ## 1. Freeze the vault and turn LiveSync off
 
 Turn LiveSync off on both devices first, then on athena. No device edit
 can then reach the vault behind the import.
 
-1. Stop editing task notes on the phone and the desktop. Write down the
-   clock time. This is the freeze time. Wait one minute, so LiveSync
-   sends the last edits.
+1. Stop editing task notes on the phone and the desktop. Wait one
+   minute, so LiveSync sends the last edits and pulls the rest.
 2. On the desktop, open Obsidian Settings, then Community plugins. Turn
-   off Self-hosted LiveSync.
+   off Self-hosted LiveSync. Now write down the clock time. This is the
+   freeze time. A pull during the wait cannot postdate it.
 3. On the phone, turn off Self-hosted LiveSync the same way. Close
    Obsidian and the app.
-4. Connect the phone by adb. Mark the freeze on the phone:
+4. Mark the freeze on the phone. Run this on athena:
 
    ```sh
+   PATH="$HOME/Android/Sdk/platform-tools:$PATH"
    adb shell touch /sdcard/Documents/cutover-freeze-mark
    ```
 
-   The mark sits outside the vault. The return check compares notes
-   to it.
+   The mark sits outside the vault. LiveSync is already off, so no pull
+   can postdate it. The return check compares notes to it.
 5. Ask other vault writers to stop until the run ends.
 6. On athena, stop the vault commit timer and LiveSync.
 
@@ -228,7 +247,9 @@ Check:
 
 - The role ends with `tasks server baseline OK`.
 - `docker exec tasks-server printenv TASKS_EXPORT` reads `on`.
-  If it reads nothing, run `$tasks up -d` and check again.
+  If it reads nothing, run
+  `docker compose -f ~/services/tasks-server/compose.yaml up -d`.
+  Then check again.
 - The log shows an export job line:
   `docker logs --since 5m tasks-server | grep export`.
 - No `export-edited` line appears. The job saw no hand edit.
@@ -249,7 +270,13 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
 ```
 
 1. Install the 1.6.0 release APK on the phone. Use the GitHub release
-   `v1.6.0`, or `adb install -r` with the archive APK.
+   `v1.6.0`, or the archive APK by adb on athena:
+
+   ```sh
+   PATH="$HOME/Android/Sdk/platform-tools:$PATH"
+   adb install -r ~/code/monkey-tasks/archive/release-1.6.0/monkey-tasks-1.6.0.apk
+   ```
+
    Rehearsal: 1 s by adb; allow about 1 minute by hand.
 2. Open the app. The first launch clears old alarm state.
    Check: the list is empty and the app stays open. No old ring fires.
@@ -260,11 +287,14 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
    - `http://100.124.248.125:8790`
    - `https://athena.tail41a2d1.ts.net:8792`
 5. Paste that token into Token.
-6. Tap Save sync settings.
-   Check: Last sync reads `Just now`, unsent reads `Nothing waiting`,
-   and error reads `None`. Rehearsal: 60 s for typing and the pull.
-7. Return to Lists. Tabs show the imported rows on Main, the list and
-   Board. Check a known task name from the vault.
+6. Tap Save under Token.
+   Check: `Last sync` reads `Just now`, `Not sent yet` reads
+   `Nothing waiting`, and `Last error` reads `None`.
+   Rehearsal: 60 s for typing and the pull.
+7. Turn on Board under Lists and planner in Settings. Board starts off.
+   Only that tab shows deeds.
+8. Return to Lists. The tabs read Today, Main, Board, then Focus.
+   Check a known task on Main or Focus, and a known deed on Board.
    Check: the phone holds the full import. Rehearsal: 107 tasks and
    1 list, the same rows as the server.
 
@@ -274,7 +304,8 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
    due soon. Give it a due time and a reminder in the task editor.
 2. Lock the phone. Wait for the ring. Rehearsal: 150 s to the ring.
 3. Press Done on the notification without opening the app.
-4. Open the app. The task shows Done under Completed.
+4. Open the app. Completed starts folded, so tap its header. The task
+   shows there as done.
    Rehearsal: 17 s from the press to the completed row on athena.
    A ring after the update carries the row id, not a note path.
    Check: the server row has `completed` set. The old note stays as is.
@@ -284,8 +315,8 @@ grep '^TASKS_TOKEN=' ~/services/tasks-server/.env | cut -d= -f2-
 1. Open `https://athena.tail41a2d1.ts.net:8792/` in a browser.
    The page needs https or localhost. A tailnet http address fails.
 2. Open Settings. Set Server to the page address and paste the token.
-   Tap Save sync settings.
-   Check: Last sync reads `Just now` and error reads `None`.
+   Tap Save under Token.
+   Check: `Last sync` reads `Just now` and `Last error` reads `None`.
    Rehearsal: 3 s to sync. The pull came in pages of 500 changes.
    The pull covered all 108 imported rows.
 3. Return to Lists. The page shows the same rows as the phone.
@@ -326,15 +357,16 @@ A device keeps its frozen notes while its LiveSync is off. On restart,
 Obsidian scans those files before it pulls. A note changed since the
 freeze becomes a new version with no conflict check. It can beat the
 copy, and a conflict setting can drop a version. Check the device
-first. On athena, set `pre_sha=<sha from step 1>`.
+first.
 
-Check the phone with adb:
+Check the phone with adb on athena:
 
 ```sh
+PATH="$HOME/Android/Sdk/platform-tools:$PATH"
 v=/sdcard/Documents/obsidian-vault
-adb shell find "$v/Tasks" "$v/Deeds" -name '*.md' \
+adb shell find "$v/Tasks" "$v/Deeds" -name "'*.md'" \
   -newer /sdcard/Documents/cutover-freeze-mark
-adb shell find "$v/Tasks" "$v/Deeds" -name '*.md' | wc -l
+adb shell find "$v/Tasks" "$v/Deeds" -name "'*.md'" | wc -l
 ```
 
 Check: the first prints nothing. The second matches the sum from step 1.
@@ -346,25 +378,73 @@ Check: no note is newer than the freeze time. Each folder holds its
 count from step 1.
 
 If a check names a note, fix it while LiveSync is still off. `<path>`
-is the note's path in the vault, such as `Tasks/<name>.md`.
+is the note's path in the vault, such as `Tasks/<name>.md`. The frozen
+text lives in git on athena, at the SHA from step 1.
 
-- Save the note's text outside the vault, to redo the change later.
-- Put back the frozen text from git. On the desktop, paste the output
-  of `git -C ~/vault/main show "$pre_sha:<path>"` over the whole note.
-- Delete a note that git does not hold. Restore a note the device lost.
+- Save the device's note outside the vault, to redo the change later.
+- Put back the frozen text, or restore a note the device lost.
+- A note git does not hold is new since the freeze. Delete it.
 - Make each saved change again in the app once it syncs.
 
-On the phone, save the note, put back the frozen text and check it:
+On the phone, run this on athena. Fill in the SHA and the path. It
+saves the note, then puts back the frozen text and checks it.
 
 ```sh
-mkdir -p ~/cutover-phone-edits
-adb pull "$v/<path>" ~/cutover-phone-edits/
-git -C ~/vault/main show "$pre_sha:<path>" > /tmp/frozen.md
-adb push /tmp/frozen.md "$v/<path>"
-adb shell cat "'$v/<path>'" | diff - /tmp/frozen.md
+(
+  PATH="$HOME/Android/Sdk/platform-tools:$PATH"
+  v=/sdcard/Documents/obsidian-vault
+  pre_sha='<sha from step 1>'
+  p='<path>'
+  git -C ~/vault/main rev-parse -q --verify "$pre_sha^{commit}" >/dev/null \
+    || { echo "STOP: pre_sha is not a commit"; exit 1; }
+  mkdir -p ~/cutover-phone-edits
+  adb pull "$v/$p" ~/cutover-phone-edits/
+  if ! git -C ~/vault/main cat-file -e "$pre_sha:$p" 2>/dev/null; then
+    echo "NEW since the freeze: $p"
+    exit 0
+  fi
+  git -C ~/vault/main show "$pre_sha:$p" > /tmp/frozen.md \
+    || { echo "STOP: git show failed"; exit 1; }
+  [ -s /tmp/frozen.md ] || { echo "STOP: frozen text is empty"; exit 1; }
+  adb push /tmp/frozen.md "$v/$p"
+  adb shell cat "'$v/$p'" | diff - /tmp/frozen.md && echo "RESTORED $p"
+)
 ```
 
-Check: the last line prints nothing.
+Check: it ends with `RESTORED <path>`. On `STOP`, fix the cause and run
+it again. Nothing reached the phone.
+
+On `NEW since the freeze`, the block saved the note in
+`~/cutover-phone-edits`. Delete it on the phone, then run the find check
+again:
+
+```sh
+~/Android/Sdk/platform-tools/adb shell rm "'/sdcard/Documents/obsidian-vault/<path>'"
+```
+
+On the desktop, open a terminal. It reaches athena by ssh. Fill in the
+SHA and the path. This fetches the frozen text to `~/frozen.md`.
+
+```sh
+(
+  pre_sha='<sha from step 1>'
+  p='<path>'
+  ssh monkey@athena "cd ~/vault/main &&
+    git rev-parse -q --verify '$pre_sha^{commit}' >/dev/null || exit 3
+    git cat-file -e '$pre_sha:$p' 2>/dev/null || exit 4
+    git show '$pre_sha:$p'" > ~/frozen.md
+  case $? in
+    0) [ -s ~/frozen.md ] && echo "FETCHED $p" || echo "STOP: empty text" ;;
+    4) echo "NEW since the freeze: $p" ;;
+    *) echo "STOP: check pre_sha and ssh" ;;
+  esac
+)
+```
+
+On `FETCHED <path>`, copy the desktop note outside the vault. Then copy
+`~/frozen.md` over the note in the vault folder. On `STOP`, leave the
+note as is and fix the cause. On `NEW since the freeze`, copy the note
+outside the vault, then delete it from the vault folder.
 
 The device then holds only frozen text. LiveSync then sees no local
 change and makes no conflict.
@@ -465,9 +545,16 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    Then restore the folders:
 
    ```sh
-   git restore --source="$pre_sha" --staged --worktree -- Tasks Tasks/Lists Deeds
-   git clean -fd -- Tasks Tasks/Lists Deeds
-   git status --short Tasks Tasks/Lists Deeds
+   (
+     cd ~/vault/main || exit 1
+     pre_sha='<sha from step 1>'
+     git rev-parse -q --verify "$pre_sha^{commit}" >/dev/null \
+       || { echo "STOP: pre_sha is not a commit"; exit 1; }
+     git restore --source="$pre_sha" --staged --worktree -- Tasks Tasks/Lists Deeds \
+       || { echo "STOP: restore failed"; exit 1; }
+     git clean -fd -- Tasks Tasks/Lists Deeds
+     git status --short Tasks Tasks/Lists Deeds
+   )
    ```
 
    The status shows no change when both logs are empty. If a log lists
@@ -476,6 +563,7 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    force-push. The commit runs only when the status lists a change:
 
    ```sh
+   cd ~/vault/main
    if [ -n "$(git status --porcelain -- Tasks Deeds)" ]; then
      git commit -m "rollback: restore task notes before the cutover"
      git push origin HEAD
@@ -510,9 +598,11 @@ systemctl --user stop livesync-cli.service livesync-hc.service
    Check: a known task note on the phone has no `generated` line. The
    phone now holds the old notes, whichever copy it held before.
 
-6. Reinstall 1.5.0 on the phone. `-d` allows the version code drop.
+6. Reinstall 1.5.0 on the phone by adb on athena. `-d` allows the
+   version code drop.
 
    ```sh
+   PATH="$HOME/Android/Sdk/platform-tools:$PATH"
    adb install -r -d ~/code/monkey-tasks/archive/release-1.5.0/monkey-tasks-1.5.0.apk
    ```
 
