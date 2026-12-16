@@ -3,7 +3,7 @@ title: Task copy says the app holds the task, not a note
 created: 2026-12-16
 priority: normal
 assignee: omp
-pr:
+pr: 329
 depends: []
 ---
 
