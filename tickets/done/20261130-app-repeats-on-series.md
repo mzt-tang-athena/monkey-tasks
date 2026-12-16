@@ -3,7 +3,7 @@ title: Repeating tasks and quests run on series notes
 created: 2026-11-30
 priority: low
 assignee:
-pr:
+pr: 331
 depends: [20261130-planner-evergreens]
 ---
 

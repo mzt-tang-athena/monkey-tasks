@@ -3,7 +3,7 @@ title: A native dismiss on a reminder press
 created: 2026-12-11
 priority: normal
 assignee:
-pr:
+pr: 331
 depends: [20261210-reminder-buttons-feel-instant]
 ---
 
