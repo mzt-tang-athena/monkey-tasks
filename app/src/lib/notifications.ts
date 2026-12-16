@@ -259,8 +259,10 @@ async function rearmRings(): Promise<void> {
 function ringData(content: {
   data?: Record<string, unknown>;
 }): RingData | null {
-  const { taskId, base, weight, buttons } = content.data ?? {};
-  return typeof taskId === "string" &&
+  const data = content.data ?? {};
+  const taskId = taskIdOf(data);
+  const { base, weight, buttons } = data;
+  return taskId != null &&
     typeof base === "number" &&
     (weight === "harsh" || weight === "quiet")
     ? { taskId, base, weight, buttons: buttons === "full" ? "full" : "allday" }
@@ -269,6 +271,14 @@ function ringData(content: {
 
 export async function cancelScheduled(id: string): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(id);
+}
+
+export async function cancelAllScheduled(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
+export async function dismissAllDelivered(): Promise<void> {
+  await Notifications.dismissAllNotificationsAsync();
 }
 
 export async function listScheduledDetailed(): Promise<RingNotification[]> {
@@ -348,6 +358,13 @@ function contentData(content: {
   }
 }
 
+function taskIdOf(data: Record<string, unknown> | undefined): string | null {
+  if (typeof data?.taskId === "string") {
+    return data.taskId;
+  }
+  return typeof data?.uri === "string" ? data.uri : null;
+}
+
 function readResponse(
   response: Notifications.NotificationResponse | null,
 ): AlertResponse | null {
@@ -356,14 +373,15 @@ function readResponse(
   }
   const { request } = response.notification;
   const data = contentData(request.content);
-  if (typeof data?.taskId !== "string") {
+  const taskId = taskIdOf(data);
+  if (taskId == null) {
     return null;
   }
   const alert: AlertResponse = {
-    taskId: data.taskId,
+    taskId,
     name: request.content.title ?? "",
   };
-  if (typeof data.base === "number") {
+  if (typeof data?.base === "number") {
     alert.base = data.base;
   }
   if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) {

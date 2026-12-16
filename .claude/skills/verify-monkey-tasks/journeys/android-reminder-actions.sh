@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Native check on the emulator: the buttons on a reminder work with the
-# app killed. It writes tasks that fall due in three minutes, kills the
-# app, waits for the reminders, then presses a button on each from the
-# notification shade, with the app killed before every press:
+# app killed. It seeds tasks that fall due in three minutes into the task
+# database, kills the app, waits for the reminders, then presses a button
+# on each from the notification shade, with the app killed before every
+# press. The rows are read back from the database, never from notes:
 #
 #   <tag> Plain      Done writes completed and clears the reminder
 #   <tag> Daily      Done writes completed and makes the next note
 #   <tag> Dropone    Didn't do writes status dropped and no completed
 #   <tag> Dropdaily  Didn't do drops this day and makes the next note
-#   <tag> Gone       the note is deleted first, so Done fails and says so,
+#   <tag> Gone       the row is deleted first, so Done fails and says so,
 #                    then the app's Retry lands it
 #
 # The shade fits only a few reminders and the press script does not scroll
@@ -45,7 +46,7 @@ case $wave in
   snooze) snooze_choices=${SNOOZE_CHOICES:-Later,Tomorrow,Pick a day,Pick a day and save} ;;
   *) echo "WAVE is tick, drop or snooze" >&2; exit 2 ;;
 esac
-tasks="$VAULT_DIR/Tasks"
+db_path="/data/data/$PKG/files/SQLite/tasks.db"
 run=$("$drive" new-run)
 tag=$(adb shell date +%H%M | tr -d '\r')
 plain="Probe Plain $tag"
@@ -57,11 +58,24 @@ snooze_title() { echo "Probe Snooze${1// /} $tag"; }
 IFS=, read -r -a choices <<<"$snooze_choices"
 
 device_date() { adb shell date -d "@$1" +%Y-%m-%dT%H:%M | tr -d '\r'; }
-note_text() { adb shell "cat '$tasks/$1.md'" | tr -d '\r'; }
-note_exists() { adb shell "test -f '$tasks/$1.md' && echo yes || echo no" | tr -d '\r'; }
+db_query() { adb shell "sqlite3 '$db_path' \"$1\"" | tr -d '\r'; }
+db_exec() { adb shell "sqlite3 '$db_path' \"$1\"" >/dev/null; }
+row_field() { db_query "SELECT IFNULL($2,'') FROM tasks WHERE name='$1' AND deleted=0 LIMIT 1"; }
+row_exists() { [[ "$(db_query "SELECT count(*) FROM tasks WHERE name='$1' AND deleted=0")" != 0 ]]; }
+row_evidence() {
+  local name=$1 out=$2
+  db_query "SELECT id,kind,name,title,created,due,completed,recurrence,reminders,status,deleted FROM tasks WHERE name='$name' AND deleted=0" >"$run/row-$out.txt"
+}
 # Only a live record counts: the service's history keeps an "intercepted"
-# line for every post, and that line never leaves the dump.
-in_tray() { adb shell dumpsys notification --noredact | grep -c "NotificationRecord(.*${1// /%2520}.md:" || true; }
+# line for every post, and that line never leaves the dump. A ring's tag
+# carries its row id, and the second argument names it when the row is
+# tombstoned.
+row_id_of() { db_query "SELECT id FROM tasks WHERE name='$1' AND deleted=0 LIMIT 1"; }
+in_tray() {
+  local id=${2:-$(row_id_of "$1")}
+  [[ -n "$id" ]] || { echo 0; return 0; }
+  adb shell dumpsys notification --noredact | grep -c "NotificationRecord(.*alert:${id}:" || true
+}
 tray_clears() {
   local title=$1 limit=$2
   until [[ $(in_tray "$title") -eq 0 ]]; do
@@ -98,19 +112,17 @@ next_day=$(date -d "${due:0:10} +1 day" +%Y-%m-%d)
 next_note="$daily $next_day"
 skip_note="$dropdaily $next_day"
 
+notes="$run/seed-notes"
+seed_db="$run/seed.db"
 write_note() {
-  local name=$1 rule=$2 file="$run/seed-$1.md"
+  local name=$1 rule=$2 dir="$notes/Tasks" file="$notes/Tasks/$1.md"
+  mkdir -p "$dir"
   {
     printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-25\ntitle: %s\ndue: %s\n' "$name" "$due"
     [[ -n $rule ]] && printf 'recurrence: %s\n' "$rule"
     printf 'reminders:\n  - %s\n---\nProbe body.\n' "$due"
   } >"$file"
-  adb push "$file" "$tasks/$name.md" >/dev/null
 }
-
-# An earlier run leaves its own probes behind, and a second set of
-# reminders would make this run's tray ambiguous.
-adb shell "rm -f $tasks/Probe*"
 
 if [[ $wave == tick ]]; then
   write_note "$plain" ""
@@ -122,16 +134,24 @@ elif [[ $wave == drop ]]; then
 fi
 for choice in "${choices[@]}"; do write_note "$(snooze_title "$choice")" ""; done
 
+# The db holds only this run's probes, so an earlier run's rows are gone.
+(cd "$APP" && npx --no-install tsx "$SKILL_DIR/scripts/android-seed-db.ts" "$seed_db" "$notes")
+"$here/android-push-db.sh" "$seed_db" >/dev/null
+
 "$drive" restart >/dev/null
 # The row can sit below the repair banner, and uiautomator reports only
 # what is on screen, so the journey scrolls to it.
-first_probe=$(ls "$run"/seed-*.md | head -1)
-first_probe=${first_probe##*/seed-}
+first_probe=$(ls "$notes"/Tasks/*.md | head -1)
+first_probe=${first_probe##*/}
 "$drive" scroll-to "task-row:${first_probe%.md}" >/dev/null || fail "the app shows no probe row"
 sleep 8
 "$drive" shot app-before >/dev/null
 kill_app
-[[ $wave == tick ]] && adb shell "rm '$tasks/$gone.md'"
+gone_id=""
+if [[ $wave == tick ]]; then
+  gone_id=$(db_query "SELECT id FROM tasks WHERE name='$gone' AND deleted=0 LIMIT 1")
+  db_exec "UPDATE tasks SET deleted=1 WHERE id='$gone_id'"
+fi
 echo "waiting for the reminders, due $due"
 
 titles=()
@@ -140,14 +160,19 @@ titles=()
 for choice in "${choices[@]}"; do titles+=("$(snooze_title "$choice")"); done
 deadline=$((SECONDS + 420))
 for title in "${titles[@]}"; do
-  until [[ $(in_tray "$title") -gt 0 ]]; do
+  while :; do
+    if [[ $title == "$gone" ]]; then
+      [[ $(in_tray "$title" "$gone_id") -gt 0 ]] && break
+    else
+      [[ $(in_tray "$title") -gt 0 ]] && break
+    fi
     ((SECONDS < deadline)) || fail "no reminder for $title"
     sleep 5
   done
 done
 
 for title in "${titles[@]}"; do
-  [[ $title == "$gone" ]] || "$drive" note "Tasks/$title.md" "$title-before" >/dev/null
+  [[ $title == "$gone" ]] || row_evidence "$title" "$title-before"
 done
 adb shell dumpsys notification --noredact >"$run/tray-before.txt"
 grep -q 'actions=[2-9]' "$run/tray-before.txt" || fail "no reminder carries buttons"
@@ -168,48 +193,47 @@ press_button() {
 
 if [[ $wave == tick ]]; then
   press_button "$plain" Done plain
-  until [[ "$(note_text "$plain")" == *completed:* ]]; do
-    ((SECONDS < deadline + 60)) || fail "$plain never gained completed:"
+  until [[ -n "$(row_field "$plain" completed)" ]]; do
+    ((SECONDS < deadline + 60)) || fail "$plain never gained a completed date"
     sleep 2
   done
-  "$drive" note "Tasks/$plain.md" plain-after >/dev/null
+  row_evidence "$plain" plain-after
   tray_clears "$plain" $((deadline + 90))
 
   press_button "$daily" Done daily
-  until [[ "$(note_exists "$next_note")" == yes ]]; do
-    ((SECONDS < deadline + 120)) || fail "$daily made no next note"
+  until row_exists "$next_note"; do
+    ((SECONDS < deadline + 120)) || fail "$daily made no next row"
     sleep 2
   done
-  "$drive" note "Tasks/$daily.md" daily-after >/dev/null
-  "$drive" note "Tasks/$next_note.md" daily-next >/dev/null
-  grep -q '^completed:' "$run/note-daily-after.md" || fail "$daily did not gain completed:"
-  grep -q "^due: $next_day" "$run/note-daily-next.md" || fail "the next note is not due tomorrow"
+  row_evidence "$daily" daily-after
+  row_evidence "$next_note" daily-next
+  [[ -n "$(row_field "$daily" completed)" ]] || fail "$daily did not gain a completed date"
+  [[ "$(row_field "$next_note" due)" == "$next_day"* ]] || fail "the next row is not due tomorrow"
   tray_clears "$daily" $((deadline + 150))
 fi
 
 if [[ $wave == drop ]]; then
   press_button "$dropone" "Didn't do" dropone
-  until [[ "$(note_text "$dropone")" == *dropped* ]]; do
-    ((SECONDS < deadline + 160)) || fail "$dropone never gained status: dropped"
+  until [[ "$(row_field "$dropone" status)" == *dropped* ]]; do
+    ((SECONDS < deadline + 160)) || fail "$dropone never gained status dropped"
     sleep 2
   done
-  "$drive" note "Tasks/$dropone.md" dropone-after >/dev/null
-  grep -q '^status: "\?\[\[dropped\]\]"\?$' "$run/note-dropone-after.md" || fail "$dropone did not gain status [[dropped]]"
-  grep -q '^completed:' "$run/note-dropone-after.md" && fail "$dropone dropped with a completed date"
-  [[ $(note_exists "$dropone $next_day") == no ]] || fail "a one-off made a next note"
+  row_evidence "$dropone" dropone-after
+  [[ -z "$(row_field "$dropone" completed)" ]] || fail "$dropone dropped with a completed date"
+  ! row_exists "$dropone $next_day" || fail "a one-off made a next row"
   tray_clears "$dropone" $((deadline + 170))
 
   press_button "$dropdaily" "Didn't do" dropdaily
-  until [[ "$(note_exists "$skip_note")" == yes ]]; do
-    ((SECONDS < deadline + 180)) || fail "$dropdaily made no next note"
+  until row_exists "$skip_note"; do
+    ((SECONDS < deadline + 180)) || fail "$dropdaily made no next row"
     sleep 2
   done
-  "$drive" note "Tasks/$dropdaily.md" dropdaily-after >/dev/null
-  "$drive" note "Tasks/$skip_note.md" dropdaily-next >/dev/null
-  grep -q '^status: "\?\[\[dropped\]\]"\?$' "$run/note-dropdaily-after.md" || fail "$dropdaily did not gain status [[dropped]]"
-  grep -q '^completed:' "$run/note-dropdaily-after.md" && fail "$dropdaily dropped with a completed date"
-  grep -q "^due: $next_day" "$run/note-dropdaily-next.md" || fail "the next note is not due tomorrow"
-  grep -q '^status:' "$run/note-dropdaily-next.md" && fail "the next note carries a status"
+  row_evidence "$dropdaily" dropdaily-after
+  row_evidence "$skip_note" dropdaily-next
+  [[ "$(row_field "$dropdaily" status)" == *dropped* ]] || fail "$dropdaily did not gain status dropped"
+  [[ -z "$(row_field "$dropdaily" completed)" ]] || fail "$dropdaily dropped with a completed date"
+  [[ "$(row_field "$skip_note" due)" == "$next_day"* ]] || fail "the next row is not due tomorrow"
+  [[ -z "$(row_field "$skip_note" status)" ]] || fail "the next row carries a status"
   tray_clears "$dropdaily" $((deadline + 190))
 fi
 
@@ -227,7 +251,7 @@ if [[ $wave == snooze ]]; then
         adb shell input keyevent KEYCODE_BACK
         "$drive" gone "Pick a day" 20 >/dev/null || fail "Back left the Snooze sheet open"
         sleep 3
-        [[ "$(note_text "$title")" == *"due: $due"* ]] || fail "$title changed after Back"
+        [[ "$(row_field "$title" due)" == "$due" ]] || fail "$title changed after Back"
         [[ $(in_tray "$title") -gt 0 ]] || fail "Back cleared the reminder of $title"
         "$drive" shot snooze-back >/dev/null
         ;;
@@ -242,7 +266,7 @@ if [[ $wave == snooze ]]; then
         "$drive" gone "Next week" 20 >/dev/null || fail "Back left the Due picker open"
         adb shell input keyevent KEYCODE_BACK
         sleep 3
-        [[ "$(note_text "$title")" == *"due: $due"* ]] || fail "$title changed after Back from Pick a day"
+        [[ "$(row_field "$title" due)" == "$due" ]] || fail "$title changed after Back from Pick a day"
         [[ $(in_tray "$title") -gt 0 ]] || fail "Back from Pick a day cleared the reminder of $title"
         "$drive" shot snooze-pick-back >/dev/null
         ;;
@@ -252,26 +276,27 @@ if [[ $wave == snooze ]]; then
         "$drive" wait "Next week" 60 >/dev/null || fail "Pick a day did not open the Due picker"
         [[ $(in_tray "$title") -gt 0 ]] || fail "opening the Due picker cleared the reminder of $title"
         "$drive" tap "Tomorrow" >/dev/null
-        until ! [[ "$(note_text "$title")" == *"due: $due"* ]]; do
+        until [[ "$(row_field "$title" due)" != "$due" ]]; do
           ((SECONDS < deadline + 420 + step * 30)) || fail "$title's due never moved"
           sleep 2
         done
-        "$drive" note "Tasks/$title.md" snooze-save-after >/dev/null
+        row_evidence "$title" snooze-save-after
         "$drive" shot snooze-pick-saved >/dev/null
-        grep -q "^due: ${next_day}T${due:11}$" "$run/note-snooze-save-after.md" || fail "$title's due is not $next_day at the same time"
+        [[ "$(row_field "$title" due)" == "${next_day}T${due:11}" ]] || fail "$title's due is not $next_day at the same time"
         tray_clears "$title" $((deadline + 440 + step * 30))
         ;;
       *)
         "$drive" tap "$choice" >/dev/null
-        until ! [[ "$(note_text "$title")" == *"due: $due"* ]]; do
+        until [[ "$(row_field "$title" due)" != "$due" ]]; do
           ((SECONDS < deadline + 420 + step * 30)) || fail "$title's due never moved"
           sleep 2
         done
-        "$drive" note "Tasks/$title.md" "snooze-${choice// /}-after" >/dev/null
+        row_evidence "$title" "snooze-${choice// /}-after"
         tray_clears "$title" $((deadline + 440 + step * 30))
-        after="$run/note-snooze-${choice// /}-after.md"
-        new_due=$(grep '^due:' "$after" | cut -d' ' -f2)
-        [[ $(grep -c '^  - ' "$after") -eq 1 && "$(sed -n 's/^  - //p' "$after")" == "$new_due" ]] ||
+        new_due=$(row_field "$title" due)
+        reminders=$(row_field "$title" reminders)
+        [[ "$reminders" == *"\"$new_due\""* && "$reminders" != *"$due"* &&
+          $(grep -o "$new_due" <<<"$reminders" | wc -l) -eq 1 ]] ||
           fail "$title's reminders is not the one new moment $new_due"
         ahead=$(( $(TZ=Pacific/Auckland date -d "$new_due" +%s) - $(adb shell date +%s | tr -d '\r') ))
         case $choice in
@@ -293,8 +318,8 @@ if [[ $wave == tick ]]; then
   adb shell dumpsys notification --noredact >"$run/tray-failure.txt"
   # The press rang out the reminder before its write, so a failed write
   # leaves the failure notice and nothing else in the tray.
-  [[ $(in_tray "$gone") -eq 0 ]] || fail "a failed press left the reminder in the tray"
-  grep -q "NotificationRecord(.*tag=action-failed:.*${gone// /%20}\.md|done" "$run/tray-failure.txt" ||
+  [[ $(in_tray "$gone" "$gone_id") -eq 0 ]] || fail "a failed press left the reminder in the tray"
+  grep -q "NotificationRecord(.*tag=action-failed:.*${gone_id}|done" "$run/tray-failure.txt" ||
     fail "a failed press posted no failure notice for $gone"
   adb shell cmd statusbar expand-notifications
   sleep 2
@@ -303,16 +328,15 @@ if [[ $wave == tick ]]; then
 
   # A failed press gives its claim back, and the reminder is gone from
   # the tray, so the retry is the Retry button on the app's failure banner.
-  # The note comes back, and the press that just failed must now land.
-  "$drive" note "Tasks/$gone.md" gone-missing >/dev/null || true
-  write_note "$gone" ""
+  # The row comes back, and the press that just failed must now land.
+  db_exec "UPDATE tasks SET deleted=0 WHERE id='$gone_id'"
   "$drive" restart >/dev/null || true
   "$drive" tap "retry Done: $gone" >/dev/null || fail "the app shows no Retry for $gone"
-  until [[ "$(note_text "$gone")" == *completed:* ]]; do
+  until [[ -n "$(row_field "$gone" completed)" ]]; do
     ((SECONDS < deadline + 300)) || fail "a retry on the failed press did nothing"
     sleep 2
   done
-  "$drive" note "Tasks/$gone.md" gone-after-retry >/dev/null
+  row_evidence "$gone" gone-after-retry
   tray_clears "$gone" $((deadline + 360))
 fi
 

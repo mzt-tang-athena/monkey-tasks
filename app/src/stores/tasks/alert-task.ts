@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { performAlertPress, pressOf } from "./alert-actions";
 import { openTaskStore } from "./open-store";
+import { retireOldAlarmState } from "@/lib/alerts/old-alarm-state";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { probeTaskDb } from "./db-probe";
 import { probePressWrite } from "@/lib/sync/probe";
@@ -29,6 +30,7 @@ if (Platform.OS === "android") {
       const press = pressOf(response);
       if (press != null) {
         recordBreadcrumb("press", "headless");
+        await retireOldAlarmState().catch(() => false);
         await performAlertPress(openTaskStore(), press);
         probePressWrite();
         await pushAfterPress();

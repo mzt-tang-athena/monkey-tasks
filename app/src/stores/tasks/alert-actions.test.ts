@@ -32,6 +32,22 @@ const world = vi.hoisted(() => ({
   mostReconcile: 0,
 }));
 
+const oldAlarm = vi.hoisted(() => ({
+  calls: 0,
+  retired: false,
+}));
+
+vi.mock("@/lib/alerts/old-alarm-state", () => ({
+  retireOldAlarmState: async () => {
+    oldAlarm.calls += 1;
+    if (oldAlarm.retired) {
+      return false;
+    }
+    oldAlarm.retired = true;
+    return true;
+  },
+}));
+
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
@@ -259,6 +275,8 @@ beforeEach(() => {
   world.reconciled.length = 0;
   world.reconcileInFlight = 0;
   world.mostReconcile = 0;
+  oldAlarm.calls = 0;
+  oldAlarm.retired = false;
   sharedFakeAppFiles.reset();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -655,7 +673,7 @@ describe("a failed write", () => {
 
     await performAlertPress(
       db.store,
-      press("Call Mum", { kind: "done" }, "gone-task"),
+      press("Call Mum", { kind: "done" }, "0123456789abcdef0123"),
     );
 
     expect(world.posted[0].body).toBe("Call Mum: the task is gone");
@@ -1002,6 +1020,37 @@ describe("clearDropFailure", () => {
 
     expect(loadActionFailures()).toHaveLength(2);
     expect(world.cleared).toEqual([]);
+  });
+});
+
+describe("a press from an old note-uri ring", () => {
+  const URI = "content://vault/Tasks/Call%20Mum.md";
+  const base = when(DUE);
+  const ring = {
+    id: alertRingId(URI, base),
+    data: { taskId: URI, base, weight: "quiet" as const, buttons: true },
+  };
+
+  it("cancels the ring and writes no failure or notice", async () => {
+    const db = make({ "Tasks/Call Mum.md": plain });
+    world.os.set(ring.id, ring);
+    world.delivered.set(ring.id, ring);
+    oldAlarm.retired = true;
+
+    await expect(
+      performAlertPress(db.store, {
+        taskId: URI,
+        base,
+        action: { kind: "done" },
+        name: "Call Mum",
+        at: NOW.getTime(),
+      }),
+    ).resolves.toBeNull();
+
+    expect(world.cancelled).toEqual([ring.id]);
+    expect(world.dismissed).toEqual([ring.id]);
+    expect(loadActionFailures()).toEqual([]);
+    expect(world.posted).toEqual([]);
   });
 });
 

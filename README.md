@@ -748,13 +748,17 @@ The app opens the database with `expo-sqlite`, pinned to exactly
 that `expo-modules-core` here does not load. `npx expo install --fix`
 would move the pin to it. Keep the pin until the Expo SDK moves. The
 driver and repository live in `app/src/lib/task-db/` and
-`app/src/stores/tasks/`.
-No screen reads it yet. The browser build runs the same driver in a
-worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
-read times for the cold-start script.
+`app/src/stores/tasks/`. The screens read and write the database. The
+markdown notes are a read-only copy athena exports.
+The browser build runs the same driver in a worker, and it needs a
+secure, cross-origin isolated page. A build with
+`EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and read times for the
+cold-start script.
 `app/patches/expo-sqlite+58.0.13.patch` makes the web worker reuse one
 `SharedArrayBuffer` per worker (expo/expo#55619). The app's postinstall
-applies it through `patch-package`.
+applies it through `patch-package`. A linked worktree shares main's
+node_modules, which predates the patch. Run `npx patch-package` in
+`app/` of the worktree once. The gate and the web build need it.
 
 The sync client is in `app/src/lib/sync/` (ADR `20261215-app-sync-client`).
 It pushes two seconds after a write and pulls when the app opens or

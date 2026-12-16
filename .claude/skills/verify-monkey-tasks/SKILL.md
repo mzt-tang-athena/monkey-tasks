@@ -317,8 +317,13 @@ frees the heavy lock. `ANDROID_VERIFY_WAIT` moves that bound. It sets
 the zone to Pacific/Auckland and hides ANR dialogs. It installs the APK when its
 hash changed. It writes the sample vault for the device's today with
 `android-seed.ts`, and replaces `/sdcard/Documents/obsidian-vault` with
-it. Then it starts the app. Ready means it printed `ready: a task row
-shows`. It saves `launch.png` and `launch.xml` in a new run folder and
+it. It turns that folder into a task database with `android-seed-db.ts`.
+It then replaces the app's `tasks.db` with `android-push-db.sh`, because
+the app reads rows and not task notes. `SEED_DB=0` skips that seed, for an
+upgrade check from the markdown app. Then it starts the app. Ready means
+it printed `ready: a task row shows`. A fresh AVD shows no vault notice
+on Lists, so launch opens Journal once to walk the folder picker. It
+saves `launch.png` and `launch.xml` in a new run folder and
 prints that folder.
 
 The folder grant lives in the AVD's data. It survives a cold boot, a
@@ -362,8 +367,10 @@ group and the notification, and taps a button. Android folds both, so it
 walks in until the button shows, and keeps the screen before the tap as
 `<name>-buttons.png`. `scripts/android-shade.mjs` does the reading: it takes
 the last dump and prints the next tap, `press`, `expand` or `none`.
-`journeys/android-reminder-actions.sh` is the model. It writes tasks that
-fall due in a few minutes, kills the app, then presses a button on each.
+`journeys/android-reminder-actions.sh` is the model. It seeds tasks in
+the database that fall due in a few minutes. It kills the app, then
+presses a button on each. It reads the rows back with `sqlite3` on the
+device.
 
 ### Time a cold start
 

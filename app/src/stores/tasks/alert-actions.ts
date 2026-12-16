@@ -1,3 +1,4 @@
+import { rowId } from "@monkey-tasks/schemas";
 import {
   actionLabel,
   buttonAction,
@@ -10,7 +11,9 @@ import {
   failureId,
   recordActionFailure,
 } from "@/lib/alerts/action-failures";
+import { alertRingId } from "@/lib/alerts/rings";
 import {
+  cancelScheduled,
   clearActionFailureNotice,
   postActionFailure,
   type AlertResponse,
@@ -134,6 +137,15 @@ function dismissPressRing(press: Press): Promise<void> {
       );
 }
 
+async function cancelOldRing(press: Press): Promise<void> {
+  if (press.base != null) {
+    await cancelScheduled(alertRingId(press.taskId, press.base)).catch(
+      () => undefined,
+    );
+  }
+  await dismissPressRing(press);
+}
+
 /**
  * Run one press. The row write is one transaction and commits first.
  * The ring leaves the tray after it, so a kill between the two leaves
@@ -145,6 +157,10 @@ export async function performAlertPress(
   store: TaskStore,
   press: Press,
 ): Promise<Applied | null> {
+  if (!rowId.safeParse(press.taskId).success) {
+    await cancelOldRing(press);
+    return null;
+  }
   let applied: Applied | null;
   try {
     applied = await store.press(press);

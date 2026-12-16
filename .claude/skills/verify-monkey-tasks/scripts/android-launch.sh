@@ -7,14 +7,16 @@
 #
 # Safe to rerun. It creates the AVD when it is missing, reuses a running
 # emulator of ours, reinstalls only a changed APK, and always reseeds the
-# vault, so each launch starts from the same notes. The folder grant
-# lives in the AVD's data, so it survives a cold boot and a reinstall.
-# Launch walks the system picker only when the app asks for a folder.
+# vault notes and the task database, so each launch starts from the same
+# rows. The folder grant lives in the AVD's data, so it survives a cold
+# boot and a reinstall. Launch walks the system picker when the app has no
+# folder yet, from the Lists notice or the Journal screen.
 # Env: ANDROID_VERIFY_PORT (5580), ANDROID_VERIFY_AVD
 # (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
 # ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
 # clear the app data, then grant the folder and the notification
-# permission again.
+# permission again. SEED_DB=0 skips the database seed, for an upgrade
+# check from the markdown app.
 set -euo pipefail
 # A wrapper such as `flock` hands its lock to this script as an open
 # fd, on no fixed number. The emulator and the adb server outlive this
@@ -159,16 +161,38 @@ adb shell rm -rf "$VAULT_DIR"
 adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
 lap "seeded $VAULT_DIR"
+if [[ "${SEED_DB:-1}" == 1 ]]; then
+  db="$STATE/android-$EMU_PORT-seed.db"
+  (cd "$APP" && npx --no-install tsx "$SKILL_DIR/scripts/android-seed-db.ts" "$db" "$seed")
+  "$SKILL_DIR/scripts/android-push-db.sh" "$db" >/dev/null
+  lap "seeded the task database"
+fi
 
 collapse_shade
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 # A kept grant shows a task row. A missing one shows the connect notice.
-# A first start on a loaded host took over 90 s.
+# An empty task database shows its empty line. A first start on a loaded
+# host took over 90 s.
+empty_line() {
+  "$drive" has "~Nothing due today." || "$drive" has "~No unfiled tasks" ||
+    "$drive" has "~Nothing on this list"
+}
 deadline=$((SECONDS + 240))
-until "$drive" has "~task-row:" || "$drive" has "connect vault folder"; do
-  ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
+until "$drive" has "~task-row:" || "$drive" has "connect vault folder" || empty_line; do
+  ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; echo "the app showed no task row, empty list or connect notice. See $run/start-stuck.txt" >&2; exit 1; }
   sleep 1
 done
+
+# On the db app the Lists screen needs no vault, so the connect notice
+# only shows on Journal and Inbox Notes. Open Journal once to grant.
+if ! "$drive" has "connect vault folder" &&
+  ! adb shell "test -f /data/data/$PKG/files/vault-folder.txt" 2>/dev/null; then
+  "$drive" tap "Journal" >/dev/null
+  "$drive" wait "connect vault folder" 30 >/dev/null || {
+    echo "the Journal screen shows no connect notice on a fresh app" >&2
+    exit 1
+  }
+fi
 if "$drive" has "connect vault folder"; then
   "$drive" tap "connect vault folder" >/dev/null
   # The picker opens where it was last. Read which folder it shows, take
@@ -201,13 +225,24 @@ if "$drive" has "connect vault folder"; then
   done
   tap_at ALLOW
   lap "granted $VAULT_DIR"
+  "$drive" tap "Lists" >/dev/null || true
 else
   lap "kept the grant for $VAULT_DIR"
 fi
 
-"$drive" wait "~task-row:" 90 >/dev/null
-"$drive" shot launch >/dev/null
-"$drive" dump launch >/dev/null
-lap "ready: a task row shows"
+if "$drive" has "~task-row:"; then
+  "$drive" shot launch >/dev/null
+  "$drive" dump launch >/dev/null
+  lap "ready: a task row shows"
+else
+  "$drive" wait "~task-row:" 90 >/dev/null 2>&1 || true
+  "$drive" shot launch >/dev/null
+  "$drive" dump launch >/dev/null
+  if "$drive" has "~task-row:"; then
+    lap "ready: a task row shows"
+  else
+    lap "ready: the list is empty, no task row"
+  fi
+fi
 echo "serial: $SERIAL"
 echo "evidence: $run"

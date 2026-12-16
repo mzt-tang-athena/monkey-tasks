@@ -1,4 +1,4 @@
-import { readJson, writeJson } from "./json-store";
+import { clearJson, readJson, writeJson } from "./json-store";
 
 /**
  * Alert groups the operator has cleared, keyed by task id and alarm
@@ -96,4 +96,8 @@ export function recordAcks(
     return;
   }
   writeRaw(withAcks(loadAcked(now), groups, now));
+}
+
+export function clearAcked(): boolean {
+  return clearJson(FILE_NAME, WEB_KEY);
 }

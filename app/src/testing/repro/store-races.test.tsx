@@ -97,6 +97,10 @@ vi.mock("@/lib/alerts/acked", () => ({
   recordAcks: () => undefined,
 }));
 
+vi.mock("@/lib/alerts/old-alarm-state", () => ({
+  retireOldAlarmState: async () => false,
+}));
+
 let latest: StoreSnapshot | null = null;
 let client: QueryClient | null = null;
 let onRender: ((tasks: TaskItem[]) => void) | null = null;

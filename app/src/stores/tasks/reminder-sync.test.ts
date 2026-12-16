@@ -25,6 +25,7 @@ const world = vi.hoisted(() => ({
   dismissed: [] as string[],
   permission: true,
   failNext: false,
+  failRetire: false,
   acked: {} as Record<string, number>,
 }));
 
@@ -75,6 +76,17 @@ vi.mock("@/lib/notifications", () => ({
       world.dismissed.push(id);
       world.delivered.delete(id);
     }
+  },
+  cancelAllScheduled: async () => undefined,
+  dismissAllDelivered: async () => undefined,
+}));
+
+vi.mock("@/lib/alerts/old-alarm-state", () => ({
+  retireOldAlarmState: async () => {
+    if (world.failRetire) {
+      throw new Error("os refused");
+    }
+    return false;
   },
 }));
 
@@ -161,6 +173,7 @@ beforeEach(() => {
   world.dismissed.length = 0;
   world.permission = true;
   world.failNext = false;
+  world.failRetire = false;
   world.acked = {};
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -441,6 +454,23 @@ describe("rebuild", () => {
       task("Call Mum", [stamp(NOW + 10 * MINUTE)]),
     ]);
     expect(result.skipped).toBe(true);
+  });
+
+  it("skips new rings when the old alarm reset fails, then retries", async () => {
+    const base = NOW + 10 * MINUTE;
+    const note = task("Call Mum", [stamp(base)]);
+    world.failRetire = true;
+
+    expect(await syncReminders([note])).toEqual({
+      scheduled: 0,
+      skipped: true,
+    });
+    expect(world.os.size).toBe(0);
+    expect(world.cancelled).toEqual([]);
+
+    world.failRetire = false;
+    await syncReminders([note]);
+    expect(basesOf(note.id)).toEqual([base]);
   });
 });
 
