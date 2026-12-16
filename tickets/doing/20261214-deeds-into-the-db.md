@@ -2,7 +2,7 @@
 title: Deeds move into the database
 created: 2026-12-14
 priority: normal
-assignee:
+assignee: omp
 pr:
 depends: [20261214-task-writes-on-the-db]
 ---
