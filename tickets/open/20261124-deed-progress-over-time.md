@@ -33,6 +33,12 @@ Questions to settle:
 - How a timer starts and stops on the phone, and what a forgotten
   timer does.
 
+## Decision
+
+- The operator, via the main session, chose a simple kanban board with
+  status-change tracking. The progress-over-time view waits for a later
+  design, and its child tickets wait too. (2026-12-17)
+
 ## Acceptance
 
 - [ ] The operator picks the view and where it lives.
