@@ -24,6 +24,11 @@ for what the calendar does then.
   keys and TalkBack steps (ADR 0046, `split-math.ts`).
 - Say whether each view keeps its own split, or all three share one.
 
+## Decision
+
+- The operator, via the main session, wants a design session before
+  any build. (2026-12-17)
+
 ## Acceptance
 
 - [ ] The operator picks an answer from frames on the real views.

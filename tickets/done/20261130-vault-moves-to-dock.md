@@ -41,6 +41,12 @@ This ticket stays open until steps 4 and 5 land.
 - Once `Dock/` exists, 1.4 no longer shows new notes. Install 1.5
   first, then move.
 
+## Decision
+
+- The operator, via the main session, dropped the Dock move for tasks
+  and deeds. The folder is export detail now that tasks are rows. Keep
+  the Dock read. Close the ticket as decided. (2026-12-17)
+
 ## Acceptance
 
 - [ ] The app shows the same rows before and after the move.
@@ -48,3 +54,7 @@ This ticket stays open until steps 4 and 5 land.
 - [ ] No link in the vault breaks.
 
 ## Outcome
+
+Closed as decided. The operator dropped the Dock move for tasks and
+deeds. The folder is export detail now that tasks are rows. The app
+keeps the Dock read and stays on the old paths.
