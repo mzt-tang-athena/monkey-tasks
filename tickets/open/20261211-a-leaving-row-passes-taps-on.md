@@ -38,6 +38,10 @@ Two ways out. Both are a product call.
 The first stops a wrong tick whatever caused the pause. The second
 keeps the user's target under the thumb. Pick one before the fix.
 
+## Decision
+
+- Option 1, the row sliding in ignores taps for a short window. (2026-12-16)
+
 ## Acceptance
 
 - [ ] ADR 0034's amendment says which rule the app takes.
