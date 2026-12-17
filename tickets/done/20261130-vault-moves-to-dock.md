@@ -3,7 +3,7 @@ title: Work and list notes move to one Dock folder
 created: 2026-11-30
 priority: normal
 assignee: omp
-pr: 280
+pr: 332
 depends: [20261130-app-reads-work-kinds, 20261124-deed-vault-tidy]
 ---
 
