@@ -725,14 +725,20 @@ The build runs in this order, contracts first:
 - `20261214-obsidian-plugin-for-tasks`, after the web build
 
 The app opens the database with `expo-sqlite`, pinned to exactly
-58.0.13. Version 58.0.19 breaks: its prebuilt library calls a runtime
-that `expo-modules-core` here does not load. `npx expo install --fix`
-would move the pin to it. Keep the pin until the Expo SDK moves. The
+58.0.13 here. Version 58.0.19 broke on `expo-modules-core` 58.0.23
+then. Its prebuilt library calls v2 runtime 0.3.0, and that core
+loaded 0.2.5 instead. Core 58.2.3 now loads 0.3.0 itself. Expo pairs
+that core with 58.0.19 in its SDK list. Expo built the pinned library
+against 0.2.5 instead. A release APK must prove it still opens the
+database.
+`npx expo install --fix` would move the pin, so the package skips it.
+Keep the pin until the Expo SDK moves. The
 driver and repository live in `app/src/lib/task-db/` and
 `app/src/stores/tasks/`.
 No screen reads it yet. The browser build runs the same driver in a
-worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
-read times for the cold-start script.
+worker. It needs a secure, cross-origin isolated page. A build with
+`EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and read times. The cold-start
+script reads them.
 
 The sync client is in `app/src/lib/sync/` (ADR `20261215-app-sync-client`).
 It pushes two seconds after a write and pulls when the app opens or
