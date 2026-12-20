@@ -3,7 +3,7 @@ title: Twelve Expo packages sit behind the SDK patches
 created: 2026-11-24
 priority: normal
 assignee: work-laptop
-pr:
+pr: 335
 depends: []
 ---
 
