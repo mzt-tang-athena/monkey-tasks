@@ -80,6 +80,14 @@ until booted; do
   sleep 3
 done
 lap "booted"
+# Software rendering on a busy host makes System UI miss its ANR
+# deadline, and the dialog then covers every screen. Hide the dialogs.
+# An ANR still logs, and android-drive.sh log keeps those lines. A dialog
+# that showed before this line stays, and the row wait below answers it.
+until adb shell settings put global hide_error_dialogs 1; do
+  ((SECONDS < deadline)) || { echo "the device took no settings in 600 s. Its log: $LOGFILE" >&2; exit 1; }
+  sleep 2
+done
 
 # Start the watcher that stops this emulator once nobody uses it. It
 # outlives this unit with the emulator, because the unit ends before the
@@ -97,18 +105,29 @@ start_idle_watch() {
 }
 start_idle_watch
 
-adb root >/dev/null
-wait_device "${ANDROID_VERIFY_WAIT:-180}"
-until booted; do sleep 1; done
+become_root() {
+  local secs=${ANDROID_VERIFY_WAIT:-180} deadline out="" refused=0
+  deadline=$((SECONDS + secs))
+  until [[ "$(adb shell id -u 2>/dev/null | tr -d '\r')" == 0 ]] && booted; do
+    ((SECONDS < deadline)) || { echo "no root shell on $SERIAL after $secs s. adb root said: $out. Its log: $LOGFILE" >&2; exit 1; }
+    if [[ "$(adb get-state 2>/dev/null)" == device ]] && ! out=$(timeout $((deadline - SECONDS)) adb root 2>&1); then
+      if ((refused == 0)); then
+        lap "the device refused adb root ($out), asking again for up to $secs s"
+      fi
+      refused=$((refused + 1))
+    fi
+    sleep 2
+  done
+  if ((refused > 0)); then
+    lap "adb root accepted after $refused refusals"
+  fi
+}
+become_root
 adb shell setprop persist.sys.timezone "$DEVICE_TZ"
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
-# Software rendering on a busy host makes System UI miss its ANR
-# deadline, and the dialog then covers every screen. Hide the dialogs.
-# An ANR still logs, and android-drive.sh log keeps those lines.
-adb shell settings put global hide_error_dialogs 1
 scale=1
 [[ "${MOTION:-on}" == off ]] && scale=0
 for key in animator_duration_scale transition_animation_scale window_animation_scale; do
@@ -165,18 +184,19 @@ lap "seeded $VAULT_DIR"
 collapse_shade
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 # A kept grant shows a task row. A missing one shows the connect notice.
-# A first start on a loaded host took over 90 s.
+# A first start on a loaded host took over 90 s. Peek chooses Wait on an
+# ANR dialog that covers the app.
+on_screen() { node "$UI" "$UIXML" find "$1" >/dev/null; }
 deadline=$((SECONDS + 240))
-until "$drive" has "~task-row:" || "$drive" has "connect vault folder"; do
+until "$drive" peek && { on_screen "~task-row:" || on_screen "connect vault folder"; }; do
   ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
   sleep 1
 done
-if "$drive" has "connect vault folder"; then
+if on_screen "connect vault folder"; then
   "$drive" tap "connect vault folder" >/dev/null
   # The picker opens where it was last. Read which folder it shows, take
   # one step toward Documents/obsidian-vault, and wait for the header to
   # change before the next step, so a tap never lands on the next screen.
-  on_screen() { node "$UI" "$UIXML" find "$1" >/dev/null; }
   tap_at() { local at; at=$(node "$UI" "$UIXML" find "$1") && set -- $at && adb shell input tap "$1" "$2"; }
   deadline=$((SECONDS + 180))
   "$drive" peek

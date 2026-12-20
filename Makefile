@@ -2,7 +2,7 @@ include template.mk
 
 .PHONY: lint ci typecheck eslint vitest web-suite hooks check-docs \
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
-	test-pc-gate
+	test-pc-gate test-android-launch
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
@@ -12,7 +12,8 @@ lint: check-docs check-changelog check-changelog-entry
 # rides CI, which runs e2e-web for free on this public repo, so a PR's
 # gate leaves it out. `scripts/gate.sh full --web` runs it here, and a
 # lane still needs it when CI is down.
-ci: typecheck eslint vitest lint test-pre-commit test-release test-heavy test-pc-gate
+ci: typecheck eslint vitest lint test-pre-commit test-release test-heavy test-pc-gate \
+	test-android-launch
 
 typecheck:
 	cd app && npx tsc --noEmit
@@ -53,3 +54,6 @@ test-release:
 # regression here hangs every heavy job instead of failing it.
 test-heavy:
 	@bash .claude/skills/verify-monkey-tasks/scripts/test-heavy.sh
+
+test-android-launch:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-launch.sh

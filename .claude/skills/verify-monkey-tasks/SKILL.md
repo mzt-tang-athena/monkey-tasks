@@ -313,8 +313,11 @@ hooks and slower JavaScript.
 It runs the host checks, creates the AVD when missing, and boots
 it cold (`-no-snapshot`, 2 cores, 2 GB). It stops after 180 s if no
 device appears. A launch that never sees an emulator then fails and
-frees the heavy lock. `ANDROID_VERIFY_WAIT` moves that bound. It sets
-the zone to Pacific/Auckland and hides ANR dialogs. It installs the APK when its
+frees the heavy lock. `ANDROID_VERIFY_WAIT` moves that bound. Once
+booted, it hides ANR dialogs. A fresh boot can refuse `adb root` for a
+while. Launch then asks again for up to `ANDROID_VERIFY_WAIT`, and prints
+a line.
+It sets the zone to Pacific/Auckland. It installs the APK when its
 hash changed. It writes the sample vault for the device's today with
 `android-seed.ts`, and replaces `/sdcard/Documents/obsidian-vault` with
 it. Then it starts the app. Ready means it printed `ready: a task row
@@ -560,6 +563,7 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 
 - Run one driver per emulator. Two `uiautomator dump` calls at once crash the second one.
 - A cold boot on a busy host makes System UI miss ANR deadlines. Launch hides the dialogs. The log still records each ANR.
+- A dialog that showed before the hide stays on screen. Launch's row wait and drive's lookups choose Wait on it, and print `chose Wait on '...'`.
 - An emulator that ran for about two hours stopped drawing RGB frames and
   lost its accessibility service. A cold boot fixed it. A per-port AVD does
   not change that, so cold boot a long run before a new check.
