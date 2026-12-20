@@ -3,7 +3,7 @@ title: A key in flight of a write, and a tap during a failed save
 created: 2026-12-08
 priority: normal
 assignee: work-laptop
-pr:
+pr: 333
 depends: []
 ---
 
@@ -72,13 +72,45 @@ it needs care.
 
 ## Acceptance
 
-- [ ] The every-order fuzz runs in-flight deletes and loses no key.
-- [ ] A Return in flight adds its line, and keeps the app's line.
-- [ ] An in-flight delete never removes a line the app wrote.
-- [ ] A tap during a failed save keeps the typed line for the retry.
-- [ ] A line another app deleted leaves the field, or the ticket says
+- [x] The every-order fuzz runs in-flight deletes and loses no key.
+- [x] A Return in flight adds its line, and keeps the app's line.
+- [x] An in-flight delete never removes a line the app wrote.
+- [x] A tap during a failed save keeps the typed line for the retry.
+- [x] A line another app deleted leaves the field, or the ticket says
       why it stays.
 
 ## Outcome
 
-(filled in before moving to done/)
+Done in PR 333. The ADR carries an amendment dated 2026-12-21.
+
+One: `block-editor.tsx` reads a tie within 250 ms of the app's write
+as the key in flight. A key in flight only inserts, at the app's
+caret. The editor drops its delete, so it never takes the app's text.
+A missed delete no longer drops the typed text with it.
+
+The field's report stays the base for the next key until the field
+takes the app's reply. An echo no longer ends that window. The repro
+test now adds the Return's line and keeps `b`.
+
+The every-order fuzz now runs 2,000 rounds with in-flight deletes. It
+models the field taking a write and reporting the app's caret. It
+checks four rules:
+
+- A key in flight adds what it typed.
+- A key in flight removes no line the app wrote.
+- A key on the shown text stands exactly.
+- Only a Return adds a line.
+
+Two: `use-journal-writing.ts` keeps a session whose save failed after
+the page moved on. The toast's retry saves it first. Two hook tests
+cover a tap during the failed save, and a tap whose own save fails.
+
+Three: a line another app deleted leaves the field. That holds when
+the session changed nothing since its last save. `pruned` does it, and
+the screen calls it on each read. A session with typing keeps the line
+until it closes, and its save keeps the delete. A rebuild mid-typing
+would write under the caret.
+
+The cost: the editor drops a delete pressed within 250 ms of a tap on
+a near-same block. No device proof ran here. The emulator
+journey needs athena.

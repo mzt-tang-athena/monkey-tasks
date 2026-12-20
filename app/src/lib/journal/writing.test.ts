@@ -20,6 +20,7 @@ import {
   nextTarget,
   openBlock,
   openNew,
+  pruned,
   typed,
   withFoodTag,
 } from "./writing";
@@ -577,6 +578,38 @@ describe("another app's lines", () => {
  * the note's lines the field does not show. This fuzz checks that
  * promise over any edit the operator and another app can make.
  */
+describe("a line another app deleted", () => {
+  const held = parseDailyNote("8:05\n- a\n- b\n")[0];
+
+  it("leaves a field that changed nothing", () => {
+    const open = openBlock(held, 0);
+    const next = pruned(open, parseDailyNote("8:05\n- a\n"));
+    expect(next.text).toBe("a");
+    expect(next.base).toEqual(["a"]);
+  });
+
+  it("keeps a blank line the operator made", () => {
+    const open = { ...openBlock(held, 0), text: "a\nb\n" };
+    expect(pruned(open, parseDailyNote("8:05\n- a\n")).text).toBe("a\n");
+  });
+
+  it("stays in a field with typing, for the save to merge", () => {
+    const open = { ...openBlock(held, 0), text: "a\nb\nc" };
+    const note = parseDailyNote("8:05\n- a\n");
+    expect(pruned(open, note)).toBe(open);
+  });
+
+  it("keeps a line the note holds in another shape", () => {
+    const open = { ...openBlock(held, 0), text: "a \nb" };
+    expect(pruned(open, parseDailyNote("8:05\n- a\n- b\n"))).toBe(open);
+  });
+
+  it("leaves a new line alone", () => {
+    const open = { ...openNew("8:05"), text: "a" };
+    expect(pruned(open, parseDailyNote("8:05\n- b\n"))).toBe(open);
+  });
+});
+
 describe("the rows the page shows", () => {
   function seeded(seed: number) {
     let state = seed;

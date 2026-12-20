@@ -1,4 +1,5 @@
 import {
+  bulletText,
   bulletsOf,
   diffLines,
   hasFoodTag,
@@ -385,6 +386,46 @@ export function foreignLines(
     rows.set(entry.text, left - 1);
     return [entry.text];
   });
+}
+
+/**
+ * The session once another app deleted a line it holds. Only a session
+ * that changed nothing since its last save follows the note: its field
+ * drops each line the block no longer has, and its base drops it too.
+ * A session with typing keeps its field, and its save merges the
+ * delete. A blank line the operator made stays.
+ */
+export function pruned(
+  state: EditorState,
+  blocks: JournalBlock[],
+): EditorState {
+  if (state.target.kind !== "block") {
+    return state;
+  }
+  const lines = state.text.split("\n");
+  if (!sameLines(bulletsOf(lines), state.base)) {
+    return state;
+  }
+  const at = blockAt(blocks, locate(state, blocks).target);
+  if (at == null) {
+    return state;
+  }
+  const left = counts(
+    blocks[at].entries.map((entry) => bulletText(entry.text)),
+  );
+  const kept = lines.filter((line) => {
+    const bullet = bulletText(line);
+    if (bullet === "") {
+      return true;
+    }
+    const count = left.get(bullet) ?? 0;
+    left.set(bullet, count - 1);
+    return count > 0;
+  });
+  if (kept.length === lines.length) {
+    return state;
+  }
+  return { ...state, text: kept.join("\n"), base: bulletsOf(kept) };
 }
 
 /**

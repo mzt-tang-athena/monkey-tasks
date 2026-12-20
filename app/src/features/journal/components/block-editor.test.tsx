@@ -1,6 +1,6 @@
 import * as React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReferenceNote } from "@/types/reference";
 
 /**
@@ -69,6 +69,23 @@ const props = {
 /** The last caret the app placed itself. */
 function lastPlaced() {
   return spy.selections.filter((entry) => entry != null).at(-1);
+}
+
+/**
+ * The clock moves only when a test says so. A key with no `later()`
+ * before it lands in the same moment as the write before it, so it is
+ * a key in flight of that write.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** The operator reads what the app wrote before the next key. */
+function later() {
+  vi.setSystemTime(Date.now() + 1000);
 }
 
 describe("BlockEditor", () => {
@@ -493,7 +510,7 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("a\nb\nc\nx");
   });
 
-  it("reads a Return in flight as a delete on a tie", () => {
+  it("adds a Return in flight on a tie, and keeps the app's line", () => {
     const onChangeText = vi.fn();
     const onReturn = vi.fn();
     const { rerender } = render(
@@ -519,11 +536,33 @@ describe("BlockEditor", () => {
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\n" },
     });
-    // The two runs are the same size, so the key reads as the app's: the
-    // Return becomes a delete of the line it meant to keep. Known limit,
-    // in 20261208-journal-keys-in-flight-of-a-write.
-    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
-    expect(onReturn).not.toHaveBeenCalled();
+    // The two runs are the same size. The key lands within a flight of
+    // the write, so it is the Return: it adds its line at the app's
+    // caret and keeps the line the tap showed.
+    expect(onChangeText).toHaveBeenLastCalledWith("a\nb\n");
+    expect(onReturn).toHaveBeenCalledWith("a\nb\n");
+  });
+
+  it("never removes the app's line for a delete in flight", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"ab"} onChangeText={onChangeText} />,
+    );
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"ab\nb"}
+        session={1}
+        caret={4}
+        onChangeText={onChangeText}
+      />,
+    );
+    // A backspace pressed on the older text lands after the write. The
+    // `b` before the app's caret is the app's line, not the one it hit.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("ab\nb");
   });
 
   it("deletes a character right after a tap", () => {
@@ -532,7 +571,7 @@ describe("BlockEditor", () => {
       <BlockEditor {...props} text={"a"} onChangeText={onChangeText} />,
     );
     // A tap opens a longer block, and the operator deletes its last
-    // character before the field reports the new text.
+    // character once they see it.
     rerender(
       <BlockEditor
         {...props}
@@ -542,6 +581,7 @@ describe("BlockEditor", () => {
         onChangeText={onChangeText}
       />,
     );
+    later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\n" },
     });
@@ -656,14 +696,14 @@ describe("BlockEditor", () => {
 
 /**
  * Random orders of the events a focused field sees: the app writing a
- * session's text, a select (the app's caret, a tap, a stale or a
- * foreign one), a key, and the page echoing a text it already sent.
+ * session's text, the field taking it, a tap, a key, and the page
+ * echoing a text it already sent.
  *
- * The hard rules: a line the app wrote is never lost to a stale key, a
- * line the app never wrote never shows, and only a Return adds a line.
- * A write leaves one frame where the field may still hold the older
- * text; a key in that frame reads as the key itself, so it may add the
- * Return's line. Nothing else is allowed to move.
+ * A write leaves a frame where the field still holds the older text. A
+ * key in that frame is in flight, and it may insert or delete. It adds
+ * what it typed, and it never removes a line the app wrote after it
+ * left. A key on the text the field shows stands exactly. Only a Return
+ * adds a line.
  */
 describe("any order of writes, selects, keys and echoes", () => {
   function seeded(seed: number) {
@@ -679,48 +719,69 @@ describe("any order of writes, selects, keys and echoes", () => {
     list[Math.floor(rnd() * list.length)];
   const lines = (text: string) => text.split("\n");
 
-  it("keeps every line the app wrote, and adds none it did not", () => {
+  it("keeps every line the app wrote, and loses no key", { timeout: 60_000 }, () => {
     const rnd = seeded(20261210);
     const failures: string[] = [];
-    const rounds = 300;
+    const rounds = 2000;
     for (let round = 0; round < rounds; round += 1) {
       const session = () =>
         Array.from({ length: 1 + Math.floor(rnd() * 3) }, () =>
           one(rnd, ["a", "b", "c"]),
         ).join("\n");
       let app = session();
-      // What the field holds. It takes each write, except for a key
-      // already in flight from the text before the write.
+      // What the field holds. A write waits until the field takes it,
+      // and a key before then is in flight from the text it still holds.
       let field = app;
-      let pre = app;
-      let inFlight = false;
+      let waiting = false;
       const onChangeText = vi.fn();
       const { rerender, unmount } = render(
         <BlockEditor {...props} text={app} onChangeText={onChangeText} />,
       );
+      const show = (text: string) =>
+        rerender(
+          <BlockEditor {...props} text={text} onChangeText={onChangeText} />,
+        );
+      // The field takes the app's text and reports the caret the app
+      // put there. The operator then sees it before the next key.
+      const take = () => {
+        if (!waiting) {
+          return;
+        }
+        field = app;
+        waiting = false;
+        const placed = lastPlaced();
+        if (placed != null) {
+          act(() => spy.select(placed.start));
+        }
+        later();
+      };
       const trace: string[] = [];
-      const steps = 1 + Math.floor(rnd() * 5);
+      const steps = 1 + Math.floor(rnd() * 6);
       for (let step = 0; step < steps; step += 1) {
-        const kind = Math.floor(rnd() * 4);
+        const kind = Math.floor(rnd() * 5);
         if (kind === 0) {
-          pre = app;
-          app = session();
-          rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
-          field = app;
-          inFlight = true;
+          // A second write lands after the first, as the field takes
+          // them in order.
+          take();
+          const next = session();
+          if (next === app) {
+            continue;
+          }
+          app = next;
+          show(app);
+          waiting = true;
         } else if (kind === 1) {
-          act(() => spy.select(Math.floor(rnd() * (app.length + 1))));
+          take();
         } else if (kind === 2) {
-          rerender(<BlockEditor {...props} text={app} onChangeText={onChangeText} />);
+          // A tap, on whatever text the field holds.
+          act(() => spy.select(Math.floor(rnd() * (field.length + 1))));
+        } else if (kind === 3) {
+          show(app);
         } else {
-          // A key on the field's text, or one already in flight from
-          // the text before the last write.
-          const fromPre = inFlight && rnd() < 0.5;
-          const base = fromPre ? pre : field;
+          const flight = waiting;
+          const base = field;
           const cut = Math.floor(rnd() * (base.length + 1));
-          // A key still in flight only ever inserts: a delete read
-          // against older text names a line the field never showed.
-          const op = fromPre ? 0 : Math.floor(rnd() * 3);
+          const op = Math.floor(rnd() * 3);
           const letter = one(rnd, ["x", "\n"]);
           const end = Math.min(base.length, cut + 1 + Math.floor(rnd() * 3));
           const raw =
@@ -739,36 +800,60 @@ describe("any order of writes, selects, keys and echoes", () => {
           });
           const out = (onChangeText.mock.calls.at(-1)?.[0] as string) ?? "";
           const now = lines(out);
-          // A line survives unless the key's run touched it.
           const change = editBetween(before, out);
-          const reach = change.at + change.deleted.length;
-          let start = 0;
-          for (const line of lines(before)) {
-            const from = start;
-            const to = start + line.length;
-            start = to + 1;
-            const touched = change.at <= to && reach >= from;
-            if (!touched && line !== "" && !now.includes(line)) {
-              failures.push(
-                `round ${round}: ${JSON.stringify(before)} key ${JSON.stringify(key)} -> ${JSON.stringify(out)} lost ${JSON.stringify(line)}`,
-              );
+          const report = (what: string) =>
+            failures.push(
+              `round ${round}: ${flight ? "in flight" : "on the field"} ${JSON.stringify(before)} key ${JSON.stringify(key)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} ${what} | ${trace.join(" | ")}`,
+            );
+          if (!flight && out !== raw) {
+            // A key on the text the field shows stands exactly.
+            report("moved the key");
+          }
+          if (flight) {
+            // A key in flight adds what it typed: at the app's caret, or
+            // as the field reported it when that is the smaller run.
+            const typed =
+              key.inserted === "" ||
+              out === raw ||
+              (change.deleted === "" &&
+                change.inserted.length === key.inserted.length);
+            if (!typed) {
+              report("lost what it typed");
+            }
+            // It never removes a line the app wrote after it left. It
+            // may type into one, at the app's caret.
+            const older = [...lines(base)];
+            const reach = change.at + change.deleted.length;
+            let from = 0;
+            for (const line of lines(before)) {
+              const to = from + line.length;
+              const was = older.indexOf(line);
+              if (was >= 0) {
+                older.splice(was, 1);
+              } else if (line !== "" && change.at <= from && reach >= to) {
+                report(`removed the app's ${JSON.stringify(line)}`);
+              }
+              from = to + 1;
             }
           }
           // Only a Return adds a line.
           const room =
             lines(before).length + (key.inserted.includes("\n") ? 1 : 0);
           if (now.length > room) {
-            failures.push(
-              `round ${round}: ${JSON.stringify(before)} key ${JSON.stringify(key)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} grew a line | ${trace.join(" | ")}`,
-            );
+            report("grew a line");
           }
-          field = out;
           app = out;
-          inFlight = false;
+          field = raw;
+          waiting = out !== raw;
           // The page echoes the text the field sent, as it does.
-          rerender(<BlockEditor {...props} text={out} onChangeText={onChangeText} />);
+          show(out);
+          if (!waiting) {
+            later();
+          }
         }
-        trace.push(`kind ${kind} app ${JSON.stringify(app)} field ${JSON.stringify(field)}`);
+        trace.push(
+          `kind ${kind} app ${JSON.stringify(app)} field ${JSON.stringify(field)}`,
+        );
       }
       unmount();
     }
@@ -797,7 +882,7 @@ describe("any order of writes, selects, keys and echoes", () => {
 /**
  * The shapes a review found losing a line. The field holds the app's
  * text, so each key here is a delete the operator made on a line they
- * can see, and it must stand exactly.
+ * can see, after they saw it, and it must stand exactly.
  */
 describe("a key the field reports", () => {
   const last = (mock: ReturnType<typeof vi.fn>) =>
@@ -811,6 +896,7 @@ describe("a key the field reports", () => {
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
     rerender(<BlockEditor {...props} text={"a\nb\nc"} onChangeText={onChangeText} />);
     act(() => spy.select(3));
+    later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\n" },
     });
@@ -824,6 +910,7 @@ describe("a key the field reports", () => {
     );
     rerender(<BlockEditor {...props} text={"a\nb\nc"} onChangeText={onChangeText} />);
     act(() => spy.select(1));
+    later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\n" },
     });
@@ -837,6 +924,7 @@ describe("a key the field reports", () => {
     );
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
     act(() => spy.select(1));
+    later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\n" },
     });
@@ -851,6 +939,7 @@ describe("a key the field reports", () => {
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
     rerender(<BlockEditor {...props} text={"a"} onChangeText={onChangeText} />);
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
+    later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\n" },
     });

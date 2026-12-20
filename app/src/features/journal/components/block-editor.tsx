@@ -24,6 +24,12 @@ import type { ReferenceNote } from "@/types/reference";
 const SUGGESTIONS = 5;
 /** A press on the list blurs the field just before the pick lands. */
 const PICK_BLUR_MS = 750;
+/**
+ * A key in flight of a write lands within a frame of it, or a few under
+ * load. The operator needs longer than this to see the written text and
+ * press a key on it.
+ */
+const FLIGHT_MS = 250;
 
 // The browser's focus ring is suppressed on web so no UA ring appears
 // inside the page, as the capture input does it.
@@ -116,10 +122,17 @@ export function BlockEditor({
   const sent = React.useRef<string[]>([]);
   // The text the page last showed the field.
   const seen = React.useRef(text);
+  // When the app last wrote the field, so a key on a tie can tell
+  // whether it left before the field could show that write. `took` is
+  // the field reporting the caret that write put there.
+  const wrote = React.useRef(0);
+  const took = React.useRef(false);
   // The app's own caret, put on the field. When the field already holds
   // that caret there is nothing to assert, so a later tap is the
   // operator's and not an echo of a place the app meant.
   const place = (next: number) => {
+    wrote.current = Date.now();
+    took.current = false;
     ahead.current = next === at.current ? null : next;
     at.current = next;
     setCaretNow(next);
@@ -137,10 +150,9 @@ export function BlockEditor({
     seen.current = text;
     const echo = sent.current.indexOf(text);
     if (echo >= 0) {
+      // The page shows a text the field sent. The key that sent it
+      // already said which text the field still holds.
       sent.current.splice(0, echo + 1);
-      // The field has this text, so no key can be in flight from an
-      // older one.
-      prev.current = null;
       return;
     }
     // A real replacement, as a tap on another block makes, sets the
@@ -199,21 +211,34 @@ export function BlockEditor({
     // The page's newest text wins when the field has not seen it yet;
     // otherwise the ref carries the keys that landed since the last render.
     const before = text !== seen.current ? text : typed.current;
+    // The field took the write and the operator has had time to see
+    // it, so no key is in flight from the text before it.
+    if (took.current && Date.now() - wrote.current >= FLIGHT_MS) {
+      prev.current = null;
+    }
     // The field reports its key against the text it holds. That is the
     // app's text, except for a key still in flight when the app wrote
     // the input: then the report is against the text before the write,
-    // and the smaller run says which one it is. The key then goes to
-    // the caret the app put there, so a tap or a pick is not undone.
+    // and the smaller run says which one it is. On a tie, a key that
+    // lands within a flight of the write is the one in flight. A Return
+    // in flight then keeps the app's line.
     const fromPrev =
       prev.current == null ? null : editBetween(prev.current, raw);
     const fromShown = editBetween(before, raw);
     const behind =
-      fromPrev != null && editSize(fromPrev) < editSize(fromShown);
-    const key = behind && fromPrev != null ? fromPrev : fromShown;
-    const hold = behind ? at.current : ahead.current;
-    // The field still holds the text it just reported, so the next key
-    // in flight is read against that one.
-    prev.current = behind ? raw : null;
+      fromPrev != null &&
+      (editSize(fromPrev) < editSize(fromShown) ||
+        (editSize(fromPrev) === editSize(fromShown) &&
+          Date.now() - wrote.current < FLIGHT_MS));
+    // A key in flight goes to the caret the app put there, so a tap or
+    // a pick is not undone. It only inserts: the text it would delete
+    // is gone or the app's, and the field never showed the operator
+    // the text the app wrote in its place.
+    const key =
+      behind && fromPrev != null
+        ? { at: fromPrev.at, deleted: "", inserted: fromPrev.inserted }
+        : fromShown;
+    const hold = behind ? (ahead.current ?? at.current) : ahead.current;
     let next = raw;
     if (hold != null) {
       const applied = applyEdit(before, hold, key);
@@ -230,6 +255,9 @@ export function BlockEditor({
     } else {
       at.current = fromShown.at + fromShown.inserted.length;
     }
+    // Until the field takes the text the app writes back, it holds the
+    // text it just reported, so the next key in flight is read there.
+    prev.current = next === raw ? null : raw;
     typed.current = next;
     sent.current.push(next);
     if (sent.current.length > 8) {
@@ -282,6 +310,9 @@ export function BlockEditor({
             if (ahead.current != null && at.current !== ahead.current) {
               setPlaced(ahead.current);
               return;
+            }
+            if (ahead.current != null) {
+              took.current = true;
             }
             ahead.current = null;
             setPlaced(null);

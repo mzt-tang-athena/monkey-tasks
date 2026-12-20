@@ -317,6 +317,62 @@ describe("useJournalWriting", () => {
     expect(spy.save).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a line for the retry when a tap lands during its failed save", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+      result.current.edit(parseDailyNote(note)[0], 0, 0);
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
+
+    // The save hook put the note back, so the line is not in it.
+    client.setQueryData(key, note);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
+  });
+
+  it("keeps a line for the retry when a tap follows its failed save", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    client.setQueryData(key, note);
+
+    // The tap saves the line again, and that save fails too.
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    await act(async () => {
+      result.current.edit(parseDailyNote(note)[0], 0, 0);
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    client.setQueryData(key, note);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
+  });
+
+  it("drops a line another app deleted from a field that changed nothing", () => {
+    const { result } = setup();
+    act(() => result.current.edit(parseDailyNote(note)[0], 0, 0));
+    act(() =>
+      result.current.follow(parseDailyNote("8:05\n- Woke up early\n")),
+    );
+    expect(result.current.editor?.text).toBe("Woke up early");
+  });
+
   it("does not close a field whose save failed", async () => {
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     const { result } = setup();
