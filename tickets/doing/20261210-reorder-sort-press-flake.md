@@ -2,7 +2,7 @@
 title: The reorder spec's sort press never lands
 created: 2026-12-10
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
