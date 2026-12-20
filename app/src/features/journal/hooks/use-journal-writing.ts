@@ -35,7 +35,6 @@ const CLOSE_GUARD_MS = 400;
 /** A page with no reference list tags nothing. */
 const NO_FOOD: FoodCheck = () => false;
 
-/** One more or one fewer save in flight for a session. */
 function track(saving: Map<number, number>, id: number, step: number) {
   const count = (saving.get(id) ?? 0) + step;
   if (count > 0) {
@@ -74,7 +73,6 @@ export type JournalWriting = {
   /** The keyboard going down, a tab switch, or a tap outside the page. */
   close: () => void;
   dismiss: () => void;
-  /** A read of the note: a line another app deleted leaves the field. */
   follow: (blocks: JournalBlock[]) => void;
 };
 
@@ -105,11 +103,6 @@ export function useJournalWriting(
   // session as the last render left it.
   const current = React.useRef<EditorState | null>(null);
   const [editor, setEditor] = React.useState<EditorState | null>(null);
-  // A session whose last save failed, by id. A tap or a close can move
-  // the page on before the failure lands, or right after it. The failed
-  // text then waits here. The toast's retry saves it, and so does the
-  // next save that lands. `saving` counts each session's saves in
-  // flight, so a note read never trims a field whose save is unsettled.
   const failing = React.useRef(new Set<number>());
   const stranded = React.useRef(new Map<number, EditorState>());
   const saving = React.useRef(new Map<number, number>());
@@ -131,7 +124,6 @@ export function useJournalWriting(
     },
     [commit],
   );
-  /** A failed save: the session keeps its text, open or stranded. */
   const fail = React.useCallback(
     (id: number, last: EditorState, change: (state: EditorState) => EditorState) => {
       failing.current.add(id);
@@ -144,7 +136,6 @@ export function useJournalWriting(
     },
     [commit],
   );
-  /** A save that landed: the session's failure is over. */
   const land = React.useCallback((id: number) => {
     failing.current.delete(id);
     stranded.current.delete(id);
@@ -213,8 +204,7 @@ export function useJournalWriting(
       track(saving.current, fixed.id, 1);
       return save({ base, next: plan.text, edit }).then(
         () => {
-          // The line landed, so the failure it was retried from is over,
-          // and the vault takes writes again.
+          // The line landed, so the failure it was retried from is over.
           track(saving.current, fixed.id, -1);
           setToast(null);
           land(fixed.id);
@@ -244,8 +234,7 @@ export function useJournalWriting(
   );
 
   // A retry saves the session as it stands now, not as it stood when
-  // the write failed. A session the page moved on from saves first, in
-  // the order it was typed.
+  // the write failed.
   const latest = React.useRef(write);
   React.useEffect(() => {
     latest.current = write;

@@ -71,11 +71,6 @@ function lastPlaced() {
   return spy.selections.filter((entry) => entry != null).at(-1);
 }
 
-/**
- * The clock moves only when a test says so. A key with no `later()`
- * before it lands in the same moment as the write before it, so it is
- * a key in flight of that write.
- */
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
 });
@@ -83,7 +78,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The operator reads what the app wrote before the next key. */
 function later(ms = 1000) {
   vi.setSystemTime(Date.now() + ms);
 }
@@ -557,8 +551,6 @@ describe("BlockEditor", () => {
         onChangeText={onChangeText}
       />,
     );
-    // A backspace pressed on the older text lands after the write. The
-    // `b` before the app's caret is the app's line, not the one it hit.
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a" },
     });
@@ -586,8 +578,6 @@ describe("BlockEditor", () => {
         onReturn={onReturn}
       />,
     );
-    // The field took the tap's text and says so, and the operator is
-    // quick.
     act(() => spy.select(3));
     later(150);
     fireEvent.change(document.querySelector("textarea")!, {
@@ -611,7 +601,6 @@ describe("BlockEditor", () => {
         onChangeText={onChangeText}
       />,
     );
-    // Autocorrect turns teh into the on the older text.
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "the" },
     });
@@ -794,8 +783,6 @@ describe("any order of writes, selects, keys and echoes", () => {
         rerender(
           <BlockEditor {...props} text={text} onChangeText={onChangeText} />,
         );
-      // The field takes the app's text and reports the caret the app
-      // put there. The operator then sees it before the next key.
       const take = () => {
         if (!waiting) {
           return;
@@ -806,7 +793,6 @@ describe("any order of writes, selects, keys and echoes", () => {
         if (placed != null) {
           act(() => spy.select(placed.start));
         }
-        // The operator reacts in a tenth of a second or more.
         later(100 + Math.floor(rnd() * 900));
       };
       const trace: string[] = [];
@@ -814,8 +800,6 @@ describe("any order of writes, selects, keys and echoes", () => {
       for (let step = 0; step < steps; step += 1) {
         const kind = Math.floor(rnd() * 5);
         if (kind === 0) {
-          // A second write lands after the first, as the field takes
-          // them in order.
           take();
           const next = session();
           if (next === app) {
@@ -827,10 +811,6 @@ describe("any order of writes, selects, keys and echoes", () => {
         } else if (kind === 1) {
           take();
         } else if (kind === 2) {
-          // A tap. It is a second touch after the one that wrote, so the
-          // field has taken that write by then. A report on the older
-          // text that hits the app's caret would end the window early;
-          // the ADR names that limit.
           take();
           act(() => spy.select(Math.floor(rnd() * (field.length + 1))));
         } else if (kind === 3) {
@@ -848,15 +828,12 @@ describe("any order of writes, selects, keys and echoes", () => {
               : op === 1
                 ? base.slice(0, Math.max(0, cut - 1)) + base.slice(cut)
                 : base.slice(0, cut) + base.slice(end);
-          // A report that matches the app's text changes nothing, and
-          // the test's textarea sends no event for it.
           if (raw === base || raw === app) {
             continue;
           }
           const before = app;
           const key = editBetween(base, raw);
           if (flight) {
-            // A key in flight lands up to a few frames after the write.
             later(Math.floor(rnd() * 200));
           }
           fireEvent.change(document.querySelector("textarea")!, {
@@ -870,12 +847,9 @@ describe("any order of writes, selects, keys and echoes", () => {
               `round ${round}: ${flight ? "in flight" : "on the field"} ${JSON.stringify(before)} key ${JSON.stringify(key)} raw ${JSON.stringify(raw)} -> ${JSON.stringify(out)} ${what} | ${trace.join(" | ")}`,
             );
           if (!flight && out !== raw) {
-            // A key on the text the field shows stands exactly.
             report("moved the key");
           }
           if (flight) {
-            // A key in flight adds what it typed: at the app's caret, or
-            // as the field reported it when that is the smaller run.
             const typed =
               key.inserted === "" ||
               out === raw ||
@@ -884,8 +858,6 @@ describe("any order of writes, selects, keys and echoes", () => {
             if (!typed) {
               report("lost what it typed");
             }
-            // It never removes a line the app wrote after it left. It
-            // may type into one, at the app's caret.
             const older = [...lines(base)];
             const reach = change.at + change.deleted.length;
             let from = 0;
@@ -931,8 +903,6 @@ describe("any order of writes, selects, keys and echoes", () => {
     );
     // The app opens a session on a longer block.
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
-    // The operator sees the block, and a key reports the field's text,
-    // so the app knows what it holds.
     later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\n" },

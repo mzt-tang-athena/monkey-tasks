@@ -24,12 +24,7 @@ import type { ReferenceNote } from "@/types/reference";
 const SUGGESTIONS = 5;
 /** A press on the list blurs the field just before the pick lands. */
 const PICK_BLUR_MS = 750;
-/**
- * A key in flight of a write lands within a frame of it, or a few under
- * load. The operator needs longer than this to see the written text and
- * press a key on it.
- */
-const FLIGHT_MS = 250;
+const KEY_IN_FLIGHT_MS = 250;
 
 // The browser's focus ring is suppressed on web so no UA ring appears
 // inside the page, as the capture input does it.
@@ -122,9 +117,6 @@ export function BlockEditor({
   const sent = React.useRef<string[]>([]);
   // The text the page last showed the field.
   const seen = React.useRef(text);
-  // When the app last wrote the field, so a key on a tie can tell
-  // whether it left before the field could show that write. `took` is
-  // the field reporting `meant`, the caret that write put there.
   const wrote = React.useRef(0);
   const took = React.useRef(false);
   const meant = React.useRef<number | null>(null);
@@ -152,8 +144,6 @@ export function BlockEditor({
     seen.current = text;
     const echo = sent.current.indexOf(text);
     if (echo >= 0) {
-      // The page shows a text the field sent. The key that sent it
-      // already said which text the field still holds.
       sent.current.splice(0, echo + 1);
       return;
     }
@@ -213,25 +203,21 @@ export function BlockEditor({
     // The page's newest text wins when the field has not seen it yet;
     // otherwise the ref carries the keys that landed since the last render.
     const before = text !== seen.current ? text : typed.current;
-    // The field took the write and the operator has had time to see
-    // it, so no key is in flight from the text before it.
-    if (took.current && Date.now() - wrote.current >= FLIGHT_MS) {
+    if (took.current && Date.now() - wrote.current >= KEY_IN_FLIGHT_MS) {
       prev.current = null;
     }
     // The field reports its key against the text it holds. That is the
     // app's text, except for a key still in flight when the app wrote
     // the input: then the report is against the text before the write,
-    // and the smaller run says which one it is. Within a flight of the
-    // write, before the field reports the caret the write put there, a
-    // tie or one plain key against the older text is the key in flight.
-    // A Return in flight then keeps the app's line. A report equal to
-    // the older text is no key on it, since a key changes its text.
+    // and the smaller run says which one it is. In a write's window, a
+    // tie or a plain key on the older text is in flight, and only inserts.
     const fromPrev =
       prev.current == null || prev.current === raw
         ? null
         : editBetween(prev.current, raw);
     const fromShown = editBetween(before, raw);
-    const flying = !took.current && Date.now() - wrote.current < FLIGHT_MS;
+    const flying =
+      !took.current && Date.now() - wrote.current < KEY_IN_FLIGHT_MS;
     const behind =
       fromPrev != null &&
       (editSize(fromPrev) < editSize(fromShown) ||
@@ -239,10 +225,6 @@ export function BlockEditor({
           (editSize(fromPrev) === editSize(fromShown) ||
             fromPrev.deleted === "" ||
             fromPrev.inserted === "")));
-    // A key in flight goes to the caret the app put there, so a tap or
-    // a pick is not undone. It only inserts. A key that deletes, or
-    // replaces as autocorrect does, named text that is gone or that the
-    // app wrote over, so it does nothing.
     const key =
       behind && fromPrev != null
         ? {
@@ -268,8 +250,6 @@ export function BlockEditor({
     } else {
       at.current = fromShown.at + fromShown.inserted.length;
     }
-    // Until the field takes the text the app writes back, it holds the
-    // text it just reported, so the next key in flight is read there.
     prev.current = next === raw ? null : raw;
     typed.current = next;
     sent.current.push(next);

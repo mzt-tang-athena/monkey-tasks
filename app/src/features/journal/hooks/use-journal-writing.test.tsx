@@ -330,7 +330,6 @@ describe("useJournalWriting", () => {
     await waitFor(() => expect(result.current.toast).not.toBeNull());
     expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
 
-    // The save hook put the note back, so the line is not in it.
     client.setQueryData(key, note);
     await act(async () => {
       result.current.toast?.retry();
@@ -351,7 +350,6 @@ describe("useJournalWriting", () => {
     await waitFor(() => expect(result.current.toast).not.toBeNull());
     client.setQueryData(key, note);
 
-    // The tap saves the line again, and that save fails too.
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     await act(async () => {
       result.current.edit(parseDailyNote(note)[0], 0, 0);
@@ -377,8 +375,6 @@ describe("useJournalWriting", () => {
     await waitFor(() => expect(result.current.toast).not.toBeNull());
     client.setQueryData(key, note);
 
-    // A Return in the block the tap opened lands, and the vault takes
-    // writes again, so the line left behind goes too.
     act(() => result.current.setText("Woke up early\nCoffee\nmore"));
     await act(async () => {
       result.current.save("Woke up early\nCoffee\nmore");
@@ -403,8 +399,6 @@ describe("useJournalWriting", () => {
       result.current.save("Woke up early\nCoffee\nTea\n");
     });
 
-    // The save hook rolls the note back, the page reads it, and only
-    // then does the save fail.
     client.setQueryData(key, note);
     act(() => result.current.follow(parseDailyNote(note)));
     expect(result.current.editor?.text).toBe("Woke up early\nCoffee\nTea\n");

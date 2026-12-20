@@ -388,13 +388,6 @@ export function foreignLines(
   });
 }
 
-/**
- * The session once another app deleted a line it holds. Only a session
- * that changed nothing since its last save follows the note: its field
- * drops each line the block no longer has, and its base drops it too.
- * A session with typing keeps its field, and its save merges the
- * delete. A blank line the operator made stays.
- */
 export function pruned(
   state: EditorState,
   blocks: JournalBlock[],
