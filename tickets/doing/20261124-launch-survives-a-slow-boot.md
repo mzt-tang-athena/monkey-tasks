@@ -2,7 +2,7 @@
 title: The emulator launch survives a slow boot
 created: 2026-11-24
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
