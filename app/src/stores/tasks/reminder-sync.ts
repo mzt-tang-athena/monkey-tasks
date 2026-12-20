@@ -115,12 +115,6 @@ function taskButtons(task: TaskItem): ButtonSet {
   return parsed != null && !parsed.hasTime ? "allday" : "full";
 }
 
-/**
- * A due in one form per moment, so a due write compares moments. Two
- * strings for one minute, such as one with seconds and one without,
- * match. All-day and timed differ, and so do a due and none. A due that
- * does not parse stays as written.
- */
 function dueMoment(due: string | null | undefined): string | null {
   if (due == null) {
     return null;
