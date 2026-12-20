@@ -402,33 +402,41 @@ under an open line stays put.
 Ticket `20261208-journal-keys-in-flight-of-a-write` closes the three
 gaps the 2026-12-08 amendment left.
 
-**A tie reads as the key in flight.** Some reports fit the text before
-a write and the text after it, by runs of one size. Such a report
-cannot say which text the field held. A key within 250 ms of the write
-now reads as the key in flight. Nobody sees a new line and presses a
-key on it that fast. After that, a tie reads as a key on the shown
-text, as before. The smaller run still decides every other report.
+**The window of a write.** A write opens a window. It lasts until the
+field reports the caret the write put there, or 250 ms, whichever
+comes first. A key in the window may still come from the older text.
+
+In the window, a tie reads as the key in flight. A plain key against
+the older text does too: one that only inserts or only deletes. Out of
+the window, the smaller run decides. A tie there reads as a key on the
+shown text, as before. The field's report of the caret is the signal
+the 2026-12-08 amendment named. The clock covers a write that kept the
+caret in place, since then no report comes.
 
 **A key in flight only inserts.** Its text goes to the app's caret, as
-before. The editor drops its delete. The text it named has gone, or
-the app wrote new text in its place. A Return in flight adds its line.
-A delete in flight never takes a line the app wrote. Before, a delete
+before. A key in flight that deletes does nothing. That includes a
+replace, as autocorrect makes. The text it named has gone, or the app
+wrote new text in its place. A Return in flight adds its line. A
+delete in flight never takes a line the app wrote. Before, a delete
 that missed the caret dropped the whole key, typing and all.
 
 The field holds the text it reported until it takes the app's reply.
-An echo of that reply no longer ends the window. A second key in
-flight then reads against the right text. The window ends when the
-field reports the caret the app placed, and 250 ms have passed.
+An echo of that reply no longer ends that state. A second key in
+flight then reads against the right text.
 
 The alternative held the key until the field reports its text. React
-Native has no such report. The pick has a cost. The editor drops a
-delete pressed within 250 ms of a tap, on a block of near-same text.
-The operator sees the text stay and presses again. No line goes.
+Native has no such report. The pick has costs. A key on the new text
+before the field reports its caret, within 250 ms, reads as in
+flight. A key in flight that JS handles more than 250 ms late reads as
+a key on the shown text. One that lands after a report from the older
+text that hits the app's caret does the same. Each needs a tie or a plain
+key, on a block of near-same text, in one frame.
 
 **A failed save keeps its session.** A tap or a close can move the
 page on while a save runs. When that save fails, its session waits
 beside the open one with its text. The toast's retry saves it first,
-then the open one. A dismissed toast keeps it for the next retry.
+then the open one. The next save that lands saves it too, since the
+vault takes writes again.
 
 The alternative held the tap until the save settled. That costs a
 round trip on every tap. The block the tap named can also move under
@@ -436,8 +444,10 @@ the rollback.
 
 **A deleted line leaves the field.** Another app can delete a line of
 the open block. When the session changed nothing since its last save,
-the field drops that line. The write takes the same path as a tap, so
-a key in flight of it reads as above.
+the field drops that line. A session with a save in flight, or a
+failed one, never counts as unchanged. Its note can show a rollback,
+and the rollback lacks the line just typed. The write takes the same
+path as a tap, so a key in flight of it reads as above.
 
 A session with typing keeps the line on screen until it closes. Its
 save keeps the note's delete, as `format.test.ts` pins. A rebuild of a

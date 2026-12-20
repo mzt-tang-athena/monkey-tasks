@@ -83,34 +83,41 @@ it needs care.
 
 Done in PR 333. The ADR carries an amendment dated 2026-12-21.
 
-One: `block-editor.tsx` reads a tie within 250 ms of the app's write
-as the key in flight. A key in flight only inserts, at the app's
-caret. The editor drops its delete, so it never takes the app's text.
-A missed delete no longer drops the typed text with it.
+One: `block-editor.tsx` opens a window on each write. It lasts until
+the field reports the caret the write put there, or 250 ms. In the
+window, a tie or one plain key against the older text reads as the
+key in flight. A key in flight only inserts, at the app's caret. One
+that deletes or replaces does nothing, so it never takes the app's
+text.
 
 The field's report stays the base for the next key until the field
-takes the app's reply. An echo no longer ends that window. The repro
+takes the app's reply. An echo no longer ends that state. The repro
 test now adds the Return's line and keeps `b`.
 
-The every-order fuzz now runs 2,000 rounds with in-flight deletes. It
-models the field taking a write and reporting the app's caret. It
-checks four rules:
+The every-order fuzz runs 2,000 rounds with in-flight deletes. It
+models the field taking a write and reporting the app's caret. Keys in
+flight land up to 200 ms late. The operator's keys come 100 ms or more
+after the take. It checks four rules:
 
 - A key in flight adds what it typed.
 - A key in flight removes no line the app wrote.
 - A key on the shown text stands exactly.
 - Only a Return adds a line.
 
+It passed on ten seeds here. A dropped delete in flight counts as kept.
+Picks and session bumps stay out of the fuzz. Unit tests cover them.
+
 Two: `use-journal-writing.ts` keeps a session whose save failed after
-the page moved on. The toast's retry saves it first. Two hook tests
-cover a tap during the failed save, and a tap whose own save fails.
+the page moved on. The toast's retry saves it first. The next save
+that lands saves it too, so a cleared toast loses nothing.
 
 Three: a line another app deleted leaves the field. That holds when
-the session changed nothing since its last save. `pruned` does it, and
-the screen calls it on each read. A session with typing keeps the line
-until it closes, and its save keeps the delete. A rebuild mid-typing
-would write under the caret.
+the session changed nothing since its last save. A session with a save
+in flight or failed never counts, since its note may show a rollback.
+`pruned` does the work, and the screen calls it on each read. A
+session with typing keeps the line until it closes, and its save keeps
+the delete.
 
-The cost: the editor drops a delete pressed within 250 ms of a tap on
-a near-same block. No device proof ran here. The emulator
-journey needs athena.
+The ADR names two limits. A JS stall over 250 ms can misread a key in
+flight. A report from the older text that hits the app's caret can too.
+No device proof ran here. The emulator journey needs athena.

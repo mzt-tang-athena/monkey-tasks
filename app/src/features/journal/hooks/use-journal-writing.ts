@@ -35,6 +35,16 @@ const CLOSE_GUARD_MS = 400;
 /** A page with no reference list tags nothing. */
 const NO_FOOD: FoodCheck = () => false;
 
+/** One more or one fewer save in flight for a session. */
+function track(saving: Map<number, number>, id: number, step: number) {
+  const count = (saving.get(id) ?? 0) + step;
+  if (count > 0) {
+    saving.set(id, count);
+  } else {
+    saving.delete(id);
+  }
+}
+
 export type JournalToast = {
   message: string;
   retry: () => void;
@@ -97,9 +107,12 @@ export function useJournalWriting(
   const [editor, setEditor] = React.useState<EditorState | null>(null);
   // A session whose last save failed, by id. A tap or a close can move
   // the page on before the failure lands, or right after it. The failed
-  // text then waits here, and the toast's retry saves it.
+  // text then waits here. The toast's retry saves it, and so does the
+  // next save that lands. `saving` counts each session's saves in
+  // flight, so a note read never trims a field whose save is unsettled.
   const failing = React.useRef(new Set<number>());
   const stranded = React.useRef(new Map<number, EditorState>());
+  const saving = React.useRef(new Map<number, number>());
   const commit = React.useCallback((next: EditorState | null) => {
     const was = current.current;
     if (was != null && was.id !== next?.id && failing.current.has(was.id)) {
@@ -197,11 +210,15 @@ export function useJournalWriting(
       client.setQueryData<string>(key, plan.text);
       const after = settled(fixed, landed, edit, plan.text);
       update(fixed.id, (now) => settled(now, landed, edit, plan.text));
+      track(saving.current, fixed.id, 1);
       return save({ base, next: plan.text, edit }).then(
         () => {
-          // The line landed, so the failure it was retried from is over.
+          // The line landed, so the failure it was retried from is over,
+          // and the vault takes writes again.
+          track(saving.current, fixed.id, -1);
           setToast(null);
           land(fixed.id);
+          resave.current();
           return true;
         },
         async (error: unknown) => {
@@ -213,6 +230,7 @@ export function useJournalWriting(
           fail(fixed.id, after, (now) =>
             failed(now, now.target, base, edit, kept),
           );
+          track(saving.current, fixed.id, -1);
           setToast({
             message: failureMessage(error, error instanceof NoteChangedError),
             retry: () => retryRef.current(),
@@ -232,16 +250,19 @@ export function useJournalWriting(
   React.useEffect(() => {
     latest.current = write;
   });
-  const retryRef = React.useRef(() => {
+  const resave = React.useRef(() => {
     const waiting = [...stranded.current.values()];
-    if (waiting.length === 0 && current.current == null) {
-      return;
-    }
-    setToast(null);
     stranded.current.clear();
     for (const state of waiting) {
       latest.current(state);
     }
+  });
+  const retryRef = React.useRef(() => {
+    if (stranded.current.size === 0 && current.current == null) {
+      return;
+    }
+    setToast(null);
+    resave.current();
     if (current.current != null) {
       latest.current(current.current);
     }
@@ -344,7 +365,11 @@ export function useJournalWriting(
   const follow = React.useCallback(
     (blocks: JournalBlock[]) => {
       const open = current.current;
-      if (open == null) {
+      if (
+        open == null ||
+        failing.current.has(open.id) ||
+        saving.current.has(open.id)
+      ) {
         return;
       }
       const next = pruned(open, blocks);

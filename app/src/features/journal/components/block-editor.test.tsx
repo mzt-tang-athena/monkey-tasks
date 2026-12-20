@@ -84,8 +84,8 @@ afterEach(() => {
 });
 
 /** The operator reads what the app wrote before the next key. */
-function later() {
-  vi.setSystemTime(Date.now() + 1000);
+function later(ms = 1000) {
+  vi.setSystemTime(Date.now() + ms);
 }
 
 describe("BlockEditor", () => {
@@ -565,6 +565,59 @@ describe("BlockEditor", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("ab\nb");
   });
 
+  it("deletes a character soon after the field reports the tap's caret", () => {
+    const onChangeText = vi.fn();
+    const onReturn = vi.fn();
+    const { rerender } = render(
+      <BlockEditor
+        {...props}
+        text={"a"}
+        onChangeText={onChangeText}
+        onReturn={onReturn}
+      />,
+    );
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"a\nb"}
+        session={1}
+        caret={3}
+        onChangeText={onChangeText}
+        onReturn={onReturn}
+      />,
+    );
+    // The field took the tap's text and says so, and the operator is
+    // quick.
+    act(() => spy.select(3));
+    later(150);
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "a\n" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("a\n");
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("drops a replace in flight rather than half of it", () => {
+    const onChangeText = vi.fn();
+    const { rerender } = render(
+      <BlockEditor {...props} text={"teh"} onChangeText={onChangeText} />,
+    );
+    rerender(
+      <BlockEditor
+        {...props}
+        text={"one\ntwo"}
+        session={1}
+        caret={7}
+        onChangeText={onChangeText}
+      />,
+    );
+    // Autocorrect turns teh into the on the older text.
+    fireEvent.change(document.querySelector("textarea")!, {
+      target: { value: "the" },
+    });
+    expect(onChangeText).toHaveBeenLastCalledWith("one\ntwo");
+  });
+
   it("deletes a character right after a tap", () => {
     const onChangeText = vi.fn();
     const { rerender } = render(
@@ -753,7 +806,8 @@ describe("any order of writes, selects, keys and echoes", () => {
         if (placed != null) {
           act(() => spy.select(placed.start));
         }
-        later();
+        // The operator reacts in a tenth of a second or more.
+        later(100 + Math.floor(rnd() * 900));
       };
       const trace: string[] = [];
       const steps = 1 + Math.floor(rnd() * 6);
@@ -773,7 +827,11 @@ describe("any order of writes, selects, keys and echoes", () => {
         } else if (kind === 1) {
           take();
         } else if (kind === 2) {
-          // A tap, on whatever text the field holds.
+          // A tap. It is a second touch after the one that wrote, so the
+          // field has taken that write by then. A report on the older
+          // text that hits the app's caret would end the window early;
+          // the ADR names that limit.
+          take();
           act(() => spy.select(Math.floor(rnd() * (field.length + 1))));
         } else if (kind === 3) {
           show(app);
@@ -790,11 +848,17 @@ describe("any order of writes, selects, keys and echoes", () => {
               : op === 1
                 ? base.slice(0, Math.max(0, cut - 1)) + base.slice(cut)
                 : base.slice(0, cut) + base.slice(end);
-          if (raw === base) {
+          // A report that matches the app's text changes nothing, and
+          // the test's textarea sends no event for it.
+          if (raw === base || raw === app) {
             continue;
           }
           const before = app;
           const key = editBetween(base, raw);
+          if (flight) {
+            // A key in flight lands up to a few frames after the write.
+            later(Math.floor(rnd() * 200));
+          }
           fireEvent.change(document.querySelector("textarea")!, {
             target: { value: raw },
           });
@@ -867,7 +931,9 @@ describe("any order of writes, selects, keys and echoes", () => {
     );
     // The app opens a session on a longer block.
     rerender(<BlockEditor {...props} text={"a\nb"} onChangeText={onChangeText} />);
-    // A key reports the field's text, so the app knows what it holds.
+    // The operator sees the block, and a key reports the field's text,
+    // so the app knows what it holds.
+    later();
     fireEvent.change(document.querySelector("textarea")!, {
       target: { value: "a\nb\n" },
     });

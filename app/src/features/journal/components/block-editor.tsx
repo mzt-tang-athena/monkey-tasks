@@ -124,15 +124,17 @@ export function BlockEditor({
   const seen = React.useRef(text);
   // When the app last wrote the field, so a key on a tie can tell
   // whether it left before the field could show that write. `took` is
-  // the field reporting the caret that write put there.
+  // the field reporting `meant`, the caret that write put there.
   const wrote = React.useRef(0);
   const took = React.useRef(false);
+  const meant = React.useRef<number | null>(null);
   // The app's own caret, put on the field. When the field already holds
   // that caret there is nothing to assert, so a later tap is the
   // operator's and not an echo of a place the app meant.
   const place = (next: number) => {
     wrote.current = Date.now();
     took.current = false;
+    meant.current = next;
     ahead.current = next === at.current ? null : next;
     at.current = next;
     setCaretNow(next);
@@ -219,24 +221,35 @@ export function BlockEditor({
     // The field reports its key against the text it holds. That is the
     // app's text, except for a key still in flight when the app wrote
     // the input: then the report is against the text before the write,
-    // and the smaller run says which one it is. On a tie, a key that
-    // lands within a flight of the write is the one in flight. A Return
-    // in flight then keeps the app's line.
+    // and the smaller run says which one it is. Within a flight of the
+    // write, before the field reports the caret the write put there, a
+    // tie or one plain key against the older text is the key in flight.
+    // A Return in flight then keeps the app's line. A report equal to
+    // the older text is no key on it, since a key changes its text.
     const fromPrev =
-      prev.current == null ? null : editBetween(prev.current, raw);
+      prev.current == null || prev.current === raw
+        ? null
+        : editBetween(prev.current, raw);
     const fromShown = editBetween(before, raw);
+    const flying = !took.current && Date.now() - wrote.current < FLIGHT_MS;
     const behind =
       fromPrev != null &&
       (editSize(fromPrev) < editSize(fromShown) ||
-        (editSize(fromPrev) === editSize(fromShown) &&
-          Date.now() - wrote.current < FLIGHT_MS));
+        (flying &&
+          (editSize(fromPrev) === editSize(fromShown) ||
+            fromPrev.deleted === "" ||
+            fromPrev.inserted === "")));
     // A key in flight goes to the caret the app put there, so a tap or
-    // a pick is not undone. It only inserts: the text it would delete
-    // is gone or the app's, and the field never showed the operator
-    // the text the app wrote in its place.
+    // a pick is not undone. It only inserts. A key that deletes, or
+    // replaces as autocorrect does, named text that is gone or that the
+    // app wrote over, so it does nothing.
     const key =
       behind && fromPrev != null
-        ? { at: fromPrev.at, deleted: "", inserted: fromPrev.inserted }
+        ? {
+            at: fromPrev.at,
+            deleted: "",
+            inserted: fromPrev.deleted === "" ? fromPrev.inserted : "",
+          }
         : fromShown;
     const hold = behind ? (ahead.current ?? at.current) : ahead.current;
     let next = raw;
@@ -304,15 +317,16 @@ export function BlockEditor({
           onSelectionChange={(event) => {
             at.current = event.nativeEvent.selection.start;
             setCaretNow(at.current);
+            if (at.current === meant.current) {
+              took.current = true;
+              meant.current = null;
+            }
             // The field took the text the app wrote and put its own caret
             // somewhere in it. The app's caret is the one meant, so it
             // goes on again until the field reports it.
             if (ahead.current != null && at.current !== ahead.current) {
               setPlaced(ahead.current);
               return;
-            }
-            if (ahead.current != null) {
-              took.current = true;
             }
             ahead.current = null;
             setPlaced(null);
