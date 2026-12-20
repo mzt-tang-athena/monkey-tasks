@@ -3,7 +3,7 @@ title: The emulator lock deadlocks a caller that holds it
 created: 2026-11-24
 priority: normal
 assignee: work-laptop
-pr:
+pr: 334
 depends: []
 ---
 

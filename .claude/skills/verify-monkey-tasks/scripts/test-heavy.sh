@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for heavy.sh's lock handling and for the environment it forwards.
 # A caller that already holds the lock must run in place instead of
-# deadlocking on the unit's flock. A stranger's lock must still wait. No
+# deadlocking on the unit's flock. The same goes for heavy-emulator.sh and
+# the emulator lock. A stranger's lock must still wait. No
 # value of the caller's environment may reach an argv, and a private file
 # must carry it instead, mode 600 until the unit has started. Every case
 # runs under timeout, so a regression fails the gate instead of hanging
@@ -41,6 +42,7 @@ note_env_files() {
 
 unset MONKEY_HEAVY_LOCK MONKEY_HEAVY_UNIT
 export MONKEY_HEAVY_LOCK_FILE="$tmp/heavy.lock"
+export MONKEY_EMULATOR_LOCK_FILE="$tmp/emulator.lock"
 export HEAVY_UNDER_TEST="$scripts/heavy.sh"
 
 cat > "$tmp/probe.sh" <<'EOF'
@@ -135,6 +137,60 @@ pkill -P "$holder" 2>/dev/null || true
 kill "$holder" 2>/dev/null || true
 wait "$holder" 2>/dev/null || true
 holder=""
+
+cat > "$tmp/emulator-job.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'emulator job [%s]\n' "$*"
+EOF
+chmod +x "$tmp/emulator-job.sh"
+
+# A parent holding the emulator lock runs the job in place, with no unit.
+out="$(PATH="$tmp/bin:$PATH" timeout 20 flock -o "$MONKEY_EMULATOR_LOCK_FILE" \
+    "$scripts/heavy-emulator.sh" "$tmp/emulator-job.sh" one --background)" ||
+    fail "a parent's emulator lock did not run the job in place"
+grep -q 'heavy-emulator: .* running in place' <<<"$out" ||
+    fail "no in-place line for the emulator lock: $out"
+grep -qx 'emulator job \[one\]' <<<"$out" ||
+    fail "the emulator job did not run in place: $out"
+grep -q '^stubbed systemd-run ' <<<"$out" &&
+    fail "a parent's emulator lock still started a unit"
+
+# A grandparent's emulator lock, past the heavy lock, takes no second wait.
+out="$(MONKEY_HEAVY_LOCK=1 timeout 20 flock -o "$MONKEY_EMULATOR_LOCK_FILE" \
+    bash -c 'bash "$1" "$2"' _ "$scripts/heavy-emulator.sh" \
+    "$tmp/emulator-job.sh")" ||
+    fail "a grandparent's emulator lock made the job wait"
+grep -qx 'emulator job \[\]' <<<"$out" ||
+    fail "a grandparent's emulator lock did not run the job: $out"
+
+# A stranger holding the emulator lock still makes the job wait.
+flock -o "$MONKEY_EMULATOR_LOCK_FILE" sleep 20 &
+holder=$!
+tries=0
+until ! flock -n "$MONKEY_EMULATOR_LOCK_FILE" true 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] ||
+        fail "the test's emulator holder never took the lock"
+    sleep 0.1
+done
+rc=0
+MONKEY_HEAVY_LOCK=1 timeout 5 "$scripts/heavy-emulator.sh" \
+    "$tmp/emulator-job.sh" >"$tmp/emulator-stranger.out" 2>&1 || rc=$?
+[ "$rc" -eq 124 ] ||
+    fail "a stranger's emulator lock did not wait (exit $rc)"
+grep -q 'emulator job' "$tmp/emulator-stranger.out" &&
+    fail "the job ran past a stranger's emulator lock"
+pkill -P "$holder" 2>/dev/null || true
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+holder=""
+
+# Once the stranger lets go, the same command runs.
+out="$(MONKEY_HEAVY_LOCK=1 timeout 20 "$scripts/heavy-emulator.sh" \
+    "$tmp/emulator-job.sh")" ||
+    fail "the job did not run after the stranger released the emulator lock"
+grep -qx 'emulator job \[\]' <<<"$out" ||
+    fail "the job did not run after the emulator release: $out"
 
 secret="fake-secret-$$-$RANDOM-not-a-real-secret"
 odd_line="odd-line-$$-$RANDOM"
