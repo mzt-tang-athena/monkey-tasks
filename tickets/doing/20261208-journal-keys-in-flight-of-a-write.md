@@ -2,7 +2,7 @@
 title: A key in flight of a write, and a tap during a failed save
 created: 2026-12-08
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
