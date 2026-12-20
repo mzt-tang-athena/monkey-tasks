@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Lock-holder check shared by heavy.sh and heavy-emulator.sh. Source it,
-# then call lock_ancestor_holder <lock file>.
-
 # Print the pid of an ancestor of this shell that holds the lock file,
 # or nothing. lslocks reads /proc/locks, so it names the holder without
 # taking the lock itself, and it ships with flock's own package.
