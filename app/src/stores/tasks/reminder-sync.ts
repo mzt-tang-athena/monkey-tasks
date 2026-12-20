@@ -2,7 +2,7 @@ import * as React from "react";
 import { AppState, Platform } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { taskIsDone, type AlertWeight } from "@monkey-tasks/schemas";
-import { parseStoredDate } from "@/utils/dates";
+import { formatLocal, parseStoredDate } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import { alertRing, type AlertRing } from "@/lib/alerts/rings";
 import type { ButtonSet } from "@/lib/alerts/choices";
@@ -116,26 +116,17 @@ function taskButtons(task: TaskItem): ButtonSet {
 }
 
 /**
- * Whether a due write moved the due. Two strings for one moment, such
- * as one with seconds and one without, are no move. A due cleared to
- * none is one, and so is a switch between all-day and timed. A due
- * that does not parse compares as written.
+ * A due in one form per moment, so a due write compares moments. Two
+ * strings for one minute, such as one with seconds and one without,
+ * match. All-day and timed differ, and so do a due and none. A due that
+ * does not parse stays as written.
  */
-function dueMoved(
-  before: string | null | undefined,
-  after: string | null | undefined,
-): boolean {
-  if ((before ?? null) === (after ?? null)) {
-    return false;
+function dueMoment(due: string | null | undefined): string | null {
+  if (due == null) {
+    return null;
   }
-  const from = before == null ? null : parseStoredDate(before);
-  const to = after == null ? null : parseStoredDate(after);
-  return (
-    from == null ||
-    to == null ||
-    from.hasTime !== to.hasTime ||
-    from.date.getTime() !== to.date.getTime()
-  );
+  const parsed = parseStoredDate(due);
+  return parsed == null ? due : formatLocal(parsed.date, parsed.hasTime);
 }
 
 /** Every ring the task makes that is still ahead of `now`. */
@@ -441,7 +432,10 @@ export async function reconcileTask(
 
   // A due that moved leaves the ring in the tray with nothing to ring
   // for, so a date picked from Snooze clears the reminder it answered.
-  if (before?.data != null && dueMoved(before.data.due, after.data.due)) {
+  if (
+    before?.data != null &&
+    dueMoment(before.data.due) !== dueMoment(after.data.due)
+  ) {
     try {
       await acknowledgeDeliveredNow(uri, now);
     } catch {
