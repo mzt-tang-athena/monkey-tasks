@@ -115,6 +115,29 @@ function taskButtons(task: TaskItem): ButtonSet {
   return parsed != null && !parsed.hasTime ? "allday" : "full";
 }
 
+/**
+ * Whether a due write moved the due. Two strings for one moment, such
+ * as one with seconds and one without, are no move. A due cleared to
+ * none is one, and so is a switch between all-day and timed. A due
+ * that does not parse compares as written.
+ */
+function dueMoved(
+  before: string | null | undefined,
+  after: string | null | undefined,
+): boolean {
+  if ((before ?? null) === (after ?? null)) {
+    return false;
+  }
+  const from = before == null ? null : parseStoredDate(before);
+  const to = after == null ? null : parseStoredDate(after);
+  return (
+    from == null ||
+    to == null ||
+    from.hasTime !== to.hasTime ||
+    from.date.getTime() !== to.date.getTime()
+  );
+}
+
 /** Every ring the task makes that is still ahead of `now`. */
 function ringsFor(task: TaskItem | null, now: number): AlertRing[] {
   if (task == null) {
@@ -418,10 +441,7 @@ export async function reconcileTask(
 
   // A due that moved leaves the ring in the tray with nothing to ring
   // for, so a date picked from Snooze clears the reminder it answered.
-  if (
-    before?.data != null &&
-    (before.data.due ?? null) !== (after.data.due ?? null)
-  ) {
+  if (before?.data != null && dueMoved(before.data.due, after.data.due)) {
     try {
       await acknowledgeDeliveredNow(uri, now);
     } catch {

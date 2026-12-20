@@ -547,6 +547,50 @@ describe("one task", () => {
     expect(world.delivered.size).toBe(1);
   });
 
+  it("keeps the ring in the tray when a rewrite keeps the due's moment", async () => {
+    const first = NOW + 10 * MINUTE;
+    const before = task("Pay rent", [], { due: `${stamp(first)}:00` });
+    await syncReminders([before]);
+    deliver(id(before.uri, first));
+
+    await syncTaskReminders(before, task("Pay rent", [], { due: stamp(first) }));
+
+    expect(world.dismissed).toEqual([]);
+    expect(world.delivered.size).toBe(1);
+  });
+
+  it("clears the ring in the tray when a timed due turns all-day", async () => {
+    const first = NOW + 24 * 60 * MINUTE;
+    const midnight = new Date(first);
+    midnight.setHours(0, 0, 0, 0);
+    const before = task("Pay rent", [stamp(NOW + MINUTE)], {
+      due: stamp(midnight.getTime()),
+    });
+    await syncReminders([before]);
+    deliver(id(before.uri, NOW + MINUTE));
+
+    await syncTaskReminders(
+      before,
+      task("Pay rent", [stamp(NOW + MINUTE)], {
+        due: stamp(midnight.getTime()).slice(0, 10),
+      }),
+    );
+
+    expect(world.dismissed).toEqual([id(before.uri, NOW + MINUTE)]);
+  });
+
+  it("clears the ring in the tray when the due is cleared", async () => {
+    const first = NOW + 10 * MINUTE;
+    const before = task("Pay rent", [], { due: stamp(first) });
+    await syncReminders([before]);
+    deliver(id(before.uri, first));
+
+    await syncTaskReminders(before, task("Pay rent", []));
+
+    expect(world.dismissed).toEqual([id(before.uri, first)]);
+    expect(world.delivered.size).toBe(0);
+  });
+
   it("keeps another task's ring when this task's due moves", async () => {
     const first = NOW + 10 * MINUTE;
     const rent = task("Pay rent", [], { due: stamp(first) });
