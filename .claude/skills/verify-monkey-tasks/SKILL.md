@@ -171,7 +171,8 @@ leaves the emulator running for the next pass. `MONKEY_HEAVY_LOCK=1`
 means you hold the lock, so a job runs in place and nothing nests.
 A holder of the emulator lock in the caller's tree runs the script in
 place too. That run skips the heavy lock and the 8G cap. A wait on the
-heavy lock there would invert the lock order.
+heavy lock there would invert the lock order. The job must not start
+another heavy job. It stays in the foreground, even with `--background`.
 
 The emulator does not hold the lock after its unit ends. It stops
 itself instead. `android-launch.sh` starts `android-idle-watch.sh`,

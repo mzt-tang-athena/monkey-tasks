@@ -3,7 +3,8 @@
 # or nothing. lslocks reads /proc/locks, so it names the holder without
 # taking the lock itself, and it ships with flock's own package.
 lock_ancestor_holder() {
-    local lock=$1 holder ancestor
+    local lock holder ancestor
+    lock=$(realpath -m -- "$1") || return 0
     [ -e "$lock" ] || return 0
     while read -r holder; do
         case $holder in

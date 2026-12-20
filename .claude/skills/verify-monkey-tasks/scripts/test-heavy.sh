@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Tests for heavy.sh's lock handling and for the environment it forwards.
 # A caller that already holds the lock must run in place instead of
-# deadlocking on the unit's flock. The same goes for heavy-emulator.sh and
-# the emulator lock. A stranger's lock must still wait. No
-# value of the caller's environment may reach an argv, and a private file
-# must carry it instead, mode 600 until the unit has started. Every case
+# deadlocking on the unit's flock. The same goes for heavy-emulator.sh
+# and the emulator lock. A stranger's lock must still wait. No value of
+# the caller's environment may reach an argv, and a private file must
+# carry it instead, mode 600 until the unit has started. Every case
 # runs under timeout, so a regression fails the gate instead of hanging
 # it. The live-unit cases print a reason and skip where no user systemd
 # runs, as in CI.

@@ -199,5 +199,9 @@ Consequences:
 - A run in place skips the heavy lock and the 8G cap. It can overlap
   a heavy job that does not use the emulator. The printed line names
   the holder.
+- A job run in place must not start another heavy job. That job would
+  wait on the heavy lock under the emulator lock, the inversion above.
+- A run in place stays in the foreground, even with `--background`.
+  The caller's lock must outlive the job.
 - `MONKEY_EMULATOR_LOCK_FILE` points the lock at another file, so
   `test-heavy.sh` never queues behind a lane's emulator.
