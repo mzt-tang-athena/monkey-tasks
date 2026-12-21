@@ -64,6 +64,11 @@ at once. The run fails if the port is busy. To test a running
 `npm run web` instead, use `npm run e2e:dev`. A failed test keeps a
 trace in `e2e/test-results`.
 
+The template's `.playwright-version` names the Playwright every repo
+pins, so the repos all want one browser build in the shared cache. One
+repo's install then never prunes another's. `make sync-template` moves
+the pin, and `scripts/worktree-setup.sh` refuses a runner that differs.
+
 To prove one change by hand, agents use the project skill in
 `.claude/skills/verify-monkey-tasks/`. It serves the preview on its own
 port and runs journey files on the same helpers. It keeps screenshots,

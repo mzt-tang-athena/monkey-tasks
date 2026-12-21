@@ -45,12 +45,21 @@ link_modules app/node_modules
 # exact build. The shared browser cache can hold another, which fails the
 # gate at launch. Ask the installed runner where its builds belong, then
 # install only on a miss. A warm machine pays one second and no download.
+# The runner must be the template's version, which every repo shares, so
+# no repo's install prunes the build another repo wants.
 ensure_browser() {
     local runner="$root/app/node_modules/.bin/playwright"
-    local wanted path missing=""
+    local wanted path pinned have missing=""
 
     if [ ! -x "$runner" ]; then
         echo "worktree-setup: app/node_modules has no playwright; run npm ci here"
+        return 1
+    fi
+
+    pinned="$(tr -d '[:space:]' < "$root/.playwright-version")"
+    have="$("$runner" --version | sed -n 's/^Version //p')"
+    if [ "$have" != "$pinned" ]; then
+        echo "worktree-setup: app/node_modules has playwright $have, .playwright-version pins $pinned; run npm ci in app/ (a linked worktree takes it from $main_path)"
         return 1
     fi
 
