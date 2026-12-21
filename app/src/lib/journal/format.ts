@@ -94,13 +94,7 @@ export type JournalEdit =
        * retry.
        */
       from?: string[];
-      /**
-       * The field's line for each bullet in `from`, as it stood then.
-       * The session's steps run from these lines, so a typed `- x` and
-       * the note's `- - x`, which both show as `- x`, keep apart. With
-       * none, the field showed each bullet as it is.
-       */
-      shown?: string[];
+      fromLines?: string[];
     };
 
 /** What a save did, so the caller knows whether to write the file. */
@@ -352,8 +346,7 @@ export function bulletsOf(lines: string[]): string[] {
   return lines.map(bulletText).filter((line) => line !== "");
 }
 
-/** The field's lines that hold a bullet, as the field shows them. */
-export function shownLines(lines: string[]): string[] {
+export function bulletLines(lines: string[]): string[] {
   return lines
     .filter((line) => bulletText(line) !== "")
     .map((line) => line.trim());
@@ -417,12 +410,6 @@ export function diffLines(
   }
   return ops;
 }
-/**
- * The steps from one list of lines to another. A line keeps one that
- * reads the same once each drops its `- `, so a typed marker never
- * doubles a bullet. As many lines keep as can. Among those, a line
- * keeps the one with its own text first.
- */
 function diffAlike(before: string[], after: string[]): LineOp[] {
   const alike = Math.min(before.length, after.length) + 1;
   return diffLines(before, after, (was, now) => {
@@ -433,32 +420,21 @@ function diffAlike(before: string[], after: string[]): LineOp[] {
   });
 }
 
-/**
- * The session's own steps, from the field's lines at the last save to
- * its lines now. Both sides are the field's, so a typed `- x` never
- * takes the place of the note's `- - x`, which the field also shows as
- * `- x`. A keep or a delete names a bullet of `from` by its place.
- */
 function sessionSteps(
   from: string[],
-  shown: string[] | undefined,
+  fromLines: string[] | undefined,
   lines: string[],
 ): LineOp[] {
-  const was = shown?.length === from.length ? shown : from;
-  return diffAlike(was, shownLines(lines));
+  const was = fromLines?.length === from.length ? fromLines : from;
+  return diffAlike(was, bulletLines(lines));
 }
 
-/**
- * The bullets the field's lines stand for, in the field's order: a line
- * kept since `from` stands for its bullet as the note read it, and a new
- * line for the bullet a save writes.
- */
 export function lineBullets(
   from: string[],
-  shown: string[] | undefined,
+  fromLines: string[] | undefined,
   lines: string[],
 ): string[] {
-  return sessionSteps(from, shown, lines).flatMap((op) => {
+  return sessionSteps(from, fromLines, lines).flatMap((op) => {
     if (op.kind === "keep") {
       return [from[op.at]];
     }
@@ -466,11 +442,10 @@ export function lineBullets(
   });
 }
 
-/** The bullets a save leaves the field's lines standing for. */
 export function savedBullets(edit: JournalEdit): string[] {
   return edit.kind === "append" || edit.from == null
     ? bulletsOf(edit.lines)
-    : lineBullets(edit.from, edit.shown, edit.lines);
+    : lineBullets(edit.from, edit.fromLines, edit.lines);
 }
 
 type Planned = { kind: "keep"; at: number } | { kind: "insert"; line: string };
@@ -547,12 +522,11 @@ function mergeInto(
   return merged;
 }
 
-/** The bullets a block edit writes, each kept by its place or new. */
 function planBlock(bullets: string[], edit: JournalEdit): Planned[] {
   if (edit.kind === "append" || edit.from == null) {
-    return planned(diffAlike(bullets, shownLines(edit.lines)));
+    return planned(diffAlike(bullets, bulletLines(edit.lines)));
   }
-  const steps = sessionSteps(edit.from, edit.shown, edit.lines);
+  const steps = sessionSteps(edit.from, edit.fromLines, edit.lines);
   return sameLines(edit.from, bullets)
     ? planned(steps)
     : mergeInto(bullets, edit.from, steps);

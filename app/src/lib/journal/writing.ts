@@ -7,7 +7,7 @@ import {
   parseDailyNote,
   sameLines,
   savedBullets,
-  shownLines,
+  bulletLines,
   type EditTarget,
   type JournalBlock,
   type JournalEdit,
@@ -36,12 +36,7 @@ export type EditorState = {
    * same block survives a retry.
    */
   base: string[];
-  /**
-   * The field's line for each bullet in `base`, as it stood then. The
-   * next save's steps run from these, field line to field line. With
-   * none, the field showed each bullet as it is.
-   */
-  shown?: string[];
+  baseLines?: string[];
   /** A new line whose save failed, so a later save can find it landed. */
   attempt: Attempt | null;
 };
@@ -186,7 +181,7 @@ export function editOf(
     time: state.target.time,
     lines,
     from: state.base,
-    shown: state.shown,
+    fromLines: state.baseLines,
   };
 }
 
@@ -276,7 +271,7 @@ export function locate(
     ...state,
     target: { kind: "block", ordinal: landed, time: attempt.time },
     base: attempt.lines,
-    shown: attempt.lines,
+    baseLines: attempt.lines,
     attempt: null,
   };
 }
@@ -358,7 +353,7 @@ export function settled(
     ...state,
     target,
     base: savedBullets(edit),
-    shown: shownLines(edit.lines),
+    baseLines: bulletLines(edit.lines),
     attempt: null,
   };
 }
@@ -390,7 +385,7 @@ export function foreignLines(
   block: JournalBlock,
 ): string[] {
   const field = counts(
-    lineBullets(state.base, state.shown, state.text.split("\n")),
+    lineBullets(state.base, state.baseLines, state.text.split("\n")),
   );
   const base = counts(state.base);
   const note = counts(block.entries.map((entry) => entry.text));
@@ -550,7 +545,7 @@ export function failed(
       ...state,
       target: { kind: "new", time: edit.time },
       base: [],
-      shown: [],
+      baseLines: [],
       attempt: {
         time: edit.time,
         lines,
@@ -561,5 +556,5 @@ export function failed(
   // The field kept its text, so its base is the one it had before the
   // failed save. A note that gained a line must not put that line in the
   // base, or the next save would read it as deleted.
-  return { ...state, target, base: kept, shown: edit.shown ?? kept };
+  return { ...state, target, base: kept, baseLines: edit.fromLines ?? kept };
 }
