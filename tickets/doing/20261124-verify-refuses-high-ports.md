@@ -2,7 +2,7 @@
 title: The verify scripts refuse an emulator port above 5584
 created: 2026-11-24
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
