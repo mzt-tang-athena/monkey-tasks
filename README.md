@@ -13,9 +13,11 @@ Install the root dependencies from the repo root:
 npm ci
 ```
 
-Every install needs the `contracts` submodule checked out, because the
-app builds the pinned schemas package during `npm ci`. If the folder is
-empty, run `git submodule update --init` at the repo root first.
+The note schemas come from `@mzt-tang-athena/schemas`, which the
+contracts repo publishes to GitHub Packages. The root and `app` each
+carry an `.npmrc` that maps the `@mzt-tang-athena` scope there. npm
+needs a token that can read packages for `npm.pkg.github.com` in your
+user `~/.npmrc`.
 
 Install the app dependencies from `app`:
 
@@ -79,11 +81,9 @@ installed APK N times and prints one table. The table holds the first
 frame, the vault read and the first rows. A build made with
 `EXPO_PUBLIC_STARTUP_MARKS=1` logs the stages. A release APK logs none.
 
-Run the schema tests from `contracts/packages/schemas`:
-
-```bash
-npm test
-```
+The schema tests run in the contracts repo. A schema change lands
+there and publishes a new version. It reaches this app as a version
+bump in `app/package.json` (ADR 0007, amendment 2026-12-21).
 
 ## Commit checks
 

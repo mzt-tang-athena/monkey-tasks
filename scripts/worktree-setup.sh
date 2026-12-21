@@ -72,18 +72,6 @@ ensure_browser() {
 
 ensure_browser
 
-# The contracts repository is private, so use https for this fetch.
-git -c url."https://github.com/".insteadOf="git@github.com:" \
-    submodule update --init
-echo "worktree-setup: contracts checked out"
-
-if [ ! -f contracts/packages/schemas/dist/index.js ]; then
-    (cd app && npx tsc -p ../contracts/packages/schemas/tsconfig.build.json)
-    echo "worktree-setup: schemas built"
-else
-    echo "worktree-setup: schemas already built"
-fi
-
 npx vale-rules sync
 echo "worktree-setup: shared Vale rules synced"
 
