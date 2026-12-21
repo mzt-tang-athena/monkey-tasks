@@ -25,9 +25,6 @@ const networkChanged = "net::ERR_NETWORK_CHANGED";
  * The reload is a load too, so it tries twice when another change
  * aborts it. Any other failure, and a second change after the reload,
  * still fails the test.
- *
- * A test that times out gets a hang report (`hang-report.ts`), which
- * the failure prints, so the CI log keeps it after the trace expires.
  */
 export const test = base.extend({
   page: async ({ page, browser }, use, testInfo) => {

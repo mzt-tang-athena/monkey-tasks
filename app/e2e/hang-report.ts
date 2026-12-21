@@ -1,28 +1,9 @@
 import type { Browser, CDPSession, Page } from "@playwright/test";
 
-/**
- * What a stalled page still does, read when a test times out (ticket
- * 20261126-pager-setup-hang). A click that never returns leaves a trace
- * with no event after it, and the trace cannot say which part of the
- * browser stopped. Each field names one part. A call that fails, as on
- * a closed page, reads `unread`. Only a call that never answers reads
- * as a stall.
- *
- * - `mainThread`: the renderer's main thread answers a protocol call.
- *   Silent means a script spins or the thread blocks.
- * - `frames`: a native animation frame comes. The page's own
- *   `requestAnimationFrame` runs on the test clock, so this reads it
- *   in an isolated world, where the clock is not installed. A mouse
- *   move waits for a frame, so a click needs frames.
- * - `pageTimers`: a timer on the test clock fires.
- * - `cpu`: each browser process's CPU time per second of the read. A
- *   silent main thread in a renderer that burns a whole core points to
- *   a script loop. One that burns none points to a blocked thread.
- */
 export type HangReport = {
   mainThread: "answers" | "silent" | "unread";
-  frames: "drawing" | "stopped" | "unread";
-  pageTimers: "fire" | "stuck" | "unread";
+  nativeFrames: "drawing" | "stopped" | "unread";
+  testClockTimers: "fire" | "stuck" | "unread";
   cpu: { type: string; pid: number; msPerSecond: number }[];
 };
 
@@ -67,7 +48,9 @@ async function processes(session: CDPSession): Promise<ProcessInfo[] | null> {
   return info.kind === "answer" ? info.value.processInfo : null;
 }
 
-async function nativeFrames(session: CDPSession): Promise<HangReport["frames"]> {
+async function readNativeFramesInIsolatedWorld(
+  session: CDPSession,
+): Promise<HangReport["nativeFrames"]> {
   const tree = await within(
     session.send("Page.getFrameTree") as Promise<{
       frameTree: { frame: { id: string } };
@@ -97,7 +80,11 @@ async function nativeFrames(session: CDPSession): Promise<HangReport["frames"]> 
 }
 
 async function readPage(page: Page): Promise<Omit<HangReport, "cpu">> {
-  const unread = { mainThread: "unread", frames: "unread", pageTimers: "unread" } as const;
+  const unread = {
+    mainThread: "unread",
+    nativeFrames: "unread",
+    testClockTimers: "unread",
+  } as const;
   const attach = page.context().newCDPSession(page);
   const session = await within(attach);
   if (session.kind !== "answer") {
@@ -111,7 +98,7 @@ async function readPage(page: Page): Promise<Omit<HangReport, "cpu">> {
     if (alive.kind !== "answer") {
       return { ...unread, mainThread: reading(alive, "answers", "silent") };
     }
-    const frames = await nativeFrames(session.value);
+    const nativeFrames = await readNativeFramesInIsolatedWorld(session.value);
     const fired = await within(
       session.value.send("Runtime.evaluate", {
         expression: "new Promise((done) => setTimeout(done, 50))",
@@ -120,15 +107,14 @@ async function readPage(page: Page): Promise<Omit<HangReport, "cpu">> {
     );
     return {
       mainThread: "answers",
-      frames,
-      pageTimers: reading(fired, "fire", "stuck"),
+      nativeFrames,
+      testClockTimers: reading(fired, "fire", "stuck"),
     };
   } finally {
     void session.value.detach().catch(() => {});
   }
 }
 
-/** Read the stalled page. Every call gives up after `answerMs`. */
 export async function readHangReport(
   page: Page,
   browser: Browser,
@@ -166,7 +152,6 @@ export async function readHangReport(
   }
 }
 
-/** One short line, so the CI log prints it under the failure. */
 export function formatHangReport(report: HangReport): string {
   const cpu =
     report.cpu.length === 0
@@ -176,8 +161,8 @@ export function formatHangReport(report: HangReport): string {
           .join(", ");
   return [
     `main thread ${report.mainThread}`,
-    `frames ${report.frames}`,
-    `page timers ${report.pageTimers}`,
+    `native frames ${report.nativeFrames}`,
+    `test clock timers ${report.testClockTimers}`,
     `cpu ms/s: ${cpu}`,
   ].join("; ");
 }
