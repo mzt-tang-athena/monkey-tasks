@@ -192,8 +192,6 @@ while IFS= read -r path; do
     mv -f "$copy" "$file"
 done <<< "$list"
 
-# The repos share one browser cache, and an install prunes every build no live
-# checkout wants. One version across the repos keeps each build wanted.
 playwright_pins() {
     local files
     files="$(git -C "$target" ls-files -- package.json '*/package.json' 2>/dev/null |
