@@ -55,30 +55,39 @@ What the logs show:
   2026-10-17 to then has one, across about 1,000 runs.
 - About 410 runs since then hold the four. That is about one
   stall in 100 runs.
-- Two changes landed that day: #244 moved TanStack's cache
-  notices to `queueMicrotask`, and 7c84b30 drew cached rows.
+- Two changes landed that day. 8bb9543 (#244) moved
+  TanStack's cache notices to `queueMicrotask`.
+- 7c84b30 drew cached rows on a cold start.
 - A microtask loop would stall the page this way. These dates
   point at it, but no run has shown it.
+- `20261126-pager-setup-hang` is the same stall. It holds the
+  first and third runs above, and 1,200 more setups.
 
-Rates here, before any change, all 0 stalls:
+Rates on the laptop and on CI, before any change:
 
 - `reorder.spec.ts:282`, 100 repeats, 4 workers: 0 of 200.
 - `reorder.spec.ts`, 5 repeats, 6 workers: 0 of 225.
 - Full suite, 2 repeats, 6 workers: 0 of 1,578.
-- The reorder setup alone, reduced motion, 8 workers, load
-  up to 86: 0 of 2,000. A microtask counter never passed 24.
+- The reorder setup alone, reduced motion, 8 workers: 0 of
+  2,000. The load average reached 86.
+- In that run, a count of `queueMicrotask` calls in one task
+  never passed 24.
 - The same setup on CI, two pushes: 0 of 3,440.
 
 What this PR adds instead of a fix:
 
-- Every e2e page turns its debugger on at the start.
-- A test that times out pauses the page's script and attaches
-  the stack, with the source around each frame.
+- Each test's `page` turns its debugger on before it loads.
+- A test that times out checks that the page answers. A page
+  that does not gets paused, and the test attaches the stack.
 - `stall-stack.spec.ts` proves a spinning page names its
   function.
 
 Next: when a CI run times out on a press, read the attachment
-"page script at the timeout". It names the loop. Fix that, then
-run the setup 200 times to close this ticket.
+"page script at the timeout". The console shows its first 300
+characters: the answer and the frame names. The full stack is in
+the shard's `playwright-report` artifact for 7 days. Fix what it
+names, then run the setup 200 times to close this ticket.
 
 ## Outcome
+
+(filled in before moving to done/)

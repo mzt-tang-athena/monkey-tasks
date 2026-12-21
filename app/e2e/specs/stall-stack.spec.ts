@@ -2,8 +2,8 @@ import { expect, test } from "../fixtures";
 import { attachStallDebugger, stalledStack } from "../stall";
 
 test("a page whose script spins names the spinning function", async ({ page }) => {
-  await page.goto("/");
   const debug = await attachStallDebugger(page);
+  await page.goto("/");
   const spinning = page
     .evaluate(function spinsForever() {
       for (;;) {
@@ -11,12 +11,11 @@ test("a page whose script spins names the spinning function", async ({ page }) =
       }
     })
     .catch(() => "closed");
-  await new Promise((resolve) => setTimeout(resolve, 200));
 
-  const stack = await stalledStack(debug);
+  await expect
+    .poll(() => stalledStack(debug), { timeout: 15_000 })
+    .toMatch(/^page did not answer in \d+ ms\npaused \(other\): spinsForever[\s\S]*^spinsForever /m);
 
-  expect(stack).toContain("paused:");
-  expect(stack).toContain("spinsForever");
   await page.close();
   expect(await spinning).toBe("closed");
 });

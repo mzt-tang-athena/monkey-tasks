@@ -41,6 +41,7 @@ export const test = base.extend({
         contentType: "text/plain",
       });
     }
+    await debug.detach().catch(() => undefined);
   },
 });
 
