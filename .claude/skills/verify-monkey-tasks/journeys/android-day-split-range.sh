@@ -58,12 +58,10 @@ echo "density: $density dpi" >"$run/panes.txt"
 "$drive" tap Planner >/dev/null
 "$drive" tap Day >/dev/null
 "$drive" wait "$grip" 20 >/dev/null
-# The hide persists, so a run may start with the task half hidden.
 if "$drive" has "~tasks hidden"; then
   "$drive" tap "$grip" >/dev/null
   "$drive" gone "~tasks hidden" 10 >/dev/null
 fi
-# The split paints once before its layout report. Let it settle.
 sleep 1
 measure start
 
