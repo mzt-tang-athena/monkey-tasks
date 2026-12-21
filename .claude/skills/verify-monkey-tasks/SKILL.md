@@ -140,6 +140,14 @@ twice. `ANDROID_VERIFY_AVD` names another AVD when a check needs a
 fixed one. Every Android script sources `scripts/android-env.sh` for the
 SDK paths, so each works with no shell setup.
 
+Use an even port from 5554 to 5584. That gives 16 lanes. The adb server
+looks for emulators only on those ports when it starts. An emulator
+above 5584 shows up only when it registers with a server that is already
+up. Any `adb kill-server`, such as the release smoke's cleanup, then
+loses it. The console takes the even port and adb the odd one above it.
+`android-port.sh` refuses any other port with the reason, before a
+wrapper queues for the heavy lock. A run on 5586 died on 2026-11-24.
+
 ### Heavy jobs take turns
 
 This host has 15 GB, so one heavy job runs at a time.
@@ -580,6 +588,7 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 ### Android helpers
 
 - `android-env.sh` holds the names, paths and state for one port. The other scripts source it.
+- `android-port.sh` refuses a port adb cannot keep. `android-env.sh` and the heavy wrappers source it.
 - `android-apk.sh <checkout> [--full]` returns an APK, swapping the JS bundle when it can.
 - `android-build.sh <checkout>` runs the full release build in its own capped unit.
 - `android-release-smoke.sh <apk>` runs the release smoke in its own capped unit.

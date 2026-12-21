@@ -3,6 +3,7 @@
 # cleanup run inside this one script, under one heavy slot and one flock,
 # so the lock and the emulator leave together.
 # Usage: android-release-smoke.sh <apk> [--background]
+. "$(dirname "$0")/android-port.sh" || exit 1
 . "$(dirname "$0")/heavy.sh" android-release-smoke "$@" || exit 1
 set -u
 cd "$(dirname "$0")/../../../.." || exit 1

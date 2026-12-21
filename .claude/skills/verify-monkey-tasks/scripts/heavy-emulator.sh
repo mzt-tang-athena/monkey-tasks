@@ -4,6 +4,7 @@
 # the unit, so a later pass reuses it. android-launch.sh starts the idle
 # watcher, so an emulator nobody uses stops itself.
 # Usage: heavy-emulator.sh <script> [args...] [--background]
+. "$(dirname "$0")/android-port.sh" || exit 1
 . "$(dirname "$0")/heavy.sh" emulator --keep-child "$@" || exit 1
 if [ $# -eq 0 ]; then
     echo "usage: heavy-emulator.sh <script> [args...] [--background]" >&2
