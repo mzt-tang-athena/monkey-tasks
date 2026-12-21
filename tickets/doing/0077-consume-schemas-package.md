@@ -3,7 +3,7 @@ id: 0077
 title: Consume the schemas package and drop the contracts submodule
 created: 2026-11-09
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---

@@ -2,7 +2,7 @@
 title: The schemas build follows the contracts checkout
 created: 2026-11-25
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
