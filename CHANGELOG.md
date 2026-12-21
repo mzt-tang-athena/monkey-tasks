@@ -11,6 +11,7 @@ fails a bullet that wraps or runs past 64 characters.
 ### Journal
 
 - The Journal opens at its end, no slide as Done today loads.
+- The Journal header takes no focus, so no green ring shows.
 
 ### Reminders
 

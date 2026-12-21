@@ -421,21 +421,35 @@ test("the header is read but takes no focus, and a tap on it still closes", asyn
   page,
 }) => {
   // Ticket 20261207-journal-header-focus-ring: the header is no control,
-  // so the first Tab passes it and lands in the page.
+  // so a tab walk from the top passes it on the way into the page.
   await openJournal(page);
-  const stat = page.getByRole("group", { name: "food today, 2 entries" });
-  await expect(stat).toBeVisible();
+  const header = page.getByTestId("journal-header");
+  await expect(
+    header.getByRole("group", { name: "food today, 2 entries" }),
+  ).toBeVisible();
+  await expect(header).not.toHaveAttribute("tabindex", /.*/);
+  await expect(header.locator("[tabindex]")).toHaveCount(0);
   await page.evaluate(() => {
     document.body.tabIndex = -1;
     document.body.focus();
   });
 
-  await page.keyboard.press("Tab");
-  const focused = page.locator(":focus");
-  await expect(focused).toHaveCount(1);
-  await expect(focused).not.toContainText("October 2026");
-  await expect(page.getByTestId("journal-header").locator("[tabindex]")).toHaveCount(0);
-  await expect(page.getByTestId("journal-header")).not.toHaveAttribute("tabindex", /.*/);
+  const write = page.getByRole("button", { name: "Tap to write" });
+  const stops: boolean[] = [];
+  for (let step = 0; step < 80; step++) {
+    await page.keyboard.press("Tab");
+    stops.push(
+      await header.evaluate((box) => {
+        const focused = document.activeElement;
+        return focused != null && (box.contains(focused) || focused.contains(box));
+      }),
+    );
+    if (await write.evaluate((element) => element === document.activeElement)) {
+      break;
+    }
+  }
+  expect(stops).not.toContain(true);
+  await expect(write).toBeFocused();
 
   await tapPage(page);
   await leave(page);
