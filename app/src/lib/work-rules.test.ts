@@ -4,7 +4,7 @@ import type {
   QuestFrontmatter,
   TaskFrontmatter,
   WorkKind,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 import type { EvergreenData, TaskItem, WorkData } from "@/types/task";
 import {
   WORK_RULES,

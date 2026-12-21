@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
+import type { TaskFrontmatter } from "@mzt-tang-athena/schemas";
 import type { Source } from "@/features/planner/model";
 import type { TaskItem } from "@/types/task";
 import { usePlannerMonth } from "./use-planner-month";

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { TaskStatus } from "@monkey-tasks/schemas";
+import type { TaskStatus } from "@mzt-tang-athena/schemas";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { radius, spacing, type, type Palette } from "@/theme/tokens";

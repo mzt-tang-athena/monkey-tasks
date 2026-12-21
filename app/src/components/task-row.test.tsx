@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
+import type { TaskFrontmatter } from "@mzt-tang-athena/schemas";
 import type { TaskItem } from "@/types/task";
 import { TaskRow } from "./task-row";
 

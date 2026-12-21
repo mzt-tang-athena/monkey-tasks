@@ -4,7 +4,7 @@ title: Consume the schemas package and drop the contracts submodule
 created: 2026-11-09
 priority: normal
 assignee: work-laptop
-pr:
+pr: 347
 depends: []
 ---
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateNote, taskFrontmatter } from "@monkey-tasks/schemas";
+import { validateNote, taskFrontmatter } from "@mzt-tang-athena/schemas";
 import { load } from "js-yaml";
 import {
   isUntouchedSpawn,

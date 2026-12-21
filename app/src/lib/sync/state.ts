@@ -1,4 +1,4 @@
-import type { Db } from "@monkey-tasks/schemas";
+import type { Db } from "@mzt-tang-athena/schemas";
 
 export type SyncStatus = {
   configured: boolean;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { Clock, type RowId, writeCells } from "@monkey-tasks/schemas";
-import { openSqlite } from "@monkey-tasks/schemas/sqlite";
+import { Clock, type RowId, writeCells } from "@mzt-tang-athena/schemas";
+import { openSqlite } from "@mzt-tang-athena/schemas/sqlite";
 import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
 import { describeSyncError, pullChanges, pushPending, SyncError } from "./engine";
 
