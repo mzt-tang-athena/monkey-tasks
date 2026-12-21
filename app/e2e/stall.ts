@@ -13,12 +13,6 @@ const pauseWaitMs = 5_000;
 const framesShown = 25;
 const sourceAround = 80;
 
-/**
- * Enable the page's debugger before the test runs. A page whose main
- * thread spins answers no new CDP domain, so a stall can only be
- * paused through a debugger that is already on (ticket
- * 20261210-reorder-sort-press-flake).
- */
 export async function attachStallDebugger(page: Page): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Debugger.enable");
@@ -62,13 +56,6 @@ async function excerpt(
   return line.slice(Math.max(0, columnNumber - sourceAround), columnNumber + sourceAround);
 }
 
-/**
- * Name where a stalled page's script runs. A page that still answers
- * is left alone: a pause in a page that runs freely can close it. A
- * stalled page is paused, named and resumed. The first two lines fit
- * a reporter's short excerpt: the stall, then the frame names,
- * innermost first.
- */
 export async function stalledStack(cdp: CDPSession): Promise<string> {
   const reply = await answers(cdp);
   if (reply !== "late") {
