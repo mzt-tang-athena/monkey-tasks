@@ -1,12 +1,6 @@
 # Sourced by android-env.sh and by the wrappers that queue for the heavy
 # lock, so a port adb cannot keep fails before any wait. Returns 1 with
-# the reason on stderr.
-#
-# The adb server looks for emulators on console ports 5554 to 5584 when
-# it starts. An emulator above 5584 shows up only when it registers with
-# a server that is already up. Any `adb kill-server`, such as the release
-# smoke's cleanup, then loses it for good. The console takes the even
-# port and adb the odd one above it.
+# the reason on stderr. SKILL.md's Android section names the cause.
 EMU_PORT_MIN=5554
 EMU_PORT_MAX=5584
 EMU_PORT="${ANDROID_VERIFY_PORT:-5580}"

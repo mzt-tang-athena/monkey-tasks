@@ -7,7 +7,7 @@
 . "$(dirname "$0")/heavy.sh" android-release-smoke "$@" || exit 1
 set -u
 cd "$(dirname "$0")/../../../.." || exit 1
-export ANDROID_VERIFY_PORT=${ANDROID_VERIFY_PORT:-5580}
+export ANDROID_VERIFY_PORT=$EMU_PORT
 export PATH=$HOME/Android/Sdk/platform-tools:$PATH
 SERIAL=emulator-$ANDROID_VERIFY_PORT
 S=.claude/skills/verify-monkey-tasks/scripts

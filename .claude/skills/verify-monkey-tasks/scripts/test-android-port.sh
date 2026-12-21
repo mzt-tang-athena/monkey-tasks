@@ -76,6 +76,9 @@ for _ in $(seq 1 50); do
     fi
     sleep 0.1
 done
+if flock -n "$MONKEY_HEAVY_LOCK_FILE" true 2>/dev/null; then
+    fail "the holder never took the lock"
+fi
 
 refused_at_once() {
     local wrapper=$1 rc=0 out

@@ -148,6 +148,11 @@ loses it. The console takes the even port and adb the odd one above it.
 `android-port.sh` refuses any other port with the reason, before a
 wrapper queues for the heavy lock. A run on 5586 died on 2026-11-24.
 
+adb reads `ADB_LOCAL_TRANSPORT_MAX_PORT` to widen that range. The
+scripts keep the default instead. Every start of the shared server would
+need the variable, from any lane or shell. The server also reads it only
+after its first scan has begun.
+
 ### Heavy jobs take turns
 
 This host has 15 GB, so one heavy job runs at a time.
