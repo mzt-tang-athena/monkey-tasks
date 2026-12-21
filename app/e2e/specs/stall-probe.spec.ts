@@ -53,7 +53,9 @@ async function capture(cdp: CDPSession): Promise<string> {
   return lines.join("\n");
 }
 
-for (let i = 0; i < 1000; i += 1) {
+test.describe.configure({ mode: "parallel" });
+
+for (let i = 0; i < 1500; i += 1) {
   test(`stall probe ${i}`, async ({ page }) => {
     test.setTimeout(45_000);
     await page.addInitScript(() => {
