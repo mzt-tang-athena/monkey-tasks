@@ -153,7 +153,7 @@ export const marks: Readonly<Record<string, MotionMark>> = {
   },
   "hang-report.spec.ts": {
     runsIn: "once",
-    why: "the stall report reads threads and timers, not motion",
+    why: "the hang report reads threads, timers and frames; reduce changes none",
   },
   "inbox-title.spec.ts": {
     runsIn: "both",

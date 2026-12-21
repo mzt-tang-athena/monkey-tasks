@@ -35,11 +35,11 @@ export const test = base.extend({
     recoverFromNetworkChange(page);
     await use(page);
     if (testInfo.status === "timedOut") {
-      const report = await readHangReport(page, browser);
-      await testInfo.attach("hang report", {
-        body: formatHangReport(report),
-        contentType: "text/plain",
-      });
+      const body = await readHangReport(page, browser).then(
+        formatHangReport,
+        (error: unknown) => `hang report failed: ${String(error)}`,
+      );
+      await testInfo.attach("hang report", { body, contentType: "text/plain" });
     }
   },
 });

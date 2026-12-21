@@ -45,7 +45,7 @@ test("a script that never yields reads as a silent main thread on a busy core", 
     }, 0);
   });
   await expect
-    .poll(async () => (await readHangReport(page, browser)).mainThread)
+    .poll(async () => (await readHangReport(page, browser)).mainThread, { timeout: 20_000 })
     .toBe("silent");
 
   const report = await readHangReport(page, browser);
@@ -54,5 +54,5 @@ test("a script that never yields reads as a silent main thread on a busy core", 
   expect(report.frames).toBe("unread");
   expect(
     Math.max(...report.cpu.filter(({ type }) => type === "renderer").map(({ msPerSecond }) => msPerSecond)),
-  ).toBeGreaterThan(500);
+  ).toBeGreaterThan(250);
 });

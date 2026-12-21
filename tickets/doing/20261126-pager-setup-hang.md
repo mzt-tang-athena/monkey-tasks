@@ -73,7 +73,7 @@ It does not name the cause.
 
 ## 2026-12-21: the CI rate, and what a stall stops
 
-The rate, from the logs of every ci run since 2026-11-26, rerun
+The rate, from the logs of every CI run since 2026-11-26, rerun
 attempts too. About 440 runs of 681 tests held four setup stalls:
 
 - 45767945699 try 1, `pagers.spec.ts:572`, 11-26.
@@ -87,26 +87,32 @@ Every trace has expired.
 
 Not reproduced here. The probe ran goto, `openMain` and
 `useDueOrder` 25 times a test, for 40 tests. It used two workers and
-six busy loops, at host load 40 to 48 on 10 cores. It saw 1,000
-setups and 0 stalls. That ran on a Mac; CI and the lanes run Linux.
+six busy loops, at host load 40 to 48 on 10 cores. Each project
+ran 500 setups, and none stalled. That ran on a Mac. CI and the
+lanes run Linux, where the GPU process may differ too.
 
 What each kind of stall stops, by fault injection on the Mac:
 
 - A stopped GPU process stops native frames, nothing else.
 - Then a mouse move never acks, and the stable check waits.
 - A press, a release and DOM calls still answer.
-- The 12-04 click, stuck after "performing click action",
-  fits a frame stall.
+- The 12-04 click stuck after "performing click action".
+  That fits a frame stall.
 - The 11-30 run stuck in "scrolling into view", a DOM call.
-  That call answers with no frames, so its main thread was silent.
+- That call answered with no frames on the Mac.
+- By inference, 11-30 points to a silent main thread.
 
 One cause or two, the logs cannot say. The suite now writes a hang
 report on every timeout (`app/e2e/hang-report.ts`). The CI log
-prints it under the failure, so it outlives the trace. It says if
-the main thread answers and if frames come. It says if the test
-clock's timers fire, and gives each process's CPU per second. A
-silent main thread on a busy core runs a script loop. On an idle
-core, something blocks it.
+prints it under the failure, as it prints the trace's path today,
+so it outlives the trace. It says if the main thread answers and if
+frames come. It says if the test clock's timers fire, and gives each
+process's CPU per second. A silent main thread in a renderer on a
+busy core points to a script loop. On an idle core, it points to a
+blocked thread.
+
+Why all four ran in `reduced-motion` is open. The odds are 1 in 16
+by chance.
 
 Next hang: read the report from the job log, then fix that part.
 

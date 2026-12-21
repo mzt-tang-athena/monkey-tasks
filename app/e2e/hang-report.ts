@@ -4,7 +4,9 @@ import type { Browser, CDPSession, Page } from "@playwright/test";
  * What a stalled page still does, read when a test times out (ticket
  * 20261126-pager-setup-hang). A click that never returns leaves a trace
  * with no event after it, and the trace cannot say which part of the
- * browser stopped. Each field names one part.
+ * browser stopped. Each field names one part. A call that fails, as on
+ * a closed page, reads `unread`. Only a call that never answers reads
+ * as a stall.
  *
  * - `mainThread`: the renderer's main thread answers a protocol call.
  *   Silent means a script spins or the thread blocks.
@@ -14,46 +16,55 @@ import type { Browser, CDPSession, Page } from "@playwright/test";
  *   move waits for a frame, so a click needs frames.
  * - `pageTimers`: a timer on the test clock fires.
  * - `cpu`: each browser process's CPU time per second of the read. A
- *   silent main thread that burns a whole core is a script loop; one
- *   that burns none is blocked.
+ *   silent main thread in a renderer that burns a whole core points to
+ *   a script loop. One that burns none points to a blocked thread.
  */
 export type HangReport = {
-  mainThread: "answers" | "silent";
+  mainThread: "answers" | "silent" | "unread";
   frames: "drawing" | "stopped" | "unread";
   pageTimers: "fire" | "stuck" | "unread";
   cpu: { type: string; pid: number; msPerSecond: number }[];
 };
 
-/** How long one read waits for its answer. */
 const answerMs = 2_000;
 
-/** The shortest span the CPU times cover. */
 const cpuSpanMs = 1_000;
 
 type ProcessInfo = { type: string; id: number; cpuTime: number };
 
-async function within<T>(promise: Promise<T>): Promise<T | "late"> {
+type Outcome<T> = { kind: "answer"; value: T } | { kind: "late" } | { kind: "error" };
+
+async function within<T>(promise: Promise<T>): Promise<Outcome<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"late">((resolve) => {
-    timer = setTimeout(() => resolve("late"), answerMs);
+  const late = new Promise<Outcome<T>>((resolve) => {
+    timer = setTimeout(() => resolve({ kind: "late" }), answerMs);
   });
   try {
-    return await Promise.race([promise, late]);
+    return await Promise.race([
+      promise.then(
+        (value): Outcome<T> => ({ kind: "answer", value }),
+        (): Outcome<T> => ({ kind: "error" }),
+      ),
+      late,
+    ]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function answered(promise: Promise<unknown>): Promise<boolean> {
-  const result = await within(promise.then(() => true, () => false));
-  return result === true;
+function reading<A extends string, B extends string>(
+  outcome: Outcome<unknown>,
+  answer: A,
+  late: B,
+): A | B | "unread" {
+  return outcome.kind === "answer" ? answer : outcome.kind === "late" ? late : "unread";
 }
 
-async function processes(session: CDPSession): Promise<ProcessInfo[]> {
-  const info = (await session.send("SystemInfo.getProcessInfo")) as {
-    processInfo: ProcessInfo[];
-  };
-  return info.processInfo;
+async function processes(session: CDPSession): Promise<ProcessInfo[] | null> {
+  const info = await within(
+    session.send("SystemInfo.getProcessInfo") as Promise<{ processInfo: ProcessInfo[] }>,
+  );
+  return info.kind === "answer" ? info.value.processInfo : null;
 }
 
 async function nativeFrames(session: CDPSession): Promise<HangReport["frames"]> {
@@ -62,85 +73,107 @@ async function nativeFrames(session: CDPSession): Promise<HangReport["frames"]> 
       frameTree: { frame: { id: string } };
     }>,
   );
-  if (tree === "late") {
+  if (tree.kind !== "answer") {
     return "unread";
   }
   const world = await within(
     session.send("Page.createIsolatedWorld", {
-      frameId: tree.frameTree.frame.id,
+      frameId: tree.value.frameTree.frame.id,
       worldName: "hang-report",
     }) as Promise<{ executionContextId: number }>,
   );
-  if (world === "late") {
+  if (world.kind !== "answer") {
     return "unread";
   }
-  const drew = await answered(
+  const drew = await within(
     session.send("Runtime.evaluate", {
-      contextId: world.executionContextId,
+      contextId: world.value.executionContextId,
       expression:
         "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
       awaitPromise: true,
     }),
   );
-  return drew ? "drawing" : "stopped";
+  return reading(drew, "drawing", "stopped");
 }
 
-/** Read the stalled page. Every read gives up after `answerMs`. */
+async function readPage(page: Page): Promise<Omit<HangReport, "cpu">> {
+  const unread = { mainThread: "unread", frames: "unread", pageTimers: "unread" } as const;
+  const attach = page.context().newCDPSession(page);
+  const session = await within(attach);
+  if (session.kind !== "answer") {
+    void attach.then((late) => late.detach()).catch(() => {});
+    return unread;
+  }
+  try {
+    const alive = await within(
+      session.value.send("Runtime.evaluate", { expression: "0" }),
+    );
+    if (alive.kind !== "answer") {
+      return { ...unread, mainThread: reading(alive, "answers", "silent") };
+    }
+    const frames = await nativeFrames(session.value);
+    const fired = await within(
+      session.value.send("Runtime.evaluate", {
+        expression: "new Promise((done) => setTimeout(done, 50))",
+        awaitPromise: true,
+      }),
+    );
+    return {
+      mainThread: "answers",
+      frames,
+      pageTimers: reading(fired, "fire", "stuck"),
+    };
+  } finally {
+    void session.value.detach().catch(() => {});
+  }
+}
+
+/** Read the stalled page. Every call gives up after `answerMs`. */
 export async function readHangReport(
   page: Page,
   browser: Browser,
 ): Promise<HangReport> {
-  const host = await browser.newBrowserCDPSession();
   const started = Date.now();
-  const before = await processes(host);
-  const session = await within(page.context().newCDPSession(page));
-  let report: Omit<HangReport, "cpu"> = {
-    mainThread: "silent",
-    frames: "unread",
-    pageTimers: "unread",
-  };
-  if (session !== "late") {
-    const alive = await answered(
-      session.send("Runtime.evaluate", { expression: "0" }),
-    );
-    if (alive) {
-      const frames = await nativeFrames(session).catch(() => "unread" as const);
-      const fired = await answered(
-        session.send("Runtime.evaluate", {
-          expression: "new Promise((done) => setTimeout(done, 50))",
-          awaitPromise: true,
-        }),
-      );
-      report = {
-        mainThread: "answers",
-        frames,
-        pageTimers: fired ? "fire" : "stuck",
-      };
+  const opened = await within(browser.newBrowserCDPSession());
+  const host = opened.kind === "answer" ? opened.value : null;
+  try {
+    const before = host == null ? null : await processes(host);
+    const report = await readPage(page);
+    const waited = Date.now() - started;
+    if (waited < cpuSpanMs) {
+      await new Promise((resolve) => setTimeout(resolve, cpuSpanMs - waited));
     }
+    const after = host == null ? null : await processes(host);
+    const span = (Date.now() - started) / 1_000;
+    const cpu =
+      before == null || after == null
+        ? []
+        : after.flatMap((now) => {
+            const then = before.find((info) => info.id === now.id);
+            return then == null
+              ? []
+              : [
+                  {
+                    type: now.type,
+                    pid: now.id,
+                    msPerSecond: Math.round(((now.cpuTime - then.cpuTime) * 1_000) / span),
+                  },
+                ];
+          });
+    return { ...report, cpu };
+  } finally {
+    void host?.detach().catch(() => {});
   }
-  const waited = Date.now() - started;
-  if (waited < cpuSpanMs) {
-    await new Promise((resolve) => setTimeout(resolve, cpuSpanMs - waited));
-  }
-  const after = await processes(host);
-  const span = (Date.now() - started) / 1_000;
-  await host.detach();
-  const cpu = after.map((now) => {
-    const then = before.find((info) => info.id === now.id)?.cpuTime ?? 0;
-    return {
-      type: now.type,
-      pid: now.id,
-      msPerSecond: Math.round(((now.cpuTime - then) * 1_000) / span),
-    };
-  });
-  return { ...report, cpu };
 }
 
 /** One short line, so the CI log prints it under the failure. */
 export function formatHangReport(report: HangReport): string {
-  const cpu = report.cpu
-    .map(({ type, msPerSecond }) => `${type.replace(/^.*\./, "")} ${msPerSecond}`)
-    .join(", ");
+  const cpu =
+    report.cpu.length === 0
+      ? "unread"
+      : report.cpu
+          .map(({ type, msPerSecond }) => `${type.replace(/^.*\./, "")} ${msPerSecond}`)
+          .join(", ");
   return [
     `main thread ${report.mainThread}`,
     `frames ${report.frames}`,
