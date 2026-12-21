@@ -266,8 +266,9 @@ checkout. The swap is fast when the native layer stays the same:
 ```
 
 It computes the `@expo/fingerprint` project hash and a digest of the
-exported JS assets. Then it looks in `~/code/monkey-tasks/apk-cache`
-for a base APK that matches both. When one exists, it puts the
+exported JS assets, and reads `android.versionCode` from the app
+config. Then it looks in `~/code/monkey-tasks/apk-cache` for a base
+APK that matches all three. When one exists, it puts the
 checkout's JS bundle and `app.config` into that APK. It then aligns
 and signs the result with the base's key. That takes about two minutes
 and needs no heavy lock, so a lane can run it beside a build. On a miss
@@ -276,7 +277,13 @@ it runs `android-build.sh` and keeps the result as the base.
 Read the `mode:` line. `swap` means the APK carries the checkout's
 JavaScript over a base APK's native layer. `full` means a real build.
 A swap proves JavaScript, not native code. The cache holds one APK per
-fingerprint, so delete folders under it by hand when the disk fills.
+fingerprint and version code. Delete folders under it by hand when the
+disk fills.
+
+The `version code:` line is the code the APK's manifest carries, read
+back with `aapt2`. A version bump misses the cache and builds a new
+base, so the APK installs over the last release. The script stops
+when the APK's code differs from `app.json`.
 
 Every build targets only the emulator's x86_64, so it does not install
 on the phone. `CLEAN=1` included: the flag changes where the build runs,

@@ -175,3 +175,33 @@ that builds a shippable APK.
 Rejected: keep the old split and document it. Two rules for one flag
 invited the mistake that started this. ADR
 `20261126-ci-carries-the-web-suite` records the wider host change.
+
+## Amendment 2026-12-21: the version code joins the cache key
+
+The consequences above left a version bump to a full build by hand.
+Nothing enforced that. On 2026-12-04 a lane swapped into a base with
+version code 4 while `app.json` said 6. The install over 1.4.1 failed
+with `INSTALL_FAILED_VERSION_DOWNGRADE` until the lane uninstalled the
+app.
+
+The cache key now ends in `android.versionCode` from the resolved app
+config. A bump misses the cache, and the full build seeds a base with
+the new code. The script reads the code back from the APK with
+`aapt2` and prints it as `version code:`. It stops when that code
+differs from the config, in both modes. A full build that made the
+wrong code does not become a base.
+
+Rejected: keep the key and stop when the base lags `app.json`. The
+lane would still have to rerun with `--full`, and the bump costs that
+build either way. The new key does it with no step by hand.
+
+Consequences:
+
+- Each bump costs one full build, about as often as a release.
+- Bases under the old key format no longer match. They stay on disk
+  until someone deletes them.
+- The version name stays out of the key. Android compares only the
+  code on install, and the app reads its version from `app.config`,
+  which the swap replaces.
+- `test-android-apk.sh` runs the script on stub SDK tools, Expo and
+  build. The gate proves the key and the check in seconds.

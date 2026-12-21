@@ -3,7 +3,7 @@ title: The swap build's base APK follows the version code
 created: 2026-12-04
 priority: low
 assignee: work-laptop
-pr:
+pr: 344
 depends: []
 ---
 
