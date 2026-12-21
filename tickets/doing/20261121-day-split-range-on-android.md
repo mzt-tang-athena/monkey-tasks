@@ -2,7 +2,7 @@
 title: Prove the day split range on Android
 created: 2026-11-21
 priority: low
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
