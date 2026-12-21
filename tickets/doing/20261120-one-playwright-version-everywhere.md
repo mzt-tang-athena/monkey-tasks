@@ -2,7 +2,7 @@
 title: One Playwright version across the repos
 created: 2026-11-20
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
