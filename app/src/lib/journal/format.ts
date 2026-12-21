@@ -71,10 +71,9 @@ export type EditTarget =
 
 /**
  * One save. `lines` are the field's lines as typed, one bullet each.
- * A line keeps the bullet the field showed it as, so `- x` there is the
- * note's `- - x`. A new line's own `- ` drops, so no marker doubles.
- * An empty line is not a bullet: in a block it deletes the line it
- * was, and at the end it waits for text.
+ * A new line's own `- ` drops, so no marker doubles. An empty line is
+ * not a bullet: in a block it deletes the line it was, and at the end
+ * it waits for text.
  */
 export type JournalEdit =
   | {
@@ -95,6 +94,13 @@ export type JournalEdit =
        * retry.
        */
       from?: string[];
+      /**
+       * The field's line for each bullet in `from`, as it stood then.
+       * The session's steps run from these lines, so a typed `- x` and
+       * the note's `- - x`, which both show as `- x`, keep apart. With
+       * none, the field showed each bullet as it is.
+       */
+      shown?: string[];
     };
 
 /** What a save did, so the caller knows whether to write the file. */
@@ -347,7 +353,7 @@ export function bulletsOf(lines: string[]): string[] {
 }
 
 /** The field's lines that hold a bullet, as the field shows them. */
-function shownLines(lines: string[]): string[] {
+export function shownLines(lines: string[]): string[] {
   return lines
     .filter((line) => bulletText(line) !== "")
     .map((line) => line.trim());
@@ -411,40 +417,62 @@ export function diffLines(
   }
   return ops;
 }
-
 /**
- * The steps from a block's bullets to the lines a field shows. A line
- * keeps a bullet that reads the same once each drops its `- `, so a
- * typed marker never doubles a bullet. The most bullets keep their
- * bytes. Among those, a line keeps the bullet it shows as is, so the
- * field's `- x` is the note's `- - x` and not a `- x` beside it.
+ * The steps from one list of lines to another. A line keeps one that
+ * reads the same once each drops its `- `, so a typed marker never
+ * doubles a bullet. As many lines keep as can. Among those, a line
+ * keeps the one with its own text first.
  */
-function diffBullets(bullets: string[], lines: string[]): LineOp[] {
-  const alike = Math.min(bullets.length, lines.length) + 1;
-  return diffLines(bullets, lines, (bullet, line) => {
-    if (bulletText(bullet) !== bulletText(line)) {
+function diffAlike(before: string[], after: string[]): LineOp[] {
+  const alike = Math.min(before.length, after.length) + 1;
+  return diffLines(before, after, (was, now) => {
+    if (bulletText(was) !== bulletText(now)) {
       return 0;
     }
-    return bullet === line ? alike + 1 : alike;
+    return was === now ? alike + 1 : alike;
   });
 }
 
 /**
- * The bullets a field's lines stand for, in the field's order. A line
- * the block holds stands for that bullet as the grammar reads it, and a
- * new line for the bullet a save writes. A bullet the field does not
- * show, such as another app's line, is left out.
+ * The session's own steps, from the field's lines at the last save to
+ * its lines now. Both sides are the field's, so a typed `- x` never
+ * takes the place of the note's `- - x`, which the field also shows as
+ * `- x`. A keep or a delete names a bullet of `from` by its place.
  */
-export function fieldBullets(bullets: string[], lines: string[]): string[] {
-  return diffBullets(bullets, shownLines(lines)).flatMap((op) => {
+function sessionSteps(
+  from: string[],
+  shown: string[] | undefined,
+  lines: string[],
+): LineOp[] {
+  const was = shown?.length === from.length ? shown : from;
+  return diffAlike(was, shownLines(lines));
+}
+
+/**
+ * The bullets the field's lines stand for, in the field's order: a line
+ * kept since `from` stands for its bullet as the note read it, and a new
+ * line for the bullet a save writes.
+ */
+export function lineBullets(
+  from: string[],
+  shown: string[] | undefined,
+  lines: string[],
+): string[] {
+  return sessionSteps(from, shown, lines).flatMap((op) => {
     if (op.kind === "keep") {
-      return [bullets[op.at]];
+      return [from[op.at]];
     }
     return op.kind === "insert" ? [bulletText(op.line)] : [];
   });
 }
 
-/** A bullet a save writes: one the block keeps, or a new line. */
+/** The bullets a save leaves the field's lines standing for. */
+export function savedBullets(edit: JournalEdit): string[] {
+  return edit.kind === "append" || edit.from == null
+    ? bulletsOf(edit.lines)
+    : lineBullets(edit.from, edit.shown, edit.lines);
+}
+
 type Planned = { kind: "keep"; at: number } | { kind: "insert"; line: string };
 
 function planned(ops: LineOp[]): Planned[] {
@@ -483,7 +511,7 @@ function mergeBullets(
 function mergeInto(
   current: string[],
   from: string[],
-  lines: string[],
+  steps: LineOp[],
 ): Planned[] {
   const merged: Planned[] = [];
   let at = 0;
@@ -496,7 +524,7 @@ function mergeInto(
       (bullet, index) => index >= at && bulletText(bullet) === bulletText(line),
     );
   };
-  for (const op of diffBullets(from, lines)) {
+  for (const op of steps) {
     if (op.kind === "insert") {
       merged.push(op);
       continue;
@@ -517,6 +545,17 @@ function mergeInto(
     merged.push({ kind: "keep", at });
   }
   return merged;
+}
+
+/** The bullets a block edit writes, each kept by its place or new. */
+function planBlock(bullets: string[], edit: JournalEdit): Planned[] {
+  if (edit.kind === "append" || edit.from == null) {
+    return planned(diffAlike(bullets, shownLines(edit.lines)));
+  }
+  const steps = sessionSteps(edit.from, edit.shown, edit.lines);
+  return sameLines(edit.from, bullets)
+    ? planned(steps)
+    : mergeInto(bullets, edit.from, steps);
 }
 
 /** The bytes of a block whose last bullet went: its lines and one gap. */
@@ -574,11 +613,7 @@ export function planEdit(
   if (sameLines(block.bullets, lines)) {
     return { text, outcome: "unchanged" };
   }
-  const shown = shownLines(edit.lines);
-  const next =
-    edit.from != null && !sameLines(edit.from, block.bullets)
-      ? mergeInto(block.bullets, edit.from, shown)
-      : planned(diffBullets(block.bullets, shown));
+  const next = planBlock(block.bullets, edit);
   if (next.length === 0) {
     return { text: removeBlock(text, scan, block), outcome: "written" };
   }

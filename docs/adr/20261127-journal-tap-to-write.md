@@ -406,15 +406,20 @@ A block can hold `- x` and `- - x`. The field shows `x` and `- x`. A
 save matched lines only once each dropped its `- `, so both read `x`.
 Deleting one line then wrote the other's bytes.
 
-A save now matches each field line to the bullet it showed. It keeps
-as many bullets as before. Among those, a line takes the bullet whose
-text it shows as is. A line that only reads alike still keeps its
-bullet, so a typed `- ` never doubles a marker.
+A save now runs from field line to field line. The session keeps the
+field's line for each bullet as of the last save. The steps from those
+lines to the field now name which bullets stay. Only the new lines go
+by their text, and a typed `- ` on them still drops.
 
-The session's base now holds each bullet as the note reads it. Before,
-it held the field's lines with the `- ` dropped. A second save in one
-session then lost which bullet was which, and could keep a deleted one.
+The note's text alone cannot do this. A typed `- x` is the bullet `x`,
+yet it reads the same as the note's `- - x`. The rows beside the field
+count each line the same way, so another app's `- - x` still shows.
 
-The alternative matched the same text first and the count second. It
-can rewrite a bullet that keeps its bytes today. The pick never keeps
-fewer bullets than before.
+The steps keep as many lines as before. Among those, a line keeps the
+one with its own text first. The alternative matched the field to the
+note's bullets after each save. A typed `- x` then took the place of a
+`- - x`, and a later delete took the wrong bullet.
+
+Two field lines with the same text stay one case the save cannot split.
+A delete of either one leaves the same text, so it may take either
+bullet. The field holds only its text.

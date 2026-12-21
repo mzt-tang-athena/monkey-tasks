@@ -1,11 +1,13 @@
 import {
   bulletsOf,
   diffLines,
-  fieldBullets,
   hasFoodTag,
+  lineBullets,
   linksIn,
   parseDailyNote,
   sameLines,
+  savedBullets,
+  shownLines,
   type EditTarget,
   type JournalBlock,
   type JournalEdit,
@@ -34,6 +36,12 @@ export type EditorState = {
    * same block survives a retry.
    */
   base: string[];
+  /**
+   * The field's line for each bullet in `base`, as it stood then. The
+   * next save's steps run from these, field line to field line. With
+   * none, the field showed each bullet as it is.
+   */
+  shown?: string[];
   /** A new line whose save failed, so a later save can find it landed. */
   attempt: Attempt | null;
 };
@@ -178,6 +186,7 @@ export function editOf(
     time: state.target.time,
     lines,
     from: state.base,
+    shown: state.shown,
   };
 }
 
@@ -267,6 +276,7 @@ export function locate(
     ...state,
     target: { kind: "block", ordinal: landed, time: attempt.time },
     base: attempt.lines,
+    shown: attempt.lines,
     attempt: null,
   };
 }
@@ -325,8 +335,8 @@ export function landing(
 /**
  * The session once the note holds its save: the field's own bullets
  * become the base for the next save, and the field keeps its text. The
- * base holds each bullet as the note reads it, so a line that reads
- * like another bullet once its `- ` drops still names its own.
+ * base holds each bullet as the note reads it, beside the field's line
+ * for it, so a typed `- x` and the note's `- - x` keep apart.
  *
  * Another app's lines never enter the field. A save merges the session's
  * changes into the note, so a line another app wrote stays in the note
@@ -344,11 +354,11 @@ export function settled(
   if (block == null) {
     return { ...state, target, attempt: null };
   }
-  const bullets = block.entries.map((entry) => entry.text);
   return {
     ...state,
     target,
-    base: fieldBullets(bullets, edit.lines),
+    base: savedBullets(edit),
+    shown: shownLines(edit.lines),
     attempt: null,
   };
 }
@@ -367,8 +377,10 @@ function counts(lines: string[]): Map<string, number> {
  * app's lines while a line is open. The page shows them as rows, and a
  * save merges them into the note untouched.
  *
- * The field is compared as it stands, raw: its `- x` is the note's `- x`,
- * so a bullet that reads with a dash shows once, in the field. A base
+ * Each field line counts as the bullet it stands for. The field's `- x`
+ * for the note's `- - x` is that bullet, so it shows once, in the field.
+ * A typed `- x` is the bullet `x`, so another app's `- - x` still shows
+ * as a row. A base
  * line the field no longer shows is the operator's own edit or delete,
  * so it hides one of the note's lines. Without that, the operator's own
  * line would come back as a row.
@@ -377,7 +389,9 @@ export function foreignLines(
   state: EditorState,
   block: JournalBlock,
 ): string[] {
-  const field = counts(state.text.split("\n").filter((line) => line !== ""));
+  const field = counts(
+    lineBullets(state.base, state.shown, state.text.split("\n")),
+  );
   const base = counts(state.base);
   const note = counts(block.entries.map((entry) => entry.text));
   const rows = new Map<string, number>();
@@ -536,6 +550,7 @@ export function failed(
       ...state,
       target: { kind: "new", time: edit.time },
       base: [],
+      shown: [],
       attempt: {
         time: edit.time,
         lines,
@@ -546,5 +561,5 @@ export function failed(
   // The field kept its text, so its base is the one it had before the
   // failed save. A note that gained a line must not put that line in the
   // base, or the next save would read it as deleted.
-  return { ...state, target, base: kept };
+  return { ...state, target, base: kept, shown: edit.shown ?? kept };
 }
