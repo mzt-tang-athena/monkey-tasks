@@ -3,7 +3,7 @@ title: The reorder spec's sort press never lands
 created: 2026-12-10
 priority: normal
 assignee: work-laptop
-pr:
+pr: 337
 depends: []
 ---
 
@@ -24,8 +24,61 @@ link flake.
 
 ## Acceptance
 
-- [ ] A recorded failure rate before the fix.
+- [x] A recorded failure rate before the fix.
 - [ ] The cause, from runtime evidence.
 - [ ] Zero failures in the same run of at least 200 after.
+
+## Findings
+
+2026-12-21, work laptop, PR #337. Not reproduced. The cause is
+still open. The suite now names it the next time CI hits it.
+
+The same stall, four times on CI. Each is a press that waits 30 s
+in reduced motion:
+
+- 45767945699, PR #244: `pagers.spec.ts:572`, sort button.
+- 46328409804: `reorder.spec.ts:714`, sort button.
+- 47237695505, main: `sheet-drag.spec.ts:60`, a row press.
+- 48660169483, PR #295: `reorder.spec.ts:282`, sort button.
+
+What the logs show:
+
+- Run 46328409804's call log stops at "scrolling into view
+  if needed", after "element is visible, enabled and stable".
+- That step is `DOM.scrollIntoViewIfNeeded`, which runs on
+  the page's main thread. It never returned.
+- The main thread stopped answering just after the stable
+  check passed. The press itself is not at fault.
+- A page made to spin here stalls a press the same way. The
+  click never returns, and its call log just stops.
+- The first stall is on PR #244, on 2026-11-26. No CI run from
+  2026-10-17 to then has one, across about 1,000 runs.
+- About 410 runs since then hold the four. That is about one
+  stall in 100 runs.
+- Two changes landed that day: #244 moved TanStack's cache
+  notices to `queueMicrotask`, and 7c84b30 drew cached rows.
+- A microtask loop would stall the page this way. These dates
+  point at it, but no run has shown it.
+
+Rates here, before any change, all 0 stalls:
+
+- `reorder.spec.ts:282`, 100 repeats, 4 workers: 0 of 200.
+- `reorder.spec.ts`, 5 repeats, 6 workers: 0 of 225.
+- Full suite, 2 repeats, 6 workers: 0 of 1,578.
+- The reorder setup alone, reduced motion, 8 workers, load
+  up to 86: 0 of 2,000. A microtask counter never passed 24.
+- The same setup on CI, two pushes: 0 of 3,440.
+
+What this PR adds instead of a fix:
+
+- Every e2e page turns its debugger on at the start.
+- A test that times out pauses the page's script and attaches
+  the stack, with the source around each frame.
+- `stall-stack.spec.ts` proves a spinning page names its
+  function.
+
+Next: when a CI run times out on a press, read the attachment
+"page script at the timeout". It names the loop. Fix that, then
+run the setup 200 times to close this ticket.
 
 ## Outcome
