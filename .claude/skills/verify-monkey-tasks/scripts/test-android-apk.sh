@@ -150,5 +150,6 @@ if FAKE_BUILD_CODE=5 run --full >/dev/null; then fail "a build of version code 5
 grep -q "the full build made version code 5, but app.config asks for 7" "$tmp/stderr" ||
     fail "the wrong build gave no clear message: $(cat "$tmp/stderr")"
 cmp -s "$tmp/base7.apk" "$base7" || fail "the wrong build replaced the cached base"
+[ ! -e "$apk" ] || fail "the wrong build left its APK at $apk"
 
 echo "test-android-apk: ok"

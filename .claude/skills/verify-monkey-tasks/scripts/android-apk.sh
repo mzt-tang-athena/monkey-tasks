@@ -14,7 +14,7 @@
 #      BUILD_APK (default android-build.sh next to this script),
 #      SWAP_ON_TAG=1 to swap on a tagged commit.
 #
-# stdout is for scripts: mode, fingerprint, version code, base, apk, seconds.
+# stdout is for scripts: mode, fingerprint, version code, assets, base, apk, seconds.
 set -euo pipefail
 source "$(dirname "$0")/android-env.sh"
 
@@ -96,8 +96,10 @@ if [ "$mode" = full ]; then
   flock /tmp/monkey-tasks-gradle.lock "$build" "$src" || die "the full build failed"
   [ -f "$out" ] || die "the full build left no APK at $out"
   code=$(built_code "$out")
-  [ "$code" = "$version_code" ] \
-    || die "the full build made version code ${code:-none}, but app.config asks for $version_code"
+  [ "$code" = "$version_code" ] || {
+    rm -f "$out"
+    die "the full build made version code ${code:-none}, but app.config asks for $version_code"
+  }
   mkdir -p "$keydir"
   cp "$out" "$keydir/base.apk.tmp"
   mv "$keydir/base.apk.tmp" "$keydir/base.apk"

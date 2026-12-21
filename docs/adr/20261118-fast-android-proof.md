@@ -189,7 +189,7 @@ config. A bump misses the cache, and the full build seeds a base with
 the new code. The script reads the code back from the APK with
 `aapt2` and prints it as `version code:`. It stops when that code
 differs from the config, in both modes. A full build that made the
-wrong code does not become a base.
+wrong code does not become a base, and the script removes its APK.
 
 Rejected: keep the key and stop when the base lags `app.json`. The
 lane would still have to rerun with `--full`, and the bump costs that

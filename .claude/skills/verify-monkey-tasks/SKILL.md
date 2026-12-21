@@ -283,7 +283,7 @@ disk fills.
 The `version code:` line is the code the APK's manifest carries, read
 back with `aapt2`. A version bump misses the cache and builds a new
 base, so the APK installs over the last release. The script stops
-when the APK's code differs from `app.json`.
+when the APK's code differs from the app config.
 
 Every build targets only the emulator's x86_64, so it does not install
 on the phone. `CLEAN=1` included: the flag changes where the build runs,
