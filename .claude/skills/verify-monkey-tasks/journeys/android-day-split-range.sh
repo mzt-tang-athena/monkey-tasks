@@ -3,23 +3,24 @@
 # limits by touch, and read the pane heights from the screen tree at
 # each one. Each pane keeps one 44pt row (motion.split.minPane), so the
 # timeline is 44pt at the top limit and the list is 44pt at the bottom
-# one. It drags the grabber back to where it found it, so the journey
-# can run again. Needs an instance from android-launch.sh.
+# one. Needs an instance from android-launch.sh. It leaves the task
+# half shown, and restarts the app on any exit, which puts the split
+# back at its default, so the journey can run again.
 #
 #   journeys/android-day-split-range.sh
 #
-# Evidence lands in a new run folder: a shot and a screen tree at each
-# limit (top-limit, bottom-limit) and at the start and end, and
-# panes.txt with each pane's height in px and pt.
+# Evidence lands in a new run folder: a shot and a screen tree at the
+# start and at each limit (top-limit, bottom-limit), and panes.txt with
+# each pane's height in px and pt.
 set -euo pipefail
 here="$(dirname "$0")"
 drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
 grip="~resize timeline"
-toggle="~task source:"
 floor=44
 
-density=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+$' | tail -1)
+density=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+$' | tail -1) || true
+[[ -n $density ]] || { echo "adb gave no screen density" >&2; exit 1; }
 
 pane_px() {
   local at top bottom
@@ -51,21 +52,19 @@ at_floor() {
   fi
 }
 
-grip_y() { "$drive" bounds "$grip" | awk '{ print $2 }'; }
-
 run=$("$drive" new-run)
+trap '"$drive" restart >/dev/null || true' EXIT
 echo "density: $density dpi" >"$run/panes.txt"
 "$drive" tap Planner >/dev/null
 "$drive" tap Day >/dev/null
 "$drive" wait "$grip" 20 >/dev/null
 # The hide persists, so a run may start with the task half hidden.
-if ! "$drive" has "$toggle"; then
+if "$drive" has "~tasks hidden"; then
   "$drive" tap "$grip" >/dev/null
+  "$drive" gone "~tasks hidden" 10 >/dev/null
 fi
-"$drive" wait "$toggle" 20 >/dev/null
 # The split paints once before its layout report. Let it settle.
 sleep 1
-start=$(grip_y)
 measure start
 
 "$drive" swipe "$grip" 0 -"$SCREEN_H" 600 >/dev/null
@@ -78,12 +77,6 @@ sleep 1
 measure bottom-limit
 at_floor bottom-limit bottom
 
-back=$((start - $(grip_y)))
-if ((back < -20 || back > 20)); then
-  "$drive" swipe "$grip" 0 "$back" 600 >/dev/null
-  sleep 1
-fi
-measure end
 "$drive" log >/dev/null
 echo "pass: the day split reached a ${floor}pt top pane and a ${floor}pt bottom pane by touch"
 echo "evidence: $run"
