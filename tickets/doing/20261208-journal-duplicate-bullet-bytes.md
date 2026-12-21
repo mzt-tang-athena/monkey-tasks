@@ -2,7 +2,7 @@
 title: A save keeps a bullet's bytes when two bullets read alike
 created: 2026-12-08
 priority: low
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
