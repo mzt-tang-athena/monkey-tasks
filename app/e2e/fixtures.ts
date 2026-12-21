@@ -1,5 +1,6 @@
 import { test as base, type Page } from "@playwright/test";
 import { TODAY } from "./data";
+import { attachStallDebugger, stalledStack } from "./stall";
 
 export { TODAY };
 
@@ -24,12 +25,22 @@ const networkChanged = "net::ERR_NETWORK_CHANGED";
  * The reload is a load too, so it tries twice when another change
  * aborts it. Any other failure, and a second change after the reload,
  * still fails the test.
+ *
+ * A test that times out attaches where the page's script ran at that
+ * moment. A press whose page stopped answering then names its cause.
  */
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page }, use, testInfo) => {
     await page.clock.install({ time: TODAY });
     recoverFromNetworkChange(page);
+    const debug = await attachStallDebugger(page);
     await use(page);
+    if (testInfo.status === "timedOut") {
+      await testInfo.attach("page script at the timeout", {
+        body: await stalledStack(debug),
+        contentType: "text/plain",
+      });
+    }
   },
 });
 
