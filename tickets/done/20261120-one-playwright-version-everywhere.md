@@ -50,6 +50,13 @@ package. `scripts/worktree-setup.sh` now refuses a runner that differs
 from `.playwright-version`, so a stale linked `node_modules` cannot
 install another build.
 
+One spec needed a fix for 1.66.1. In `sort-default.spec.ts`, "a saved
+Due date survives the update" read the Today header across the page.
+The pager still slides after `openMain`, and a neighbour's preview
+shows its own Today header. Strict mode then found two. It failed 3 of
+10 repeats on 1.64.1 and 9 of 10 on 1.66.1. It now reads the header
+inside `pager-live` and passes 80 of 80.
+
 The prune proof ran in a throwaway `PLAYWRIGHT_BROWSERS_PATH`. A
 monkey-tasks lane installed its build, we deleted the lane, then
 monkey-budget ran `playwright install chromium`:
