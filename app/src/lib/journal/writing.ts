@@ -1,6 +1,7 @@
 import {
   bulletsOf,
   diffLines,
+  fieldBullets,
   hasFoodTag,
   linksIn,
   parseDailyNote,
@@ -323,7 +324,9 @@ export function landing(
 
 /**
  * The session once the note holds its save: the field's own bullets
- * become the base for the next save, and the field keeps its text.
+ * become the base for the next save, and the field keeps its text. The
+ * base holds each bullet as the note reads it, so a line that reads
+ * like another bullet once its `- ` drops still names its own.
  *
  * Another app's lines never enter the field. A save merges the session's
  * changes into the note, so a line another app wrote stays in the note
@@ -341,7 +344,13 @@ export function settled(
   if (block == null) {
     return { ...state, target, attempt: null };
   }
-  return { ...state, target, base: bulletsOf(edit.lines), attempt: null };
+  const bullets = block.entries.map((entry) => entry.text);
+  return {
+    ...state,
+    target,
+    base: fieldBullets(bullets, edit.lines),
+    attempt: null,
+  };
 }
 
 /** How many times each line appears, for a multiset comparison. */

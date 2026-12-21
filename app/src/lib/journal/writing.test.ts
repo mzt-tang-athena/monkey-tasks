@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDailyNote, type JournalEdit } from "./format";
+import { parseDailyNote, planEdit, type JournalEdit } from "./format";
 import {
   applyEdit,
   blockAt,
@@ -337,6 +337,20 @@ describe("settled", () => {
     expect(state.base).toEqual(["up", "coffee"]);
   });
 
+  it("keeps the note's bullets in the base when two read alike", () => {
+    const text = "9:00\n- x\n- - x\n";
+    const block = parseDailyNote(text)[0];
+    const target = { kind: "block", ordinal: 0, time: "9:00" } as const;
+    const first = { ...openBlock(block, 0), text: "x\n- x\nmore" };
+    const saved = planEdit(text, editOf(first, "9:30", [block])!).text;
+    expect(saved).toBe("9:00\n- x\n- - x\n- more\n");
+    const state = settled(first, target, editOf(first, "9:30", [block])!, saved);
+    expect(state.base).toEqual(["x", "- x", "more"]);
+    const second = { ...state, text: "- x\nmore" };
+    const edit = editOf(second, "9:31", parseDailyNote(saved))!;
+    expect(planEdit(saved, edit).text).toBe("9:00\n- - x\n- more\n");
+  });
+
   it("leaves the field alone when the operator typed on", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
@@ -551,6 +565,18 @@ describe("another app's lines", () => {
     expect(foreignLines(openBlock(block, 0), block)).toEqual([]);
   });
 
+  it("leave out a dash bullet the operator saved without its dash", () => {
+    const text = "8:05\n- - x\n";
+    const block = parseDailyNote(text)[0];
+    const state = settled(
+      { ...openBlock(block, 0), text: "x" },
+      { kind: "block", ordinal: 0, time: "8:05" },
+      onFirst(["x"]),
+      text,
+    );
+    expect(foreignLines(state, block)).toEqual([]);
+  });
+
   it("leave out a line the operator edited", () => {
     const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
     const state = { ...openBlock(block, 0), text: "up\ncoffee, longer" };
@@ -670,6 +696,48 @@ describe("the rows the page shows", () => {
           failures.push(
             `round ${round}: rows ${JSON.stringify(rows)} leave the note's order | ${JSON.stringify(note)}`,
           );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
+describe("bullets that read alike", () => {
+  const pool = ["x", "- x", "- - x", "y"];
+  const blocksOf = (size: number): string[][] =>
+    size === 0
+      ? [[]]
+      : blocksOf(size - 1).flatMap((rest) => pool.map((line) => [line, ...rest]));
+  const without = (lines: string[], at: number) =>
+    lines.filter((_line, index) => index !== at);
+
+  it("keeps each bullet two deletes in a row leave", () => {
+    const failures: string[] = [];
+    const target = { kind: "block", ordinal: 0, time: "9:00" } as const;
+    for (const size of [2, 3, 4]) {
+      for (const bullets of blocksOf(size)) {
+        const text = `9:00\n${bullets.map((line) => `- ${line}`).join("\n")}\n`;
+        const block = parseDailyNote(text)[0];
+        const shown = block.entries.map((entry) => entry.text);
+        for (let first = 0; first < size; first += 1) {
+          for (let second = 0; second < size - 1; second += 1) {
+            let state = openBlock(block, 0);
+            let note = text;
+            let left = shown;
+            for (const at of [first, second]) {
+              left = without(left, at);
+              state = { ...state, text: left.join("\n") };
+              const edit = editOf(state, "9:30", parseDailyNote(note));
+              note = planEdit(note, edit!).text;
+              state = settled(state, target, edit!, note);
+            }
+            const after =
+              parseDailyNote(note)[0]?.entries.map((entry) => entry.text) ?? [];
+            if (after.join("|") !== left.join("|")) {
+              failures.push(`${JSON.stringify(text)} -${first} -${second}`);
+            }
+          }
         }
       }
     }

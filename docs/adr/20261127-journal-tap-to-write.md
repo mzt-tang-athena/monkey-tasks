@@ -276,8 +276,8 @@ the line Obsidian wrote.
 The field now takes the note's line after the field line it follows.
 It keeps its blank lines, and it carries the caret with its own line.
 
-A bullet the field shows in another shape still counts as the one it
-is. The note's `- - x` shows as `- x`. A save that adds a line beside
+A bullet the field shows in another shape still counts as that same
+bullet. The note's `- - x` shows as `- x`. A save that adds a line beside
 it keeps `- - x` byte for byte. Without that, the save rewrote the
 bullet and doubled its marker.
 
@@ -396,3 +396,25 @@ Rejected alternatives:
 The page still follows only while the reader is at its end. A read that
 landed behind a reader who scrolled up never moves them. The log held
 under an open line stays put.
+
+## Amendment, 2026-12-21: two bullets that read alike
+
+Ticket `20261208-journal-duplicate-bullet-bytes` closes the byte case
+the 2026-12-08 amendment left.
+
+A block can hold `- x` and `- - x`. The field shows `x` and `- x`. A
+save matched lines only once each dropped its `- `, so both read `x`.
+Deleting one line then wrote the other's bytes.
+
+A save now matches each field line to the bullet it showed. It keeps
+as many bullets as before. Among those, a line takes the bullet whose
+text it shows as is. A line that only reads alike still keeps its
+bullet, so a typed `- ` never doubles a marker.
+
+The session's base now holds each bullet as the note reads it. Before,
+it held the field's lines with the `- ` dropped. A second save in one
+session then lost which bullet was which, and could keep a deleted one.
+
+The alternative matched the same text first and the count second. It
+can rewrite a bullet that keeps its bytes today. The pick never keeps
+fewer bullets than before.

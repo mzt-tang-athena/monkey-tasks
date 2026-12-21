@@ -70,7 +70,9 @@ export type EditTarget =
   | { kind: "block"; ordinal: number; time: string };
 
 /**
- * One save. `lines` are the session's bullets as typed, with no `- `.
+ * One save. `lines` are the field's lines as typed, one bullet each.
+ * A line keeps the bullet the field showed it as, so `- x` there is the
+ * note's `- - x`. A new line's own `- ` drops, so no marker doubles.
  * An empty line is not a bullet: in a block it deletes the line it
  * was, and at the end it waits for text.
  */
@@ -344,29 +346,50 @@ export function bulletsOf(lines: string[]): string[] {
   return lines.map(bulletText).filter((line) => line !== "");
 }
 
+/** The field's lines that hold a bullet, as the field shows them. */
+function shownLines(lines: string[]): string[] {
+  return lines
+    .filter((line) => bulletText(line) !== "")
+    .map((line) => line.trim());
+}
+
 /** One step from a list of lines to another. */
 export type LineOp =
   { kind: "keep" | "delete"; at: number } | { kind: "insert"; line: string };
 
-/** The steps from `before` to `after`, longest common run kept. */
-export function diffLines(before: string[], after: string[]): LineOp[] {
+/** How much keeping one line as another is worth: 0 when it cannot. */
+type Weigh = (before: string, after: string) => number;
+
+const sameLine: Weigh = (before, after) => (before === after ? 1 : 0);
+
+/** The steps from `before` to `after`, the heaviest common run kept. */
+export function diffLines(
+  before: string[],
+  after: string[],
+  weigh: Weigh = sameLine,
+): LineOp[] {
   const width = after.length + 1;
   const common: number[][] = Array.from({ length: before.length + 1 }, () =>
     new Array<number>(width).fill(0),
   );
+  const kept = (row: number, column: number) => {
+    const worth = weigh(before[row], after[column]);
+    return worth > 0 ? common[row + 1][column + 1] + worth : 0;
+  };
   for (let row = before.length - 1; row >= 0; row -= 1) {
     for (let column = after.length - 1; column >= 0; column -= 1) {
-      common[row][column] =
-        before[row] === after[column]
-          ? common[row + 1][column + 1] + 1
-          : Math.max(common[row + 1][column], common[row][column + 1]);
+      common[row][column] = Math.max(
+        kept(row, column),
+        common[row + 1][column],
+        common[row][column + 1],
+      );
     }
   }
   const ops: LineOp[] = [];
   let row = 0;
   let column = 0;
   while (row < before.length && column < after.length) {
-    if (before[row] === after[column]) {
+    if (kept(row, column) > 0 && kept(row, column) === common[row][column]) {
       ops.push({ kind: "keep", at: row });
       row += 1;
       column += 1;
@@ -390,28 +413,59 @@ export function diffLines(before: string[], after: string[]): LineOp[] {
 }
 
 /**
- * The file lines a block writes, joined: an unchanged bullet keeps its
- * bytes and its own line ending, and a new one takes the note's.
- *
- * The steps run from the bullets as the grammar reads them, so a bullet
- * the field shows in another shape, such as `- x` for the note's `- - x`,
- * still reads as the one it is and keeps its bytes.
+ * The steps from a block's bullets to the lines a field shows. A line
+ * keeps a bullet that reads the same once each drops its `- `, so a
+ * typed marker never doubles a bullet. The most bullets keep their
+ * bytes. Among those, a line keeps the bullet it shows as is, so the
+ * field's `- x` is the note's `- - x` and not a `- x` beside it.
+ */
+function diffBullets(bullets: string[], lines: string[]): LineOp[] {
+  const alike = Math.min(bullets.length, lines.length) + 1;
+  return diffLines(bullets, lines, (bullet, line) => {
+    if (bulletText(bullet) !== bulletText(line)) {
+      return 0;
+    }
+    return bullet === line ? alike + 1 : alike;
+  });
+}
+
+/**
+ * The bullets a field's lines stand for, in the field's order. A line
+ * the block holds stands for that bullet as the grammar reads it, and a
+ * new line for the bullet a save writes. A bullet the field does not
+ * show, such as another app's line, is left out.
+ */
+export function fieldBullets(bullets: string[], lines: string[]): string[] {
+  return diffBullets(bullets, shownLines(lines)).flatMap((op) => {
+    if (op.kind === "keep") {
+      return [bullets[op.at]];
+    }
+    return op.kind === "insert" ? [bulletText(op.line)] : [];
+  });
+}
+
+/** A bullet a save writes: one the block keeps, or a new line. */
+type Planned = { kind: "keep"; at: number } | { kind: "insert"; line: string };
+
+function planned(ops: LineOp[]): Planned[] {
+  return ops.filter((op): op is Planned => op.kind !== "delete");
+}
+
+/**
+ * The file lines a block writes, joined: a kept bullet keeps its bytes
+ * and its own line ending, and a new one takes the note's.
  */
 function mergeBullets(
   raw: string[],
   endings: string[],
-  before: string[],
-  after: string[],
+  plan: Planned[],
   eol: string,
 ): string {
-  const merged: { line: string; ending: string }[] = [];
-  for (const op of diffLines(before.map(bulletText), after)) {
-    if (op.kind === "keep") {
-      merged.push({ line: raw[op.at], ending: endings[op.at] });
-    } else if (op.kind === "insert") {
-      merged.push({ line: `- ${op.line}`, ending: eol });
-    }
-  }
+  const merged = plan.map((op) =>
+    op.kind === "keep"
+      ? { line: raw[op.at], ending: endings[op.at] }
+      : { line: `- ${bulletText(op.line)}`, ending: eol },
+  );
   return merged
     .map((entry, index) =>
       index < merged.length - 1 ? entry.line + entry.ending : entry.line,
@@ -423,37 +477,44 @@ function mergeBullets(
  * A session's changes applied to the note as it is now. The steps run
  * from the bullets the session started from, so a line another app
  * wrote or deleted in the same block keeps its own fate, and the
- * session's own edit still lands. Bullets are matched as the grammar
- * reads them, so a raw `- - x` matches the `- x` the field showed.
+ * session's own edit still lands. A base bullet finds the note's bullet
+ * that reads as it does, the same text first.
  */
 function mergeInto(
   current: string[],
   from: string[],
-  next: string[],
-): string[] {
-  const here = current.map(bulletText);
-  const merged: string[] = [];
+  lines: string[],
+): Planned[] {
+  const merged: Planned[] = [];
   let at = 0;
-  for (const op of diffLines(from.map(bulletText), next)) {
+  const find = (line: string) => {
+    const same = current.indexOf(line, at);
+    if (same >= 0) {
+      return same;
+    }
+    return current.findIndex(
+      (bullet, index) => index >= at && bulletText(bullet) === bulletText(line),
+    );
+  };
+  for (const op of diffBullets(from, lines)) {
     if (op.kind === "insert") {
-      merged.push(op.line);
+      merged.push(op);
       continue;
     }
-    const line = bulletText(from[op.at]);
-    const found = here.indexOf(line, at);
+    const found = find(from[op.at]);
     if (found < 0) {
       continue;
     }
     for (; at < found; at += 1) {
-      merged.push(current[at]);
+      merged.push({ kind: "keep", at });
     }
     at = found + 1;
     if (op.kind === "keep") {
-      merged.push(current[found]);
+      merged.push({ kind: "keep", at: found });
     }
   }
   for (; at < current.length; at += 1) {
-    merged.push(current[at]);
+    merged.push({ kind: "keep", at });
   }
   return merged;
 }
@@ -513,22 +574,11 @@ export function planEdit(
   if (sameLines(block.bullets, lines)) {
     return { text, outcome: "unchanged" };
   }
-  // A session that changed nothing keeps the block's own bytes, even
-  // where a bullet's text normalizes differently, such as `- - x`.
-  if (
-    edit.from != null &&
-    sameLines(edit.from, block.bullets) &&
-    sameLines(bulletsOf(edit.from), lines)
-  ) {
-    return { text, outcome: "unchanged" };
-  }
+  const shown = shownLines(edit.lines);
   const next =
     edit.from != null && !sameLines(edit.from, block.bullets)
-      ? mergeInto(block.bullets, edit.from, lines)
-      : lines;
-  if (sameLines(block.bullets, next)) {
-    return { text, outcome: "unchanged" };
-  }
+      ? mergeInto(block.bullets, edit.from, shown)
+      : planned(diffBullets(block.bullets, shown));
   if (next.length === 0) {
     return { text: removeBlock(text, scan, block), outcome: "written" };
   }
@@ -541,7 +591,7 @@ export function planEdit(
     const line = scan.lines[block.first + 1 + index];
     return text.slice(line.end, line.next);
   });
-  const merged = mergeBullets(raw, endings, block.bullets, next, scan.eol);
+  const merged = mergeBullets(raw, endings, next, scan.eol);
   const timeLine = scan.lines[block.first];
   const startsEmpty = block.bullets.length === 0;
   const from = startsEmpty ? timeLine.next : scan.lines[block.first + 1].start;
@@ -552,7 +602,7 @@ export function planEdit(
   const lead = startsEmpty && atEnd ? scan.eol : "";
   const tail = startsEmpty && !atEnd ? scan.eol : "";
   const written = text.slice(0, from) + lead + merged + tail + text.slice(to);
-  return { text: written, outcome: "written" };
+  return { text: written, outcome: written === text ? "unchanged" : "written" };
 }
 
 /**

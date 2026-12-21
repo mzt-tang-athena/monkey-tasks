@@ -11,6 +11,7 @@ fails a bullet that wraps or runs past 64 characters.
 ### Journal
 
 - The Journal opens at its end, no slide as Done today loads.
+- Deleting one of two look-alike lines keeps the other's text.
 
 ### Reminders
 
