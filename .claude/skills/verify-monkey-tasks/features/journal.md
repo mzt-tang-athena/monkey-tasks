@@ -121,9 +121,10 @@ after the 2026-12-08 merge fix to pass.
 
 `journeys/android-journal-header-focus.sh` checks the header takes no
 focus. It reads the header node as neither focusable nor clickable.
-The food count reads before "Tap to write". It then presses Tab, which
-leaves touch mode, and the view Android focuses must not be the header.
-The shots keep the page before and after the Tab.
+The food count reads before the day's title. It then presses Tab, which
+leaves touch mode. The view Android focuses must not hold the food
+count, so a build from before the fix fails. The shot after the Tab is
+the acceptance frame. Last, a tap on the header closes an open line.
 
 ## Gotchas
 

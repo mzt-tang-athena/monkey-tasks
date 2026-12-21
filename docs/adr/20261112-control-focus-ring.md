@@ -103,12 +103,14 @@ a `Pressable` with `accessible={false}`. A tap on it ends the writing
 session. On Android the press is gesture handler's native button, which
 is always focusable and ignores `accessible`. When the phone leaves
 touch mode, Android gives it focus first and draws its default focus
-highlight around the header. On the web the same press took the first
-tab stop and drew the shared mark.
+highlight around the header. On the web the same press was a tab stop
+before the page. The Journal spec's tab walk fails on the old build.
 
 A phone does reach keyboard focus. A hardware keyboard, an emulator
 driven by key events, or `input text` leaves touch mode. The line
-"a phone has no keyboard focus" above is wrong for those.
+"a phone has no keyboard focus" above is wrong for those. A real
+control on Android keeps the platform's default highlight as its
+keyboard focus mark. The app draws no ring of its own there.
 
 We made `components/motion/tap-area` for a tap on something that is
 no control: a plain view under a tap gesture. It takes no focus

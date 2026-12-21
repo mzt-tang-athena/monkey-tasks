@@ -417,17 +417,19 @@ test("a tap with no typing writes nothing", async ({ page }) => {
   expect(await noteText(page, journalPath)).toBe(before);
 });
 
-test("the header is read but takes no focus, and a tap on it still closes", async ({
+test("the header is read but takes no focus, and a tap there leaves the line", async ({
   page,
 }) => {
   // Ticket 20261207-journal-header-focus-ring: the header is no control,
-  // so a tab walk from the top passes it on the way into the page.
+  // so a tab walk from the top passes it on the way into the page. On the
+  // web the field's blur also closes the line, so only Android proves the
+  // header's own tap (android-journal-header-focus.sh).
   await openJournal(page);
   const header = page.getByTestId("journal-header");
   await expect(
     header.getByRole("group", { name: "food today, 2 entries" }),
   ).toBeVisible();
-  await expect(header).not.toHaveAttribute("tabindex", /.*/);
+  await expect(header).not.toHaveAttribute("tabindex");
   await expect(header.locator("[tabindex]")).toHaveCount(0);
   await page.evaluate(() => {
     document.body.tabIndex = -1;
