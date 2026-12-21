@@ -192,15 +192,85 @@ while IFS= read -r path; do
     mv -f "$copy" "$file"
 done <<< "$list"
 
+# The repos share one browser cache, and an install prunes every build no live
+# checkout wants. One version across the repos keeps each build wanted.
+playwright_pins() {
+    local files
+    files="$(git -C "$target" ls-files -- package.json '*/package.json' 2>/dev/null |
+        while IFS= read -r file; do
+            if grep -qE '"(@playwright/test|playwright|playwright-core)"[[:space:]]*:' \
+                "$target/$file"; then
+                printf '%s\n' "$file"
+            fi
+        done)"
+    [ -n "$files" ] || return 0
+    if ! command -v node >/dev/null; then
+        printf 'template: no node, so the Playwright pins go unread\n' >&2
+        return 0
+    fi
+    printf '%s\n' "$files" | (cd "$target" && node -e '
+const fs = require("fs");
+const flags = {
+  dependencies: "--save-prod",
+  devDependencies: "--save-dev",
+  optionalDependencies: "--save-optional",
+};
+const names = ["@playwright/test", "playwright", "playwright-core"];
+for (const file of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+  const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [section, flag] of Object.entries(flags)) {
+    for (const name of names) {
+      const spec = pkg[section]?.[name];
+      if (spec !== undefined) console.log([file, name, spec, flag].join("\t"));
+    }
+  }
+}')
+}
+
+pins=0
+pin_failed=false
+playwright="$(git -C "$dir" cat-file -p "$ref:.playwright-version" 2>/dev/null |
+    tr -d '[:space:]' || true)"
+if [ -n "$playwright" ] && ! [[ "$playwright" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf 'template: .playwright-version holds %s, not a version\n' "$playwright" >&2
+    pin_failed=true
+elif [ -n "$playwright" ]; then
+    if ! found="$(playwright_pins)"; then
+        printf 'template: cannot read the Playwright pins\n' >&2
+        pin_failed=true
+        found=""
+    fi
+    while IFS=$'\t' read -r file name spec flag; do
+        [ -n "$file" ] || continue
+        [ "$spec" != "$playwright" ] || continue
+        printf 'template: pin      %s %s %s -> %s\n' "$file" "$name" "$spec" "$playwright"
+        pins=$((pins + 1))
+        if $dry_run; then
+            continue
+        fi
+        if ! (cd "$target/$(dirname "$file")" &&
+            npm install --package-lock-only --save-exact "$flag" --ignore-scripts \
+                --no-audit --no-fund "$name@$playwright" </dev/null >/dev/null); then
+            printf 'template: npm could not move %s in %s\n' "$name" "$file" >&2
+            pin_failed=true
+        fi
+    done <<< "$found"
+fi
+
 if $dry_run; then
     printf 'template: %d differ, %d missing, %d mode fixed, %d match\n' \
         "$updated" "$added" "$fixed" "$unchanged"
-    if [ "$added" -gt 0 ] || [ "$updated" -gt 0 ] || [ "$fixed" -gt 0 ]; then
+    if [ "$added" -gt 0 ] || [ "$updated" -gt 0 ] || [ "$fixed" -gt 0 ] ||
+        [ "$pins" -gt 0 ]; then
         printf 'template: run make sync-template to apply them\n'
     fi
 else
     printf 'template: %d added, %d updated, %d mode fixed, %d unchanged\n' \
         "$added" "$updated" "$fixed" "$unchanged"
+    if [ "$pins" -gt 0 ] && ! $pin_failed; then
+        printf 'template: moved %d Playwright pins to %s; run npm ci there\n' \
+            "$pins" "$playwright"
+    fi
 fi
 
 makefile="$target/Makefile"
@@ -223,4 +293,4 @@ fi
 if $dry_run; then
     exit 0
 fi
-[ "$absent" -eq 0 ]
+[ "$absent" -eq 0 ] && ! $pin_failed
