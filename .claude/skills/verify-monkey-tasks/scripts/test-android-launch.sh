@@ -146,7 +146,7 @@ EOF
 launch() {
     local dir="$tmp/$1" rc=0
     FAKE="$dir/fake" ANDROID_HOME="$dir/sdk" PATH="$dir/bin:$PATH" \
-        ANDROID_VERIFY_PORT=5590 ANDROID_VERIFY_AVD=test-avd \
+        ANDROID_VERIFY_PORT=5584 ANDROID_VERIFY_AVD=test-avd \
         ANDROID_VERIFY_MEMORY=64 ANDROID_VERIFY_WAIT="${3:-180}" \
         timeout "${2:-60}" \
         "$dir/repo/.claude/skills/verify-monkey-tasks/scripts/android-launch.sh" \
@@ -180,7 +180,7 @@ echo 1000 >"$tmp/never/fake/root-refusals"
 rc=$(launch never 30 4)
 [ "$rc" -ne 124 ] || fail "a device that never takes root hung the launch"
 [ "$rc" -ne 0 ] || fail "a device that never takes root still launched"
-grep -q 'no root shell on emulator-5590 after 4 s' "$tmp/never.out" ||
+grep -q 'no root shell on emulator-5584 after 4 s' "$tmp/never.out" ||
     fail "no stop line for a device that never takes root: $(cat "$tmp/never.out")"
 
 # A System UI ANR dialog over the app gets Wait, and the launch goes on.
