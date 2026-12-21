@@ -41,6 +41,19 @@ link_modules() {
 link_modules node_modules
 link_modules app/node_modules
 
+install_when_the_lockfile_moved() {
+    local dir=$1
+    if node scripts/check-modules.mjs "$dir"; then
+        echo "worktree-setup: $dir/node_modules matches its lockfile"
+    else
+        echo "worktree-setup: installing $dir/node_modules for this lockfile"
+        npm ci --prefix "$dir" --no-audit --no-fund
+    fi
+}
+
+install_when_the_lockfile_moved .
+install_when_the_lockfile_moved app
+
 # The web suite launches a real Chromium, and the pinned runner wants one
 # exact build. The shared browser cache can hold another, which fails the
 # gate at launch. Ask the installed runner where its builds belong, then
