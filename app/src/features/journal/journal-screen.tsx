@@ -11,11 +11,11 @@ import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { AddButton } from "@/components/bottom-bar/add-button";
-import { Pressable } from "@/components/ui/pressable";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { useBarSpace } from "@/components/bottom-bar/bar-space";
 import { useLessMotion } from "@/components/motion/less-motion";
 import { MotionScrollView, type MotionScrollRef } from "@/components/motion/scroll-view";
+import { TapArea } from "@/components/motion/tap-area";
 import { ErrorState, LoadingState } from "@/components/ui/list-states";
 import { Toast } from "@/components/ui/toast";
 import { VaultPrompt } from "@/components/ui/vault-prompt";
@@ -190,9 +190,9 @@ export default function JournalScreen() {
   return (
     <View testID="journal-screen" style={styles.screen}>
       <View style={[styles.statusStrip, { height: insets.top }]} />
-      <Pressable onPress={writing.close} accessible={false}>
+      <TapArea onTap={writing.close} testID="journal-header">
         <JournalHeader day={day} foodCount={page.food.length} />
-      </Pressable>
+      </TapArea>
       <View style={styles.body}>
         {root == null && booted ? (
           <VaultPrompt

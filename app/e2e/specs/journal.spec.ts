@@ -417,6 +417,30 @@ test("a tap with no typing writes nothing", async ({ page }) => {
   expect(await noteText(page, journalPath)).toBe(before);
 });
 
+test("the header is read but takes no focus, and a tap on it still closes", async ({
+  page,
+}) => {
+  // Ticket 20261207-journal-header-focus-ring: the header is no control,
+  // so the first Tab passes it and lands in the page.
+  await openJournal(page);
+  const stat = page.getByRole("group", { name: "food today, 2 entries" });
+  await expect(stat).toBeVisible();
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+  });
+
+  await page.keyboard.press("Tab");
+  const focused = page.locator(":focus");
+  await expect(focused).toHaveCount(1);
+  await expect(focused).not.toContainText("October 2026");
+  await expect(page.getByTestId("journal-header").locator("[tabindex]")).toHaveCount(0);
+  await expect(page.getByTestId("journal-header")).not.toHaveAttribute("tabindex", /.*/);
+
+  await tapPage(page);
+  await leave(page);
+});
+
 test("@oat lists the reference, and a pick writes it with #food", async ({
   page,
 }) => {
