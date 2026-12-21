@@ -357,6 +357,7 @@ git -C "$template" -c user.email=t@example.com -c user.name=t commit -qm pin
 
 printf '{"devDependencies":{"other":"1.0.0"}}\n' > "$repo/package.json"
 printf '{"devDependencies":{"@playwright/test":"^1.0.0"}}\n' > "$repo/app/package.json"
+printf '{"lock":"old"}\n' > "$repo/app/package-lock.json"
 printf '{"dependencies":{"playwright-core":"1.2.3"}}\n' > "$repo/tools/package.json"
 printf '{"dependencies":{"playwright":"0.1.0"}}\n' > "$repo/node_modules/x/package.json"
 git -C "$repo" init -q .
@@ -410,6 +411,8 @@ esac
 pass
 grep -q '"\^1.0.0"' "$repo/app/package.json" || fail "pin dry run: changed app/package.json"
 pass
+grep -q '"old"' "$repo/app/package-lock.json" || fail "pin dry run: changed the lock"
+pass
 
 # A sync moves the pin through npm, exact and in the same section.
 run_pin
@@ -420,6 +423,8 @@ pass
 pass
 grep -q '"@playwright/test":"1.2.3"' "$repo/app/package.json" \
     || fail "pin sync: did not move the pin: $(cat "$repo/app/package.json")"
+pass
+! grep -q '"old"' "$repo/app/package-lock.json" || fail "pin sync: left the lock alone"
 pass
 case "$out" in
     *'moved 1 Playwright pins to 1.2.3'*) pass ;;
@@ -446,6 +451,50 @@ case "$out" in
     *'npm could not move @playwright/test in app/package.json'*) pass ;;
     *) fail "pin npm failure: did not name the pin: $out" ;;
 esac
+case "$out" in
+    *'moved '*) fail "pin npm failure: still reported a move: $out" ;;
+    *) pass ;;
+esac
+
+# A folder with no npm lock is left for a person, not handed to npm.
+mkdir -p "$repo/nolock"
+printf '{"devDependencies":{"playwright":"1.0.0"}}\n' > "$repo/nolock/package.json"
+git -C "$repo" add nolock/package.json
+run_pin
+[ "$code" -ne 0 ] || fail "no lock: expected a non-zero exit: $out"
+pass
+case "$out" in
+    *'nolock/package.json has no package-lock.json'*) pass ;;
+    *) fail "no lock: did not name the folder: $out" ;;
+esac
+case "$(cat "$npm_log")" in
+    *nolock*) fail "no lock: ran npm there: $(cat "$npm_log")" ;;
+    *) pass ;;
+esac
+git -C "$repo" rm -q --cached nolock/package.json
+rm -rf "$repo/nolock"
+
+# A broken package.json fails the sync, and the other pins still show.
+mkdir -p "$repo/broken"
+printf '{"devDependencies":{"playwright": \n' > "$repo/broken/package.json"
+git -C "$repo" add broken/package.json
+printf '{"devDependencies":{"@playwright/test":"^1.0.0"}}\n' > "$repo/app/package.json"
+run_pin --dry-run
+[ "$code" -eq 0 ] || fail "broken json dry run: expected exit 0, got $code: $out"
+pass
+case "$out" in
+    *'cannot parse broken/package.json'*) pass ;;
+    *) fail "broken json dry run: did not name the file: $out" ;;
+esac
+case "$out" in
+    *'pin      app/package.json'*) pass ;;
+    *) fail "broken json dry run: hid the app pin: $out" ;;
+esac
+run_pin
+[ "$code" -ne 0 ] || fail "broken json sync: expected a non-zero exit: $out"
+pass
+git -C "$repo" rm -q --cached broken/package.json
+rm -rf "$repo/broken"
 
 # A version file that holds no version fails a sync but never the gate.
 printf 'latest\n' > "$template/.playwright-version"

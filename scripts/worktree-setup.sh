@@ -57,7 +57,7 @@ ensure_browser() {
     pinned="$(tr -d '[:space:]' < "$root/.playwright-version")"
     have="$("$runner" --version | sed -n 's/^Version //p')"
     if [ "$have" != "$pinned" ]; then
-        echo "worktree-setup: app/node_modules has playwright $have, .playwright-version pins $pinned; run npm ci in app/ (a linked worktree takes it from $main_path)"
+        echo "worktree-setup: app/node_modules has playwright $have, .playwright-version pins $pinned; run npm ci in $root/app"
         return 1
     fi
 
