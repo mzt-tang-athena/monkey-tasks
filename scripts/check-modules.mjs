@@ -15,18 +15,34 @@ Exit 0 when every folder matches. Exit 1 and name the fix when one drifts.
 
 const SHOWN = 3;
 
-const packagesOf = (file) => JSON.parse(readFileSync(file, "utf8")).packages ?? {};
 const nameOf = (key) => key.replace(/^node_modules\//, "");
-const buildOf = (entry) => entry.version ?? entry.resolved ?? "an unknown build";
+
+function packagesOf(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")).packages ?? {};
+  } catch (error) {
+    return new Error(`${file} does not parse: ${error.message}`);
+  }
+}
+
+function buildsOf(got, entry) {
+  if (got.version !== entry.version) {
+    return [got.version ?? got.resolved, entry.version ?? entry.resolved];
+  }
+  return [`${got.version} from ${got.resolved}`, `${entry.version} from ${entry.resolved}`];
+}
 
 function differences(dir) {
   const lockFile = join(dir, "package-lock.json");
   if (!existsSync(lockFile)) return [];
+  if (!existsSync(join(dir, "node_modules"))) return ["nothing is installed"];
   const installedFile = join(dir, "node_modules", ".package-lock.json");
-  if (!existsSync(installedFile)) return ["nothing is installed"];
+  if (!existsSync(installedFile)) return ["npm did not record this install"];
 
   const want = packagesOf(lockFile);
   const have = packagesOf(installedFile);
+  const broken = [want, have].filter((packages) => packages instanceof Error);
+  if (broken.length > 0) return broken.map((error) => error.message);
   const found = [];
   for (const [key, entry] of Object.entries(want)) {
     if (!key.startsWith("node_modules/")) continue;
@@ -36,7 +52,8 @@ function differences(dir) {
       continue;
     }
     if (got.version !== entry.version || got.resolved !== entry.resolved) {
-      found.push(`${nameOf(key)} is ${buildOf(got)}, the lockfile wants ${buildOf(entry)}`);
+      const [is, wants] = buildsOf(got, entry);
+      found.push(`${nameOf(key)} is ${is}, the lockfile wants ${wants}`);
     }
   }
   for (const key of Object.keys(have)) {

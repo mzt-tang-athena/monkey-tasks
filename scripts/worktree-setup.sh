@@ -37,7 +37,8 @@ link_modules() {
 }
 
 # Hard links share the inodes, so this costs seconds instead of a full
-# install. Dependencies stay read-only in a lane.
+# install. A lane whose lockfile moved gets its own install below, and
+# npm ci unlinks the shared files before it writes, so main keeps its own.
 link_modules node_modules
 link_modules app/node_modules
 

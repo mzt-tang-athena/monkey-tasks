@@ -52,11 +52,11 @@ app depends on `@mzt-tang-athena/schemas` from GitHub Packages with a
 caret range. The org's template and contracts ADR 0001 now ask for
 that. The ticket removed the `contracts` submodule, `.gitmodules`,
 the `postinstall` build and Metro's resolver for the TypeScript
-source. CI drops its
-submodule steps and `CONTRACTS_TOKEN`, and authenticates to the
-registry with `GITHUB_TOKEN`. A schema change is now a contracts PR
-and a publish, then a version bump in `app/package.json`. The
-lockfile records the exact build. Contracts CI runs the schema tests.
+source. CI drops its submodule steps and `CONTRACTS_TOKEN`, and
+authenticates to the registry with `GITHUB_TOKEN`. A schema change is
+now a contracts PR and a publish, then a version bump in
+`app/package.json`. The lockfile records the exact build. Contracts
+CI runs the schema tests.
 
 The stale install risk above moves to `node_modules`. A pull that
 bumps the version leaves the old package installed until `npm ci`.

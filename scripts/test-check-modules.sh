@@ -70,7 +70,20 @@ expect "a version bump names the fix" 1 "Run: npm ci --prefix $dir" "$dir"
 dir="$tmp/rebuilt"
 wants "$dir" "$(pkg zod 4.1.13 ',"integrity":"a"')"
 has "$dir" "$(printf '"node_modules/zod":{"version":"4.1.13","resolved":"https://mirror.example/zod.tgz"}')"
-expect "the same version from another tarball" 1 "zod is 4.1.13, the lockfile wants 4.1.13" "$dir"
+expect "the same version from another tarball" 1 \
+    "zod is 4.1.13 from https://mirror.example/zod.tgz, the lockfile wants 4.1.13 from https://registry.example/zod/-/4.1.13.tgz" "$dir"
+
+dir="$tmp/unrecorded"
+wants "$dir" "$zod"
+mkdir -p "$dir/node_modules/zod"
+expect "node_modules with no record of the install" 1 "npm did not record this install" "$dir"
+
+dir="$tmp/cut-off"
+wants "$dir" "$zod"
+mkdir -p "$dir/node_modules"
+printf '{"packages":{' > "$dir/node_modules/.package-lock.json"
+expect "a cut-off install record" 1 "node_modules/.package-lock.json does not parse" "$dir"
+expect "a cut-off install record names the fix" 1 "Run: npm ci --prefix $dir" "$dir"
 
 dir="$tmp/never-installed"
 wants "$dir" "$schemas_10"
