@@ -22,13 +22,12 @@ if (problems.length > 0) {
 
 export default defineConfig({
   testDir: "./specs",
-  testMatch: "stall-probe.spec.ts",
   // Without this, traces land beside package.json, not in e2e/.
   outputDir: "./test-results",
   forbidOnly: !!process.env.CI,
   // A flaky test is a bug to fix, so nothing retries.
   retries: 0,
-  workers: process.env.CI ? 4 : undefined,
+  workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: "playwright-report" }]]
     : "list",
