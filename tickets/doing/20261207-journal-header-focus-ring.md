@@ -2,7 +2,7 @@
 title: The Journal header drops the green focus ring
 created: 2026-12-07
 priority: low
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
