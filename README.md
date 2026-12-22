@@ -729,15 +729,10 @@ The build runs in this order, contracts first:
 - `20261214-retire-the-task-vault-path`, last
 - `20261214-obsidian-plugin-for-tasks`, after the web build
 
-The app opens the database with `expo-sqlite`, pinned to exactly
-58.0.13 here. Version 58.0.19 broke on `expo-modules-core` 58.0.23
-then. Its prebuilt library calls v2 runtime 0.3.0, and that core
-loaded 0.2.5 instead. Core 58.2.3 now loads 0.3.0 itself. Expo pairs
-that core with 58.0.19 in its SDK list. Expo built the pinned library
-against 0.2.5 instead. A release APK must prove it still opens the
-database.
-`npx expo install --fix` would move the pin, so the package skips it.
-Keep the pin until the Expo SDK moves. The
+The app opens the database with `expo-sqlite`, at the version the
+Expo SDK lists. Its prebuilt library must match `expo-modules-core`.
+A mismatch fails to register the module, and the release app closes
+at launch. The release smoke fails on that. The
 driver and repository live in `app/src/lib/task-db/` and
 `app/src/stores/tasks/`.
 No screen reads it yet. The browser build runs the same driver in a

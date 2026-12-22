@@ -117,10 +117,12 @@ the proposal.
 - Unpin it when the Expo SDK moves and the build passes on the new one.
 - The sync client's choices are in `20261215-app-sync-client`.
 
-## Amendment, 2026-12-21: the core under the pin moved
+## Amendment, 2026-12-23: the pin goes
 
 - Ticket `20261124-expo-patches-behind` moves `expo` to 58.1.4.
 - `expo-modules-core` moves to 58.2.3, which loads v2 runtime 0.3.0.
-- The pin stays at 58.0.13. Expo built its prebuilt library on 0.2.5.
-- A release APK with the task database probe must open and read rows.
-- If it fails, move to 58.0.19, which Expo pairs with this core.
+- 58.0.13 on that core closed the release APK at launch on athena.
+- Its `ExpoSQLite` module did not register on the new runtime.
+- `expo-sqlite` moves to `~58.0.19`, the version this SDK lists.
+- `expo.install.exclude` goes, so `--fix` moves it with the SDK.
+- The release smoke now fails when a native module does not register.
