@@ -452,3 +452,30 @@ path as a tap, so a key in flight of it reads as above.
 A session with typing keeps the line on screen until it closes. Its
 save keeps the note's delete, as `format.test.ts` pins. A rebuild of a
 field that holds typing would write under the caret mid-word.
+
+## Amendment, 2026-12-21: two bullets that read alike
+
+Ticket `20261208-journal-duplicate-bullet-bytes` closes the byte case
+the 2026-12-08 amendment left.
+
+A block can hold `- x` and `- - x`. The field shows `x` and `- x`. A
+save matched lines only once each dropped its `- `, so both read `x`.
+Deleting one line then wrote the other's bytes.
+
+A save now runs from field line to field line. The session keeps the
+field's line for each bullet as of the last save. The steps from those
+lines to the field now name which bullets stay. Only the new lines go
+by their text, and a typed `- ` on them still drops.
+
+The note's text alone cannot do this. A typed `- x` is the bullet `x`,
+yet it reads the same as the note's `- - x`. The rows beside the field
+count each line the same way, so another app's `- - x` still shows.
+
+The steps keep as many lines as before. Among those, a line keeps the
+one with its own text first. The alternative matched the field to the
+note's bullets after each save. A typed `- x` then took the place of a
+`- - x`, and a later delete took the wrong bullet.
+
+Two field lines with the same text stay one case the save cannot split.
+A delete of either one leaves the same text, so it may take either
+bullet. The field holds only its text.
