@@ -181,7 +181,34 @@ adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
 lap "seeded $VAULT_DIR"
 
+# With error dialogs hidden, Android kills an app that stops responding,
+# so no wait can bring it back. It writes the threads' stacks before the
+# kill, and the main thread's names what held it. Keep them all.
+mark=/data/local/tmp/verify-launch-start
+app_anr() { adb logcat -d -b events -T "$since" -s am_anr 2>/dev/null | grep -qF ",$PKG,"; }
+app_alive() { [[ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]]; }
+keep_anr() {
+  local out="$run/$1-anr" file main
+  mkdir -p "$out"
+  for file in $(adb shell find /data/anr -type f -newer "$mark" 2>/dev/null | tr -d '\r'); do
+    adb pull "$file" "$out/" >/dev/null 2>&1 || true
+  done
+  adb logcat -d -v time -T "$since" >"$out/logcat.txt" 2>&1 || true
+  adb shell dumpsys activity lastanr >"$out/lastanr.txt" 2>&1 || true
+  { echo "device $(adb shell cat /proc/loadavg | tr -d '\r')"; echo "host $(cat /proc/loadavg)"; } >"$out/load.txt"
+  main=$(awk -v pkg="$PKG" '/^Cmd line: /{app = ($3 == pkg)} app && /^"main"/{on = 1} on && /^$/{exit} on' "$out"/anr_* 2>/dev/null | head -40 || true)
+  if [[ -n "$main" ]]; then
+    echo "its main thread at the ANR:" >&2
+    sed 's/^/  /' <<<"$main" >&2
+  else
+    echo "no ANR trace for $PKG on the device" >&2
+  fi
+  echo "ANR evidence: $out" >&2
+}
+
 collapse_shade
+adb shell touch "$mark"
+since="$(adb shell date +%s | tr -d '\r').000"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 # A kept grant shows a task row. A missing one shows the connect notice.
 # A first start on a loaded host took over 90 s. Peek chooses Wait on an
@@ -189,7 +216,14 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 on_screen() { node "$UI" "$UIXML" find "$1" >/dev/null; }
 deadline=$((SECONDS + 240))
 until "$drive" peek && { on_screen "~task-row:" || on_screen "connect vault folder"; }; do
-  ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
+  if app_anr; then
+    while app_alive && ((SECONDS < deadline)); do sleep 1; done
+    "$drive" dump start-anr >/dev/null
+    echo "the app stopped responding as it started, and Android closed it" >&2
+    keep_anr start
+    exit 1
+  fi
+  ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; keep_anr start-stuck; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
   sleep 1
 done
 if on_screen "connect vault folder"; then
@@ -227,7 +261,7 @@ else
   lap "kept the grant for $VAULT_DIR"
 fi
 
-"$drive" wait "~task-row:" 90 >/dev/null
+"$drive" wait "~task-row:" 90 >/dev/null || { keep_anr rows; exit 1; }
 "$drive" shot launch >/dev/null
 "$drive" dump launch >/dev/null
 lap "ready: a task row shows"

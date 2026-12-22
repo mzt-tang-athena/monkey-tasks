@@ -50,15 +50,26 @@ inside that bound. The row wait peeks, and peek chooses Wait on an ANR
 dialog. Drive prints `chose Wait on '<title>'` each time.
 
 `test-android-launch.sh` runs launch against a stub SDK, from `make ci`.
-It skips off Linux. On Linux it proves three cases:
+It skips off Linux. On Linux it proves four cases:
 
 - Two root refusals, a refused setting, and the adbd restart: launch.
 - A device that never takes root: a stop within the bound.
 - A planted System UI ANR dialog: Wait, then a task row.
+- An app ANR as it starts: a stop at once, with its main thread.
 
 Before the fix, the first case stopped at line 100, as the smoke lane
 did. The ANR case hit its 30 s timeout. No timeout moved. The device,
 boot, row and final waits stay at 180, 600, 240 and 90 s.
 
-Next: on athena, launch under load a few times and plant a System UI
-ANR on a live emulator. Both steps are in the PR's Proof.
+athena's proof on 2026-12-22 passed the unit tests and the planted
+System UI ANR. Under 8 busy CPUs, run 1 launched. Run 2 passed
+`adb root` and the install. Then the app itself stopped responding as it started, and Android closed
+it. The log said only `Waited 5020ms for FocusEvent`. It holds no
+stack, so nothing names what held the app's main thread.
+
+Launch now watches for an ANR of the app while it waits for rows. On
+one it stops at once and prints the main thread from the device's
+ANR trace. It keeps the trace, the log and the load in the run.
+
+Next: on athena, five cold launches under load again. A run that
+stops prints the stack that names the cause.

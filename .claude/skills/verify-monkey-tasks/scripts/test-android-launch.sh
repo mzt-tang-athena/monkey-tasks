@@ -84,6 +84,11 @@ case "${1:-}" in
         esac
         exit 0
         ;;
+    logcat)
+        if [ -f "$FAKE/events.log" ]; then cat "$FAKE/events.log"; fi
+        exit 0
+        ;;
+    pull) cp "$FAKE/$(basename "$2")" "$3"; exit 0 ;;
     shell) shift ;;
     *) exit 0 ;;
 esac
@@ -102,6 +107,7 @@ case "$*" in
     "id -u") if [ -f "$FAKE/rooted" ]; then echo 0; else echo 2000; fi ;;
     "date +%F") echo 2026-12-21 ;;
     "pm path "*) echo "package:/data/app/base.apk" ;;
+    "find /data/anr "*) (cd "$FAKE" && ls -1 | sed -n 's|^anr_|/data/anr/anr_|p') ;;
     "input tap "*)
         set -- $*
         if [ "$3 $4" = "$(cat "$FAKE/wait-at")" ]; then
@@ -135,6 +141,9 @@ EOF
 EOF
     cat >"$dir/fake/anr.xml" <<'EOF'
 <?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node text="" resource-id="" class="android.widget.FrameLayout" content-desc="" bounds="[0,0][1080,2400]"><node text="System UI isn't responding" resource-id="android:id/alertTitle" class="android.widget.TextView" content-desc="" bounds="[100,900][980,980]" /><node text="Close app" resource-id="android:id/aerr_close" class="android.widget.Button" content-desc="" bounds="[100,1000][980,1100]" /><node text="Wait" resource-id="android:id/aerr_wait" class="android.widget.Button" content-desc="" bounds="[100,1100][980,1200]" /></node></hierarchy>
+EOF
+    cat >"$dir/fake/launcher.xml" <<'EOF'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node text="Phone" resource-id="" class="android.widget.TextView" content-desc="Phone" bounds="[100,2000][300,2200]" /></hierarchy>
 EOF
     echo "540 1150" >"$dir/fake/wait-at"
     echo 0 >"$dir/fake/root-refusals"
@@ -194,5 +203,42 @@ grep -q '^shell input tap 540 1150$' "$tmp/anr/fake/adb.log" ||
     fail "the launch did not tap Wait"
 grep -q 'ready: a task row shows' "$tmp/anr.out" ||
     fail "the launch did not go on after Wait: $(cat "$tmp/anr.out")"
+
+# An app that stops responding as it starts gets closed, since dialogs
+# are hidden. The launch stops at once with the app's main thread.
+fixture app-anr
+cp "$tmp/app-anr/fake/launcher.xml" "$tmp/app-anr/fake/screen.xml"
+cat >"$tmp/app-anr/fake/events.log" <<'EOF'
+12-21 10:00:05.000 I/am_anr  (  600): [0,3100,dev.monkey.monkeytasks,820559428,Input dispatching timed out]
+EOF
+cat >"$tmp/app-anr/fake/anr_2026-12-21-10-00-05-000" <<'EOF'
+----- pid 900 at 2026-12-21 10:00:05.000 -----
+Cmd line: com.android.systemui
+
+"main" prio=5 tid=1 Native
+  at android.os.MessageQueue.nativePollOnce(Native method)
+
+----- pid 3100 at 2026-12-21 10:00:05.000 -----
+Cmd line: dev.monkey.monkeytasks
+
+"main" prio=5 tid=1 Blocked
+  | group="main" sCount=1 ucsCount=0 flags=1
+  at dev.monkey.Fake.holdsTheMainThread(Fake.java:12)
+
+"Signal Catcher" daemon prio=10 tid=2 Runnable
+  at dev.monkey.Fake.notMain(Fake.java:1)
+EOF
+rc=$(launch app-anr 60)
+[ "$rc" -ne 124 ] || fail "an app ANR kept the launch waiting: $(cat "$tmp/app-anr.out")"
+[ "$rc" -ne 0 ] || fail "an app ANR still launched"
+grep -q 'the app stopped responding as it started, and Android closed it' "$tmp/app-anr.out" ||
+    fail "no line for the app ANR: $(cat "$tmp/app-anr.out")"
+grep -q '^    at dev.monkey.Fake.holdsTheMainThread(Fake.java:12)$' "$tmp/app-anr.out" ||
+    fail "the launch did not print the app's main thread: $(cat "$tmp/app-anr.out")"
+! grep -q 'nativePollOnce\|notMain' "$tmp/app-anr.out" ||
+    fail "the launch printed a thread that is not the app's main: $(cat "$tmp/app-anr.out")"
+evidence=$(sed -n 's/^ANR evidence: //p' "$tmp/app-anr.out")
+[ -f "$evidence/anr_2026-12-21-10-00-05-000" ] || fail "the launch kept no ANR trace in '$evidence'"
+[ -f "$evidence/logcat.txt" ] || fail "the launch kept no log in '$evidence'"
 
 echo "test-android-launch: ok"
