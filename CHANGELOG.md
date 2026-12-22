@@ -11,6 +11,10 @@ fails a bullet that wraps or runs past 64 characters.
 ### Journal
 
 - The Journal opens at its end, no slide as Done today loads.
+- A Return pressed as you tap a line keeps both lines.
+- A line whose save failed as you tapped away waits for Retry.
+- A line deleted in Obsidian leaves the open line's field.
+- Deleting one of two look-alike lines keeps the other's text.
 
 ### Reminders
 

@@ -66,6 +66,11 @@ at once. The run fails if the port is busy. To test a running
 `npm run web` instead, use `npm run e2e:dev`. A failed test keeps a
 trace in `e2e/test-results`.
 
+The template's `.playwright-version` names the Playwright every repo
+pins, so the repos all want one browser build in the shared cache. One
+repo's install then never prunes another's. `make sync-template` moves
+the pin, and `scripts/worktree-setup.sh` refuses a runner that differs.
+
 To prove one change by hand, agents use the project skill in
 `.claude/skills/verify-monkey-tasks/`. It serves the preview on its own
 port and runs journey files on the same helpers. It keeps screenshots,
@@ -748,6 +753,22 @@ test hooks, as `docs/tasks-server.md` in athena-infra says.
 `EXPO_PUBLIC_SYNC_PROBE=1` adds a probe row to Settings, and a headless
 press writes it. Only the verify journeys use it. Run the server on
 another port to prove a change, never against athena's live database.
+
+A review of 54 past sync and lag bugs found few from racing writes.
+Most came from data with more than one owner, saves that changed
+untouched bytes, and tests that wait on time. The fixes, in order:
+
+- `20261221-sync-client-survives-a-bad-change`, after contracts
+  `20261221-sync-survives-a-bad-change`
+- `20261221-synced-rows-reach-the-screen`, after the db read
+- `20261221-folder-create-checks-its-name`
+- `20261221-simulated-vault-with-outside-writers`
+- `20261221-journal-blocks-get-a-stable-address`
+- `20261221-one-note-edit-primitive`, after the two above
+- `20261221-journal-page-owns-its-draft`, after the edit
+- `20261221-note-round-trip-keeps-bytes`
+- `20261221-e2e-waits-on-events`
+- `20261221-measure-livesync-and-tap-latency`, on athena
 
 Open feature tickets:
 

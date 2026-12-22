@@ -61,10 +61,17 @@ install_when_the_lockfile_moved app
 # install only on a miss. A warm machine pays one second and no download.
 ensure_browser() {
     local runner="$root/app/node_modules/.bin/playwright"
-    local wanted path missing=""
+    local wanted path pinned have missing=""
 
     if [ ! -x "$runner" ]; then
         echo "worktree-setup: app/node_modules has no playwright; run npm ci here"
+        return 1
+    fi
+
+    pinned="$(tr -d '[:space:]' < "$root/.playwright-version")"
+    have="$("$runner" --version | sed -n 's/^Version //p')"
+    if [ "$have" != "$pinned" ]; then
+        echo "worktree-setup: app/node_modules has playwright $have, .playwright-version pins $pinned; run npm ci in $root/app"
         return 1
     fi
 
