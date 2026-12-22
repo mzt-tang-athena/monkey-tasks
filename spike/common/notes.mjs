@@ -4,7 +4,7 @@ import {
   parseFrontmatter,
   validateNote,
   workFrontmatter,
-} from "../../contracts/packages/schemas/dist/index.js";
+} from "../../app/node_modules/@mzt-tang-athena/schemas/dist/index.js";
 
 const KNOWN = new Set([
   "kind", "created", "title", "due", "completed", "recurrence",

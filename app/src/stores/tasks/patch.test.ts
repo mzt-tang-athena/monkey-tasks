@@ -3,7 +3,7 @@ import {
   taskFrontmatter,
   validateNote,
   workFrontmatter,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 import { applyPatch } from "./patch";
 import type { TaskItem } from "@/types/task";
 

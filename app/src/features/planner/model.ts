@@ -1,4 +1,4 @@
-import { taskIsDone } from "@monkey-tasks/schemas";
+import { taskIsDone } from "@mzt-tang-athena/schemas";
 import {
   addDays,
   dayOfWeek,

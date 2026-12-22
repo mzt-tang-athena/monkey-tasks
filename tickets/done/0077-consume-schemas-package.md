@@ -3,8 +3,8 @@ id: 0077
 title: Consume the schemas package and drop the contracts submodule
 created: 2026-11-09
 priority: normal
-assignee:
-pr:
+assignee: work-laptop
+pr: 347
 depends: []
 ---
 
@@ -54,14 +54,38 @@ GitHub Packages requires it.
 
 ## Acceptance
 
-- [ ] `npm ci` at the root and in `app` needs no submodule
-- [ ] no TypeScript import names `@monkey-tasks/schemas`
-- [ ] `npx tsc --noEmit` passes in `app`
-- [ ] `npx vitest run` passes in `app`
-- [ ] `npx expo export --platform android` completes
-- [ ] `ci.yml` has no `CONTRACTS_TOKEN` and no submodule step
-- [ ] `contracts/` and `.gitmodules` no longer exist
+- [x] `npm ci` at the root and in `app` needs no submodule
+- [x] no TypeScript import names `@monkey-tasks/schemas`
+- [x] `npx tsc --noEmit` passes in `app`
+- [x] `npx vitest run` passes in `app`
+- [x] `npx expo export --platform android` completes
+- [x] `ci.yml` has no `CONTRACTS_TOKEN` and no submodule step
+- [x] `contracts/` and `.gitmodules` no longer exist
 
 ## Outcome
 
-(filled in before moving to done/)
+Done in PR 347, with `20261125-schemas-dist-follows-contracts`.
+
+- The app depends on `@mzt-tang-athena/schemas` `^0.10.0`. That is
+  the build of `30b77c9`, the commit the submodule pinned, so the
+  schemas did not change. The registry has 0.11.0 too. It changes the
+  sync rows, so its bump belongs to the task database chain.
+- 64 files changed scope only. `app/.npmrc` maps the scope, because
+  npm in `app/` does not read the root `.npmrc`.
+- Metro lost its contracts resolver, `watchFolders` and modules path.
+  The package's `exports` map serves `.` and `./sqlite` from `dist`.
+- The root lost the `file:` dependency and the two `contracts/`
+  scripts. CI lost the submodule steps, `CONTRACTS_TOKEN`, the
+  schemas test step and the root install that fed the `file:` path.
+- Setup, the PC gate runner and the verify skill no longer touch
+  `contracts/`. The e2e helper and the Android journeys run the
+  package's `vault-check` bin.
+- ADR 0007 has the amendment.
+
+Proof: tsc, eslint and vitest (186 files, 2066 tests) passed here.
+`expo export --platform android` completed. CI's code job passed with
+`GITHUB_TOKEN` reading the package.
+
+Left for later: contracts PRs 38 and 40 bring 0.12.0, which needs a
+`^0.12.0` bump here. PR 40 also sets `engines.node` to `>=26`, so
+that bump waits for this repo's move to Node 26.

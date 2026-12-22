@@ -1,7 +1,7 @@
 import * as React from "react";
 import { AppState, Platform } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import { taskIsDone, type AlertWeight } from "@monkey-tasks/schemas";
+import { taskIsDone, type AlertWeight } from "@mzt-tang-athena/schemas";
 import { formatLocal, parseStoredDate } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import { alertRing, type AlertRing } from "@/lib/alerts/rings";

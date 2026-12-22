@@ -49,7 +49,7 @@ fixture() {
     mkdir -p "$dir/app" "$dir/scripts" \
         "$dir/.claude/skills/verify-monkey-tasks/scripts"
     cp "$here/release.sh" "$here/check-release-notes.sh" "$here/visible-paths.sh" \
-        "$dir/scripts/"
+        "$here/check-modules.mjs" "$dir/scripts/"
     chmod +x "$dir"/scripts/*.sh
     printf '{"expo":{"version":"0.1.0","android":{"versionCode":1}}}\n' \
         > "$dir/app/app.json"
@@ -195,6 +195,22 @@ sed -i 's/"0.1.0"/"0.2.0"/' "$dir/app/app.json"
 git -C "$dir" commit -qam "bump"
 write_receipt "$dir"
 expect_refused "a version mismatch" "$dir" "not 0.1.0" 0.1.0
+
+dir="$(fixture stale-modules)"
+printf 'node_modules/\n' > "$dir/.gitignore"
+printf '{"packages":{"node_modules/@mzt-tang-athena/schemas":{"version":"0.11.0"}}}\n' \
+    > "$dir/app/package-lock.json"
+git -C "$dir" add .gitignore app/package-lock.json
+git -C "$dir" commit -qm "bump the schemas"
+git -C "$dir" push -q origin main
+mkdir -p "$dir/app/node_modules"
+printf '{"packages":{"node_modules/@mzt-tang-athena/schemas":{"version":"0.10.0"}}}\n' \
+    > "$dir/app/node_modules/.package-lock.json"
+write_receipt "$dir"
+expect_refused "stale node_modules" "$dir" "the lockfile wants 0.11.0. Run: npm ci --prefix app" 0.1.0
+printf '{"packages":{"node_modules/@mzt-tang-athena/schemas":{"version":"0.11.0"}}}\n' \
+    > "$dir/app/node_modules/.package-lock.json"
+expect_ok "fresh node_modules" "$dir" 0.1.0 --dry-run
 
 dir="$(fixture undated)"
 sed -i 's/0.1.0 - 2026-01-01/0.1.0 - unreleased/' "$dir/CHANGELOG.md"

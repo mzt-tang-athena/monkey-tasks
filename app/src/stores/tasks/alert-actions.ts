@@ -1,4 +1,4 @@
-import { taskIsDone } from "@monkey-tasks/schemas";
+import { taskIsDone } from "@mzt-tang-athena/schemas";
 import type { AlertAction } from "@/lib/alerts/actions";
 import { actionLabel, buttonAction } from "@/lib/alerts/actions";
 import {

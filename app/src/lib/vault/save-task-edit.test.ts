@@ -59,7 +59,7 @@ import {
   validateNote,
   workFrontmatter,
   type DeedFrontmatter,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { saveTaskEdit } from "./save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";

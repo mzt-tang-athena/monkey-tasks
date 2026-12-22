@@ -1,4 +1,4 @@
-import { parseFrontmatter } from "@monkey-tasks/schemas";
+import { parseFrontmatter } from "@mzt-tang-athena/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
 import { nowStamp } from "@/utils/dates";

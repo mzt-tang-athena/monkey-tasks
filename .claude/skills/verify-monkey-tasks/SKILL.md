@@ -40,8 +40,8 @@ It then stamps `app/dist` with `HEAD`, starts
 `app/serve.py` in the background and runs Doctor. Ready means Doctor
 prints four `ok` lines. `SKIP_EXPORT=1` reuses the current `dist`.
 
-Setup a fresh checkout needs first: `git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init`,
-`npm ci` at the root and in `app/`, then `npx playwright install chromium` in `app/`.
+Setup a fresh checkout needs first: `npm ci` at the root and in
+`app/`, then `npx playwright install chromium` in `app/`.
 
 ## Doctor
 

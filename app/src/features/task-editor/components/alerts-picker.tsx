@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Pressable } from "@/components/ui/pressable";
 import { Switch } from "@/components/ui/switch";
-import type { AlertWeight } from "@monkey-tasks/schemas";
+import type { AlertWeight } from "@mzt-tang-athena/schemas";
 import { startOfDay } from "@/utils/dates";
 import { radius, spacing, touchTarget, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
