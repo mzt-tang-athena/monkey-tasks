@@ -8,10 +8,8 @@ preview.
 
 ## Status
 
-In daily use on one phone. Version 1.5.0 is the latest release, and
-`CHANGELOG.md` lists what each release changed. Tasks and lists are
-moving into SQLite, synced to athena. The [roadmap](docs/roadmap.md)
-has the themes.
+In daily use on one phone, at version 1.5.0. Tasks, lists and deeds
+move into SQLite next. The [roadmap](docs/roadmap.md) has the themes.
 
 ## Quick start
 
@@ -46,13 +44,18 @@ phone.
 
 Agents read `AGENTS.md` first. Work starts as a ticket in `tickets/`.
 
+Run these from the repo root:
+
 ```bash
-make hooks            # the pre-commit and pre-push hooks, once per clone
-cd app && npm test    # unit and component tests
-cd app && npm run e2e # the Playwright suite on the web build
-make lint             # shared checks, the docs check and the prose lint
-scripts/gate.sh full  # make ci, with a receipt for the head commit
+make hooks               # the commit and push hooks, once per clone
+(cd app && npm test)     # unit and component tests
+(cd app && npm run e2e)  # Playwright on the web build
+make lint                # shared checks, the docs check and the prose lint
+scripts/gate.sh full     # make ci, with a receipt for the head commit
 ```
+
+The Playwright suite needs its browser once:
+`cd app && npx playwright install chromium`.
 
 CI runs the web suite in two shards on every PR. The merge bar is the
 local receipt plus CI's e2e-web green on the same head.

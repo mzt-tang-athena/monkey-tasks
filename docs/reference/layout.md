@@ -17,7 +17,8 @@ The app code in `app/src` follows the Bulletproof React layout
 | `stores/tasks` | The task query and one mutation hook per write in `mutations/` (ADR 0037). The failure list, pure row updaters, selectors and the reminder sync. |
 | `stores/journal` | The daily note query, the reference read and the edit mutation. It shares the vault scope and reads no task state. |
 | `stores/inbox-notes` | The Inbox query and its create and save mutations. It shares the vault scope and reads no task state. |
-| `lib` | App libraries with no feature knowledge. `vault` holds the adapter port, its SAF and memory adapters, and the sample notes. `journal` holds the note grammar, the line edit plan and the file I/O. `inbox-notes` holds the card model and the Inbox file I/O. `react-query`, `recurrence`, `notifications` and `alerts` hold their own setup. `lib/motion` holds the motion tokens, the pure worklet math with its tests, and the clocks (`timing`, `spring`, `useProgress`). |
+| `stores/references` | The References folder's notes, read once for the editor, the picker and the viewer. |
+| `lib` | App libraries with no feature knowledge. `vault` holds the adapter port, its SAF and memory adapters, and the sample notes. `journal` holds the note grammar, the line edit plan and the file I/O. `inbox-notes` holds the card model and the Inbox file I/O. `references` holds the task body's reference links and the picker's search. `task-db` holds the task database driver, and `sync` the sync client. `react-query`, `recurrence`, `notifications` and `alerts` hold their own setup. `lib/motion` holds the motion tokens, the pure worklet math with its tests, and the clocks (`timing`, `spring`, `useProgress`). |
 | `types` | Shared types, such as `TaskItem`. |
 | `utils` | Pure helpers: dates, YAML, schema errors. |
 | `theme` | Design tokens. |

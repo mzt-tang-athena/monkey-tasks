@@ -24,7 +24,8 @@ due today. Settings switches it off, and Main leads again (ADR
 `20261125-today-list`). Any other tab shows the tasks whose `list`
 carries that name. My order makes each tab one flat list (ADR 0015 and
 its 2026-11-11 amendment, `20261111-one-list-and-tab-order`). Today is
-a date view, so it keeps its two groups in every sort order.
+a date view, so it keeps its two groups in every sort order. A row
+reorders from its grip only.
 
 Each list tab folds its Completed group by default. The header keeps
 the count and opens or closes on a tap. It turns on the app's shared

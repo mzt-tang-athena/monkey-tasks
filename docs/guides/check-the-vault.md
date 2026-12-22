@@ -5,9 +5,11 @@ This guide checks a vault's notes the way the app reads them.
 ## What the app reads
 
 The app reads the work notes in `Dock/` (contracts ADR
-`20261130-work-notes-name-their-kind`). It also reads the old
-`Tasks/`, `Tasks/Lists/` and `Deeds/` folders until the move into
-`Dock/` lands. A deed is a task with a status (contracts ADR
+`20261130-work-notes-name-their-kind`) and in the old `Tasks/`,
+`Tasks/Lists/` and `Deeds/` folders. The operator dropped the move
+into `Dock/` for tasks and deeds (ticket `20261130-vault-moves-to-dock`),
+so the app reads both for good. A capture writes `Dock/` only when the
+vault already has it, and `Tasks/` otherwise. A deed is a task with a status (contracts ADR
 `20261124-deeds-are-tasks-with-a-status`). Deeds read with the task
 schema: one query, one task type, one done rule. Main and the list
 tabs show only the tasks with no status, so a deed never shows there.

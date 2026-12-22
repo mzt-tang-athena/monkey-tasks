@@ -19,9 +19,10 @@ month (ADR 0042).
 
 ## Vault folders
 
-The app reads its work notes from `Dock/`, and from the old folders
-until the move lands. The [vault check guide](../guides/check-the-vault.md)
-names them. The vault serves more than tasks. The journal writes lines
+The app reads its work notes from `Dock/` and from the old folders.
+The [vault check guide](../guides/check-the-vault.md) names them. A
+task counts as done once it carries a `completed` date. Its reminders are
+a list. The vault serves more than tasks. The journal writes lines
 in `Journal/Daily/YYYY-MM-DD.md`, the reference picker reads
 `References/`, and the Inbox Notes tab reads `Inbox/`.
 

@@ -14,7 +14,7 @@ documents its props, and each primitive has a component test.
 | `IconButton`, `Pill` | An icon in a 44 pt target. A control pill, or a `chip` that reads a parsed field. |
 | `Icon` | Every glyph the app draws, from Phosphor's path data (ADR 20261117-phosphor-glyphs). `name`, a palette color and an optional `size` that centers it in a square box beside text. Every name has an outline and a fill drawing, so a selected control can switch weight. |
 | `OverlayHost`, `Overlay` | The root portal in `app/_layout.tsx`. An overlay draws above every screen at its layer. A `modal` overlay hides the screen from assistive tech. |
-| `Menu`, `placeMenu` | A menu that opens from an anchor. It flips above near the bottom bar and stays inside the page gutter. |
+| `Menu`, `placeMenu` | A menu that opens from an anchor. It flips above near the bottom bar and stays inside the page gutter. A hinted item reads as one name, label then hint (ADR `20261112-menu-hint-in-the-name`). |
 | `Sheet` | A scrim, a dock that rides the keyboard, and a panel. The scrim and Android back close it. A `stacked` sheet draws over another sheet, and a `covered` one waits under it. |
 | `CommandPane` | A searchable command list that slides down from the top edge. The screen behind is inert. |
 | `Banner`, `Toast` | A danger or info message with role `alert`. A toast floats above every other layer. |
@@ -58,7 +58,9 @@ routes.
 palette (ADR 20261112-component-gallery). Its route is `/gallery`. A
 reviewer reaches it from Diagnostics only. `model.ts` holds the state
 matrix, and the Playwright spec walks the same list. Its Icons section
-draws every glyph in both weights at its real size.
+draws every glyph in both weights at its real size. Its focus cells
+follow the keyboard and draw the shared focus mark (ADR
+`20261112-control-focus-ring`).
 
 The spec draws the gallery in all four palettes, at 360 and 412 wide.
 It checks names, the 44pt floor and axe in each palette. It keeps one

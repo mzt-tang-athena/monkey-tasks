@@ -38,7 +38,7 @@ A trailer has to reach main, so check that the squash body keeps it.
 
 ## What the script does
 
-Then it:
+It then:
 
 - tags the gated commit.
 - builds for every CPU type.

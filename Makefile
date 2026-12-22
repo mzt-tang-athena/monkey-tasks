@@ -9,7 +9,7 @@ include template.mk
 lint: check-docs check-changelog check-changelog-entry
 
 lint-docs:
-	vale $(DOCS_MD)
+	@scripts/check-docs.sh $(DOCS_MD)
 
 # What scripts/gate.sh runs for code: the ci job's steps. The web suite
 # rides CI, which runs e2e-web for free on this public repo, so a PR's

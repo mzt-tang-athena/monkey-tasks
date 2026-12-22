@@ -10,14 +10,10 @@ Tasks, lists and deeds move into SQLite on the phone, synced to athena
 (ADR `20261214-tasks-live-in-sqlite`). Journal and Inbox stay markdown,
 and Obsidian gets a read-only copy. The app already opens the database
 and syncs it, and the browser build runs on it. Next the screens read
-it, then the writes move onto it:
-
-- `20261214-tasks-read-from-the-db`, then `20261214-task-writes-on-the-db`
-- `20261214-presses-and-alarms-on-the-db`
-- `20261214-repeats-on-the-db`
-- `20261214-deeds-into-the-db`
-- `20261214-retire-the-task-vault-path`, last
-- `20261214-obsidian-plugin-for-tasks`, after the deeds move
+it (`20261214-tasks-read-from-the-db`). Then the writes, the reminder
+presses, the repeats and the deeds move onto it. An Obsidian plugin
+for tasks and deeds follows the deeds move. The task code that wrote
+notes retires last (`20261214-retire-the-task-vault-path`).
 
 ## Sync and lag fixes
 

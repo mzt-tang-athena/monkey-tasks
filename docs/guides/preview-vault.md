@@ -57,7 +57,7 @@ ignores the page query, and `globalThis.__vault` stays undefined.
 
 | Member | Effect |
 |---|---|
-| `files()` | Every file, by path: `"Tasks/Call Mum.md"` to its text. |
+| `files()` | Every file, by path: `"Dock/Call Mum.md"` to its text. |
 | `read(path)` | The text of one file, or null. |
 | `write(path, text)` | Write a file and its folders, as another app would. |
 | `reset(seed)` | Replace every file with a seed name, a comma list of seeds, or a map of files. |
