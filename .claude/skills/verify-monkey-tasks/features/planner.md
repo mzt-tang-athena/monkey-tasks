@@ -27,7 +27,7 @@ Preconditions: a fresh page on `/planner`, Day mode, today is Monday 26.
 - **Drop on an hour.** `holdDrag(page, row(page, overdue.name), getByTestId("timeline-hour:10"), { holdMs: 450 })`. The hour shows the task at `10:00 AM`, and the day list row loses `overdue`.
 - **Week drop.** Click the `Week` tab, then hold and drag a list row onto a day column. The task takes that day.
 - **Month.** Click `Month`, then `swipe(page, getByTestId("month-pager"), "left", "page")`. `month-title` reads `November 2026`.
-- **Split.** Drag `resize timeline` up and down. The source toggle stays above the bottom bar.
+- **Split.** Drag `resize timeline` up and down. The source toggle stays above the bottom bar. On the emulator `journeys/android-day-split-range.sh` drags it to both limits by touch. It reads a 44pt pane at each limit from the screen tree.
 - **Hide the tasks.** Click the handle (`day-split:grip`, `week-split:grip`, `month-split:grip`). The `:bottom` pane drops to 0 and the calendar takes its height. Click again to return. On the emulator `journeys/android-planner-hide.sh` runs it in all three modes.
 - **Proof.** Screenshot before and after each drop, and attach the note text of the moved task.
 
