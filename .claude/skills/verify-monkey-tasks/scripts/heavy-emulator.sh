@@ -5,6 +5,7 @@
 # pass reuses it. android-launch.sh starts the idle watcher, so an
 # emulator nobody uses stops itself.
 # Usage: heavy-emulator.sh <script> [args...] [--background]
+. "$(dirname "$0")/android-port.sh" || exit 1
 emulator_args=()
 for emulator_arg in "$@"; do
     [ "$emulator_arg" = --background ] || emulator_args+=("$emulator_arg")
