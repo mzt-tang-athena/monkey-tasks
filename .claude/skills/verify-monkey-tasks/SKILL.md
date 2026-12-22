@@ -224,7 +224,8 @@ checks:
 - The app log after launch and at the end, for an Expo native module
   that did not register. `android-native-modules.sh` reads it. A
   module built for another `expo-modules-core` fails that way. The app
-  then skips it or closes at launch.
+  then skips it or closes at launch. The check sees only modules the
+  app asked for during the run.
 
 The smoke runs `journeys/android-editor-keyboard.sh 1` for the
 keyboard. That journey is the proof; run it with more tries when the
@@ -580,7 +581,7 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 ### Android gotchas
 
 - Run one driver per emulator. Two `uiautomator dump` calls at once crash the second one.
-- A cold boot on a busy host makes System UI miss ANR deadlines. Launch hides the dialogs. The log still records each ANR.
+- A cold boot on a busy host makes System UI miss ANR deadlines. Launch hides the dialogs. It clears the log before the app starts, so a boot ANR does not show in it.
 - An emulator that ran for about two hours stopped drawing RGB frames and
   lost its accessibility service. A cold boot fixed it. A per-port AVD does
   not change that, so cold boot a long run before a new check.
@@ -605,6 +606,7 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - `android-apk.sh <checkout> [--full]` returns an APK, swapping the JS bundle when it can.
 - `android-build.sh <checkout>` runs the full release build in its own capped unit.
 - `android-release-smoke.sh <apk>` runs the release smoke in its own capped unit.
+- `android-native-modules.sh <logcat>` fails when the log names an Expo module that did not register.
 - `web-suite.sh <checkout> <tag> <port>` runs the full web suite in its own capped unit.
 - `heavy-emulator.sh <script> [args]` runs an emulator script under both locks.
 - `android-idle-watch.sh` stops an emulator that nothing has used for

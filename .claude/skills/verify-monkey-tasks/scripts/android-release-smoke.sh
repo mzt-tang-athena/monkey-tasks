@@ -51,7 +51,8 @@ alive() {
 note() { adb -s $SERIAL shell "cat '$VAULT/$1'" 2>/dev/null; }
 registered() {
   local out
-  if out=$($S/android-native-modules.sh "$1"); then pass "$out"; else fail "$out"; fi
+  [ -n "$1" ] || { fail "no app log to read for native modules"; return; }
+  if out=$($S/android-native-modules.sh "$1" 2>&1); then pass "$out"; else fail "$out"; fi
 }
 
 step "launch"

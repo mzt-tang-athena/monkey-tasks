@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for android-native-modules.sh. The lines come from the release
-# APK of PR 335, which closed at launch on a module that did not register.
+# Tests for android-native-modules.sh. The crash lines come from the
+# release APK of PR 335, which closed at launch on a module that did not
+# register.
 set -euo pipefail
 
 scripts="$(cd "$(dirname "$0")" && pwd)"
