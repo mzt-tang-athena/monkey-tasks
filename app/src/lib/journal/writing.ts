@@ -1,10 +1,14 @@
 import {
+  bulletText,
   bulletsOf,
   diffLines,
   hasFoodTag,
+  lineBullets,
   linksIn,
   parseDailyNote,
   sameLines,
+  savedBullets,
+  bulletLines,
   type EditTarget,
   type JournalBlock,
   type JournalEdit,
@@ -33,6 +37,7 @@ export type EditorState = {
    * same block survives a retry.
    */
   base: string[];
+  baseLines?: string[];
   /** A new line whose save failed, so a later save can find it landed. */
   attempt: Attempt | null;
 };
@@ -177,6 +182,7 @@ export function editOf(
     time: state.target.time,
     lines,
     from: state.base,
+    fromLines: state.baseLines,
   };
 }
 
@@ -266,6 +272,7 @@ export function locate(
     ...state,
     target: { kind: "block", ordinal: landed, time: attempt.time },
     base: attempt.lines,
+    baseLines: attempt.lines,
     attempt: null,
   };
 }
@@ -323,7 +330,9 @@ export function landing(
 
 /**
  * The session once the note holds its save: the field's own bullets
- * become the base for the next save, and the field keeps its text.
+ * become the base for the next save, and the field keeps its text. The
+ * base holds each bullet as the note reads it, beside the field's line
+ * for it, so a typed `- x` and the note's `- - x` keep apart.
  *
  * Another app's lines never enter the field. A save merges the session's
  * changes into the note, so a line another app wrote stays in the note
@@ -341,7 +350,13 @@ export function settled(
   if (block == null) {
     return { ...state, target, attempt: null };
   }
-  return { ...state, target, base: bulletsOf(edit.lines), attempt: null };
+  return {
+    ...state,
+    target,
+    base: savedBullets(edit),
+    baseLines: bulletLines(edit.lines),
+    attempt: null,
+  };
 }
 
 /** How many times each line appears, for a multiset comparison. */
@@ -358,8 +373,10 @@ function counts(lines: string[]): Map<string, number> {
  * app's lines while a line is open. The page shows them as rows, and a
  * save merges them into the note untouched.
  *
- * The field is compared as it stands, raw: its `- x` is the note's `- x`,
- * so a bullet that reads with a dash shows once, in the field. A base
+ * Each field line counts as the bullet it stands for. The field's `- x`
+ * for the note's `- - x` is that bullet, so it shows once, in the field.
+ * A typed `- x` is the bullet `x`, so another app's `- - x` still shows
+ * as a row. A base
  * line the field no longer shows is the operator's own edit or delete,
  * so it hides one of the note's lines. Without that, the operator's own
  * line would come back as a row.
@@ -368,7 +385,9 @@ export function foreignLines(
   state: EditorState,
   block: JournalBlock,
 ): string[] {
-  const field = counts(state.text.split("\n").filter((line) => line !== ""));
+  const field = counts(
+    lineBullets(state.base, state.baseLines, state.text.split("\n")),
+  );
   const base = counts(state.base);
   const note = counts(block.entries.map((entry) => entry.text));
   const rows = new Map<string, number>();
@@ -385,6 +404,39 @@ export function foreignLines(
     rows.set(entry.text, left - 1);
     return [entry.text];
   });
+}
+
+export function pruned(
+  state: EditorState,
+  blocks: JournalBlock[],
+): EditorState {
+  if (state.target.kind !== "block") {
+    return state;
+  }
+  const lines = state.text.split("\n");
+  if (!sameLines(bulletsOf(lines), state.base)) {
+    return state;
+  }
+  const at = blockAt(blocks, locate(state, blocks).target);
+  if (at == null) {
+    return state;
+  }
+  const left = counts(
+    blocks[at].entries.map((entry) => bulletText(entry.text)),
+  );
+  const kept = lines.filter((line) => {
+    const bullet = bulletText(line);
+    if (bullet === "") {
+      return true;
+    }
+    const count = left.get(bullet) ?? 0;
+    left.set(bullet, count - 1);
+    return count > 0;
+  });
+  if (kept.length === lines.length) {
+    return state;
+  }
+  return { ...state, text: kept.join("\n"), base: bulletsOf(kept) };
 }
 
 /**
@@ -527,6 +579,7 @@ export function failed(
       ...state,
       target: { kind: "new", time: edit.time },
       base: [],
+      baseLines: [],
       attempt: {
         time: edit.time,
         lines,
@@ -537,5 +590,5 @@ export function failed(
   // The field kept its text, so its base is the one it had before the
   // failed save. A note that gained a line must not put that line in the
   // base, or the next save would read it as deleted.
-  return { ...state, target, base: kept };
+  return { ...state, target, base: kept, baseLines: edit.fromLines ?? kept };
 }
