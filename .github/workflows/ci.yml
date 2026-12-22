@@ -19,6 +19,8 @@ jobs:
         run: scripts/check-records.sh
       - name: Check changelog bullets
         run: scripts/check-changelog.sh
+      - name: Check the docs layout
+        run: make check-doc-layout test-check-doc-layout
       - uses: actions/setup-node@v4
         with:
           node-version: 22

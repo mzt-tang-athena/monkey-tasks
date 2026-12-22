@@ -1,12 +1,15 @@
 include template.mk
 
-.PHONY: lint ci typecheck eslint vitest web-suite hooks check-docs \
+.PHONY: lint lint-docs ci typecheck eslint vitest web-suite hooks check-docs \
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
 	test-pc-gate check-modules test-check-modules test-android-port
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
 lint: check-docs check-changelog check-changelog-entry
+
+lint-docs:
+	vale $(DOCS_MD)
 
 # What scripts/gate.sh runs for code: the ci job's steps. The web suite
 # rides CI, which runs e2e-web for free on this public repo, so a PR's
