@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Clock, Db } from "@monkey-tasks/schemas";
+import type { Clock, Db } from "@mzt-tang-athena/schemas";
 
 const world = vi.hoisted(() => ({
   config: null as { url: string; token: string } | null,

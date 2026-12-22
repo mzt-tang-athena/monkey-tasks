@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const app = join(dirname(fileURLToPath(import.meta.url)), "../../../../app");
 const load = (file) =>
-  import(pathToFileURL(join(app, "node_modules/@monkey-tasks/schemas/dist", file)).href);
+  import(pathToFileURL(join(app, "node_modules/@mzt-tang-athena/schemas/dist", file)).href);
 const core = await load("index.js");
 const { openSqlite } = await load("sqlite.js");
 

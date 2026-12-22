@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { taskIsDone } from "@monkey-tasks/schemas";
+import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { clearDoneFailure } from "../alert-actions";
 import { useVault } from "@/lib/vault/vault-provider";
 import { VAULT_SCOPE } from "@/lib/vault/read-gate";

@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { migrate, nodeId, type Db, type DbValue } from "@monkey-tasks/schemas";
+import { migrate, nodeId, type Db, type DbValue } from "@mzt-tang-athena/schemas";
 import { ensureNodeId } from "./node-id";
 
 function memoryDb(): Db {

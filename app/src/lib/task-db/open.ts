@@ -1,5 +1,5 @@
 import { openDatabaseSync } from "expo-sqlite";
-import { migrate, type Clock, type Db } from "@monkey-tasks/schemas";
+import { migrate, type Clock, type Db } from "@mzt-tang-athena/schemas";
 import { dbFromExpo, OPEN_PRAGMAS } from "./driver";
 import { announceCommit, clockOf, TASK_DB_FILE } from "./shared";
 

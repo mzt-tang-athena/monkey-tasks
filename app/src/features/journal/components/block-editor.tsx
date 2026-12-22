@@ -24,6 +24,7 @@ import type { ReferenceNote } from "@/types/reference";
 const SUGGESTIONS = 5;
 /** A press on the list blurs the field just before the pick lands. */
 const PICK_BLUR_MS = 750;
+const KEY_IN_FLIGHT_MS = 250;
 
 // The browser's focus ring is suppressed on web so no UA ring appears
 // inside the page, as the capture input does it.
@@ -116,10 +117,16 @@ export function BlockEditor({
   const sent = React.useRef<string[]>([]);
   // The text the page last showed the field.
   const seen = React.useRef(text);
+  const wrote = React.useRef(0);
+  const took = React.useRef(false);
+  const meant = React.useRef<number | null>(null);
   // The app's own caret, put on the field. When the field already holds
   // that caret there is nothing to assert, so a later tap is the
   // operator's and not an echo of a place the app meant.
   const place = (next: number) => {
+    wrote.current = Date.now();
+    took.current = false;
+    meant.current = next;
     ahead.current = next === at.current ? null : next;
     at.current = next;
     setCaretNow(next);
@@ -138,9 +145,6 @@ export function BlockEditor({
     const echo = sent.current.indexOf(text);
     if (echo >= 0) {
       sent.current.splice(0, echo + 1);
-      // The field has this text, so no key can be in flight from an
-      // older one.
-      prev.current = null;
       return;
     }
     // A real replacement, as a tap on another block makes, sets the
@@ -199,21 +203,37 @@ export function BlockEditor({
     // The page's newest text wins when the field has not seen it yet;
     // otherwise the ref carries the keys that landed since the last render.
     const before = text !== seen.current ? text : typed.current;
+    if (took.current && Date.now() - wrote.current >= KEY_IN_FLIGHT_MS) {
+      prev.current = null;
+    }
     // The field reports its key against the text it holds. That is the
     // app's text, except for a key still in flight when the app wrote
     // the input: then the report is against the text before the write,
-    // and the smaller run says which one it is. The key then goes to
-    // the caret the app put there, so a tap or a pick is not undone.
+    // and the smaller run says which one it is. In a write's window, a
+    // tie or a plain key on the older text is in flight, and only inserts.
     const fromPrev =
-      prev.current == null ? null : editBetween(prev.current, raw);
+      prev.current == null || prev.current === raw
+        ? null
+        : editBetween(prev.current, raw);
     const fromShown = editBetween(before, raw);
+    const flying =
+      !took.current && Date.now() - wrote.current < KEY_IN_FLIGHT_MS;
     const behind =
-      fromPrev != null && editSize(fromPrev) < editSize(fromShown);
-    const key = behind && fromPrev != null ? fromPrev : fromShown;
-    const hold = behind ? at.current : ahead.current;
-    // The field still holds the text it just reported, so the next key
-    // in flight is read against that one.
-    prev.current = behind ? raw : null;
+      fromPrev != null &&
+      (editSize(fromPrev) < editSize(fromShown) ||
+        (flying &&
+          (editSize(fromPrev) === editSize(fromShown) ||
+            fromPrev.deleted === "" ||
+            fromPrev.inserted === "")));
+    const key =
+      behind && fromPrev != null
+        ? {
+            at: fromPrev.at,
+            deleted: "",
+            inserted: fromPrev.deleted === "" ? fromPrev.inserted : "",
+          }
+        : fromShown;
+    const hold = behind ? (ahead.current ?? at.current) : ahead.current;
     let next = raw;
     if (hold != null) {
       const applied = applyEdit(before, hold, key);
@@ -230,6 +250,7 @@ export function BlockEditor({
     } else {
       at.current = fromShown.at + fromShown.inserted.length;
     }
+    prev.current = next === raw ? null : raw;
     typed.current = next;
     sent.current.push(next);
     if (sent.current.length > 8) {
@@ -276,6 +297,10 @@ export function BlockEditor({
           onSelectionChange={(event) => {
             at.current = event.nativeEvent.selection.start;
             setCaretNow(at.current);
+            if (at.current === meant.current) {
+              took.current = true;
+              meant.current = null;
+            }
             // The field took the text the app wrote and put its own caret
             // somewhere in it. The app's caret is the one meant, so it
             // goes on again until the field reports it.

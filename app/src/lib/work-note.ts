@@ -5,7 +5,7 @@ import {
   workFrontmatter,
   workKinds,
   type WorkKind,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 import { updateProperty } from "@/lib/vault/frontmatter";
 import { keepsRow } from "@/lib/work-rules";
 import { formatIssues } from "@/utils/schema-errors";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { load } from "js-yaml";
-import { parseFrontmatter } from "@monkey-tasks/schemas";
+import { parseFrontmatter } from "@mzt-tang-athena/schemas";
 import { serializeValue } from "./yaml";
 
 /** Titles a user can type or paste, each one a trap for some emitter. */

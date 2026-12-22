@@ -90,11 +90,7 @@ cd "$repo"
 say "fetching ${sha:0:12}"
 git fetch -q origin
 git checkout -q --force --detach "$sha"
-git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init contracts
-install_modules contracts
 install_modules app
-say "building schemas"
-(cd app && npx tsc -p ../contracts/packages/schemas/tsconfig.build.json)
 say "syncing vale"
 (cd app && npx vale-rules sync --styles ../.vale/styles)
 scripts/sync-vale-packages.sh
