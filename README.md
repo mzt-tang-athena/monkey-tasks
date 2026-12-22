@@ -754,6 +754,22 @@ test hooks, as `docs/tasks-server.md` in athena-infra says.
 press writes it. Only the verify journeys use it. Run the server on
 another port to prove a change, never against athena's live database.
 
+A review of 54 past sync and lag bugs found few from racing writes.
+Most came from data with more than one owner, saves that changed
+untouched bytes, and tests that wait on time. The fixes, in order:
+
+- `20261221-sync-client-survives-a-bad-change`, after contracts
+  `20261221-sync-survives-a-bad-change`
+- `20261221-synced-rows-reach-the-screen`, after the db read
+- `20261221-folder-create-checks-its-name`
+- `20261221-simulated-vault-with-outside-writers`
+- `20261221-journal-blocks-get-a-stable-address`
+- `20261221-one-note-edit-primitive`, after the two above
+- `20261221-journal-page-owns-its-draft`, after the edit
+- `20261221-note-round-trip-keeps-bytes`
+- `20261221-e2e-waits-on-events`
+- `20261221-measure-livesync-and-tap-latency`, on athena
+
 Open feature tickets:
 
 - 0039 home screen widgets

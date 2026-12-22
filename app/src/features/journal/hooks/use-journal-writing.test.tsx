@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDailyNote, timeLine } from "@/lib/journal/format";
+import { NoteChangedError } from "@/lib/vault/notes";
 import { journalKey } from "@/stores/journal/query";
 import { useJournalWriting } from "./use-journal-writing";
 
@@ -315,6 +316,113 @@ describe("useJournalWriting", () => {
     });
     expect(read()).toBe(landed);
     expect(spy.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a line for the retry when a tap lands during its failed save", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+      result.current.edit(parseDailyNote(note)[0], 0, 0);
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
+
+    client.setQueryData(key, note);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
+  });
+
+  it("keeps a line for the retry when a tap follows its failed save", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    client.setQueryData(key, note);
+
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    await act(async () => {
+      result.current.edit(parseDailyNote(note)[0], 0, 0);
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    client.setQueryData(key, note);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe(`${note}\n${now()}\n- kept\n`);
+  });
+
+  it("saves a line a tap left behind once a later save lands", async () => {
+    spy.save.mockRejectedValueOnce(new Error("disk full"));
+    const { result, read, client, key } = setup();
+    act(() => result.current.start());
+    act(() => result.current.setText("kept"));
+    await act(async () => {
+      result.current.save("kept");
+      result.current.edit(parseDailyNote(note)[0], 0, 1);
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    client.setQueryData(key, note);
+
+    act(() => result.current.setText("Woke up early\nCoffee\nmore"));
+    await act(async () => {
+      result.current.save("Woke up early\nCoffee\nmore");
+    });
+    await waitFor(() => expect(read()).toContain("- kept\n"));
+    expect(read()).toContain("- more\n");
+  });
+
+  it("keeps a typed line when a read lands under its failed save", async () => {
+    let reject: (error: Error) => void = () => {};
+    spy.save.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, no) => {
+          reject = no;
+        }),
+    );
+    const { result, read, client, key } = setup();
+    const block = parseDailyNote(note)[0];
+    act(() => result.current.edit(block, 0, 1));
+    act(() => result.current.setText("Woke up early\nCoffee\nTea"));
+    await act(async () => {
+      result.current.save("Woke up early\nCoffee\nTea\n");
+    });
+
+    client.setQueryData(key, note);
+    act(() => result.current.follow(parseDailyNote(note)));
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee\nTea\n");
+    await act(async () => {
+      reject(new NoteChangedError(day));
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+    act(() => result.current.follow(parseDailyNote(note)));
+    expect(result.current.editor?.text).toBe("Woke up early\nCoffee\nTea\n");
+
+    client.setQueryData(key, note);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+    expect(read()).toContain("- Tea\n");
+  });
+
+  it("drops a line another app deleted from a field that changed nothing", () => {
+    const { result } = setup();
+    act(() => result.current.edit(parseDailyNote(note)[0], 0, 0));
+    act(() =>
+      result.current.follow(parseDailyNote("8:05\n- Woke up early\n")),
+    );
+    expect(result.current.editor?.text).toBe("Woke up early");
   });
 
   it("does not close a field whose save failed", async () => {
