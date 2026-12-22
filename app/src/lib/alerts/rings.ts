@@ -1,4 +1,4 @@
-import type { AlertWeight } from "@monkey-tasks/schemas";
+import type { AlertWeight } from "@mzt-tang-athena/schemas";
 import type { ButtonSet } from "./choices";
 
 export type AlertRing = {

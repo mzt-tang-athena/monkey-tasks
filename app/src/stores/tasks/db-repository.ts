@@ -7,7 +7,7 @@ import {
   type NoteNames,
   type RowId,
   type TaskRow,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 import { taskFromText } from "./task-notes";
 import type { ListItem, TaskItem } from "@/types/task";
 

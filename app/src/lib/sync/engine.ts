@@ -7,7 +7,7 @@ import {
   pushResponse,
   type Clock,
   type Db,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 
 export type SyncConfig = { url: string; token: string };
 

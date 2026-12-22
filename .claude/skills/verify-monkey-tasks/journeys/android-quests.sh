@@ -121,7 +121,7 @@ open_today
 check_note() {
   local name=$1 out="$run/vault-check-$2.txt" tmp
   tmp=$(mktemp -d)
-  node "$repo/contracts/packages/schemas/dist/vault-check-bin.js" \
+  "$repo/app/node_modules/.bin/vault-check" \
     --stdin --path "Dock/$name" --vault "$tmp" --block \
     <"$run/note-$2.md" >"$out" 2>&1 || {
     cat "$out" >&2

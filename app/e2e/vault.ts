@@ -119,10 +119,7 @@ export function vaultCheck(text: string, name: string): void {
     execFileSync(
       "node",
       [
-        join(
-          process.cwd(),
-          "../contracts/packages/schemas/dist/vault-check-bin.js",
-        ),
+        join(process.cwd(), "node_modules/.bin/vault-check"),
         "--stdin",
         "--path",
         `Dock/${name}`,

@@ -4,7 +4,7 @@
 // 0053 moved the contracts submodule to the parser fix.
 
 import { describe, expect, it } from "vitest";
-import { taskFrontmatter, taskIsDone, validateNote } from "@monkey-tasks/schemas";
+import { taskFrontmatter, taskIsDone, validateNote } from "@mzt-tang-athena/schemas";
 import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
 import { createNote } from "@/lib/vault/notes";
 import { updateProperty } from "@/lib/vault/frontmatter";

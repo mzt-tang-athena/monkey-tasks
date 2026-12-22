@@ -1,4 +1,4 @@
-import type { Db, DbValue } from "@monkey-tasks/schemas";
+import type { Db, DbValue } from "@mzt-tang-athena/schemas";
 
 export type ExpoHandle = {
   execSync(source: string): void;

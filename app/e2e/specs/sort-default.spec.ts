@@ -77,7 +77,7 @@ test("a saved Due date survives the update", async ({ page }) => {
   await openMain(page);
   await expect(row(page, undated.second)).toBeVisible();
 
-  await expect(sectionHeader(page, sections.today)).toBeVisible();
+  await expect(sectionHeader(page.getByTestId("pager-live"), sections.today)).toBeVisible();
   await openSort(page);
   await expect(radio(page, "Due date Soonest first")).toHaveAttribute(
     "aria-checked",

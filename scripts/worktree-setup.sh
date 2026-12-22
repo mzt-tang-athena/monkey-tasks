@@ -37,9 +37,23 @@ link_modules() {
 }
 
 # Hard links share the inodes, so this costs seconds instead of a full
-# install. Dependencies stay read-only in a lane.
+# install. A lane whose lockfile moved gets its own install below, and
+# npm ci unlinks the shared files before it writes, so main keeps its own.
 link_modules node_modules
 link_modules app/node_modules
+
+install_when_the_lockfile_moved() {
+    local dir=$1
+    if node scripts/check-modules.mjs "$dir"; then
+        echo "worktree-setup: $dir/node_modules matches its lockfile"
+    else
+        echo "worktree-setup: installing $dir/node_modules for this lockfile"
+        npm ci --prefix "$dir" --no-audit --no-fund
+    fi
+}
+
+install_when_the_lockfile_moved .
+install_when_the_lockfile_moved app
 
 # The web suite launches a real Chromium, and the pinned runner wants one
 # exact build. The shared browser cache can hold another, which fails the
@@ -47,10 +61,17 @@ link_modules app/node_modules
 # install only on a miss. A warm machine pays one second and no download.
 ensure_browser() {
     local runner="$root/app/node_modules/.bin/playwright"
-    local wanted path missing=""
+    local wanted path pinned have missing=""
 
     if [ ! -x "$runner" ]; then
         echo "worktree-setup: app/node_modules has no playwright; run npm ci here"
+        return 1
+    fi
+
+    pinned="$(tr -d '[:space:]' < "$root/.playwright-version")"
+    have="$("$runner" --version | sed -n 's/^Version //p')"
+    if [ "$have" != "$pinned" ]; then
+        echo "worktree-setup: app/node_modules has playwright $have, .playwright-version pins $pinned; run npm ci in $root/app"
         return 1
     fi
 
@@ -71,18 +92,6 @@ ensure_browser() {
 }
 
 ensure_browser
-
-# The contracts repository is private, so use https for this fetch.
-git -c url."https://github.com/".insteadOf="git@github.com:" \
-    submodule update --init
-echo "worktree-setup: contracts checked out"
-
-if [ ! -f contracts/packages/schemas/dist/index.js ]; then
-    (cd app && npx tsc -p ../contracts/packages/schemas/tsconfig.build.json)
-    echo "worktree-setup: schemas built"
-else
-    echo "worktree-setup: schemas already built"
-fi
 
 npx vale-rules sync
 echo "worktree-setup: shared Vale rules synced"

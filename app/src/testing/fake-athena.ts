@@ -6,8 +6,8 @@ import {
   recordPush,
   StampAheadError,
   type Db,
-} from "@monkey-tasks/schemas";
-import { openSqlite, type SqliteDb } from "@monkey-tasks/schemas/sqlite";
+} from "@mzt-tang-athena/schemas";
+import { openSqlite, type SqliteDb } from "@mzt-tang-athena/schemas/sqlite";
 import type { FetchLike } from "@/lib/sync/engine";
 
 export type FakeAthena = {

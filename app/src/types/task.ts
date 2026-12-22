@@ -5,7 +5,7 @@ import type {
   SeriesFrontmatter,
   TaskFrontmatter,
   TaskStatus,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 
 /**
  * An evergreen: a series that makes dated tasks. The loose schema types

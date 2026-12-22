@@ -5,7 +5,7 @@ import {
   AndroidImportance,
 } from "expo-notifications";
 import AlarmAccess from "alarm-access";
-import type { AlertWeight } from "@monkey-tasks/schemas";
+import type { AlertWeight } from "@mzt-tang-athena/schemas";
 import type { AlertRing } from "@/lib/alerts/rings";
 import {
   DONE_BUTTON,

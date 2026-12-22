@@ -144,6 +144,10 @@ app_version="$(jq -r '.expo.version // empty' app/app.json 2>/dev/null || true)"
 [ "$app_version" = "$version" ] ||
     block "app/app.json holds ${app_version:-no version}, not $version"
 
+if ! modules_drift="$(node scripts/check-modules.mjs app 2>&1)"; then
+    block "${modules_drift#check-modules: }"
+fi
+
 escaped="${version//./\\.}"
 if ! grep -qE "^## $escaped - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
     if grep -qE "^## $escaped - unreleased$" CHANGELOG.md; then
