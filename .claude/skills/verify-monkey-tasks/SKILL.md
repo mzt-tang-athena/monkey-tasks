@@ -581,7 +581,8 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - Run one driver per emulator. Two `uiautomator dump` calls at once crash the second one.
 - A cold boot on a busy host makes System UI miss ANR deadlines. Launch hides the dialogs. The log still records each ANR.
 - A dialog that showed before the hide stays on screen. Launch's row wait and drive's lookups choose Wait on it, and print `chose Wait on '...'`.
-- With the dialogs hidden, Android closes an app that stops responding. Launch then stops at once. It prints the app's main thread from the ANR trace. It keeps the trace, the log, `lastanr.txt` and both load averages in `<run>/start-anr/`.
+- With the dialogs hidden, Android closes an app that stops responding. Launch then stops and prints the app's main thread.
+- It keeps the ANR trace, the log and the load in `<run>/start-anr/`.
 - An emulator that ran for about two hours stopped drawing RGB frames and
   lost its accessibility service. A cold boot fixed it. A per-port AVD does
   not change that, so cold boot a long run before a new check.

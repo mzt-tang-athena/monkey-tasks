@@ -106,11 +106,13 @@ start_idle_watch() {
 start_idle_watch
 
 become_root() {
-  local secs=${ANDROID_VERIFY_WAIT:-180} deadline out="" refused=0
+  local secs=${ANDROID_VERIFY_WAIT:-180} deadline left out="" refused=0
   deadline=$((SECONDS + secs))
   until [[ "$(adb shell id -u 2>/dev/null | tr -d '\r')" == 0 ]] && booted; do
     ((SECONDS < deadline)) || { echo "no root shell on $SERIAL after $secs s. adb root said: $out. Its log: $LOGFILE" >&2; exit 1; }
-    if [[ "$(adb get-state 2>/dev/null)" == device ]] && ! out=$(timeout $((deadline - SECONDS)) adb root 2>&1); then
+    left=$((deadline - SECONDS))
+    ((left > 0)) || continue
+    if [[ "$(adb get-state 2>/dev/null)" == device ]] && ! out=$(timeout "$left" adb root 2>&1); then
       if ((refused == 0)); then
         lap "the device refused adb root ($out), asking again for up to $secs s"
       fi
@@ -183,9 +185,9 @@ lap "seeded $VAULT_DIR"
 
 # With error dialogs hidden, Android kills an app that stops responding,
 # so no wait can bring it back. It writes the threads' stacks before the
-# kill, and the main thread's names what held it. Keep them all.
+# kill. The main thread's stack names what held it. Keep them all.
 mark=/data/local/tmp/verify-launch-start
-app_anr() { adb logcat -d -b events -T "$since" -s am_anr 2>/dev/null | grep -qF ",$PKG,"; }
+app_anr() { adb logcat -d -b events -T "$since" -s am_anr 2>/dev/null | grep -F ",$PKG," >/dev/null; }
 app_alive() { [[ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]]; }
 keep_anr() {
   local out="$run/$1-anr" file main
@@ -201,7 +203,7 @@ keep_anr() {
     echo "its main thread at the ANR:" >&2
     sed 's/^/  /' <<<"$main" >&2
   else
-    echo "no ANR trace for $PKG on the device" >&2
+    echo "no main thread for $PKG in the pulled traces" >&2
   fi
   echo "ANR evidence: $out" >&2
 }
@@ -218,12 +220,12 @@ deadline=$((SECONDS + 240))
 until "$drive" peek && { on_screen "~task-row:" || on_screen "connect vault folder"; }; do
   if app_anr; then
     while app_alive && ((SECONDS < deadline)); do sleep 1; done
-    "$drive" dump start-anr >/dev/null
     echo "the app stopped responding as it started, and Android closed it" >&2
     keep_anr start
+    "$drive" dump start-anr >/dev/null || true
     exit 1
   fi
-  ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; keep_anr start-stuck; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
+  ((SECONDS < deadline)) || { keep_anr start-stuck; "$drive" dump start-stuck >/dev/null || true; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
   sleep 1
 done
 if on_screen "connect vault folder"; then

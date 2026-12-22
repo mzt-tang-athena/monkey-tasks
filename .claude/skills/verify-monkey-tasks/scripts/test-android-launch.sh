@@ -79,7 +79,7 @@ case "${1:-}" in
         ;;
     exec-out)
         case "$2" in
-            cat) cat "$FAKE/screen.xml" ;;
+            cat) if take launcher-dumps; then cat "$FAKE/launcher.xml"; else cat "$FAKE/screen.xml"; fi ;;
             screencap) printf 'PNG' ;;
         esac
         exit 0
@@ -106,6 +106,8 @@ case "$*" in
     "getprop sys.boot_completed") echo 1 ;;
     "id -u") if [ -f "$FAKE/rooted" ]; then echo 0; else echo 2000; fi ;;
     "date +%F") echo 2026-12-21 ;;
+    "date +%s") echo 1766300000 ;;
+    "pidof "*) if take alive; then echo 3100; fi ;;
     "pm path "*) echo "package:/data/app/base.apk" ;;
     "find /data/anr "*) (cd "$FAKE" && ls -1 | sed -n 's|^anr_|/data/anr/anr_|p') ;;
     "input tap "*)
@@ -149,6 +151,8 @@ EOF
     echo 0 >"$dir/fake/root-refusals"
     echo 0 >"$dir/fake/settings-refusals"
     echo 0 >"$dir/fake/offline"
+    echo 0 >"$dir/fake/alive"
+    echo 0 >"$dir/fake/launcher-dumps"
     cp "$dir/fake/app.xml" "$dir/fake/screen.xml"
 }
 
@@ -164,10 +168,15 @@ launch() {
 }
 
 # A fresh boot that refuses the first setting and adb root twice still
-# gets root and launches. The adbd restart after root is no refusal.
+# gets root and launches. The adbd restart after root is no refusal, and
+# neither is a System UI ANR while the app starts.
 fixture refused
 echo 2 >"$tmp/refused/fake/root-refusals"
 echo 1 >"$tmp/refused/fake/settings-refusals"
+echo 2 >"$tmp/refused/fake/launcher-dumps"
+cat >"$tmp/refused/fake/events.log" <<'EOF'
+12-21 10:00:05.000 I/am_anr  (  600): [0,900,com.android.systemui,820559428,Input dispatching timed out]
+EOF
 rc=$(launch refused)
 [ "$rc" -eq 0 ] || fail "a slow boot stopped the launch (exit $rc): $(cat "$tmp/refused.out")"
 grep -q 'ready: a task row shows' "$tmp/refused.out" ||
@@ -182,6 +191,8 @@ root=$(grep -n '^root$' "$tmp/refused/fake/adb.log" | head -1 | cut -d: -f1)
 [ "$hide" -lt "$root" ] || fail "the launch hid error dialogs after adb root"
 [ "$(grep -c 'hide_error_dialogs' "$scripts/android-launch.sh")" -eq 1 ] ||
     fail "android-launch.sh sets hide_error_dialogs in more than one place"
+grep -Eq '^logcat -d -b events -T [0-9]+\.000 -s am_anr$' "$tmp/refused/fake/adb.log" ||
+    fail "the launch did not read am_anr since the start: $(grep '^logcat' "$tmp/refused/fake/adb.log")"
 
 # A device that never takes root stops the launch within the device wait.
 fixture never
@@ -208,6 +219,7 @@ grep -q 'ready: a task row shows' "$tmp/anr.out" ||
 # are hidden. The launch stops at once with the app's main thread.
 fixture app-anr
 cp "$tmp/app-anr/fake/launcher.xml" "$tmp/app-anr/fake/screen.xml"
+echo 3 >"$tmp/app-anr/fake/alive"
 cat >"$tmp/app-anr/fake/events.log" <<'EOF'
 12-21 10:00:05.000 I/am_anr  (  600): [0,3100,dev.monkey.monkeytasks,820559428,Input dispatching timed out]
 EOF
@@ -240,5 +252,7 @@ grep -q '^    at dev.monkey.Fake.holdsTheMainThread(Fake.java:12)$' "$tmp/app-an
 evidence=$(sed -n 's/^ANR evidence: //p' "$tmp/app-anr.out")
 [ -f "$evidence/anr_2026-12-21-10-00-05-000" ] || fail "the launch kept no ANR trace in '$evidence'"
 [ -f "$evidence/logcat.txt" ] || fail "the launch kept no log in '$evidence'"
+[ "$(grep -c '^shell pidof ' "$tmp/app-anr/fake/adb.log")" -eq 4 ] ||
+    fail "the launch did not wait for Android to close the app before the pull"
 
 echo "test-android-launch: ok"

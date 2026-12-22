@@ -63,9 +63,10 @@ boot, row and final waits stay at 180, 600, 240 and 90 s.
 
 athena's proof on 2026-12-22 passed the unit tests and the planted
 System UI ANR. Under 8 busy CPUs, run 1 launched. Run 2 passed
-`adb root` and the install. Then the app itself stopped responding as it started, and Android closed
-it. The log said only `Waited 5020ms for FocusEvent`. It holds no
-stack, so nothing names what held the app's main thread.
+`adb root` and the install. Then the app itself stopped responding
+as it started, and Android closed it. The log said only
+`Waited 5020ms for FocusEvent`. It holds no stack, so nothing names
+what held the app's main thread.
 
 Launch now watches for an ANR of the app while it waits for rows. On
 one it stops at once and prints the main thread from the device's
