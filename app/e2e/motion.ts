@@ -191,6 +191,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "the hairline's opacity and color once it settles",
   },
+  "stall-stack.spec.ts": {
+    runsIn: "once",
+    why: "a debugger pause on a spinning page, which draws nothing",
+  },
   "sort-default.spec.ts": {
     runsIn: "both",
     why: "the stored order, which must read the same under reduce",
