@@ -37,6 +37,6 @@ Start with the Journal and the Inbox, which stay on markdown.
 - [ ] It finds the compare-and-write gap in `notes.ts:86` on a seed.
 - [ ] A failing seed replays the same steps.
 - [ ] It runs in `make ci` within a fixed time budget.
-- [ ] `docs/testing.md` or the README says how to add a writer.
+- [ ] A guide in `docs/guides/` says how to add a writer.
 
 ## Outcome

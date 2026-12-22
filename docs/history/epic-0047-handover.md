@@ -8,7 +8,7 @@ account. It also lists the steps that finish the epic. The state below is
 from 2026-11-07.
 
 The epic plan is
-[ticket 0047](../tickets/doing/0047-bulletproof-refactor-and-motion-rebuild.md).
+[ticket 0047](../../tickets/done/0047-bulletproof-refactor-and-motion-rebuild.md).
 Its decisions are in ADRs 0035 to 0042. The live checklist is the body of
 PR #68.
 

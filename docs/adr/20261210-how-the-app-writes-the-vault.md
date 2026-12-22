@@ -13,7 +13,8 @@ the other devices. Two programs then write the same files on the phone.
 
 The operator finds the app's writes error prone. Each feature grew
 its own rules: the tick, the reminder buttons, the Journal, drops and
-the editor. `docs/write-paths.md` maps every write as it stands today.
+the editor. `docs/reference/write-paths.md` maps every write as it
+stands today.
 
 ### What LiveSync does with a file the app wrote
 
@@ -42,7 +43,7 @@ dialog. The note loses the desktop change.
 seconds, and it treats any change as an edit. The time cannot tell
 the app whether a file moved under it.
 
-`docs/livesync.md` holds the details and the source files.
+`docs/reference/livesync.md` holds the details and the source files.
 
 ### What went wrong before
 
