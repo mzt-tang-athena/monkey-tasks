@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TaskFrontmatter } from "@monkey-tasks/schemas";
+import type { TaskFrontmatter } from "@mzt-tang-athena/schemas";
 import { formatLocal } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import {

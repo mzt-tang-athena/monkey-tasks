@@ -28,8 +28,8 @@ vi.mock("expo-sqlite", () => ({
   },
 }));
 
-vi.mock("@monkey-tasks/schemas", async (original) => ({
-  ...(await original<typeof import("@monkey-tasks/schemas")>()),
+vi.mock("@mzt-tang-athena/schemas", async (original) => ({
+  ...(await original<typeof import("@mzt-tang-athena/schemas")>()),
   migrate: vi.fn(),
 }));
 

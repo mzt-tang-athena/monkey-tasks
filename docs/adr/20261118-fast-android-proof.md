@@ -175,3 +175,33 @@ that builds a shippable APK.
 Rejected: keep the old split and document it. Two rules for one flag
 invited the mistake that started this. ADR
 `20261126-ci-carries-the-web-suite` records the wider host change.
+
+## Amendment 2026-12-21: an emulator lock holder runs in place
+
+A caller that wrapped `heavy-emulator.sh` in its own `flock` on the
+emulator lock hung forever. The unit's `flock` waited on that caller,
+and the caller waited on the unit. `heavy.sh` already solved this for
+the heavy lock with an ancestry check.
+
+`heavy-emulator.sh` now runs the same check on the emulator lock
+before the unit starts. When a parent holds it, the script runs in
+place, with no unit and no heavy lock. The check lives in
+`lock-holder.sh`, which both scripts source.
+
+Rejected: carry a flag into the unit and skip only the emulator lock
+there. That keeps the 8G cap, but the caller then holds the emulator
+lock while it waits on the heavy lock. A second emulator job may hold
+the heavy lock and wait on the emulator lock. The two then wait on
+each other forever.
+
+Consequences:
+
+- A run in place skips the heavy lock and the 8G cap. It can overlap
+  a heavy job that does not use the emulator. The printed line names
+  the holder.
+- A job run in place must not start another heavy job. That job would
+  wait on the heavy lock under the emulator lock, the inversion above.
+- A run in place stays in the foreground, even with `--background`.
+  The caller's lock must outlive the job.
+- `MONKEY_EMULATOR_LOCK_FILE` points the lock at another file, so
+  `test-heavy.sh` never queues behind a lane's emulator.

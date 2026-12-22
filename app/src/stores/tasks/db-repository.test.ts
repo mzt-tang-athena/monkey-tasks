@@ -6,8 +6,8 @@ import {
   type Db,
   type NoteFile,
   type RowId,
-} from "@monkey-tasks/schemas";
-import { openSqlite } from "@monkey-tasks/schemas/sqlite";
+} from "@mzt-tang-athena/schemas";
+import { openSqlite } from "@mzt-tang-athena/schemas/sqlite";
 import { sampleSeed } from "@/lib/vault/sample/seed";
 import { rowsFromNotes } from "./task-notes";
 import { createTaskRepository, rowUri } from "./db-repository";

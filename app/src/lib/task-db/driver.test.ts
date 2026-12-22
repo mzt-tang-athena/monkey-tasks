@@ -9,7 +9,7 @@ import {
   readTaskRow,
   writeCells,
   type RowId,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 import { dbFromExpo, OPEN_PRAGMAS, type ExpoHandle } from "./driver";
 
 function expoLike(file: string): { handle: ExpoHandle; raw: DatabaseSync } {

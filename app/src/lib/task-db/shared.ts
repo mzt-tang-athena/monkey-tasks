@@ -1,4 +1,4 @@
-import { Clock, type Db } from "@monkey-tasks/schemas";
+import { Clock, type Db } from "@mzt-tang-athena/schemas";
 import { ensureNodeId } from "./node-id";
 
 export const TASK_DB_FILE = "tasks.db";

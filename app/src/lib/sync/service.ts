@@ -1,4 +1,4 @@
-import type { Clock, Db } from "@monkey-tasks/schemas";
+import type { Clock, Db } from "@mzt-tang-athena/schemas";
 import {
   DEFAULT_TIMEOUT_MS,
   describeSyncError,

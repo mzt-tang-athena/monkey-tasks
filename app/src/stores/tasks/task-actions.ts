@@ -1,4 +1,4 @@
-import type { TaskStatus } from "@monkey-tasks/schemas";
+import type { TaskStatus } from "@mzt-tang-athena/schemas";
 import { monthEndRule, nextAfter } from "@/lib/recurrence";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";

@@ -1,4 +1,4 @@
-import { parseFrontmatter } from "@monkey-tasks/schemas";
+import { parseFrontmatter } from "@mzt-tang-athena/schemas";
 import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
 /** The link form of a work note's kind, for the editor's draft. */

@@ -1,4 +1,4 @@
-import type { WorkKind } from "@monkey-tasks/schemas";
+import type { WorkKind } from "@mzt-tang-athena/schemas";
 import type { TaskItem } from "@/types/task";
 
 /**
