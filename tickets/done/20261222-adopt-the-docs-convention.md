@@ -38,12 +38,24 @@ Keep every fact that is still true. The public README still tells a
 newcomer what the app is and how to run it.
 
 ## Acceptance
-- [ ] `scripts/check-doc-layout.sh` prints `docs: ok`
-- [ ] `make lint` passes, with check-docs and the changelog check
-- [ ] README has at most 150 lines and the four sections
-- [ ] Every relative link in every markdown file resolves
-- [ ] The repo's own ticket and ADR rules live in `AGENTS.md`
+- [x] `scripts/check-doc-layout.sh` prints `docs: ok`
+- [x] `make lint` passes, with check-docs and the changelog check
+- [x] README has at most 150 lines and the four sections
+- [x] Every relative link in every markdown file resolves
+- [x] The repo's own ticket and ADR rules live in `AGENTS.md`
 - [ ] `scripts/gate.sh full` passes, and CI is green
 
 ## Outcome
-(filled in before moving to done/)
+
+PR 348. The README has 70 lines and the four sections.
+
+- Six guides and seven reference pages hold the old sections.
+- `docs/roadmap.md` holds the themes. `docs/README.md` indexes all.
+- The handover and the SQLite spike moved to `docs/history/`.
+- The phone-line bullet rule moved to `AGENTS.md`.
+- CI's docs job runs the layout check and its test.
+- Stale facts fixed: Dock reads, seeds, features, planner hooks.
+
+The full gate passed every step up to `test-heavy` on macOS.
+`test-heavy` needs Linux, so athena runs it. The last box waits
+on that run.
