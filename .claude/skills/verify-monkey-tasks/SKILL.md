@@ -221,6 +221,10 @@ checks:
 - The task editor clears three-button navigation.
 - The editor keyboard journey, one try per navigation mode.
 - The app log, for a crash.
+- The app log after launch and at the end, for an Expo native module
+  that did not register. `android-native-modules.sh` reads it. A
+  module built for another `expo-modules-core` fails that way. The app
+  then skips it or closes at launch.
 
 The smoke runs `journeys/android-editor-keyboard.sh 1` for the
 keyboard. That journey is the proof; run it with more tries when the

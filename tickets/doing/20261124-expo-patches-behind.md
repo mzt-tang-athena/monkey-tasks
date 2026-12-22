@@ -33,16 +33,25 @@ Work laptop, 2026-12-21. Built; athena still owes two proofs.
 - By then 15 packages sat behind, 4 of them a minor behind.
 - `expo install --fix` moved them; `expo-doctor` passes 20 of 20.
 - `expo` is 58.1.4 and `react-native` is 0.88.2. PR 335 lists all.
-- `expo-sqlite` stays at 58.0.13 through `expo.install.exclude`.
 - `expo-modules-core` moves to 58.2.3, on v2 runtime 0.3.0.
-- Expo built the pinned library on 0.2.5. The ADR has an amendment.
 - Visible changes are upstream fixes; PR 335 names them.
-- Mac gate: every step passes but two that need Linux.
-- `test-release` uses GNU `sed -i`; `test-heavy` needs `flock`.
+
+Athena, 2026-12-22: the gate passed, the release smoke failed.
+
+- The APK closed at launch: `ExpoSQLite` did not register.
+- Expo built the 58.0.13 pin for the old runtime.
+
+Work laptop, 2026-12-23: the pin goes.
+
+- `expo-sqlite` moves to `~58.0.19`, the version SDK 58.1.4 lists.
+- `expo.install.exclude` goes. The ADR amendment says why.
+- The release smoke now reads the log after launch and at the end.
+- It fails when an Expo native module did not register.
+- 58.1.5 came out on 2026-12-22, too new for the install guard.
+- Online `expo-doctor` lists 6 packages behind 58.1.5 for that.
+- Against the installed SDK's own list, both checks pass.
 
 Left for athena:
 
-- `scripts/gate.sh full` on the branch.
 - A fresh release APK, with the release smoke.
 - A probe APK, `EXPO_PUBLIC_TASK_DB_PROBE=1`, must read rows.
-- The smoke has no database check, so the probe is separate.

@@ -162,6 +162,9 @@ adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
 lap "seeded $VAULT_DIR"
 
+# A reused emulator keeps the last run's log. Clear it, so a log check
+# after this launch reads this launch only.
+adb logcat -c
 collapse_shade
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 # A kept grant shows a task row. A missing one shows the connect notice.
