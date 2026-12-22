@@ -12,9 +12,9 @@ export function row(page: Page, name: string): Locator {
 
 /** A list section header. The header reads its title, two spaces and
     its count, for example "Today  3". */
-export function sectionHeader(page: Page, title: string): Locator {
+export function sectionHeader(scope: Page | Locator, title: string): Locator {
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return page.getByText(new RegExp(`^${escaped}\\s+\\d+$`));
+  return scope.getByText(new RegExp(`^${escaped}\\s+\\d+$`));
 }
 
 /** A list tab by its name. */

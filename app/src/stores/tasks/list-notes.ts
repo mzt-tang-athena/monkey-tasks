@@ -1,4 +1,4 @@
-import { listFrontmatter, validateNote } from "@monkey-tasks/schemas";
+import { listFrontmatter, validateNote } from "@mzt-tang-athena/schemas";
 import { bareKind } from "@/lib/work-note";
 import type { NoteText } from "@/lib/vault/notes";
 import { formatIssues } from "@/utils/schema-errors";

@@ -62,31 +62,8 @@ if [ -n "${MONKEY_HEAVY_UNIT:-}" ]; then
     exec env MONKEY_HEAVY_LOCK=1 flock -o "$heavy_lock" "$heavy_self" "$@"
 fi
 
-# Print the pid of an ancestor of this shell that holds the heavy lock,
-# or nothing. lslocks reads /proc/locks, so it names the holder without
-# taking the lock itself, and it ships with flock's own package.
-heavy_ancestor_holder() {
-    local holder ancestor
-    [ -e "$heavy_lock" ] || return 0
-    while read -r holder; do
-        case $holder in
-            "" | *[!0-9]*) continue ;;
-        esac
-        ancestor=$$
-        while [ -n "$ancestor" ] && [ "$ancestor" -gt 1 ]; do
-            if [ "$ancestor" = "$holder" ]; then
-                printf '%s\n' "$holder"
-                return 0
-            fi
-            ancestor=$(awk '{ sub(/^.*\) /, ""); print $2 }' \
-                "/proc/$ancestor/stat" 2>/dev/null) || break
-        done
-    done < <(lslocks -n -o PID,PATH 2>/dev/null |
-        awk -v want="$heavy_lock" '$2 == want { print $1 }')
-    return 0
-}
-
-heavy_holder=$(heavy_ancestor_holder)
+. "$(dirname "${BASH_SOURCE[0]}")/lock-holder.sh"
+heavy_holder=$(lock_ancestor_holder "$heavy_lock")
 if [ -n "$heavy_holder" ]; then
     printf 'heavy: %s held by ancestor %s; running in place\n' \
         "$heavy_lock" "$heavy_holder"

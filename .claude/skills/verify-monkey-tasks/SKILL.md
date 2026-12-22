@@ -40,8 +40,8 @@ It then stamps `app/dist` with `HEAD`, starts
 `app/serve.py` in the background and runs Doctor. Ready means Doctor
 prints four `ok` lines. `SKIP_EXPORT=1` reuses the current `dist`.
 
-Setup a fresh checkout needs first: `git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init`,
-`npm ci` at the root and in `app/`, then `npx playwright install chromium` in `app/`.
+Setup a fresh checkout needs first: `npm ci` at the root and in
+`app/`, then `npx playwright install chromium` in `app/`.
 
 ## Doctor
 
@@ -140,6 +140,19 @@ twice. `ANDROID_VERIFY_AVD` names another AVD when a check needs a
 fixed one. Every Android script sources `scripts/android-env.sh` for the
 SDK paths, so each works with no shell setup.
 
+Use an even port from 5554 to 5584. That gives 16 lanes. The adb server
+looks for emulators only on those ports when it starts. An emulator
+above 5584 shows up only when it registers with a server that is already
+up. Any `adb kill-server`, such as the release smoke's cleanup, then
+loses it. The console takes the even port and adb the odd one above it.
+`android-port.sh` refuses any other port with the reason, before a
+wrapper queues for the heavy lock. A run on 5586 died on 2026-11-24.
+
+adb reads `ADB_LOCAL_TRANSPORT_MAX_PORT` to widen that range. The
+scripts keep the default instead. Every start of the shared server would
+need the variable, from any lane or shell. The server also reads it only
+after its first scan has begun.
+
 ### Heavy jobs take turns
 
 This host has 15 GB, so one heavy job runs at a time.
@@ -169,6 +182,10 @@ $S/heavy-emulator.sh $S/android-launch.sh
 `heavy-emulator.sh` takes the heavy lock, then the emulator lock, and
 leaves the emulator running for the next pass. `MONKEY_HEAVY_LOCK=1`
 means you hold the lock, so a job runs in place and nothing nests.
+A holder of the emulator lock in the caller's tree runs the script in
+place too. That run skips the heavy lock and the 8G cap. A wait on the
+heavy lock there would invert the lock order. The job must not start
+another heavy job. It stays in the foreground, even with `--background`.
 
 The emulator does not hold the lock after its unit ends. It stops
 itself instead. `android-launch.sh` starts `android-idle-watch.sh`,
@@ -584,6 +601,7 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 ### Android helpers
 
 - `android-env.sh` holds the names, paths and state for one port. The other scripts source it.
+- `android-port.sh` refuses a port adb cannot keep. `android-env.sh` and the heavy wrappers source it.
 - `android-apk.sh <checkout> [--full]` returns an APK, swapping the JS bundle when it can.
 - `android-build.sh <checkout>` runs the full release build in its own capped unit.
 - `android-release-smoke.sh <apk>` runs the release smoke in its own capped unit.
@@ -592,6 +610,7 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - `android-idle-watch.sh` stops an emulator that nothing has used for
   `ANDROID_VERIFY_IDLE` seconds.
 - `heavy.sh` is the prelude the scripts above source.
+- `lock-holder.sh` finds a lock's holder among the caller's parents.
 - `android-launch.sh [apk]` boots, installs, seeds, grants and waits.
 - `android-doctor.sh [--host]` is the read-only check.
 - `android-drive.sh <step>` drives and saves evidence.

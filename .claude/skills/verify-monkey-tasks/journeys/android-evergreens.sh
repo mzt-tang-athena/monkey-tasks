@@ -27,7 +27,7 @@ fail() { echo "FAIL: $*" >&2; echo "evidence: $run" >&2; exit 1; }
 check_note() {
   local name=$1 label=$2 out="$run/vault-check-$2.txt" tmp
   tmp=$(mktemp -d)
-  node "$repo/contracts/packages/schemas/dist/vault-check-bin.js" \
+  "$repo/app/node_modules/.bin/vault-check" \
     --stdin --path "Dock/$name" --vault "$tmp" --block \
     <"$run/note-$label.md" >"$out" 2>&1 || {
     cat "$out" >&2

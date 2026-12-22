@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DeedFrontmatter } from "@monkey-tasks/schemas";
+import type { DeedFrontmatter } from "@mzt-tang-athena/schemas";
 import type { TaskItem, WorkData } from "@/types/task";
 import {
   groupByDue,

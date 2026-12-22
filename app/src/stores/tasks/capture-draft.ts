@@ -1,6 +1,6 @@
 import { nowStamp } from "@/utils/dates";
 import { serializeValue } from "@/utils/yaml";
-import { parseFrontmatter, type TaskStatus } from "@monkey-tasks/schemas";
+import { parseFrontmatter, type TaskStatus } from "@mzt-tang-athena/schemas";
 import { attachReference } from "@/lib/references/links";
 import type { CaptureTarget, ParsedCapture, WorkData } from "@/types/task";
 import { safeFileName } from "@/lib/vault/file-name";

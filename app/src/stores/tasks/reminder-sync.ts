@@ -1,8 +1,8 @@
 import * as React from "react";
 import { AppState, Platform } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import { taskIsDone, type AlertWeight } from "@monkey-tasks/schemas";
-import { parseStoredDate } from "@/utils/dates";
+import { taskIsDone, type AlertWeight } from "@mzt-tang-athena/schemas";
+import { formatLocal, parseStoredDate } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import { alertRing, type AlertRing } from "@/lib/alerts/rings";
 import type { ButtonSet } from "@/lib/alerts/choices";
@@ -113,6 +113,14 @@ function taskButtons(task: TaskItem): ButtonSet {
   }
   const parsed = parseStoredDate(due);
   return parsed != null && !parsed.hasTime ? "allday" : "full";
+}
+
+function dueMoment(due: string | null | undefined): string | null {
+  if (due == null) {
+    return null;
+  }
+  const parsed = parseStoredDate(due);
+  return parsed == null ? due : formatLocal(parsed.date, parsed.hasTime);
 }
 
 /** Every ring the task makes that is still ahead of `now`. */
@@ -420,7 +428,7 @@ export async function reconcileTask(
   // for, so a date picked from Snooze clears the reminder it answered.
   if (
     before?.data != null &&
-    (before.data.due ?? null) !== (after.data.due ?? null)
+    dueMoment(before.data.due) !== dueMoment(after.data.due)
   ) {
     try {
       await acknowledgeDeliveredNow(uri, now);

@@ -15,7 +15,7 @@ import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { bottomBar, spacing } from "@/theme/tokens";
 import type { TaskEdit } from "@/types/task";
-import { taskIsDone } from "@monkey-tasks/schemas";
+import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { draftOf, findTask, isWorkNote } from "./lib/draft";

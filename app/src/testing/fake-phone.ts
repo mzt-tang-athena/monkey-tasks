@@ -5,8 +5,8 @@ import {
   type Db,
   type RowId,
   type TaskRowPatch,
-} from "@monkey-tasks/schemas";
-import { openSqlite } from "@monkey-tasks/schemas/sqlite";
+} from "@mzt-tang-athena/schemas";
+import { openSqlite } from "@mzt-tang-athena/schemas/sqlite";
 import type { SyncConfig } from "@/lib/sync/engine";
 import { createSyncService, type SyncService } from "@/lib/sync/service";
 import type { FakeAthena } from "./fake-athena";
