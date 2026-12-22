@@ -50,8 +50,9 @@ test-release:
 	@bash scripts/test-check-release-notes.sh
 	@bash scripts/test-release.sh
 
-# heavy.sh decides whether a caller already holds the heavy lock, so a
-# regression here hangs every heavy job instead of failing it.
+# heavy.sh and heavy-emulator.sh decide whether a caller already holds
+# their lock, so a regression here hangs every heavy job instead of
+# failing it.
 test-heavy:
 	@bash .claude/skills/verify-monkey-tasks/scripts/test-heavy.sh
 
