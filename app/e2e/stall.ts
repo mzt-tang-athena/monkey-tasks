@@ -12,11 +12,16 @@ const answerWaitMs = 1_000;
 const pauseWaitMs = 5_000;
 const framesShown = 25;
 const sourceAround = 80;
+const detachWaitMs = 2_000;
 
 export async function attachStallDebugger(page: Page): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Debugger.enable");
   return cdp;
+}
+
+export async function detachUnlessThePageSpins(cdp: CDPSession): Promise<void> {
+  await within(detachWaitMs, cdp.detach().catch(() => undefined));
 }
 
 function within<T>(ms: number, work: Promise<T>): Promise<T | "late"> {
