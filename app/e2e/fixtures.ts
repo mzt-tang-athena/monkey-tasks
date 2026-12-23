@@ -1,6 +1,6 @@
 import { test as base, type Page } from "@playwright/test";
 import { TODAY } from "./data";
-import { attachStallDebugger, stalledStack } from "./stall";
+import { attachStallDebugger, detachUnlessThePageSpins, stalledStack } from "./stall";
 
 export { TODAY };
 
@@ -41,7 +41,7 @@ export const test = base.extend({
         contentType: "text/plain",
       });
     }
-    await debug.detach().catch(() => undefined);
+    await detachUnlessThePageSpins(debug);
   },
 });
 
