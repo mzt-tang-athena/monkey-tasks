@@ -13,9 +13,11 @@ Install the root dependencies from the repo root:
 npm ci
 ```
 
-Every install needs the `contracts` submodule checked out, because the
-app builds the pinned schemas package during `npm ci`. If the folder is
-empty, run `git submodule update --init` at the repo root first.
+The note schemas come from `@mzt-tang-athena/schemas`, which the
+contracts repo publishes to GitHub Packages. The root and `app` each
+carry an `.npmrc` that maps the `@mzt-tang-athena` scope there. npm
+needs a token that can read packages for `npm.pkg.github.com` in your
+user `~/.npmrc`.
 
 Install the app dependencies from `app`:
 
@@ -64,6 +66,11 @@ at once. The run fails if the port is busy. To test a running
 `npm run web` instead, use `npm run e2e:dev`. A failed test keeps a
 trace in `e2e/test-results`.
 
+The template's `.playwright-version` names the Playwright every repo
+pins, so the repos all want one browser build in the shared cache. One
+repo's install then never prunes another's. `make sync-template` moves
+the pin, and `scripts/worktree-setup.sh` refuses a runner that differs.
+
 To prove one change by hand, agents use the project skill in
 `.claude/skills/verify-monkey-tasks/`. It serves the preview on its own
 port and runs journey files on the same helpers. It keeps screenshots,
@@ -79,11 +86,9 @@ installed APK N times and prints one table. The table holds the first
 frame, the vault read and the first rows. A build made with
 `EXPO_PUBLIC_STARTUP_MARKS=1` logs the stages. A release APK logs none.
 
-Run the schema tests from `contracts/packages/schemas`:
-
-```bash
-npm test
-```
+The schema tests run in the contracts repo. A schema change lands
+there and publishes a new version. It reaches this app as a version
+bump in `app/package.json` (ADR 0007, amendment 2026-12-21).
 
 ## Commit checks
 
@@ -748,6 +753,22 @@ test hooks, as `docs/tasks-server.md` in athena-infra says.
 `EXPO_PUBLIC_SYNC_PROBE=1` adds a probe row to Settings, and a headless
 press writes it. Only the verify journeys use it. Run the server on
 another port to prove a change, never against athena's live database.
+
+A review of 54 past sync and lag bugs found few from racing writes.
+Most came from data with more than one owner, saves that changed
+untouched bytes, and tests that wait on time. The fixes, in order:
+
+- `20261221-sync-client-survives-a-bad-change`, after contracts
+  `20261221-sync-survives-a-bad-change`
+- `20261221-synced-rows-reach-the-screen`, after the db read
+- `20261221-folder-create-checks-its-name`
+- `20261221-simulated-vault-with-outside-writers`
+- `20261221-journal-blocks-get-a-stable-address`
+- `20261221-one-note-edit-primitive`, after the two above
+- `20261221-journal-page-owns-its-draft`, after the edit
+- `20261221-note-round-trip-keeps-bytes`
+- `20261221-e2e-waits-on-events`
+- `20261221-measure-livesync-and-tap-latency`, on athena
 
 Open feature tickets:
 

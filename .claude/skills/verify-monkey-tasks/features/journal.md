@@ -119,6 +119,13 @@ own line and checks the caret. Part three adds a block above the open
 line and checks that nothing above it moves. It needs an app built
 after the 2026-12-08 merge fix to pass.
 
+`journeys/android-journal-header-focus.sh` checks the header takes no
+focus. It reads the header node as neither focusable nor clickable.
+The food count reads before the day's title. It then presses Tab, which
+leaves touch mode. The view Android focuses must not hold the food
+count, so a build from before the fix fails. The shot after the Tab is
+the acceptance frame. Last, a tap on the header closes an open line.
+
 ## Gotchas
 
 - A hardware `ENTER` on the emulator hides the soft keyboard, and the

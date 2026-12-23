@@ -8,7 +8,7 @@ import type { TaskItem } from "@/types/task";
 import { useTickBurst } from "@/components/motion/celebration";
 import { timing } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
-import { taskIsDone } from "@monkey-tasks/schemas";
+import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { Pressable } from "./ui/pressable";

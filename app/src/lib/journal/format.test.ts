@@ -398,6 +398,41 @@ describe("planEdit", () => {
     expect(plan.text).toBe("9:00\n- - x\n- new\n");
   });
 
+  it("keeps the other bullet's bytes when one of two alike goes", () => {
+    const alike = (lines: string[]) =>
+      planEdit("9:00\n- x\n- - x\n", {
+        kind: "block",
+        ordinal: 0,
+        time: "9:00",
+        lines,
+        from: ["x", "- x"],
+      });
+    expect(alike(["- x"])).toEqual({ text: "9:00\n- - x\n", outcome: "written" });
+    expect(alike(["x"])).toEqual({ text: "9:00\n- x\n", outcome: "written" });
+  });
+
+  it("keeps the other bullet's bytes beside another app's line", () => {
+    const plan = planEdit("9:00\n- x\n- - x\n- wrote this\n", {
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["- x"],
+      from: ["x", "- x"],
+    });
+    expect(plan.text).toBe("9:00\n- - x\n- wrote this\n");
+  });
+
+  it("drops a typed marker on a new line beside a dash bullet", () => {
+    const plan = planEdit("9:00\n- - x\n", {
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["- x", "- y"],
+      from: ["- x"],
+    });
+    expect(plan.text).toBe("9:00\n- - x\n- y\n");
+  });
+
   it("keeps a dash-prefixed bullet when no base came with the save", () => {
     expect(
       planEdit("9:00\n- - x\n", block(0, "9:00", ["- x", "new"])).text,

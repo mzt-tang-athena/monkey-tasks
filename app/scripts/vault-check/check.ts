@@ -18,7 +18,7 @@ import {
   validateNote,
   workFrontmatter,
   type WorkFrontmatter,
-} from "@monkey-tasks/schemas";
+} from "@mzt-tang-athena/schemas";
 
 export type FindingKind =
   | "invalid"

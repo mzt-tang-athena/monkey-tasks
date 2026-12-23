@@ -6,11 +6,14 @@ decision record. The tickets in `tickets/` are the work queue.
 ## Commands
 
 - Set up a linked worktree with `scripts/worktree-setup.sh`. It links
-  `node_modules`, inits `contracts`, builds the schemas, syncs Vale and
-  ensures the Playwright browser the pinned runner wants.
+  `node_modules`, reinstalls a folder whose lockfile moved, syncs Vale
+  and ensures the Playwright browser the pinned runner wants.
 - The web suite needs that browser too. Setup gets it for a worktree.
   In the main checkout, run `cd app && npx playwright install chromium`
-  once, and again when `@playwright/test` moves.
+  once, and again when `.playwright-version` moves.
+- The template owns `.playwright-version`, so every repo runs one
+  Playwright. `make sync-template` moves the `@playwright/test` pin to
+  it; then run `npm ci` in `app/`.
 - Run `scripts/gate.sh` before a PR. It runs the repo's checks and
   leaves a receipt for HEAD. The steps live in the `lint` and `ci`
   Makefile targets: `ci` adds tsc, eslint, vitest and the hook tests.

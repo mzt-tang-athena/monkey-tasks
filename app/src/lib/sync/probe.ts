@@ -1,4 +1,4 @@
-import { writeCells, type RowId } from "@monkey-tasks/schemas";
+import { writeCells, type RowId } from "@mzt-tang-athena/schemas";
 import { openTaskClock, openTaskDb } from "@/lib/task-db/open";
 
 export const syncProbeOn = process.env.EXPO_PUBLIC_SYNC_PROBE === "1";
