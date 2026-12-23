@@ -394,16 +394,21 @@ vCPU still reads as running there.
 `LAUNCH_LOAD=<n>` runs n busy loops on the launch's CPUs from before
 the boot to the end. A run under load then states its load.
 `LAUNCH_TRACE=1` records a Perfetto trace (`coldstart.pbtxt`) from just
-before the app starts to the end. The report then reads the app's main
-thread through `trace_processor_shell`. Time a cold start says how to
-get it.
+before the app starts to 5 s after the first row. The report reads it
+through `trace_processor_shell`. Time a cold start says how to get it.
 
-- The longest busy stretch after `activityResume`, when the window can
-  take focus. Busy means running, runnable or in IO, or inside a
-  top-level slice. It splits into running, runnable, IO and waits in a
-  slice. It lists the slices and the processes that had the CPU.
-- Its verdict against the 5000 ms input deadline, and the 2500 ms bar.
+- The longest input wait: how long an event sat unanswered in the
+  app window's queue. InputDispatcher's `waitQueueLength` counter
+  gives it. A 5000 ms wait is the ANR.
+- What the main thread did in that wait. It splits into running,
+  runnable, IO and sleeping, with its slices and the CPU's processes.
+- The verdict: that wait against the 5000 ms deadline and the 2500 ms
+  bar. With no counter, an upper bound decides instead.
+- The upper bound: the longest busy stretch after `activityResume`.
+  Busy means running, runnable, IO or a top-level slice. It joins back
+  to back messages, between which input gets through, so it overstates.
 - Every main-thread slice of 100 ms or more, ranked.
+- A warning when the trace lost data.
 
 `node launch-report.mjs <run>/launch` reruns the report on a kept run.
 

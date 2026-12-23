@@ -52,7 +52,7 @@ note() { adb -s $SERIAL shell "cat '$VAULT/$1'" 2>/dev/null; }
 
 step "launch"
 launch_out=$(FRESH=1 $S/android-launch.sh "$APK" 2>&1) && launch_rc=0 || launch_rc=$?
-printf '%s\n' "$launch_out" | tail -2
+printf '%s\n' "$launch_out" | grep -E '^(serial|evidence|ANR evidence): |^launch split|^  verdict|^the app|^no |^android-launch' || true
 if [ "$launch_rc" != 0 ]; then
   fail "launch did not reach a task row"
   finish

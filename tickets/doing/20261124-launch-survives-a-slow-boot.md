@@ -35,10 +35,10 @@ stop. Move it rather than add a second one.
 - [x] The launch goes on after the dismissal.
 - [x] Neither wait raises an existing timeout.
 - [ ] The app's start freeze has a named cause. Ten traced cold
-      launches at `LAUNCH_LOAD=8` keep the main thread's longest busy
-      stretch after `activityResume` at 2500 ms or less. Or a fix names
-      the work in that stretch and moves it off the main thread or
-      defers it. Ten new runs then show the stretch under the bar.
+      launches at `LAUNCH_LOAD=8` keep every input wait at 2500 ms or
+      less. Or a fix names the main thread's work in the longest wait.
+      It moves that work off the main thread or defers it. Ten new runs
+      then show every wait under the bar.
 
 ## Outcome
 
@@ -91,8 +91,9 @@ report, pass or fail:
   before the boot, so a run sets its load on purpose.
 - How long the emulator's threads waited for a host CPU.
 - With `LAUNCH_TRACE=1`, a Perfetto trace of the app start. The report
-  reads the main thread's longest busy stretch after it can take focus.
-  It splits into running, runnable, IO and waits, with the slices in it.
+  reads the longest time an input event waited on the app's window.
+  That wait is what the ANR measures. It splits the main thread's time
+  in it into running, runnable, IO and sleeping, with the slices.
 
 The deadline is 5000 ms. The bar is 2500 ms, half of it, because a
 loaded athena can run slower than any test load.

@@ -281,21 +281,21 @@ started=$(grep -n '^shell am start -W .* -n dev.monkey.monkeytasks/.MainActivity
 [ -n "$traced" ] && [ -n "$started" ] && [ "$traced" -lt "$started" ] ||
     fail "the trace did not start before the app: $(grep -E 'perfetto|am start' "$log")"
 grep -q '^shell pkill -INT -x perfetto$' "$log" || fail "the launch did not stop the trace"
-[ "$(cut -d' ' -f1 "$kept/phases.txt" | tr '\n' ' ')" = "booted root installed seeded started rows ready " ] ||
+[ "$(cut -d' ' -f1 "$kept/phases.txt" | tr '\n' ' ')" = "booted root installed seeded traced started rows trace-stopped ready " ] ||
     fail "wrong phases: $(cat "$kept/phases.txt")"
 head -1 "$kept/load.txt" | grep -Eq '^burners 2 cpus [0-9,-]+ of [0-9]+$' ||
     fail "the load file does not state the load: $(cat "$kept/load.txt")"
 grep -Eq '^[0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' "$kept/load.txt" || fail "the load file has no sample"
-grep -Eq '^start [0-9]+ [0-9]+$' "$kept/host-sched.txt" && grep -Eq '^end [0-9]+ [0-9]+$' "$kept/host-sched.txt" ||
+grep -Eq '^start [0-9]+ [0-9]+ [0-9]+$' "$kept/host-sched.txt" && grep -Eq '^end [0-9]+ [0-9]+ [0-9]+$' "$kept/host-sched.txt" ||
     fail "no host run queue snapshots: $(cat "$kept/host-sched.txt" 2>/dev/null)"
 grep -q '^start cpu ' "$kept/guest-stat.txt" || fail "no guest cpu snapshot"
 grep -q '^  am start -W: ok, TotalTime 4200 ms, WaitTime 4300 ms' "$tmp/traced.out" ||
     fail "no am start line: $(cat "$tmp/traced.out")"
-grep -Eq '^launch split, s: boot [0-9]+, root and settings [0-9]+, install [0-9]+, seed [0-9]+, trace and shade [0-9]+, start to first frame 4.2, first frame to a task row [0-9.]+, final checks [0-9]+, total [0-9]+$' "$tmp/traced.out" ||
+grep -Eq '^launch split, s: boot [0-9.]+, root and settings [0-9.]+, install [0-9.]+, seed [0-9.]+, trace and shade [0-9.]+, start to first frame 4.2, first frame to a task row [0-9.]+, trace stop [0-9.]+, final checks [0-9.]+, total [0-9.]+$' "$tmp/traced.out" ||
     fail "wrong split: $(cat "$tmp/traced.out")"
 grep -q '^load: 2 burners on cpus ' "$tmp/traced.out" || fail "the report does not state the load"
 grep -q '^main thread: trace kept, no trace_processor_shell' "$tmp/traced.out" ||
     fail "the report does not say why it skipped the trace: $(cat "$tmp/traced.out")"
-! pgrep -f 'while :; do :; done' >/dev/null || fail "the busy loops outlived the launch"
+! pgrep -f "^bash -c .* launch-load " >/dev/null || fail "the busy loops outlived the launch"
 
 echo "test-android-launch: ok"

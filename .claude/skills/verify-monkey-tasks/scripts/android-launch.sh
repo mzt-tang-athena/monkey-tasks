@@ -48,16 +48,18 @@ fi
 run=$(new_run)
 out="$run/launch"
 mkdir -p "$out"
-phase() { echo "$1 $((SECONDS - t0))" >>"$out/phases.txt"; }
+t0r=$EPOCHREALTIME
+phase() { awk -v n="$1" -v a="$t0r" -v b="$EPOCHREALTIME" 'BEGIN { printf "%s %.1f\n", n, b - a }' >>"$out/phases.txt"; }
 
 load_pids=()
 start_load() {
   local n=${LAUNCH_LOAD:-0} cpus pin=() i
   cpus=$(sed -n 's/^Cpus_allowed_list:[[:space:]]*//p' /proc/self/status)
   command -v taskset >/dev/null && pin=(taskset -c "$cpus")
-  echo "burners $n cpus $cpus of $(nproc)" >"$out/load.txt"
+  echo "burners $n cpus $cpus of $(nproc --all)" >"$out/load.txt"
   for ((i = 0; i < n; i++)); do
-    "${pin[@]}" bash -c 'while :; do :; done' </dev/null >/dev/null 2>&1 &
+    "${pin[@]}" bash -c 'while kill -0 "$1" 2>/dev/null; do for ((j = 0; j < 100000; j++)); do :; done; done' \
+      launch-load "$$" </dev/null >/dev/null 2>&1 &
     load_pids+=("$!")
   done
   while :; do
@@ -69,20 +71,19 @@ start_load() {
 }
 
 host_sched() {
-  local p t run_ns=0 wait_ns=0 a b
+  local p t a b
   for p in $(pgrep -f -- "-avd $AVD -port $EMU_PORT "); do
     for t in /proc/"$p"/task/*/schedstat; do
       read -r a b _ <"$t" 2>/dev/null || continue
-      run_ns=$((run_ns + a))
-      wait_ns=$((wait_ns + b))
+      t=${t%/schedstat}
+      echo "$1 ${t##*/} $a $b"
     done
-  done
-  echo "$1 $run_ns $wait_ns" >>"$out/host-sched.txt"
+  done >>"$out/host-sched.txt"
 }
 
 guest_stat() {
   local line
-  line=$(adb shell head -1 /proc/stat 2>/dev/null | tr -d '\r')
+  line=$(timeout 20 adb shell head -1 /proc/stat 2>/dev/null | tr -d '\r') || return 0
   if [[ "$line" == cpu* ]]; then echo "$1 $line" >>"$out/guest-stat.txt"; fi
 }
 
@@ -101,7 +102,7 @@ finish() {
   snap_end
   [[ -n "${am_pid:-}" ]] && kill "$am_pid" 2>/dev/null
   trace_stop "$out/trace.pftrace"
-  ((started == 0)) || adb logcat -d -v time -T "$since" >"$out/logcat.txt" 2>&1
+  ((started == 0)) || timeout 60 adb logcat -d -v time -T "$since" >"$out/logcat.txt" 2>&1
   { kill "${load_pids[@]}"; wait "${load_pids[@]}"; } 2>/dev/null
   ((rc == 0)) || phase stopped
   node "$SKILL_DIR/scripts/launch-report.mjs" "$out"
@@ -284,7 +285,10 @@ since="$(adb shell date +%s | tr -d '\r').000"
 host_sched start
 guest_stat start
 started=1
-if [[ "${LAUNCH_TRACE:-0}" == 1 ]]; then trace_start "$out/perfetto.out"; fi
+if [[ "${LAUNCH_TRACE:-0}" == 1 ]]; then
+  trace_start "$out/perfetto.out"
+  phase traced
+fi
 phase started
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
   -n "$PKG/.MainActivity" >"$out/am-start.txt" 2>&1 </dev/null &
@@ -307,6 +311,11 @@ until "$drive" peek && { on_screen "~task-row:" || on_screen "connect vault fold
 done
 phase rows
 snap_end
+if [[ -n "${TRACE_PID:-}" ]]; then
+  sleep 5
+  trace_stop "$out/trace.pftrace" || true
+  phase trace-stopped
+fi
 if on_screen "connect vault folder"; then
   "$drive" tap "connect vault folder" >/dev/null
   # The picker opens where it was last. Read which folder it shows, take

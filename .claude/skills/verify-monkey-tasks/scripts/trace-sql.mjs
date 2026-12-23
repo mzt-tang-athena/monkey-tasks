@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -45,7 +45,10 @@ export function csv(line) {
 let scratch = null;
 
 export function query(tp, trace, sql) {
-  scratch ??= mkdtempSync(join(tmpdir(), "trace-sql-"));
+  if (scratch == null) {
+    scratch = mkdtempSync(join(tmpdir(), "trace-sql-"));
+    process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
+  }
   const file = join(scratch, "q.sql");
   writeFileSync(file, sql);
   const result = spawnSync(tp, ["-q", file, trace], {

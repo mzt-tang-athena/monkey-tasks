@@ -85,7 +85,7 @@ fi
 
 TRACE_DEVICE=/data/misc/perfetto-traces/verify.pftrace
 trace_start() {
-  adb shell rm -f "$TRACE_DEVICE"
+  adb shell rm -f "$TRACE_DEVICE" || true
   adb shell "perfetto -c - --txt -o $TRACE_DEVICE" \
     <"$SKILL_DIR/scripts/coldstart.pbtxt" >"$1" 2>&1 &
   TRACE_PID=$!
@@ -98,7 +98,7 @@ trace_start() {
 
 trace_stop() {
   [[ -n "${TRACE_PID:-}" ]] || return 0
-  adb shell pkill -INT -x perfetto || true
+  timeout 20 adb shell pkill -INT -x perfetto || true
   for _ in $(seq 1 60); do
     kill -0 "$TRACE_PID" 2>/dev/null || break
     sleep 1
@@ -106,7 +106,7 @@ trace_stop() {
   kill "$TRACE_PID" 2>/dev/null || true
   wait "$TRACE_PID" 2>/dev/null || true
   TRACE_PID=
-  adb pull "$TRACE_DEVICE" "$1" >/dev/null
+  timeout 120 adb pull "$TRACE_DEVICE" "$1" >/dev/null
 }
 
 new_run() {
