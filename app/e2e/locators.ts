@@ -25,8 +25,8 @@ export function listTab(page: Page, name: string): Locator {
 /**
  * Open the Lists screen on Main, with the list pager at rest. A fresh
  * start lands on Today now, so a spec about Main's rows asks for Main
- * first (ADR 20261125-today-list). The tab press slides the pager one
- * page, so this returns once the slide lands.
+ * first (ADR 20261125-today-list). The tab press moves the pager, so
+ * this returns once it rests on Main.
  */
 export async function openMain(page: Page): Promise<void> {
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
@@ -36,7 +36,7 @@ export async function openMain(page: Page): Promise<void> {
 }
 
 export async function expectPagerAtRest(page: Page, testID: string): Promise<void> {
-  await expect(page.getByTestId(testID).locator('[data-testid^="preview:"]')).toHaveCount(0);
+  await expect(page.getByTestId(testID).getByTestId(/^preview:/)).toHaveCount(0);
 }
 
 /** The bar's Add button, whatever the tab calls it. A tab that left
