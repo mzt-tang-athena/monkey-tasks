@@ -375,6 +375,38 @@ lock for its whole life, so every later `flock` waits forever. `-o`
 closes that copy before the command starts. The script also closes every
 inherited file handle above 2 itself.
 
+### Explain a launch
+
+Every launch keeps `<run>/launch/` and ends with
+`launch-report.mjs`'s report, pass or fail. The first line splits the
+launch's time into its steps, from the boot to the final checks.
+Start to first frame is `am start -W` TotalTime. First frame to a task
+row follows it. The next lines state the load and the CPU wait:
+
+- `load`: the busy loops, the CPUs and the 1 min load every 5 s.
+- `host`: how long the emulator's threads waited for a host CPU. It
+  runs from the app start to the first row or the stop.
+- `guest`: the vCPU steal time the guest saw.
+
+Host starvation shows in `host`, not in the guest trace. A starved
+vCPU still reads as running there.
+
+`LAUNCH_LOAD=<n>` runs n busy loops on the launch's CPUs from before
+the boot to the end. A run under load then states its load.
+`LAUNCH_TRACE=1` records a Perfetto trace (`coldstart.pbtxt`) from just
+before the app starts to the end. The report then reads the app's main
+thread through `trace_processor_shell`. Time a cold start says how to
+get it.
+
+- The longest busy stretch after `activityResume`, when the window can
+  take focus. Busy means running, runnable or in IO, or inside a
+  top-level slice. It splits into running, runnable, IO and waits in a
+  slice. It lists the slices and the processes that had the CPU.
+- Its verdict against the 5000 ms input deadline, and the 2500 ms bar.
+- Every main-thread slice of 100 ms or more, ranked.
+
+`node launch-report.mjs <run>/launch` reruns the report on a kept run.
+
 ### Press a notification's button
 
 `scripts/android-press.sh <title> <button> <name>` opens the shade, the app's
@@ -583,6 +615,8 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - A dialog that showed before the hide stays on screen. Launch's row wait and drive's lookups choose Wait on it, and print `chose Wait on '...'`.
 - With the dialogs hidden, Android closes an app that stops responding. Launch then stops and prints the app's main thread.
 - It keeps the ANR trace, the log and the load in `<run>/start-anr/`.
+- An app that freezes as it starts: launch with `LAUNCH_TRACE=1`. The
+  report names the main thread's longest stall, with or without an ANR.
 - An emulator that ran for about two hours stopped drawing RGB frames and
   lost its accessibility service. A cold boot fixed it. A per-port AVD does
   not change that, so cold boot a long run before a new check.
@@ -614,6 +648,8 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - `heavy.sh` is the prelude the scripts above source.
 - `lock-holder.sh` finds a lock's holder among the caller's parents.
 - `android-launch.sh [apk]` boots, installs, seeds, grants and waits.
+- `launch-report.mjs <run>/launch` explains one launch.
+- `trace-sql.mjs` runs SQL on a trace for the two readers of traces.
 - `android-doctor.sh [--host]` is the read-only check.
 - `android-drive.sh <step>` drives and saves evidence.
 - `android-cleanup.sh [--delete-avd]` stops our emulator.

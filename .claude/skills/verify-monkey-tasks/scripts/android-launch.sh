@@ -14,7 +14,10 @@
 # (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
 # ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
 # clear the app data, then grant the folder and the notification
-# permission again.
+# permission again. LAUNCH_LOAD=<n> runs n busy loops on this script's
+# CPUs from before the boot to the end. LAUNCH_TRACE=1 records a
+# Perfetto trace of the app start. Every run keeps <run>/launch/ and
+# prints launch-report.mjs's split of where its time went.
 set -euo pipefail
 # A wrapper such as `flock` hands its lock to this script as an open
 # fd, on no fixed number. The emulator and the adb server outlive this
@@ -42,6 +45,70 @@ if ! avdmanager list avd -c 2>/dev/null | grep -qx "$AVD"; then
   echo no | avdmanager create avd -n "$AVD" -k "$SYSTEM_IMAGE" -d "$DEVICE_PROFILE" >/dev/null
 fi
 
+run=$(new_run)
+out="$run/launch"
+mkdir -p "$out"
+phase() { echo "$1 $((SECONDS - t0))" >>"$out/phases.txt"; }
+
+load_pids=()
+start_load() {
+  local n=${LAUNCH_LOAD:-0} cpus pin=() i
+  cpus=$(sed -n 's/^Cpus_allowed_list:[[:space:]]*//p' /proc/self/status)
+  command -v taskset >/dev/null && pin=(taskset -c "$cpus")
+  echo "burners $n cpus $cpus of $(nproc)" >"$out/load.txt"
+  for ((i = 0; i < n; i++)); do
+    "${pin[@]}" bash -c 'while :; do :; done' </dev/null >/dev/null 2>&1 &
+    load_pids+=("$!")
+  done
+  while :; do
+    echo "$((SECONDS - t0)) $(cut -d' ' -f1-3 /proc/loadavg)"
+    sleep 5
+  done >>"$out/load.txt" 2>/dev/null </dev/null &
+  load_pids+=("$!")
+  ((n == 0)) || lap "running $n busy loops on cpus $cpus"
+}
+
+host_sched() {
+  local p t run_ns=0 wait_ns=0 a b
+  for p in $(pgrep -f -- "-avd $AVD -port $EMU_PORT "); do
+    for t in /proc/"$p"/task/*/schedstat; do
+      read -r a b _ <"$t" 2>/dev/null || continue
+      run_ns=$((run_ns + a))
+      wait_ns=$((wait_ns + b))
+    done
+  done
+  echo "$1 $run_ns $wait_ns" >>"$out/host-sched.txt"
+}
+
+guest_stat() {
+  local line
+  line=$(adb shell head -1 /proc/stat 2>/dev/null | tr -d '\r')
+  if [[ "$line" == cpu* ]]; then echo "$1 $line" >>"$out/guest-stat.txt"; fi
+}
+
+started=0
+ended=0
+snap_end() {
+  ((started == 1 && ended == 0)) || return 0
+  ended=1
+  host_sched end
+  guest_stat end
+}
+
+finish() {
+  local rc=$?
+  set +e
+  snap_end
+  [[ -n "${am_pid:-}" ]] && kill "$am_pid" 2>/dev/null
+  trace_stop "$out/trace.pftrace"
+  ((started == 0)) || adb logcat -d -v time -T "$since" >"$out/logcat.txt" 2>&1
+  { kill "${load_pids[@]}"; wait "${load_pids[@]}"; } 2>/dev/null
+  ((rc == 0)) || phase stopped
+  node "$SKILL_DIR/scripts/launch-report.mjs" "$out"
+}
+trap finish EXIT
+start_load
+
 pid=$(state_get pid)
 if ours "$pid"; then
   lap "reusing emulator pid $pid on $SERIAL"
@@ -60,7 +127,6 @@ else
   state_set pid "$pid"
   state_set watcher ""
 fi
-run=$(new_run)
 
 # adb waits forever for a device that never appears. A launch that holds
 # the heavy lock while it waits blocks every other lane, so bound the
@@ -80,6 +146,7 @@ until booted; do
   sleep 3
 done
 lap "booted"
+phase booted
 # Software rendering on a busy host makes System UI miss its ANR
 # deadline, and the dialog then covers every screen. Hide the dialogs.
 # An ANR still logs, and android-drive.sh log keeps those lines. A dialog
@@ -135,6 +202,7 @@ scale=1
 for key in animator_duration_scale transition_animation_scale window_animation_scale; do
   adb shell settings put global "$key" "$scale"
 done
+phase root
 
 if [[ -n "$apk" ]]; then
   sha=$(sha256sum "$apk" | cut -c1-16)
@@ -149,6 +217,7 @@ if [[ -n "$apk" ]]; then
   fi
 fi
 adb shell pm path "$PKG" >/dev/null 2>&1 || { echo "$PKG is not installed. Pass an APK." >&2; exit 1; }
+phase installed
 
 # A fresh vault for the device's today, in the device's zone.
 adb shell am force-stop "$PKG"
@@ -182,6 +251,7 @@ adb shell rm -rf "$VAULT_DIR"
 adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
 lap "seeded $VAULT_DIR"
+phase seeded
 
 # With error dialogs hidden, Android kills an app that stops responding,
 # so no wait can bring it back. It writes the threads' stacks before the
@@ -211,7 +281,14 @@ keep_anr() {
 collapse_shade
 adb shell touch "$mark"
 since="$(adb shell date +%s | tr -d '\r').000"
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+host_sched start
+guest_stat start
+started=1
+if [[ "${LAUNCH_TRACE:-0}" == 1 ]]; then trace_start "$out/perfetto.out"; fi
+phase started
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+  -n "$PKG/.MainActivity" >"$out/am-start.txt" 2>&1 </dev/null &
+am_pid=$!
 # A kept grant shows a task row. A missing one shows the connect notice.
 # A first start on a loaded host took over 90 s. Peek chooses Wait on an
 # ANR dialog that covers the app.
@@ -228,6 +305,8 @@ until "$drive" peek && { on_screen "~task-row:" || on_screen "connect vault fold
   ((SECONDS < deadline)) || { keep_anr start-stuck; "$drive" dump start-stuck >/dev/null || true; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
   sleep 1
 done
+phase rows
+snap_end
 if on_screen "connect vault folder"; then
   "$drive" tap "connect vault folder" >/dev/null
   # The picker opens where it was last. Read which folder it shows, take
@@ -259,6 +338,7 @@ if on_screen "connect vault folder"; then
   done
   tap_at ALLOW
   lap "granted $VAULT_DIR"
+  phase granted
 else
   lap "kept the grant for $VAULT_DIR"
 fi
@@ -267,5 +347,6 @@ fi
 "$drive" shot launch >/dev/null
 "$drive" dump launch >/dev/null
 lap "ready: a task row shows"
+phase ready
 echo "serial: $SERIAL"
 echo "evidence: $run"

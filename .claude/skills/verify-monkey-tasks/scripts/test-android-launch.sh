@@ -108,6 +108,14 @@ case "$*" in
     "date +%F") echo 2026-12-21 ;;
     "date +%s") echo 1766300000 ;;
     "pidof "*) if take alive; then echo 3100; fi ;;
+    "head -1 /proc/stat") echo "cpu  100 0 100 700 0 0 0 0 0 0" ;;
+    "am start -W "*) printf 'Status: ok\nLaunchState: COLD\nTotalTime: 4200\nWaitTime: 4300\nComplete\n' ;;
+    "perfetto -c - --txt -o "*)
+        echo "Connected to the Perfetto traced service"
+        while [ ! -f "$FAKE/trace-stopped" ]; do sleep 0.2; done
+        printf 'trace' >"$FAKE/verify.pftrace"
+        ;;
+    "pkill -INT -x perfetto") touch "$FAKE/trace-stopped" ;;
     "pm path "*) echo "package:/data/app/base.apk" ;;
     "find /data/anr "*) (cd "$FAKE" && ls -1 | sed -n 's|^anr_|/data/anr/anr_|p') ;;
     "input tap "*)
@@ -193,6 +201,11 @@ root=$(grep -n '^root$' "$tmp/refused/fake/adb.log" | head -1 | cut -d: -f1)
     fail "android-launch.sh sets hide_error_dialogs in more than one place"
 grep -Eq '^logcat -d -b events -T [0-9]+\.000 -s am_anr$' "$tmp/refused/fake/adb.log" ||
     fail "the launch did not read am_anr since the start: $(grep '^logcat' "$tmp/refused/fake/adb.log")"
+grep -q '^launch split, s: boot [0-9]' "$tmp/refused.out" ||
+    fail "an untraced launch printed no split: $(cat "$tmp/refused.out")"
+grep -q '^main thread: no trace, run with LAUNCH_TRACE=1$' "$tmp/refused.out" ||
+    fail "an untraced launch did not say why it has no main thread: $(cat "$tmp/refused.out")"
+! grep -q 'perfetto' "$tmp/refused/fake/adb.log" || fail "an untraced launch started a trace"
 
 # A device that never takes root stops the launch within the device wait.
 fixture never
@@ -254,5 +267,35 @@ evidence=$(sed -n 's/^ANR evidence: //p' "$tmp/app-anr.out")
 [ -f "$evidence/logcat.txt" ] || fail "the launch kept no log in '$evidence'"
 [ "$(grep -c '^shell pidof ' "$tmp/app-anr/fake/adb.log")" -eq 4 ] ||
     fail "the launch did not wait for Android to close the app before the pull"
+
+# A traced launch under load keeps the trace, its phases, the load and
+# the host's run queue, stops its busy loops, and prints the split.
+fixture traced
+rc=$(export LAUNCH_TRACE=1 LAUNCH_LOAD=2 TRACE_PROCESSOR="$tmp/none"; launch traced)
+[ "$rc" -eq 0 ] || fail "a traced launch stopped (exit $rc): $(cat "$tmp/traced.out")"
+kept="$(sed -n 's/^evidence: //p' "$tmp/traced.out")/launch"
+[ "$(cat "$kept/trace.pftrace" 2>/dev/null)" = trace ] || fail "the launch kept no trace in '$kept'"
+log="$tmp/traced/fake/adb.log"
+traced=$(grep -n '^shell perfetto -c - --txt -o ' "$log" | cut -d: -f1)
+started=$(grep -n '^shell am start -W .* -n dev.monkey.monkeytasks/.MainActivity$' "$log" | cut -d: -f1)
+[ -n "$traced" ] && [ -n "$started" ] && [ "$traced" -lt "$started" ] ||
+    fail "the trace did not start before the app: $(grep -E 'perfetto|am start' "$log")"
+grep -q '^shell pkill -INT -x perfetto$' "$log" || fail "the launch did not stop the trace"
+[ "$(cut -d' ' -f1 "$kept/phases.txt" | tr '\n' ' ')" = "booted root installed seeded started rows ready " ] ||
+    fail "wrong phases: $(cat "$kept/phases.txt")"
+head -1 "$kept/load.txt" | grep -Eq '^burners 2 cpus [0-9,-]+ of [0-9]+$' ||
+    fail "the load file does not state the load: $(cat "$kept/load.txt")"
+grep -Eq '^[0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' "$kept/load.txt" || fail "the load file has no sample"
+grep -Eq '^start [0-9]+ [0-9]+$' "$kept/host-sched.txt" && grep -Eq '^end [0-9]+ [0-9]+$' "$kept/host-sched.txt" ||
+    fail "no host run queue snapshots: $(cat "$kept/host-sched.txt" 2>/dev/null)"
+grep -q '^start cpu ' "$kept/guest-stat.txt" || fail "no guest cpu snapshot"
+grep -q '^  am start -W: ok, TotalTime 4200 ms, WaitTime 4300 ms' "$tmp/traced.out" ||
+    fail "no am start line: $(cat "$tmp/traced.out")"
+grep -Eq '^launch split, s: boot [0-9]+, root and settings [0-9]+, install [0-9]+, seed [0-9]+, trace and shade [0-9]+, start to first frame 4.2, first frame to a task row [0-9.]+, final checks [0-9]+, total [0-9]+$' "$tmp/traced.out" ||
+    fail "wrong split: $(cat "$tmp/traced.out")"
+grep -q '^load: 2 burners on cpus ' "$tmp/traced.out" || fail "the report does not state the load"
+grep -q '^main thread: trace kept, no trace_processor_shell' "$tmp/traced.out" ||
+    fail "the report does not say why it skipped the trace: $(cat "$tmp/traced.out")"
+! pgrep -f 'while :; do :; done' >/dev/null || fail "the busy loops outlived the launch"
 
 echo "test-android-launch: ok"
