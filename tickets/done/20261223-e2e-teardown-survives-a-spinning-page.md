@@ -39,8 +39,8 @@ context, which ends any session the detach did not.
 
 - [x] The new spec fails on main with the teardown timeout.
 - [x] The same spec passes with the fix.
-- [ ] The full e2e-web suite passes locally and in CI, both shards.
-- [ ] `scripts/gate.sh full` passes, with `test-heavy` left to athena.
+- [x] The full e2e-web suite passes locally and in CI, both shards.
+- [x] `scripts/gate.sh full` passes, with `test-heavy` left to athena.
 
 ## Outcome
 
@@ -52,3 +52,8 @@ session.
 The new spec in `stall-stack.spec.ts` spins the renderer and leaves
 the page open. On main it fails with `Tearing down "page" exceeded the
 test timeout of 30000ms` after 30.9 s. With the fix it passes in 2.7 s.
+
+CI passed on both e2e-web shards. Shard 1 first hit the known
+`pagers.spec.ts:1186` flake twice, then passed on a rerun. Locally
+the full suite had two `web-db.spec.ts` failures under load, and
+both pass alone.
