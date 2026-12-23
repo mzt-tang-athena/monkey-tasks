@@ -16,6 +16,10 @@ the node while the scroll waits. The scroll then fails with "not
 attached". Every swipe and drag in the suite goes through it, so the
 retry hides the render for every gesture spec.
 
+No CI run names this failure, because the `toPass` retries it away.
+The comment is the evidence that it happened. The reproduction below
+must show it before any fix.
+
 Suspected cause, a guess: a parent remounts the row, or the row's key
 changes, while the list settles. A press from a user can land on the
 dead node too.

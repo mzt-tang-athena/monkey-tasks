@@ -17,13 +17,15 @@ until a loaded runner crosses it:
 
 - Run 45971777163 (2026-11-27) failed `theme.spec.ts:125` with "Test
   timeout of 90000ms exceeded", inside an axe `frame.evaluate`.
-- Each palette test opens six screens and runs six axe scans in one
-  test.
+- Each `theme.spec.ts` palette test runs seven axe scans in one test:
+  five on the whole page and two on a dialog. The comment at `:120`
+  still says six.
 
-Suspected cause, a guess: axe's cost grows with the DOM. Six
-full-page scans in series on a loaded runner pass any fixed budget.
+Suspected cause, a guess: axe's cost grows with the DOM. Seven scans
+in series on a loaded runner pass any fixed budget.
 
-Reproduce on demand: run both specs with Chrome's CPU throttled 4x
+Reproduce on demand: drop both timeouts back to the 30 s default.
+Run both specs with Chrome's CPU throttled 4x
 (`Emulation.setCPUThrottlingRate`). Or run them with 6 workers while
 8 busy loops load the CPU. Record each scan's time and each failure.
 
@@ -33,7 +35,7 @@ scan adds nothing. Drop both `describe.configure` timeouts.
 
 ## Acceptance
 
-- [ ] The loaded run fails or nears the budget before the change,
+- [ ] The loaded run on the default timeout fails before the change,
       with scan times recorded.
 - [ ] No spec in `app/e2e` raises its timeout for axe.
 - [ ] The same loaded run passes with 0 failures after the change.

@@ -31,6 +31,7 @@ change to that config still breaks it. Never raise the timeout.
 - [ ] A profile names the cost.
 - [ ] The same loaded run passes 50 of 50 after the fix.
 - [ ] The test still fails when the import rule leaves the config.
+- [ ] No `testTimeout` and no per-test timeout cover the file.
 
 ## Outcome
 

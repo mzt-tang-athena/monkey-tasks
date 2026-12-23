@@ -18,8 +18,8 @@ vale" when the download answered 502 and 503: 42472019440 and
 42472044857. A rerun would pass, so the failure says nothing about
 the change under test.
 
-Take the template's install step once it ships, as its adoption guide
-says.
+Take the template's install step once it ships, as the template's
+`docs/guides/adopt-the-template.md` says.
 
 ## Acceptance
 

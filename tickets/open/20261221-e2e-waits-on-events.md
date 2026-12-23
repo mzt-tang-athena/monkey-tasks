@@ -34,20 +34,31 @@ At `044a7b20`, `app/e2e` holds 40 `waitForTimeout` calls in 14 files:
 - `add-button.spec.ts` 2, `capture-clock.spec.ts` 2.
 - One each in `journal`, `lists`, `motion-surfaces`,
   `planner-split-first-frame`, `planner-split`, `press` and
-  `sheet-drag`.
+  `sheet-drag`. The `sheet-drag` one has its own ticket,
+  `20261223-sheet-drag-waits-on-the-sheet-at-rest`.
 
-Two more waits on time sit outside `waitForTimeout`:
+`network-change.spec.ts:115` also waits 300 ms with `setTimeout`.
 
-- `sheet-drag.spec.ts:24-35`: `restingTop` reads the box twice,
-  100 ms apart, inside `toPass()`. Wait on the sheet's settled state.
-- `network-change.spec.ts:115` waits 300 ms with `setTimeout`.
+`gestures.ts:234,293,368,537,574` are 16 ms steps between pointer
+moves, to copy a finger's pace. No app event marks them. Pace each
+move on the next frame instead, with `page.evaluate(() => new
+Promise(requestAnimationFrame))`, or on `page.clock`.
 
-Reproduce on demand: run the specs above with Chrome's CPU throttled
-4x. Or run them with 6 workers while 8 busy loops load the CPU.
-Record each failure with its wait.
+`planner-split-first-frame.spec.ts` throttles the CPU 6x on purpose.
+Its `test.slow()` at `:16` and 20 s expects at `:47-49` scale with
+that throttle, so they stay. Its 1500 ms wait at `:50` goes.
 
-- [ ] A record of the loaded run before the change.
-- [ ] `restingTop` and `network-change.spec.ts:115` wait on events.
-- [ ] The same loaded run passes with 0 failures after the change.
+project-template ticket `20261223-lint-refuses-test-masking` adds a
+shared check for the lint rule above. Use it if it lands first.
+
+Reproduce on demand: halve each wait, then run the specs that hold
+one with Chrome's CPU throttled 4x. Or run them with 6 workers while
+8 busy loops load the CPU. Record each failure with its wait.
+
+- [ ] The halved, loaded run fails before the change, each failure
+      recorded with its wait.
+- [ ] `network-change.spec.ts:115` waits on an event, and gesture
+      steps pace on frames.
+- [ ] The full loaded run passes with 0 failures after the change.
 
 ## Outcome

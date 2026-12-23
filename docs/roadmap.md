@@ -42,13 +42,15 @@ wait. The fixes, by impact:
 - `20261126-pager-setup-hang` and
   `20261210-reorder-sort-press-flake`, one main-thread stall
 - `20261222-pager-origin-layout-flake`
-- `20261223-page-queries-find-the-live-copy`
+- `20261223-page-queries-find-the-live-copy`, after the pager fix
+- `20261223-sort-default-row-after-reload`, after the pager fix
 - `20261223-a-row-keeps-its-node-while-it-scrolls`
-- `20261221-e2e-waits-on-events`, also a sync and lag fix
+- `20261223-sheet-drag-waits-on-the-sheet-at-rest`
+- `20261221-e2e-waits-on-events`, listed under sync and lag too
 - `20261223-axe-palette-specs-fit-the-default-timeout`
 - `20261223-sync-card-reads-under-load`
 - `20261223-writer-lint-test-holds-under-load`
-- `20261223-motion-unit-tests-on-fake-timers`
+- `20261223-unit-tests-drive-time`
 - `20261223-ci-takes-the-cached-vale-install`, after
   project-template `20261223-ci-installs-vale-from-the-cache`
 
