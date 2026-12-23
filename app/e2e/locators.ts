@@ -33,8 +33,7 @@ export async function openMain(page: Page): Promise<void> {
 }
 
 /** The bar's Add button, whatever the tab calls it. A tab that left
-    stays mounted under an `aria-hidden` screen, so a role query finds
-    the live one. */
+    stays mounted but hidden, so a role query finds the live one. */
 export function addButton(page: Page): Locator {
   return page.getByRole("button", { name: /^add (task|entry|note)$/ });
 }

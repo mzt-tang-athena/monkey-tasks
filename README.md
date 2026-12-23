@@ -729,15 +729,16 @@ The build runs in this order, contracts first:
 - `20261214-retire-the-task-vault-path`, last
 - `20261214-obsidian-plugin-for-tasks`, after the web build
 
-The app opens the database with `expo-sqlite`, pinned to exactly
-58.0.13. Version 58.0.19 breaks: its prebuilt library calls a runtime
-that `expo-modules-core` here does not load. `npx expo install --fix`
-would move the pin to it. Keep the pin until the Expo SDK moves. The
+The app opens the database with `expo-sqlite`, at the version the
+Expo SDK lists. Its prebuilt library must match `expo-modules-core`.
+A mismatch fails to register the module, and the release app closes
+at launch. The release smoke fails on that. The
 driver and repository live in `app/src/lib/task-db/` and
 `app/src/stores/tasks/`.
 No screen reads it yet. The browser build runs the same driver in a
-worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
-read times for the cold-start script.
+worker. It needs a secure, cross-origin isolated page. A build with
+`EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and read times. The cold-start
+script reads them.
 
 The sync client is in `app/src/lib/sync/` (ADR `20261215-app-sync-client`).
 It pushes two seconds after a write and pulls when the app opens or

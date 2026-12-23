@@ -10,6 +10,7 @@
 # vault, so each launch starts from the same notes. The folder grant
 # lives in the AVD's data, so it survives a cold boot and a reinstall.
 # Launch walks the system picker only when the app asks for a folder.
+# It clears logcat just before it starts the app.
 # Env: ANDROID_VERIFY_PORT (5580), ANDROID_VERIFY_AVD
 # (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
 # ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
@@ -107,7 +108,8 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 # Software rendering on a busy host makes System UI miss its ANR
 # deadline, and the dialog then covers every screen. Hide the dialogs.
-# An ANR still logs, and android-drive.sh log keeps those lines.
+# Launch clears the log before it starts the app, so a boot ANR does
+# not show in it.
 adb shell settings put global hide_error_dialogs 1
 scale=1
 [[ "${MOTION:-on}" == off ]] && scale=0
@@ -162,6 +164,9 @@ adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
 lap "seeded $VAULT_DIR"
 
+# A reused emulator keeps the last run's log. Clear it, so a log check
+# after this launch reads this launch only.
+adb logcat -c
 collapse_shade
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 # A kept grant shows a task row. A missing one shows the connect notice.

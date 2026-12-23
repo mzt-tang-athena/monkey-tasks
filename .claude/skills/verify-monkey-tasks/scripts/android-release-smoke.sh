@@ -49,10 +49,16 @@ alive() {
   if adb -s $SERIAL shell pidof $PKG >/dev/null 2>&1; then pass "app alive after $1"; else fail "app died after $1"; fi
 }
 note() { adb -s $SERIAL shell "cat '$VAULT/$1'" 2>/dev/null; }
+registered() {
+  local out
+  [ -n "$1" ] || { fail "no app log to read for native modules"; return; }
+  if out=$($S/android-native-modules.sh "$1" 2>&1); then pass "$out"; else fail "$out"; fi
+}
 
 step "launch"
 launch_out=$(FRESH=1 $S/android-launch.sh "$APK" 2>&1) && launch_rc=0 || launch_rc=$?
 printf '%s\n' "$launch_out" | tail -2
+registered "$($D log s00-launch)"
 if [ "$launch_rc" != 0 ]; then
   fail "launch did not reach a task row"
   finish
@@ -278,6 +284,7 @@ step "log"
 $D log s12-log >/dev/null
 n=$(grep -E "FATAL EXCEPTION" -A1 "$RUN/s12-log.log" 2>/dev/null | grep -c "$PKG")
 [ "$n" = 0 ] && pass "no app crash in the log" || fail "$n app crashes in the log"
+registered "$RUN/s12-log.log"
 
 step "the editor keyboard journey"
 J=.claude/skills/verify-monkey-tasks/journeys/android-editor-keyboard.sh
