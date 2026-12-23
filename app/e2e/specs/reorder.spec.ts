@@ -15,6 +15,7 @@ import {
   expectBefore,
   listTab,
   openCompleted,
+  openMain,
   row,
   sectionHeader,
   useDueOrder,
@@ -32,16 +33,15 @@ const inputs: Input[] = ["mouse", "touch"];
 const captured = "Send invoice";
 const apples = "Groceries: milk, eggs, oats";
 
-async function openMain(page: Page) {
+async function openDueMain(page: Page) {
   await page.goto("/");
-  await expect(page.getByTestId("lists-toolbar")).toBeVisible();
-  await listTab(page, "Main").click();
+  await openMain(page);
   await expect(row(page, undated.second)).toBeVisible();
   await useDueOrder(page);
 }
 
 async function openMyOrder(page: Page) {
-  await openMain(page);
+  await openDueMain(page);
   await page.getByRole("button", { name: "sort list" }).click();
   await page.getByRole("radio", { name: "My order Drag rows to sort" }).click();
   await expectAbove(row(page, undated.first), row(page, undated.second));
@@ -172,7 +172,7 @@ test("the pager keeps pan-y and the grip takes none", async ({ page }) => {
 test("a tick that empties a group keeps the rows below connected", async ({
   page,
 }) => {
-  await openMain(page);
+  await openDueMain(page);
   const below = await row(page, undated.first).elementHandle();
   expect(below).not.toBeNull();
 
@@ -454,7 +454,7 @@ test.describe("the row body and the pager", () => {
     test(`a swipe that starts on a resting row opens no editor, ${input}`, async ({
       page,
     }) => {
-      await openMain(page);
+      await openDueMain(page);
       const box = await row(page, supplements).boundingBox();
       if (box == null) {
         throw new Error("the row has no box");
@@ -484,7 +484,7 @@ test.describe("the tick hold", () => {
     reducedMotion,
   }) => {
     test.skip(reducedMotion === "reduce", "a reduced-motion tick regroups at once");
-    await openMain(page);
+    await openDueMain(page);
     await row(page, apples).scrollIntoViewIfNeeded();
 
     await page.evaluate(() => {
@@ -553,7 +553,7 @@ test.describe("the tick hold", () => {
     reducedMotion,
   }) => {
     test.skip(reducedMotion === "reduce", "a reduced-motion tick regroups at once");
-    await openMain(page);
+    await openDueMain(page);
     await openCompleted(page);
     await pauseClock(page);
     await tickButton(page, supplements).click();
@@ -634,7 +634,7 @@ test.describe("leaving a held row", () => {
 test("the capture entrance never replays within the freshness window", async ({
   page,
 }) => {
-  await openMain(page);
+  await openDueMain(page);
   await capture(page, captured, captured);
   const landed = row(page, captured);
 
@@ -743,7 +743,7 @@ test("a reduced-motion drag lands at once, a tick regroups at once, a capture re
   await expectAbove(row(page, undated.second), row(page, undated.first));
   await expectResting(page);
 
-  await openMain(page);
+  await openDueMain(page);
   await openCompleted(page);
   await tickButton(page, supplements).click();
   await expectAbove(

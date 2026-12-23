@@ -23,13 +23,20 @@ export function listTab(page: Page, name: string): Locator {
 }
 
 /**
- * Open the Lists screen on Main. A fresh start lands on Today now, so a
- * spec about Main's rows asks for Main first (ADR 20261125-today-list).
+ * Open the Lists screen on Main, with the list pager at rest. A fresh
+ * start lands on Today now, so a spec about Main's rows asks for Main
+ * first (ADR 20261125-today-list). The tab press moves the pager, so
+ * this returns once it rests on Main.
  */
 export async function openMain(page: Page): Promise<void> {
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
   await press(page, listTab(page, "Main"));
   await expect(listTab(page, "Main")).toHaveAttribute("aria-selected", "true");
+  await expectPagerAtRest(page, "list-pager");
+}
+
+export async function expectPagerAtRest(page: Page, testID: string): Promise<void> {
+  await expect(page.getByTestId(testID).getByTestId(/^preview:/)).toHaveCount(0);
 }
 
 /** The bar's Add button, whatever the tab calls it. A tab that left
