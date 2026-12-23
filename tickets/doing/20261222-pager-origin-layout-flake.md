@@ -2,7 +2,7 @@
 title: Pager origin layout flake
 created: 2026-12-22
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
