@@ -64,8 +64,10 @@ dump_ui() {
 # System UI dialogs that block every step on a loaded host. "Wait" keeps
 # the stalled process alive, which is what a user would do.
 clear_system_dialogs() {
-  local at
+  local at title
   if at=$(node "$UI" "$UIXML" find aerr_wait); then
+    title=$(node "$UI" "$UIXML" text alertTitle || true)
+    echo "android-drive: chose Wait on '${title:-an ANR dialog}'" >&2
     set -- $at
     adb shell input tap "$1" "$2"
     sleep 1
