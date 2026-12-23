@@ -30,6 +30,6 @@ the way the provider does.
 
 - [ ] A test where an outside writer makes the folder first passes.
 - [ ] No write lands in a folder named `Journal (1)` or `Inbox (1)`.
-- [ ] `docs/write-paths.md` lists folder create and its guard.
+- [ ] `docs/reference/write-paths.md` lists folder create and its guard.
 
 ## Outcome

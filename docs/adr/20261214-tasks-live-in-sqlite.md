@@ -18,7 +18,7 @@ note is a record, and Obsidian's file handling adds nothing to it. And
 LiveSync sees an app write only when Obsidian next starts, so a phone
 edit can sit unsynced for hours.
 
-The spike in `docs/spike-tasks-in-sqlite.md` built two sync shapes and
+The spike in `docs/history/spike-tasks-in-sqlite.md` built two sync shapes and
 measured both. It imported the live vault and exported it again. All
 107 notes came back with every field and body equal.
 
@@ -113,6 +113,7 @@ the proposal.
 - `expo-sqlite` stays at exactly 58.0.13. Version 58.0.19 ships a
   prebuilt library that calls a runtime `expo-modules-core` lacks.
 - `expo.install.exclude` in `app/package.json` makes
-  `npx expo install --fix` skip the package. The README says why.
+  `npx expo install --fix` skip the package.
+  `docs/reference/architecture.md` says why.
 - Unpin it when the Expo SDK moves and the build passes on the new one.
 - The sync client's choices are in `20261215-app-sync-client`.

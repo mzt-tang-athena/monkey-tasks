@@ -16,7 +16,7 @@ Delete what no task reads or writes any more.
 - Keep the lane, the press file and the read gate. The Journal,
   the Inbox and the alert stores still use them.
 - Amend ADR `20261210-how-the-app-writes-the-vault`.
-- Update the README and `docs/write-paths.md`.
+- Update the docs and `docs/reference/write-paths.md`.
 
 ## Acceptance
 - [ ] No task code imports the writer
