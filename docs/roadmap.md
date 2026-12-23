@@ -33,6 +33,25 @@ untouched bytes, and tests that wait on time. The fixes, in order:
 - `20261221-e2e-waits-on-events`
 - `20261221-measure-livesync-and-tap-latency`, on athena
 
+## No flaky tests
+
+A flaky test is a bug. Each fix reproduces the failure on demand
+first, then removes the cause, with no retry, raised timeout or fixed
+wait. The fixes, by impact:
+
+- `20261126-pager-setup-hang` and
+  `20261210-reorder-sort-press-flake`, one main-thread stall
+- `20261222-pager-origin-layout-flake`
+- `20261223-page-queries-find-the-live-copy`
+- `20261223-a-row-keeps-its-node-while-it-scrolls`
+- `20261221-e2e-waits-on-events`, also a sync and lag fix
+- `20261223-axe-palette-specs-fit-the-default-timeout`
+- `20261223-sync-card-reads-under-load`
+- `20261223-writer-lint-test-holds-under-load`
+- `20261223-motion-unit-tests-on-fake-timers`
+- `20261223-ci-takes-the-cached-vale-install`, after
+  project-template `20261223-ci-installs-vale-from-the-cache`
+
 ## Deeds over time
 
 Deeds are tasks with a status, and the Board groups them. Next the
