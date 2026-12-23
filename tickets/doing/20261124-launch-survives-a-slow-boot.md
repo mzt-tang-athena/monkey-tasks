@@ -34,6 +34,11 @@ stop. Move it rather than add a second one.
 - [x] A planted ANR dialog gets dismissed.
 - [x] The launch goes on after the dismissal.
 - [x] Neither wait raises an existing timeout.
+- [ ] The app's start freeze has a named cause. Ten traced cold
+      launches at `LAUNCH_LOAD=8` keep the main thread's longest busy
+      stretch after `activityResume` at 2500 ms or less. Or a fix names
+      the work in that stretch and moves it off the main thread or
+      defers it. Ten new runs then show the stretch under the bar.
 
 ## Outcome
 
@@ -72,5 +77,26 @@ Launch now watches for an ANR of the app while it waits for rows. On
 one it stops at once and prints the main thread from the device's
 ANR trace. It keeps the trace, the log and the load in the run.
 
-Next: on athena, five cold launches under load again. A run that
-stops prints the stack that names the cause.
+athena's second round passed five of five under load, with no ANR.
+That does not close the freeze. Nothing named its cause, so it can
+come back.
+"Ready" took 286 to 393 s a launch, against 144 s unloaded.
+
+A launch now explains itself. It keeps `<run>/launch/` and prints a
+report, pass or fail:
+
+- Where the time went: boot, root, install, seed, start to first frame
+  (`am start -W`), first frame to a row, picker, final checks.
+- The load it ran under. `LAUNCH_LOAD=<n>` adds n busy loops from
+  before the boot, so a run sets its load on purpose.
+- How long the emulator's threads waited for a host CPU.
+- With `LAUNCH_TRACE=1`, a Perfetto trace of the app start. The report
+  reads the main thread's longest busy stretch after it can take focus.
+  It splits into running, runnable, IO and waits, with the slices in it.
+
+The deadline is 5000 ms. The bar is 2500 ms, half of it, because a
+loaded athena can run slower than any test load.
+
+Next: on athena, ten traced cold launches at `LAUNCH_LOAD=8` and five
+at `LAUNCH_LOAD=12`. The reports name the longest stall with or without
+an ANR.
