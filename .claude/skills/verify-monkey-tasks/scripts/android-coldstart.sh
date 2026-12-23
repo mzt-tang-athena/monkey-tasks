@@ -25,7 +25,6 @@ out=${COLDSTART_OUT:-${run:-$EVIDENCE_ROOT}/coldstart-$label}
 mkdir -p "$out"
 
 adb get-state >/dev/null 2>&1 || { echo "no emulator on $SERIAL" >&2; exit 1; }
-cfg=$here/coldstart.pbtxt
 
 for i in $(seq 1 "$runs"); do
   d=$out/run-$i
@@ -35,14 +34,7 @@ for i in $(seq 1 "$runs"); do
   adb shell input keyevent KEYCODE_HOME
   sleep 4
   adb logcat -c
-  adb shell rm -f /data/misc/perfetto-traces/cs.pftrace
-  adb shell "perfetto -c - --txt -o /data/misc/perfetto-traces/cs.pftrace" \
-    <"$cfg" >"$d/perfetto.out" 2>&1 &
-  for _ in $(seq 1 50); do
-    grep -q "Connected to the Perfetto traced service" "$d/perfetto.out" 2>/dev/null && break
-    sleep 0.2
-  done
-  sleep 1
+  trace_start "$d/perfetto.out"
   tp0=$SECONDS
   cut -d' ' -f1 /proc/loadavg >"$d/host-load.txt"
   adb shell am start -W -n "$PKG/.MainActivity" >"$d/am-start.txt"
@@ -53,10 +45,8 @@ for i in $(seq 1 "$runs"); do
     sleep 0.5
   done
   sleep 5
-  adb shell pkill -INT -x perfetto || true
+  trace_stop "$d/trace.pftrace"
   adb logcat -d -v epoch >"$d/logcat.txt"
-  wait || true
-  adb pull /data/misc/perfetto-traces/cs.pftrace "$d/trace.pftrace" >/dev/null
   echo "run $i: $(grep -E 'TotalTime' "$d/am-start.txt" | tr -d '\r')  marks=$seen" >&2
 done
 

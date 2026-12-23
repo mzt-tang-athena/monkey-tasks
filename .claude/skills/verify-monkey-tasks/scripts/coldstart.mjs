@@ -23,10 +23,9 @@
 //
 // Then the main thread's and the JS thread's CPU time between the
 // stages. CPU time moves less than wall time when the host is busy.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { query as run, traceProcessor } from "./trace-sql.mjs";
 
 const folder = process.argv[2];
 if (folder == null) {
@@ -35,69 +34,12 @@ if (folder == null) {
 }
 const PKG = "dev.monkey.monkeytasks";
 
-function traceProcessor() {
-  if (process.env.TRACE_PROCESSOR) {
-    return process.env.TRACE_PROCESSOR;
-  }
-  const dir = join(homedir(), ".local/share/perfetto/prebuilts");
-  const found = existsSync(dir)
-    ? readdirSync(dir).find((name) => name.startsWith("trace_processor_shell"))
-    : undefined;
-  if (found == null) {
-    console.error("no trace_processor_shell: set TRACE_PROCESSOR");
-    process.exit(2);
-  }
-  return join(dir, found);
-}
 const TP = traceProcessor();
-const scratch = mkdtempSync(join(tmpdir(), "coldstart-"));
-
-function csv(line) {
-  const out = [];
-  let cur = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quoted) {
-      if (c === '"' && line[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else if (c === '"') {
-        quoted = false;
-      } else {
-        cur += c;
-      }
-    } else if (c === '"') {
-      quoted = true;
-    } else if (c === ",") {
-      out.push(cur);
-      cur = "";
-    } else {
-      cur += c;
-    }
-  }
-  out.push(cur);
-  return out;
+if (TP == null) {
+  console.error("no trace_processor_shell: set TRACE_PROCESSOR");
+  process.exit(2);
 }
-
-function query(trace, sql) {
-  const file = join(scratch, "q.sql");
-  writeFileSync(file, sql);
-  const result = spawnSync(TP, ["-q", file, trace], {
-    encoding: "utf8",
-    maxBuffer: 1 << 28,
-  });
-  if (result.status !== 0) {
-    throw new Error(`trace_processor failed: ${result.stderr}`);
-  }
-  const lines = result.stdout.split("\n").filter((line) => line !== "");
-  const [head, ...rows] = lines;
-  const keys = csv(head);
-  return rows.map((row) => {
-    const cells = csv(row);
-    return Object.fromEntries(keys.map((key, i) => [key, cells[i]]));
-  });
-}
+const query = (trace, sql) => run(TP, trace, sql);
 
 const proc = `p.name = '${PKG}'`;
 const onApp = `from slice s join thread_track tt on s.track_id = tt.id join thread t using(utid) join process p using(upid)`;

@@ -83,6 +83,32 @@ if [[ -n "$(state_get pid)" ]]; then
   touch "$IDLE_STAMP" 2>/dev/null || true
 fi
 
+TRACE_DEVICE=/data/misc/perfetto-traces/verify.pftrace
+trace_start() {
+  adb shell rm -f "$TRACE_DEVICE"
+  adb shell "perfetto -c - --txt -o $TRACE_DEVICE" \
+    <"$SKILL_DIR/scripts/coldstart.pbtxt" >"$1" 2>&1 &
+  TRACE_PID=$!
+  for _ in $(seq 1 50); do
+    grep -q "Connected to the Perfetto traced service" "$1" 2>/dev/null && break
+    sleep 0.2
+  done
+  sleep 1
+}
+
+trace_stop() {
+  [[ -n "${TRACE_PID:-}" ]] || return 0
+  adb shell pkill -INT -x perfetto || true
+  for _ in $(seq 1 60); do
+    kill -0 "$TRACE_PID" 2>/dev/null || break
+    sleep 1
+  done
+  kill "$TRACE_PID" 2>/dev/null || true
+  wait "$TRACE_PID" 2>/dev/null || true
+  TRACE_PID=
+  adb pull "$TRACE_DEVICE" "$1" >/dev/null
+}
+
 new_run() {
   local run="$EVIDENCE_ROOT/android-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$run"
