@@ -3,7 +3,7 @@ title: E2E teardown survives a spinning page
 created: 2026-12-23
 priority: high
 assignee: work-laptop
-pr:
+pr: 355
 depends: []
 ---
 
@@ -37,11 +37,18 @@ context, which ends any session the detach did not.
 
 ## Acceptance
 
-- [ ] The new spec fails on main with the teardown timeout.
-- [ ] The same spec passes with the fix.
+- [x] The new spec fails on main with the teardown timeout.
+- [x] The same spec passes with the fix.
 - [ ] The full e2e-web suite passes locally and in CI, both shards.
 - [ ] `scripts/gate.sh full` passes, with `test-heavy` left to athena.
 
 ## Outcome
 
-(filled in before moving to done/)
+`detachUnlessThePageSpins` in `app/e2e/stall.ts` races the detach
+against 2 s and the fixture awaits that. On a spinning page the call
+stays pending. The base fixture's page and context close then end the
+session.
+
+The new spec in `stall-stack.spec.ts` spins the renderer and leaves
+the page open. On main it fails with `Tearing down "page" exceeded the
+test timeout of 30000ms` after 30.9 s. With the fix it passes in 2.7 s.
