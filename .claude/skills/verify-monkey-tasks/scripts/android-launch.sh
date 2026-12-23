@@ -14,10 +14,7 @@
 # (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
 # ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
 # clear the app data, then grant the folder and the notification
-# permission again. LAUNCH_LOAD=<n> runs n busy loops on this script's
-# CPUs from before the boot to the end. LAUNCH_TRACE=1 records a
-# Perfetto trace of the app start. Every run keeps <run>/launch/ and
-# prints launch-report.mjs's split of where its time went.
+# permission again.
 set -euo pipefail
 # A wrapper such as `flock` hands its lock to this script as an open
 # fd, on no fixed number. The emulator and the adb server outlive this

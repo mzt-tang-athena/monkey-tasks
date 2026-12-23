@@ -1,11 +1,3 @@
-// Explains one android-launch.sh run from the files it kept in
-// <run>/launch/, and writes report.txt and report.json beside them.
-//
-//   node launch-report.mjs <run>/launch
-//
-// The split says where the launch's time went. The input and main
-// thread parts need trace.pftrace (LAUNCH_TRACE=1) and
-// trace_processor_shell.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";

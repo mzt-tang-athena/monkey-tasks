@@ -411,6 +411,10 @@ through `trace_processor_shell`. Time a cold start says how to get it.
 - A warning when the trace lost data.
 
 `node launch-report.mjs <run>/launch` reruns the report on a kept run.
+It reads the files launch kept there and writes `report.txt` and
+`report.json` beside them. The input and main thread parts need
+`trace.pftrace` and `trace_processor_shell`. Without them the report
+says why and still prints the split.
 
 ### Press a notification's button
 

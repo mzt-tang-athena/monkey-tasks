@@ -268,14 +268,13 @@ evidence=$(sed -n 's/^ANR evidence: //p' "$tmp/app-anr.out")
 [ "$(grep -c '^shell pidof ' "$tmp/app-anr/fake/adb.log")" -eq 4 ] ||
     fail "the launch did not wait for Android to close the app before the pull"
 
-# A traced launch under load keeps the trace, its phases, the load and
-# the host's run queue, stops its busy loops, and prints the split.
-fixture traced
-rc=$(export LAUNCH_TRACE=1 LAUNCH_LOAD=2 TRACE_PROCESSOR="$tmp/none"; launch traced)
-[ "$rc" -eq 0 ] || fail "a traced launch stopped (exit $rc): $(cat "$tmp/traced.out")"
-kept="$(sed -n 's/^evidence: //p' "$tmp/traced.out")/launch"
+fixture traced-under-load
+rc=$(export LAUNCH_TRACE=1 LAUNCH_LOAD=2 TRACE_PROCESSOR="$tmp/none"; launch traced-under-load)
+out="$tmp/traced-under-load.out"
+[ "$rc" -eq 0 ] || fail "a traced launch stopped (exit $rc): $(cat "$out")"
+kept="$(sed -n 's/^evidence: //p' "$out")/launch"
 [ "$(cat "$kept/trace.pftrace" 2>/dev/null)" = trace ] || fail "the launch kept no trace in '$kept'"
-log="$tmp/traced/fake/adb.log"
+log="$tmp/traced-under-load/fake/adb.log"
 traced=$(grep -n '^shell perfetto -c - --txt -o ' "$log" | cut -d: -f1)
 started=$(grep -n '^shell am start -W .* -n dev.monkey.monkeytasks/.MainActivity$' "$log" | cut -d: -f1)
 [ -n "$traced" ] && [ -n "$started" ] && [ "$traced" -lt "$started" ] ||
@@ -289,13 +288,13 @@ grep -Eq '^[0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' "$kept/load.txt" || fail "the load f
 grep -Eq '^start [0-9]+ [0-9]+ [0-9]+$' "$kept/host-sched.txt" && grep -Eq '^end [0-9]+ [0-9]+ [0-9]+$' "$kept/host-sched.txt" ||
     fail "no host run queue snapshots: $(cat "$kept/host-sched.txt" 2>/dev/null)"
 grep -q '^start cpu ' "$kept/guest-stat.txt" || fail "no guest cpu snapshot"
-grep -q '^  am start -W: ok, TotalTime 4200 ms, WaitTime 4300 ms' "$tmp/traced.out" ||
-    fail "no am start line: $(cat "$tmp/traced.out")"
-grep -Eq '^launch split, s: boot [0-9.]+, root and settings [0-9.]+, install [0-9.]+, seed [0-9.]+, trace and shade [0-9.]+, start to first frame 4.2, first frame to a task row [0-9.]+, trace stop [0-9.]+, final checks [0-9.]+, total [0-9.]+$' "$tmp/traced.out" ||
-    fail "wrong split: $(cat "$tmp/traced.out")"
-grep -q '^load: 2 burners on cpus ' "$tmp/traced.out" || fail "the report does not state the load"
-grep -q '^main thread: trace kept, no trace_processor_shell' "$tmp/traced.out" ||
-    fail "the report does not say why it skipped the trace: $(cat "$tmp/traced.out")"
+grep -q '^  am start -W: ok, TotalTime 4200 ms, WaitTime 4300 ms' "$out" ||
+    fail "no am start line: $(cat "$out")"
+grep -Eq '^launch split, s: boot [0-9.]+, root and settings [0-9.]+, install [0-9.]+, seed [0-9.]+, trace and shade [0-9.]+, start to first frame 4.2, first frame to a task row [0-9.]+, trace stop [0-9.]+, final checks [0-9.]+, total [0-9.]+$' "$out" ||
+    fail "wrong split: $(cat "$out")"
+grep -q '^load: 2 burners on cpus ' "$out" || fail "the report does not state the load"
+grep -q '^main thread: trace kept, no trace_processor_shell' "$out" ||
+    fail "the report does not say why it skipped the trace: $(cat "$out")"
 ! pgrep -f "^bash -c .* launch-load " >/dev/null || fail "the busy loops outlived the launch"
 
 echo "test-android-launch: ok"
