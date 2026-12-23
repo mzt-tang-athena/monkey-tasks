@@ -78,7 +78,7 @@ export async function stalledStack(cdp: CDPSession): Promise<string> {
   );
   const event = await within(pauseWaitMs, Promise.race<Paused | string>([pause, refused]));
   if (typeof event === "string") {
-    await cdp.detach().catch(() => undefined);
+    await detachUnlessThePageSpins(cdp);
     return event === "late"
       ? `${answer}\nno script ran for ${pauseWaitMs} ms: the main thread is idle or blocked outside script`
       : `${answer}\n${event}`;
