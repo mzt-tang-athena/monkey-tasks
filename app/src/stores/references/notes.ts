@@ -1,4 +1,4 @@
-import { parseFrontmatter } from "@monkey-tasks/schemas";
+import { parseFrontmatter } from "@mzt-tang-athena/schemas";
 import { linkTarget, linkWords } from "@/lib/references/links";
 import type { VaultReader } from "@/lib/vault/adapter";
 import type { ReferenceNote } from "@/types/reference";

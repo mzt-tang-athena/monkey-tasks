@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { load } from "js-yaml";
-import { validateNote, workFrontmatter } from "@monkey-tasks/schemas";
+import { validateNote, workFrontmatter } from "@mzt-tang-athena/schemas";
 import type { TaskItem } from "@/types/task";
 import { evergreenDraft, occurrenceDraft } from "./evergreen-drafts";
 

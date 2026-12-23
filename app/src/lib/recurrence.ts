@@ -1,5 +1,5 @@
 import { RRule } from "rrule";
-import { taskIsDone } from "@monkey-tasks/schemas";
+import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { addDays, formatLocal, parseStoredDate, startOfDay } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 

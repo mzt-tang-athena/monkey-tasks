@@ -12,7 +12,7 @@ DEVICE_PROFILE="pixel_7"
 # pixel_7 is 1080 by 2400 px at 420 dpi. Swipes and scrolls assume it.
 SCREEN_W=1080
 SCREEN_H=2400
-EMU_PORT="${ANDROID_VERIFY_PORT:-5580}"
+source "$(dirname "${BASH_SOURCE[0]}")/android-port.sh" || exit 1
 # One AVD per port, so two lanes boot at once. The emulator refuses to
 # run one AVD twice, and the launch creates this one when it is missing.
 AVD="${ANDROID_VERIFY_AVD:-monkey-tasks-verify-$EMU_PORT}"

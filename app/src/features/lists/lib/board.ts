@@ -1,4 +1,4 @@
-import { taskIsDone, type TaskStatus } from "@monkey-tasks/schemas";
+import { taskIsDone, type TaskStatus } from "@mzt-tang-athena/schemas";
 import type { SortMode } from "@/lib/settings";
 import { showsOn } from "@/lib/work-rules";
 import type { SectionTone } from "@/stores/tasks/selectors";

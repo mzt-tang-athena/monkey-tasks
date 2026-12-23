@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { RowId, TaskRowPatch } from "@monkey-tasks/schemas";
+import type { RowId, TaskRowPatch } from "@mzt-tang-athena/schemas";
 import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
 import {
   createFakePhone,

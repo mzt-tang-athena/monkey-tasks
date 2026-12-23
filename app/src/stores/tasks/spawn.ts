@@ -1,4 +1,4 @@
-import type { AlertWeight } from "@monkey-tasks/schemas";
+import type { AlertWeight } from "@mzt-tang-athena/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
 import type { TaskItem, WorkKindLink } from "@/types/task";

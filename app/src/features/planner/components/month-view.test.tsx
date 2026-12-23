@@ -1,7 +1,7 @@
 import * as React from "react";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { QuestFrontmatter, TaskFrontmatter } from "@monkey-tasks/schemas";
+import type { QuestFrontmatter, TaskFrontmatter } from "@mzt-tang-athena/schemas";
 import type { TaskItem } from "@/types/task";
 import { PlanDrag } from "@/features/planner/lib/plan-drag";
 import { MonthView } from "./month-view";

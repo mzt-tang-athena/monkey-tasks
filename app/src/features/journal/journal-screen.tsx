@@ -97,6 +97,10 @@ export default function JournalScreen() {
     () => journalPage(day, read.text),
     [day, read.text],
   );
+  const follow = writing.follow;
+  React.useEffect(() => {
+    follow(page.blocks);
+  }, [follow, page.blocks]);
   // Today's ticks are derived from the store's rows, so a tick or an
   // untick shows on the page without a write to the daily note.
   const done = React.useMemo(() => doneLog(tasks, day), [tasks, day]);
