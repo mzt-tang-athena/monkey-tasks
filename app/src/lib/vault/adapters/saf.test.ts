@@ -128,6 +128,48 @@ describe("a note write that a kill cuts short", () => {
     expect(saf.text(PATH)).toBe(PLANNED);
   });
 
+  it("is whole again after the next start when the kill cuts a character in two", async () => {
+    const planned = "- 09:00 café ☕ call\n";
+    saf.put(PATH, BEFORE);
+    saf.killNextWrite(12);
+
+    await expect(safAdapter.write(saf.uriOf(PATH), planned)).rejects.toThrow(
+      "killed",
+    );
+    expect(saf.text(PATH)).toBe("- 09:00 caf\uFFFD");
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(planned);
+  });
+
+  it("leaves the note alone when the kill lands while the plan moves into place", async () => {
+    saf.put(PATH, BEFORE);
+    saf.appStorage.killDuringMove();
+
+    await expect(
+      safAdapter.write(saf.uriOf(PATH), PLANNED),
+    ).rejects.toThrow("killed");
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(BEFORE);
+  });
+
+  it("forgets the plan of a note deleted after the kill", async () => {
+    saf.put(PATH, BEFORE);
+    saf.killNextWrite();
+    await expect(safAdapter.write(saf.uriOf(PATH), PLANNED)).rejects.toThrow(
+      "killed",
+    );
+    await saf.module.deleteAsync(saf.uriOf(PATH));
+
+    await healTornNotes(safAdapter);
+    saf.put(PATH, "");
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe("");
+  });
+
   it("keeps a change another app made after the kill", async () => {
     saf.put(PATH, BEFORE);
     saf.killNextWrite();

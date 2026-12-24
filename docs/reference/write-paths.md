@@ -83,8 +83,16 @@ What the heal leaves open:
   one stays in LiveSync's history.
 - An edit elsewhere that leaves only the start of the plan reads as
   torn. The heal writes the plan over it.
-- A write that fails with an error keeps its plan too. A later write
-  to that note replaces the plan.
+- A write that fails with an error keeps its plan too. When the note
+  still holds the start of it, the next start writes it. A Journal
+  line the page showed as failed can then appear after a restart.
+- A write that fails after the cut leaves a short note until the next
+  start. A save on that short note in the same session replaces the
+  plan. The lost lines then stay lost.
+- The plan goes once `writeBytes` and `close` return. The write does
+  not read the note back: a provider that returns has the bytes.
+- A note the heal cannot read keeps its plan for the next start. Only
+  a note missing from its folder drops it.
 - A create can die after SAF makes the empty file and before the app
   keeps the plan. It leaves an empty note.
 - LiveSync can read the note between the cut and the bytes with no

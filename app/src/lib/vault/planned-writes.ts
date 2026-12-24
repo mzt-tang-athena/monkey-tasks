@@ -53,16 +53,30 @@ function plannedFiles(): File[] {
 }
 
 function isTornCopyOf(current: string, planned: string): boolean {
-  return current !== planned && planned.startsWith(current);
+  return (
+    current !== planned && planned.startsWith(current.replace(/\uFFFD+$/, ""))
+  );
+}
+
+async function noteIsGone(writer: VaultWriter, uri: string): Promise<boolean> {
+  try {
+    const entries = await writer.list(writer.parentOf(uri));
+    return !entries.some((entry) => entry.uri === uri);
+  } catch {
+    return false;
+  }
 }
 
 async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
   let current: string;
   try {
     current = await writer.read(planned.uri);
-  } catch {
-    dropPlannedWrite(planned.uri);
-    return;
+  } catch (error) {
+    if (await noteIsGone(writer, planned.uri)) {
+      dropPlannedWrite(planned.uri);
+      return;
+    }
+    throw error;
   }
   if (!isTornCopyOf(current, planned.text)) {
     dropPlannedWrite(planned.uri);
