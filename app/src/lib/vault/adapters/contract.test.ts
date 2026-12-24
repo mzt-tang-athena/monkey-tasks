@@ -57,7 +57,7 @@ describe.each(subjects)("the $name adapter", (subject) => {
   });
 
   it("lists a folder by name, and tells a folder from a file", async () => {
-    const tasks = await adapter.makeFolder(root, "Tasks");
+    const tasks = (await adapter.makeFolder(root, "Tasks")).uri;
     await adapter.create(tasks, "Water.md", "water");
     await adapter.create(tasks, "Call.md", "call");
     await adapter.makeFolder(tasks, "Lists");
@@ -124,14 +124,23 @@ describe.each(subjects)("the $name adapter", (subject) => {
   it("finds a folder, and makes one when asked", async () => {
     expect(await adapter.findFolder(root, "Tasks")).toBeNull();
 
-    const made = await adapter.makeFolder(root, "Tasks");
+    const made = (await adapter.makeFolder(root, "Tasks")).uri;
 
     expect(await adapter.findFolder(root, "Tasks")).toBe(made);
     expect(await adapter.list(made)).toEqual([]);
   });
 
+  it("names the folder it made, and the provider's rename of a taken name", async () => {
+    const first = await adapter.makeFolder(root, "Tasks");
+    const second = await adapter.makeFolder(root, "Tasks");
+
+    expect(first.name).toBe("Tasks");
+    expect(second.name).toBe("Tasks (1)");
+    expect(second.uri).not.toBe(first.uri);
+  });
+
   it("finds a folder whose name has a dot", async () => {
-    const made = await adapter.makeFolder(root, "Tasks 2.0");
+    const made = (await adapter.makeFolder(root, "Tasks 2.0")).uri;
 
     expect(await adapter.findFolder(root, "Tasks 2.0")).toBe(made);
   });
@@ -143,7 +152,7 @@ describe.each(subjects)("the $name adapter", (subject) => {
   });
 
   it("names the folder that holds a file", async () => {
-    const tasks = await adapter.makeFolder(root, "Tasks");
+    const tasks = (await adapter.makeFolder(root, "Tasks")).uri;
     const { uri } = await adapter.create(tasks, "Call Mum.md", "text");
 
     expect(adapter.parentOf(uri)).toBe(tasks);

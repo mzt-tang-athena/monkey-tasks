@@ -142,8 +142,12 @@ export const safAdapter: VaultWriter = {
     return null;
   },
 
-  makeFolder(parentUri, name) {
-    return StorageAccessFramework.makeDirectoryAsync(parentUri, name);
+  async makeFolder(parentUri, name) {
+    const uri = await StorageAccessFramework.makeDirectoryAsync(
+      parentUri,
+      name,
+    );
+    return { uri, name: displayName(uri) };
   },
 
   async read(uri) {

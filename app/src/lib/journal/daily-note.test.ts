@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryVault, MEMORY_ROOT } from "@/lib/vault/adapters/memory";
+import { outsideWriterBeforeMakeFolder } from "@/lib/vault/adapters/outside-writer";
+import { resetLane, runInLane } from "@/lib/vault/lane";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { editNote, readDailyNote } from "./daily-note";
 import { readReference } from "./reference";
@@ -166,6 +168,44 @@ describe("editNote", () => {
     expect(vault.hooks.read(path)).toBe(
       note.replace("- Coffee\n", "- Coffee\n- Read the news\n"),
     );
+  });
+});
+
+describe("editNote when another app makes a folder first", () => {
+  beforeEach(resetLane);
+
+  it("saves into the Journal folder that won, in the lane", async () => {
+    const vault = createMemoryVault({});
+    const racing = outsideWriterBeforeMakeFolder(vault, () =>
+      vault.hooks.write("Journal/Daily/2026-10-25.md", "8:00\n- yesterday\n"),
+    );
+
+    const result = await runInLane("journal edit", racing, (writer) =>
+      editNote(writer, MEMORY_ROOT, { day, base: "", edit: append }),
+    );
+
+    expect(result).toEqual({ text: "09:05\n- one\n- two\n", outcome: "written" });
+    expect(vault.hooks.files()).toEqual({
+      "Journal/Daily/2026-10-25.md": "8:00\n- yesterday\n",
+      [path]: "09:05\n- one\n- two\n",
+    });
+  });
+
+  it("saves into the Daily folder that won, in the lane", async () => {
+    const vault = createMemoryVault({ "Journal/Keep.md": "keep" });
+    const racing = outsideWriterBeforeMakeFolder(vault, () =>
+      vault.hooks.write("Journal/Daily/2026-10-25.md", "8:00\n- yesterday\n"),
+    );
+
+    await runInLane("journal edit", racing, (writer) =>
+      editNote(writer, MEMORY_ROOT, { day, base: "", edit: append }),
+    );
+
+    expect(vault.hooks.files()).toEqual({
+      "Journal/Daily/2026-10-25.md": "8:00\n- yesterday\n",
+      "Journal/Keep.md": "keep",
+      [path]: "09:05\n- one\n- two\n",
+    });
   });
 });
 
