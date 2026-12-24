@@ -66,7 +66,7 @@ export type JournalWriting = {
   /** Add on this tab: a new session with `@` typed, so the list shows. */
   startMention: () => void;
   /** A tap on an old line: its block opens in place. */
-  edit: (block: JournalBlock, ordinal: number, line: number) => void;
+  edit: (blocks: JournalBlock[], ordinal: number, line: number) => void;
   setText: (text: string) => void;
   /** Return: save the line. */
   save: (text: string) => void;
@@ -286,7 +286,7 @@ export function useJournalWriting(
   }, [commit]);
 
   const edit = React.useCallback(
-    (block: JournalBlock, ordinal: number, line: number) => {
+    (blocks: JournalBlock[], ordinal: number, line: number) => {
       setToast(null);
       closing.current = null;
       // The session that was open saves before another line takes its
@@ -294,8 +294,8 @@ export function useJournalWriting(
       if (current.current != null) {
         latest.current(current.current);
       }
-      commit(openBlock(block, ordinal, nextId()));
-      setCaret(caretAtLine(blockText(block), line));
+      commit(openBlock(blocks, ordinal, nextId()));
+      setCaret(caretAtLine(blockText(blocks[ordinal]), line));
       setSession((count) => count + 1);
     },
     [commit],

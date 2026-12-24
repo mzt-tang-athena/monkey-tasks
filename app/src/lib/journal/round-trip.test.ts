@@ -231,8 +231,9 @@ describe("a journal note round trip", () => {
       fc.asyncProperty(noteArb, async (note) => {
         const vault = seeded(note.text);
         const text = await readDailyNote(vault, MEMORY_ROOT, DAY);
-        for (const [ordinal, block] of parseDailyNote(text).entries()) {
-          const saved = await save(vault, openBlock(block, ordinal), text);
+        const blocks = parseDailyNote(text);
+        for (const ordinal of blocks.keys()) {
+          const saved = await save(vault, openBlock(blocks, ordinal), text);
           expect(saved?.outcome ?? "unchanged").toBe("unchanged");
           expect(vault.hooks.read(PATH)).toBe(note.text);
         }
@@ -256,7 +257,7 @@ describe("a journal note round trip", () => {
             texts.map((line, from) => ({ line, from })),
             ops,
           );
-          const opened = openBlock(block, ordinal);
+          const opened = openBlock(parseDailyNote(note.text), ordinal);
           const state = { ...opened, text: rows.map((row) => row.line).join("\n") };
           const saved = await save(vault, state, note.text);
           if (saved == null) {
@@ -316,7 +317,7 @@ describe("a journal note round trip", () => {
             texts.map((line, from) => ({ line, from })),
             ops,
           );
-          const state = { ...openBlock(block, ordinal), text: rows.map((row) => row.line).join("\n") };
+          const state = { ...openBlock(parseDailyNote(shown), ordinal), text: rows.map((row) => row.line).join("\n") };
           const vault = seeded(disk);
           const saved = await save(vault, state, disk);
           if (saved == null) {

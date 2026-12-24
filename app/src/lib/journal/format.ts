@@ -68,8 +68,7 @@ export type EditTarget =
   /** A new block at the end of the note. `time` is null until the
       first keystroke fixes it, so the rail can tick. */
   | { kind: "new"; time: string | null }
-  /** A block already on the page, named by its place and its time. */
-  | { kind: "block"; ordinal: number; time: string };
+  | { kind: "block"; at: BlockAddress };
 
 /**
  * One save. `lines` are the field's lines as typed, one bullet each.

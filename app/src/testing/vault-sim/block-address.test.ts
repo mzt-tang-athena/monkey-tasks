@@ -54,7 +54,7 @@ describe("an edit addressed on the page, saved after another writer", () => {
   it("lands on its block when Obsidian added a block at its time above it", async () => {
     const { root, page } = await openThePage("# Today\n9:00\n- coffee\n\n9:00\n- walk\n");
     const blocks = parseDailyNote(page);
-    const edit = editOf({ ...openBlock(blocks[1], 1), text: "walk\nthe dog" }, "9:30", blocks)!;
+    const edit = editOf({ ...openBlock(blocks, 1), text: "walk\nthe dog" }, "9:30", blocks)!;
 
     sharedSimSaf.saf.put(PATH, "# Today\n9:00\n- obsidian\n\n9:00\n- coffee\n\n9:00\n- walk\n");
     const saved = await saveOnTheNoteAsItIsNow(root, edit);
@@ -68,7 +68,7 @@ describe("an edit addressed on the page, saved after another writer", () => {
   it("stops and writes nothing when Obsidian deleted its block", async () => {
     const { root, page } = await openThePage("9:00\n- coffee\n\n9:00\n- walk\n");
     const blocks = parseDailyNote(page);
-    const edit = editOf({ ...openBlock(blocks[1], 1), text: "walk\nthe dog" }, "9:30", blocks)!;
+    const edit = editOf({ ...openBlock(blocks, 1), text: "walk\nthe dog" }, "9:30", blocks)!;
 
     sharedSimSaf.saf.put(PATH, "9:00\n- coffee\n\n10:00\n- tea\n");
     const saved = await saveOnTheNoteAsItIsNow(root, edit);
@@ -94,7 +94,7 @@ describe("an edit addressed on the page, saved after another writer", () => {
           const ordinal = filled[pick % filled.length];
           fc.pre(blocks.filter((block) => block.raw === blocks[ordinal].raw).length === 1);
           const field = [...blocks[ordinal].entries.slice(1).map((entry) => entry.text), line];
-          const state = { ...openBlock(blocks[ordinal], ordinal), text: field.join("\n") };
+          const state = { ...openBlock(blocks, ordinal), text: field.join("\n") };
           const edit = editOf(state, "23:58", blocks)!;
 
           const moved = editElsewhere(note.shape, blockSectionOf(note.shape, ordinal), ownLines(edits));

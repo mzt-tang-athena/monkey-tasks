@@ -286,6 +286,36 @@ describe("another app writes while a line is open", () => {
     expect(beforeField(screen.getByLabelText("journal line"))).toEqual([]);
   });
 
+  it("saves into its own block when another app edits it and adds one at its minute above", async () => {
+    const note = "9:00\n- a\n";
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.setQueryData(journalKey(spy.root, day), note);
+    render(
+      <QueryClientProvider client={client}>
+        <Page text={note} done={none} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText("a", { exact: true }));
+    const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+
+    act(() => {
+      client.setQueryData(
+        journalKey(spy.root, day),
+        "9:00\n- fresh\n\n9:00\n- a\n- c\n",
+      );
+    });
+    await landed();
+    type(field, "\nb");
+    type(field, "\n");
+    await landed();
+
+    expect(spy.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ next: "9:00\n- fresh\n\n9:00\n- a\n- b\n- c\n" }),
+    );
+  });
+
   it("keeps an open old line where it is when a block joins above", async () => {
     const note = "8:00\n- One\n\n9:00\n- Two\n";
     const client = new QueryClient({

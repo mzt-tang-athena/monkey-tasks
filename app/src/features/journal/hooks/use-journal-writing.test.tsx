@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDailyNote, timeLine } from "@/lib/journal/format";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { journalKey } from "@/stores/journal/query";
+import { targetIn } from "@/testing/block-address";
 import { useJournalWriting } from "./use-journal-writing";
 
 const spy = vi.hoisted(() => ({
@@ -63,11 +64,9 @@ describe("useJournalWriting", () => {
     expect(vars.next).toBe(`${note}\n${now()}\n- one\n`);
     expect(vars.edit.kind).toBe("append");
     expect(read()).toBe(`${note}\n${now()}\n- one\n`);
-    expect(result.current.editor?.target).toEqual({
-      kind: "block",
-      ordinal: 1,
-      time: now(),
-    });
+    expect(result.current.editor?.target).toEqual(
+      targetIn(`${note}\n${now()}\n- one\n`, 1),
+    );
   });
 
   it("keeps two lines typed in one minute in the order typed", async () => {
@@ -134,8 +133,7 @@ describe("useJournalWriting", () => {
 
   it("saves an old block and retargets its own edit", async () => {
     const { result, read } = setup();
-    const block = parseDailyNote(note)[0];
-    act(() => result.current.edit(block, 0, 1));
+    act(() => result.current.edit(parseDailyNote(note), 0, 1));
     expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
     expect(result.current.caret).toBe("Woke up early\nCoffee".length);
 
@@ -173,8 +171,7 @@ describe("useJournalWriting", () => {
   it("keeps a line Obsidian wrote when the session saves twice", async () => {
     const outside = "8:05\n- Woke up early\n- Wrote this in Obsidian\n";
     const { result, read, client, key } = setup("8:05\n- Woke up early\n");
-    const block = parseDailyNote("8:05\n- Woke up early\n")[0];
-    act(() => result.current.edit(block, 0, 0));
+    act(() => result.current.edit(parseDailyNote("8:05\n- Woke up early\n"), 0, 0));
     act(() => result.current.setText("Woke up early\nCoffee"));
 
     // The note gained a line before the save landed.
@@ -233,7 +230,7 @@ describe("useJournalWriting", () => {
     act(() => result.current.setText("one"));
     await act(async () => {
       result.current.save("one\n");
-      result.current.edit(parseDailyNote(note)[0], 0, 0);
+      result.current.edit(parseDailyNote(note), 0, 0);
     });
 
     expect(read()).toBe(`${note}\n${now()}\n- one\n`);
@@ -325,7 +322,7 @@ describe("useJournalWriting", () => {
     act(() => result.current.setText("kept"));
     await act(async () => {
       result.current.save("kept");
-      result.current.edit(parseDailyNote(note)[0], 0, 0);
+      result.current.edit(parseDailyNote(note), 0, 0);
     });
     await waitFor(() => expect(result.current.toast).not.toBeNull());
     expect(result.current.editor?.text).toBe("Woke up early\nCoffee");
@@ -352,7 +349,7 @@ describe("useJournalWriting", () => {
 
     spy.save.mockRejectedValueOnce(new Error("disk full"));
     await act(async () => {
-      result.current.edit(parseDailyNote(note)[0], 0, 0);
+      result.current.edit(parseDailyNote(note), 0, 0);
     });
     await waitFor(() => expect(result.current.toast).not.toBeNull());
     client.setQueryData(key, note);
@@ -370,7 +367,7 @@ describe("useJournalWriting", () => {
     act(() => result.current.setText("kept"));
     await act(async () => {
       result.current.save("kept");
-      result.current.edit(parseDailyNote(note)[0], 0, 1);
+      result.current.edit(parseDailyNote(note), 0, 1);
     });
     await waitFor(() => expect(result.current.toast).not.toBeNull());
     client.setQueryData(key, note);
@@ -392,8 +389,7 @@ describe("useJournalWriting", () => {
         }),
     );
     const { result, read, client, key } = setup();
-    const block = parseDailyNote(note)[0];
-    act(() => result.current.edit(block, 0, 1));
+    act(() => result.current.edit(parseDailyNote(note), 0, 1));
     act(() => result.current.setText("Woke up early\nCoffee\nTea"));
     await act(async () => {
       result.current.save("Woke up early\nCoffee\nTea\n");
@@ -418,7 +414,7 @@ describe("useJournalWriting", () => {
 
   it("drops a line another app deleted from a field that changed nothing", () => {
     const { result } = setup();
-    act(() => result.current.edit(parseDailyNote(note)[0], 0, 0));
+    act(() => result.current.edit(parseDailyNote(note), 0, 0));
     act(() =>
       result.current.follow(parseDailyNote("8:05\n- Woke up early\n")),
     );
