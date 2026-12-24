@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
+import { app, loadedLinter } from "@/testing/loaded-linter";
 
 // The fixture marks each line that must fail with the ADR its rule
 // names. Every other line must pass. Linting it as a feature file
 // proves each motion ban fires.
-const app = path.resolve(import.meta.dirname, "../..");
 const fixture = fs.readFileSync(path.join(import.meta.dirname, "motion-bans.fixture.txt"), "utf8");
 
 const rules = new Set(["no-restricted-imports", "no-restricted-syntax"]);
@@ -30,11 +29,8 @@ function expected(): Map<number, string> {
   return lines;
 }
 
-const eslint = new ESLint({ cwd: app });
-await eslint.calculateConfigForFile(path.join(app, "src/features/lint-check/fixture.tsx"));
-
 async function lint(filePath: string): Promise<Map<number, string[]>> {
-  const [result] = await eslint.lintText(fixture, { filePath: path.join(app, filePath) });
+  const [result] = await loadedLinter.lintText(fixture, { filePath: path.join(app, filePath) });
   const errors = new Map<number, string[]>();
   for (const message of result.messages) {
     if (message.ruleId != null && rules.has(message.ruleId)) {
