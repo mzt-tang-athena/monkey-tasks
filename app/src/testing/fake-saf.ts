@@ -39,6 +39,9 @@ export function createFakeSaf() {
   let grantOnRequest = true;
   let writeFailures = 0;
   let killAfterBytes: number | null = null;
+  let readFailures = 0;
+  const editsAfterRead = new Map<string, string>();
+  let listsLowercaseEscapes = false;
 
   function reset(): void {
     nodes.clear();
@@ -48,11 +51,27 @@ export function createFakeSaf() {
     grantOnRequest = true;
     writeFailures = 0;
     killAfterBytes = null;
+    readFailures = 0;
+    editsAfterRead.clear();
+    listsLowercaseEscapes = false;
   }
   reset();
 
   function uriOf(id: string): string {
     return `${FAKE_TREE_URI}/document/${encodeURIComponent(id)}`;
+  }
+
+  function listedUriOf(id: string): string {
+    const uri = uriOf(id);
+    if (!listsLowercaseEscapes) {
+      return uri;
+    }
+    const marker = "/document/";
+    const at = uri.indexOf(marker) + marker.length;
+    return (
+      uri.slice(0, at) +
+      uri.slice(at).replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())
+    );
   }
 
   function idOf(uri: string): string {
@@ -138,7 +157,7 @@ export function createFakeSaf() {
 
   const StorageAccessFramework = {
     async readDirectoryAsync(uri: string): Promise<string[]> {
-      return children(folder(uri)).map(uriOf);
+      return children(folder(uri)).map(listedUriOf);
     },
     async makeDirectoryAsync(parentUri: string, name: string): Promise<string> {
       const id = unique(folder(parentUri), name, true);
@@ -178,9 +197,19 @@ export function createFakeSaf() {
         }
         return text;
       }
-      const node = nodes.get(idOf(uri));
+      const id = idOf(uri);
+      const node = nodes.get(id);
       if (node?.kind !== "file") {
         throw new Error(`no such file: ${uri}`);
+      }
+      if (readFailures > 0) {
+        readFailures -= 1;
+        throw new Error(`the read failed: ${uri}`);
+      }
+      const edit = editsAfterRead.get(id);
+      if (edit != null) {
+        editsAfterRead.delete(id);
+        nodes.set(id, { kind: "file", text: edit });
       }
       return node.text;
     },
@@ -271,6 +300,15 @@ export function createFakeSaf() {
     },
     killNextWrite(afterBytes = 0): void {
       killAfterBytes = afterBytes;
+    },
+    failNextRead(): void {
+      readFailures += 1;
+    },
+    editAfterNextRead(path: string, text: string): void {
+      editsAfterRead.set(`${ROOT_ID}/${path}`, text);
+    },
+    lowercaseListedEscapes(): void {
+      listsLowercaseEscapes = true;
     },
     appStorage,
     reset,
