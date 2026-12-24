@@ -118,9 +118,12 @@ export function replaceBody(text: string, body: string): string {
   if (!span) {
     throw new Error("note has no frontmatter block");
   }
-  const fence = text.slice(0, span.end);
-  if (body === "" || fence.endsWith("\n")) {
-    return `${fence}${body}`;
+  return joinBody(text.slice(0, span.end), body);
+}
+
+export function joinBody(head: string, body: string): string {
+  if (head === "" || body === "" || head.endsWith("\n")) {
+    return `${head}${body}`;
   }
-  return `${fence}\n${body}`;
+  return `${head}${head.includes("\r\n") ? "\r\n" : "\n"}${body}`;
 }
