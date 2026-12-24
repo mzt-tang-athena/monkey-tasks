@@ -198,6 +198,19 @@ test.describe("a scroll that starts on a row", () => {
     expect(tints.length).toBeGreaterThan(5);
     expect(Math.max(...tints)).toBeLessThan(0.05);
   });
+
+  test("a touch held past its hold shows the hold tint", async ({ page }) => {
+    await openPlanner(page);
+    const source = page.getByTestId(`task-source:${overdue.name}`);
+    await source.scrollIntoViewIfNeeded();
+
+    const pointer = await press(page, "touch", source, { holdMs: 400 });
+
+    await expect
+      .poll(() => source.evaluate((element) => Number(getComputedStyle(element.firstElementChild as Element).opacity)))
+      .toBeGreaterThan(0.9);
+    await cancelTouch(pointer);
+  });
 });
 
 for (const input of inputs) {
