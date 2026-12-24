@@ -188,11 +188,19 @@ both atomic, so the line rules can hold. `note-sync-app-alone-heals`
 passes with no kill. `plan` is the planned text the lane keeps from
 its check until the bytes land. `finding-torn-note-stays-torn` now
 passes, because the next start writes the plan over a torn note.
-The heal reads, then checks and writes like the lane. No check
-tells it from a heal that skips the check. Only a torn note has a
-plan, and only a split writer tears one. The split lane then has
-the same check-write gap, which `finding-note-check-write-gap`
-shows.
+The heal reads, then checks and writes like the lane. `Spec` cannot
+tell it from a heal that skips the check. Only a torn note has a
+plan, and only a split writer tears one. That split lane has its
+own check-write gap, which `finding-note-check-write-gap` shows.
+
+`HealRaceSpec` closes the other gaps with `OthersWaitForTheAppWrite`.
+No other writer adds a line from the app's check to its bytes. None
+adds one to an empty note. LiveSync adds no version while a plan
+waits. The heal's read-to-check gap is the one left.
+`note-sync-heal-races-an-edit` passes there. `mutant-blind-heal`
+sets `Variant` to `"blindHeal"`, a heal that skips its check. An
+Obsidian edit lands between the heal's read and its write, the
+write clobbers it, and `FileAndDatabaseAgree` fails.
 
 ### RepeatSync: the untick rule across two devices
 
@@ -228,7 +236,7 @@ faults.
 | `finding-ahead-stamp-holds-back-the-batch` | `20261221-sync-client-survives-a-bad-change`, contracts `20261221-sync-survives-a-bad-change` |
 | `finding-ahead-stamp-stops-the-pull` | Fixed by `20261224-a-refused-push-still-pulls`. `mutant-refusal-skips-the-pull` keeps the old path |
 | `finding-newer-field-stops-the-pull` | `20261221-sync-client-survives-a-bad-change` |
-| `finding-torn-note-stays-torn` | Fixed by `20261224-a-torn-note-write-heals`, now a regression check |
+| `finding-torn-note-stays-torn` | Fixed by `20261224-a-torn-note-write-heals`, now a regression check. `mutant-blind-heal` keeps its heal with no check |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |
 | `finding-restored-phone-never-catches-up` | Fixed by `20261224-a-restored-phone-catches-up`. `mutant-node-kept-on-open` keeps the old node id |
