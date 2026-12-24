@@ -2,7 +2,7 @@
 title: A spec's page-wide query finds the live copy alone
 created: 2026-12-23
 priority: high
-assignee:
+assignee: work-laptop
 pr:
 depends: [20261222-pager-origin-layout-flake]
 ---
