@@ -40,7 +40,14 @@ export interface VaultReader {
  * It reads too, so a job reads and writes its note in one turn.
  */
 export interface VaultWriter extends VaultReader {
-  makeFolder(parentUri: string, name: string): Promise<string>;
+  /**
+   * The provider may rename a taken name, for example "Journal (1)".
+   * Callers go through `ensureFolder`, which checks the name returned.
+   */
+  makeFolder(
+    parentUri: string,
+    name: string,
+  ): Promise<{ uri: string; name: string }>;
   /** Replace the text of a file that exists. */
   write(uri: string, text: string): Promise<void>;
   /** The provider may rename a taken name, for example "x (1).md". */

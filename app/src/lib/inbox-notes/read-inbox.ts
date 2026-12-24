@@ -1,4 +1,5 @@
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
+import { ensureFolder } from "@/lib/vault/folders";
 import { writeNoteIfUnchanged } from "@/lib/vault/notes";
 import {
   INBOX_FOLDER,
@@ -60,9 +61,7 @@ export function ensureInboxFolder(
   adapter: VaultWriter,
   root: string,
 ): Promise<string> {
-  return adapter
-    .findFolder(root, INBOX_FOLDER)
-    .then((folder) => folder ?? adapter.makeFolder(root, INBOX_FOLDER));
+  return ensureFolder(adapter, root, INBOX_FOLDER);
 }
 
 /**

@@ -124,6 +124,7 @@ Each path reads and writes inside the lane.
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
 | Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
 | Daily note create | `editNote` | the folder | drops its own `(1)` copy | page keeps text |
+| Folder create | `ensureFolder` | the folder | name checked, drops its own `(1)` copy | the write fails |
 
 Notes on the table:
 
@@ -143,6 +144,15 @@ Notes on the table:
 - The journal merges a block edit into the note's current bullets with
   the `from` lines. A changed note stops the save, and the page reads
   it again (ADR `20261127-journal-tap-to-write`).
+- `ensureFolder` in `app/src/lib/vault/folders.ts` makes every
+  folder the app makes: Tasks, Journal, Daily and Inbox. It reuses a
+  folder that exists. After `makeFolder` it compares the name the
+  provider gave with the name asked. On a rename it removes its own
+  empty copy and uses the folder with the asked name. With no such
+  folder, or with files in the copy, it throws `FolderNameError`. Then
+  nothing writes into the renamed folder. It also refuses a name a
+  provider may rewrite. Those are a slash, a trailing dot or space, a
+  reserved Windows name and a name not in NFC.
 - Each lane job leaves a numbered breadcrumb. The app log carries the
   same line, so one crash log holds one sequence for presses and taps.
 

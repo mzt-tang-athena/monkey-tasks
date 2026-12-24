@@ -16,6 +16,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A line deleted in Obsidian leaves the open line's field.
 - Deleting one of two look-alike lines keeps the other's text.
 - The Journal header takes no focus, so no green ring shows.
+- A save lands in the Journal folder Obsidian made first.
 
 ### Reminders
 

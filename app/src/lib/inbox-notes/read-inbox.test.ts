@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryVault, MEMORY_ROOT } from "@/lib/vault/adapters/memory";
+import { outsideWriterBeforeMakeFolder } from "@/lib/vault/adapters/outside-writer";
+import { resetLane, runInLane } from "@/lib/vault/lane";
 import { NoteChangedError } from "@/lib/vault/notes";
 import {
   createInboxNote,
@@ -111,6 +113,26 @@ describe("createInboxNote", () => {
     expect(first.note.fileName).toBe("202611041210.md");
     expect(second.note.fileName).toBe("202611041210 (1).md");
     expect(vault.hooks.read("Inbox/202611041210 (1).md")).toBe("two");
+  });
+
+  describe("when another app makes Inbox first", () => {
+    beforeEach(resetLane);
+
+    it("writes into the Inbox folder that won, in the lane", async () => {
+      const vault = createMemoryVault({});
+      const racing = outsideWriterBeforeMakeFolder(vault, () =>
+        vault.hooks.write("Inbox/202611030900.md", "earlier"),
+      );
+
+      await runInLane("inbox create", racing, (writer) =>
+        createInboxNote(writer, MEMORY_ROOT, { title: "", body: "new" }, at),
+      );
+
+      expect(vault.hooks.files()).toEqual({
+        "Inbox/202611030900.md": "earlier",
+        "Inbox/202611041210.md": "new",
+      });
+    });
   });
 });
 
