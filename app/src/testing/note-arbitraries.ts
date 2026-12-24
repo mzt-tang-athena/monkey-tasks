@@ -121,7 +121,7 @@ const proseLine = fc
 
 const linesSection: fc.Arbitrary<Section> = fc
   .oneof(
-    fc.constantFrom(["# Day"], ["## To-do"], ["### Notes 9:00"], ["**To-do**"]),
+    fc.constantFrom<string[]>(["# Day"], ["## To-do"], ["### Notes 9:00"], ["**To-do**"]),
     fc.array(
       fc.constantFrom(
         "- [ ] Call the bank [due:: 2026-12-24]",
@@ -143,7 +143,7 @@ const blockSection: fc.Arbitrary<Section> = fc.record({
   time: timeArb,
   bullets: fc.array(bulletArb, { maxLength: 5 }),
   after: fc.oneof(
-    { weight: 3, arbitrary: fc.constant([]) },
+    { weight: 3, arbitrary: fc.constant<string[]>([]) },
     {
       weight: 1,
       arbitrary: fc

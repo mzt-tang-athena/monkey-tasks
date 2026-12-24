@@ -477,13 +477,13 @@ function planned(ops: LineOp[]): Planned[] {
   const plan: Planned[] = [];
   const gap = new Gap();
   for (const op of ops) {
-    if (op.kind === "keep") {
-      gap.flush(plan);
-      plan.push(op);
+    if (op.kind === "insert") {
+      gap.insert(op.line);
     } else if (op.kind === "delete") {
       gap.delete(op.at);
     } else {
-      gap.insert(op.line);
+      gap.flush(plan);
+      plan.push({ kind: "keep", at: op.at });
     }
   }
   gap.flush(plan);
@@ -518,6 +518,12 @@ function mergeBullets(
     .join("");
 }
 
+const MATCHES: ((line: string) => string)[] = [
+  (line) => line,
+  (line) => line.normalize("NFC"),
+  (line) => bulletText(line).normalize("NFC"),
+];
+
 /**
  * A session's changes applied to the note as it is now. The steps run
  * from the bullets the session started from, so a line another app
@@ -525,12 +531,6 @@ function mergeBullets(
  * session's own edit still lands. A base bullet finds the note's bullet
  * that reads as it does, the same text first.
  */
-const MATCHES: ((line: string) => string)[] = [
-  (line) => line,
-  (line) => line.normalize("NFC"),
-  (line) => bulletText(line).normalize("NFC"),
-];
-
 function mergeInto(
   current: string[],
   from: string[],

@@ -468,7 +468,10 @@ describe("planEdit", () => {
 
   it("keeps a changed bullet's indent beside another app's line", () => {
     const plan = planEdit("9:00\n- shop\n\t- milk\n- wrote this\n", {
-      ...block(0, "9:00", ["shop", "oat milk"]),
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["shop", "oat milk"],
       from: ["shop", "milk"],
     });
     expect(plan.text).toBe("9:00\n- shop\n\t- oat milk\n- wrote this\n");
@@ -476,7 +479,10 @@ describe("planEdit", () => {
 
   it("deletes a line another app saved in another Unicode form", () => {
     const plan = planEdit("9:00\n- cafe\u0301\n- tea\n", {
-      ...block(0, "9:00", ["tea"]),
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["tea"],
       from: ["caf\u00e9", "tea"],
     });
     expect(plan.text).toBe("9:00\n- tea\n");
