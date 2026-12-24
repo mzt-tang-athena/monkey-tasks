@@ -40,10 +40,6 @@ export interface VaultReader {
  * It reads too, so a job reads and writes its note in one turn.
  */
 export interface VaultWriter extends VaultReader {
-  /**
-   * The provider may rename a taken name, for example "Journal (1)".
-   * Callers go through `ensureFolder`, which checks the name returned.
-   */
   makeFolder(
     parentUri: string,
     name: string,
