@@ -2,8 +2,8 @@
 title: A torn note write heals before LiveSync spreads it
 created: 2026-12-24
 priority: high
-assignee:
-pr:
+assignee: work-laptop
+pr: 368
 depends: []
 ---
 
