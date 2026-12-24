@@ -37,7 +37,7 @@ export type Note = {
 
 export const propertyRuns = {
   seed: Number(process.env.PROPERTY_SEED ?? 20261221),
-  numRuns: Number(process.env.PROPERTY_RUNS ?? 200),
+  numRuns: Number(process.env.PROPERTY_RUNS ?? 1000),
 };
 
 const TIME_LIKE = /^\d{1,2}:\d{2}$/;

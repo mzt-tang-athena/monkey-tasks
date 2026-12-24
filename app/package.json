@@ -63,6 +63,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:component": "vitest run --project component",
+    "test:property": "vitest run --project unit --testTimeout=0 round-trip",
     "vault:check": "tsx scripts/vault-check/cli.ts",
     "sample:build": "tsx scripts/sample-build/cli.ts",
     "web:export": "EXPO_PUBLIC_VAULT_TEST_HOOKS=1 expo export --platform web --output-dir dist",

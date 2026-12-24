@@ -280,13 +280,64 @@ describe("a journal note round trip", () => {
           expect(page.filter((_block, index) => index !== ordinal)).toEqual(others);
           expect(saved.file.startsWith(note.text.slice(0, start + lines[first].line.length))).toBe(true);
           expect(saved.file.endsWith(note.text.slice(end + lines[last].ending.length))).toBe(true);
-          if (!ambiguous(texts, rows)) {
+          if (ambiguous(texts, rows)) {
+            const raw = new Set(lines.slice(first + 1, last + 1).map((line) => line.line));
+            const written = linesWithEndings(saved.file.slice(start)).slice(1, 1 + want.length);
+            expect(written.filter((line) => !line.line.includes(TYPED) && !raw.has(line.line))).toEqual([]);
+          } else {
             expect(saved.file).toBe(expectedText(note, ordinal, rows));
           }
           const again = settled(state, state.target, saved.edit, saved.file);
           const second = await save(vault, again, saved.file);
           expect(second?.outcome ?? "unchanged").toBe("unchanged");
           expect(vault.hooks.read(PATH)).toBe(saved.file);
+        },
+      ),
+      propertyRuns,
+    );
+  });
+
+  it("merges a session's edit into a note another app renormalized", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        noteArb.filter((note) => note.blocks.some((block) => block.bullets.length > 0)),
+        blockEdit,
+        fc.constantFrom<"NFC" | "NFD">("NFC", "NFD"),
+        async (note, { pick, ops }, form) => {
+          const other = form === "NFC" ? "NFD" : "NFC";
+          const shown = note.text.normalize(form);
+          const disk = note.text.normalize(other);
+          const filled = note.blocks.flatMap((block, index) => (block.bullets.length > 0 ? [index] : []));
+          const ordinal = filled[pick % filled.length];
+          const block = parseDailyNote(shown)[ordinal];
+          const texts = block.entries.map((entry) => entry.text);
+          const rows = applyOps(
+            texts.map((line, from) => ({ line, from })),
+            ops,
+          );
+          const state = { ...openBlock(block, ordinal), text: rows.map((row) => row.line).join("\n") };
+          const vault = seeded(disk);
+          const saved = await save(vault, state, disk);
+          if (saved == null) {
+            return;
+          }
+          const want = fieldBullets(rows).map((row) =>
+            row.from == null ? bulletText(row.line) : texts[row.from],
+          );
+          const page = readAs(parseDailyNote(saved.file)).map((read) => ({
+            time: read.time,
+            bullets: read.bullets.map((bullet) => bullet.normalize(form)),
+          }));
+          const expected = note.blocks
+            .map((read) => ({ time: read.time, bullets: read.bullets.map((bullet) => bullet.normalize(form)) }))
+            .flatMap((read, index) =>
+              index !== ordinal
+                ? [read]
+                : want.length === 0
+                  ? []
+                  : [{ ...read, bullets: want.map((bullet) => bullet.normalize(form)) }],
+            );
+          expect(page).toEqual(expected);
         },
       ),
       propertyRuns,
