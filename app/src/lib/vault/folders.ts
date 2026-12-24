@@ -53,7 +53,8 @@ export async function ensureFolder(
   if (made.name === name) {
     return made.uri;
   }
-  if ((await adapter.list(made.uri)).length > 0) {
+  const ours = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\(\\d+\\)$`);
+  if (!ours.test(made.name) || (await adapter.list(made.uri)).length > 0) {
     throw new FolderNameError(name, made.name, "the provider renamed it");
   }
   await adapter.remove(made.uri);

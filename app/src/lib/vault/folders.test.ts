@@ -181,6 +181,29 @@ describe("ensureFolder when the renamed folder is not empty", () => {
   });
 });
 
+describe("ensureFolder when the provider returns a name that is not ours", () => {
+  it("removes nothing and refuses", async () => {
+    const vault = createMemoryVault({});
+    await vault.makeFolder(MEMORY_ROOT, "Other");
+    const subject = {
+      ...vault,
+      async makeFolder() {
+        return { uri: `${MEMORY_ROOT}/Other`, name: "Other" };
+      },
+    };
+
+    await expect(
+      runInLane("folder", subject, (writer) =>
+        ensureFolder(writer, MEMORY_ROOT, "Journal"),
+      ),
+    ).rejects.toBeInstanceOf(FolderNameError);
+
+    expect(await vault.findFolder(MEMORY_ROOT, "Other")).toBe(
+      `${MEMORY_ROOT}/Other`,
+    );
+  });
+});
+
 describe("ensureFolder on the SAF adapter over the fake provider", () => {
   it("reuses a folder that exists", async () => {
     saf.put("Journal/Keep.md", "keep");
