@@ -2,7 +2,7 @@
 title: Journal blocks get a stable address
 created: 2026-12-21
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
