@@ -86,10 +86,8 @@ save it as the newest version and spread it to every device.
   id and the document id, then encodes both again. `parentUri` cuts
   the folder from the same parse. A provider that spells the uri
   another way still finds the note.
-- The parse reads `+` as a space, as a form encoder writes it.
-  Android escapes a plus as `%2B`, so only a provider that leaves a
-  plus raw reads wrong. The tree id ends at the first `/document/`,
-  so a raw document id may hold a folder named `document`.
+- The tree id ends at the first `/document/`, so a raw document id
+  may hold a folder named `document`.
 
 The plan's move is not atomic. With `overwrite`, `moveSync` deletes
 the old plan, then renames the temporary file onto it. A kill between

@@ -76,12 +76,12 @@ describe("parentUri", () => {
     ).toBe(FOLDER_URI);
   });
 
-  it("reads a plus in the document id as a space", () => {
+  it("keeps a raw plus in the document id as a plus", () => {
     expect(
       parentUri(
-        `${treeUri}/document/primary%3ADocuments%2Fvault%2FTo+do%2FCall.md`,
+        `${treeUri}/document/primary%3ADocuments%2Fvault%2FC++%2FCall.md`,
       ),
-    ).toBe(`${treeUri}/document/primary%3ADocuments%2Fvault%2FTo%20do`);
+    ).toBe(`${treeUri}/document/primary%3ADocuments%2Fvault%2FC%2B%2B`);
   });
 
   it("cuts a raw slashed document id under a folder named document", () => {
@@ -261,7 +261,7 @@ describe("a note write that a kill cuts short", () => {
     ["lowercase", PATH],
     ["raw slashes", PATH],
     ["lowercase tree", PATH],
-    ["plus for space", "Journal/Call Mum.md"],
+    ["raw plus", "Journal/C++ notes.md"],
     ["raw slashes", "document/2026-12-24.md"],
   ] as const)(
     "heals a note the folder lists with %s in its uri, at %s",

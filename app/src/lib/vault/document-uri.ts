@@ -7,9 +7,6 @@ export type DocumentUri = {
 const DOCUMENT_URI =
   /^([a-z][a-z0-9+.-]*:\/\/[^/]*)\/(?:tree\/(.+?)\/)?document\/(.+)$/i;
 
-function decodePart(part: string): string {
-  return decodeURIComponent(part.replace(/\+/g, " "));
-}
 
 export function parseDocumentUri(uri: string): DocumentUri | null {
   const match = DOCUMENT_URI.exec(uri);
@@ -19,8 +16,8 @@ export function parseDocumentUri(uri: string): DocumentUri | null {
   const [, root, treeId, documentId] = match;
   return {
     root,
-    treeId: treeId == null ? null : decodePart(treeId),
-    documentId: decodePart(documentId),
+    treeId: treeId == null ? null : decodeURIComponent(treeId),
+    documentId: decodeURIComponent(documentId),
   };
 }
 

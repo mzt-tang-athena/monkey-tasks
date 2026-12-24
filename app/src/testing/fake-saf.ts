@@ -23,7 +23,7 @@ import { createFakeAppFiles } from "./fake-app-files";
 type Node = { kind: "file"; text: string } | { kind: "folder" };
 
 export type UriSpelling =
-  "plain" | "lowercase" | "lowercase tree" | "plus for space" | "raw slashes";
+  "plain" | "lowercase" | "lowercase tree" | "raw plus" | "raw slashes";
 
 const AUTHORITY = "content://com.android.externalstorage.documents";
 const ROOT_ID = "primary:vault";
@@ -76,8 +76,8 @@ export function createFakeSaf() {
         return uri.slice(0, at) + lowercase(documentId);
       case "lowercase tree":
         return lowercase(FAKE_TREE_URI) + uri.slice(FAKE_TREE_URI.length);
-      case "plus for space":
-        return uri.slice(0, at) + documentId.replace(/%20/g, "+");
+      case "raw plus":
+        return uri.slice(0, at) + documentId.replace(/%2B/g, "+");
       case "raw slashes":
         return uri.slice(0, at) + documentId.replace(/%2F/g, "/");
       case "plain":
