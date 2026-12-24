@@ -16,6 +16,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A line deleted in Obsidian leaves the open line's field.
 - Deleting one of two look-alike lines keeps the other's text.
 - The Journal header takes no focus, so no green ring shows.
+- A save lands in the Journal folder Obsidian made first.
 - A line added under a note's unbroken last line stays its own.
 - An edited nested line keeps its indent and trailing spaces.
 - A kept line keeps its own line ending when the next one goes.
@@ -26,6 +27,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 - A body typed under bare frontmatter starts on its own line.
 - A note opening with a byte order mark keeps its frontmatter.
+
+### Planner
+
+- With reduced motion, a scroll on a row shows no hold tint.
 
 ### Reminders
 
@@ -44,6 +49,11 @@ fails a bullet that wraps or runs past 64 characters.
 - The web build keeps a task database and syncs it to athena.
 - A headless push now ends inside one 10 second deadline.
 - A refused push no longer stops other devices' edits arriving.
+- A screen reader skips the page peeking in as you swipe.
+
+### Notes
+
+- A note a kill cut short is whole again at the next start.
 
 ## 1.5.0 - 2026-12-08
 

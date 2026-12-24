@@ -16,7 +16,7 @@ finding-restored-phone-never-catches-up TaskSync pass
 finding-server-restore-loses-pushed-edits TaskSync AckedEditsAreStored
 note-sync-atomic-writes NoteSync pass
 note-sync-app-alone-heals NoteSync pass
-finding-torn-note-stays-torn NoteSync FileAndDatabaseAgree
+finding-torn-note-stays-torn NoteSync pass
 finding-livesync-saves-a-half-written-note NoteSync NoSavedLineLeavesTheHead
 finding-note-check-write-gap NoteSync NoAcknowledgedLineLost
 finding-livesync-replay-gap NoteSync NoAcknowledgedLineLost
