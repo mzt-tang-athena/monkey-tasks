@@ -2,8 +2,8 @@
 title: A spec's page-wide query finds the live copy alone
 created: 2026-12-23
 priority: high
-assignee:
-pr:
+assignee: work-laptop
+pr: 361
 depends: [20261222-pager-origin-layout-flake]
 ---
 
@@ -59,15 +59,34 @@ Fix it where the second copy comes from:
 
 ## Acceptance
 
-- [ ] The reproduction fails before the fix at a recorded rate. Or
+- [x] The reproduction fails before the fix at a recorded rate. Or
       the PR shows #356 closed it: the same run reads 0.
-- [ ] Runtime evidence names the node behind each second match.
-- [ ] No spec calls `sectionHeader` on the whole page, and its type
+- [x] Runtime evidence names the node behind each second match.
+- [x] No spec calls `sectionHeader` on the whole page, and its type
       refuses a `Page`.
-- [ ] Every spec that calls those helpers passes 10 repeats with 4
+- [x] Every spec that calls those helpers passes 10 repeats with 4
       workers under load, with 0 strict mode violations.
-- [ ] No retry, raised timeout, `toPass` or fixed wait.
+- [x] No retry, raised timeout, `toPass` or fixed wait.
 
 ## Outcome
 
-(filled in before moving to done/)
+After #356, the stress run reads 0. With the page-wide query in
+`sort-default.spec.ts:80` restored, 14 specs ran 3710 tests. The
+load was 10 repeats, 4 workers and 8 busy loops. Strict mode
+violations: 0.
+
+A held drag reproduces the mechanism on demand. While `preview:0`
+stands, `getByText(/^Today\s+\d+$/)` finds the live `Today  2` and
+the preview's `Today  3` under `list-preview`. The new `pagers.spec`
+scenario failed 20 of 20 before the fix and passes 20 of 20 after.
+
+`livePage` in `app/e2e/locators.ts` skips every node under a
+`preview:N` cell. `row`, `sectionHeader` and `listTab` take it, so a
+`Page` or a `Locator` fails tsc. A codemod moved 527 calls in 34
+files. After the fix, 35 specs ran 6520 tests under the same load:
+0 strict mode violations.
+
+Not done, outside `app/e2e`: hiding previews from the accessibility
+tree. No leaving sheet matched a helper in any run. Two load flakes
+in `planner-drag.spec.ts` (`:512` before, `:166` after) are not
+strict mode failures. Each needs its own ticket.

@@ -80,3 +80,7 @@ test hooks, as `docs/tasks-server.md` in athena-infra says.
 `EXPO_PUBLIC_SYNC_PROBE=1` adds a probe row to Settings, and a headless
 press writes it. Only the verify journeys use it. Run the server on
 another port to prove a change, never against athena's live database.
+
+TLA+ models of the sync, the note writes and LiveSync live in the
+`check-sync-model` skill. `make check-sync-model` runs them in CI.
+Run the skill's deep check on any change to the sync code.

@@ -130,6 +130,20 @@ describe("saveInboxNote", () => {
     expect(vault.hooks.read("Inbox/202610011200.md")).toBe(next);
   });
 
+  it("starts the body on its own line under a fence that ends the file", async () => {
+    const path = "Inbox/202610011200.md";
+    const text = "---\r\ntitle: Day\r\n---";
+    const vault = createMemoryVault({ [path]: text });
+    const parts = splitNote(text);
+    const next = await saveInboxNote(vault, {
+      uri: `${MEMORY_ROOT}/${path}`,
+      head: parts.head,
+      body: "new",
+      expected: text,
+    });
+    expect(next).toBe("---\r\ntitle: Day\r\n---\r\nnew");
+  });
+
   it("refuses a file another writer changed", async () => {
     const path = "Inbox/202610011200.md";
     const vault = createMemoryVault({ [path]: "old" });

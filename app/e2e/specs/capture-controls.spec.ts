@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { capture, references, undated } from "../data";
-import { openMain, press, row } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 import { smallTargets } from "../targets";
 
 // The capture sheet's controls (ticket 20261126-capture-controls-redesign):
@@ -11,7 +11,7 @@ import { smallTargets } from "../targets";
 async function openCaptureOnList(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await page.getByRole("button", { name: "add task" }).click();
   await expect(page.getByRole("dialog", { name: "Add a task" })).toBeVisible();
   const link = page.getByRole("button", { name: "link a reference" });
