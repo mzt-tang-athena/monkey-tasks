@@ -49,6 +49,10 @@ fails a bullet that wraps or runs past 64 characters.
 - A headless push now ends inside one 10 second deadline.
 - A screen reader skips the page peeking in as you swipe.
 
+### Notes
+
+- A note a kill cut short is whole again at the next start.
+
 ## 1.5.0 - 2026-12-08
 
 ### Quests
