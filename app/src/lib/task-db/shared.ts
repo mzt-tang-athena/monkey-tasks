@@ -22,10 +22,10 @@ export function onTaskDbCommit(listener: () => void): () => void {
 
 const clocks = new WeakMap<Db, Clock>();
 
-export function clockOf(db: Db, prefix: string): Clock {
+export function clockOf(db: Db, prefix: string, now?: () => number): Clock {
   let clock = clocks.get(db);
   if (clock === undefined) {
-    clock = new Clock(db, ensureNodeId(db, Math.random, prefix));
+    clock = new Clock(db, ensureNodeId(db, Math.random, prefix), { now });
     clocks.set(db, clock);
   }
   return clock;
