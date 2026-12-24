@@ -20,7 +20,7 @@ Nodes == {NodeOrder[i] : i \in 1..Len(NodeOrder)}
 
 Rank(n) == CHOOSE i \in 1..Len(NodeOrder) : NodeOrder[i] = n
 
-None == [st |-> 0, nd |-> "none", c |-> "none", bad |-> "none"]
+None == [st |-> 0, nd |-> "none", gen |-> 0, c |-> "none", bad |-> "none"]
 
 Later(a, b) ==
   \/ a.st > b.st
@@ -61,15 +61,18 @@ VARIABLES
   faults,
   spent,
   backup,
-  srvBackup
+  srvBackup,
+  gen
 
 vars == <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed, seqHigh,
           net, made, collateral, dropped, writes, faults, spent, backup,
-          srvBackup>>
+          srvBackup, gen>>
 
 Msg(k, n, batch, since, chs, seq) ==
-  [k |-> k, nd |-> n, cur |-> TRUE, batch |-> batch, since |-> since,
+  [k |-> k, nd |-> n, gen |-> 0, cur |-> TRUE, batch |-> batch, since |-> since,
    chs |-> chs, seq |-> seq]
+
+PullMsg(n) == [Msg("pull", n, {}, cursor[n], {}, 0) EXCEPT !.gen = gen[n]]
 
 Responses == {"pushOk", "pushNo", "pullOk"}
 
@@ -79,7 +82,9 @@ Stale(n, msgs) ==
 
 MaxSeq == IF feed = {} THEN 0 ELSE (CHOOSE e \in feed : \A f \in feed : e.seq >= f.seq).seq
 
-Waiting(n) == {e.ch : e \in {f \in feed : f.seq > cursor[n] /\ f.ch.nd # n}}
+Own(ch, n, g) == ch.nd = n /\ ch.gen = g
+
+Waiting(n) == {e.ch : e \in {f \in feed : f.seq > cursor[n] /\ ~Own(f.ch, n, gen[n])}}
 
 Init ==
   /\ rep = [n \in Nodes |-> [c \in Cells |-> None]]
@@ -102,11 +107,15 @@ Init ==
                      "sbackup", "srestore"} |-> 0]
   /\ backup = [n \in Nodes |-> NoBackup]
   /\ srvBackup = NoBackup
+  /\ gen = [n \in Nodes |-> 0]
 
 Spend(k) == spent' = [spent EXCEPT ![k] = @ + 1]
 
+Reopens(n) ==
+  gen' = IF Variant = "nodeKeptOnOpen" THEN gen ELSE [gen EXCEPT ![n] = @ + 1]
+
 LocalWrite(n, c, bad) ==
-  LET ch == [st |-> hlc[n] + 1, nd |-> n, c |-> c, bad |-> bad]
+  LET ch == [st |-> hlc[n] + 1, nd |-> n, gen |-> gen[n], c |-> c, bad |-> bad]
   IN /\ writes < MaxWrites
      /\ writes' = writes + 1
      /\ rep' = IF Later(ch, rep[n][c]) THEN [rep EXCEPT ![n][c] = ch] ELSE rep
@@ -115,7 +124,7 @@ LocalWrite(n, c, bad) ==
      /\ hlc' = [hlc EXCEPT ![n] = @ + 1]
      /\ made' = made \cup {ch}
      /\ UNCHANGED <<pushed, ahead, cursor, run, srv, feed, seqHigh, net,
-                    collateral, faults, backup, srvBackup>>
+                    collateral, faults, backup, srvBackup, gen>>
 
 YouEditATask(n, c) ==
   /\ LocalWrite(n, c, IF ahead[n] THEN "ahead" ELSE "none")
@@ -134,7 +143,7 @@ AClockJumpsAhead(n) ==
   /\ ahead' = [ahead EXCEPT ![n] = TRUE]
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, cursor, run, srv, feed, seqHigh,
                  net, made, collateral, dropped, writes, faults, backup,
-                 srvBackup>>
+                 srvBackup, gen>>
 
 SyncStarts(n) ==
   /\ run[n].ph = "idle"
@@ -146,10 +155,11 @@ SyncStarts(n) ==
                       /\ unpushed' = [unpushed EXCEPT ![n] = {}]
                  ELSE UNCHANGED <<pushed, unpushed>>
        ELSE /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
-            /\ net' = net \cup {Msg("pull", n, {}, cursor[n], {}, 0)}
+            /\ net' = net \cup {PullMsg(n)}
             /\ UNCHANGED <<pushed, unpushed>>
   /\ UNCHANGED <<rep, hlc, ahead, cursor, srv, feed, seqHigh, made,
-                 collateral, dropped, writes, faults, spent, backup, srvBackup>>
+                 collateral, dropped, writes, faults, spent, backup, srvBackup,
+                 gen>>
 
 Reply(m, r) == IF m.cur THEN {r} ELSE {}
 
@@ -177,15 +187,16 @@ ServerTakesAPush(m, keep) ==
                                            THEN Newest(c, good) ELSE srv[c]]
                /\ UNCHANGED collateral
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, made,
-                 dropped, writes, spent, backup, srvBackup>>
+                 dropped, writes, spent, backup, srvBackup, gen>>
 
 ServerAnswersAPull(m, keep) ==
   /\ m.k = "pull"
   /\ Taken(m, keep, Msg("pullOk", m.nd, {}, 0,
-                        {e \in feed : e.seq > m.since /\ e.ch.nd # m.nd}, MaxSeq))
+                        {e \in feed : e.seq > m.since /\ ~Own(e.ch, m.nd, m.gen)},
+                        MaxSeq))
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
                  seqHigh, made, collateral, dropped, writes, spent, backup,
-                 srvBackup>>
+                 srvBackup, gen>>
 
 PushAccepted(n, m) ==
   /\ m.k = "pushOk"
@@ -197,20 +208,25 @@ PushAccepted(n, m) ==
        ELSE /\ pushed' = [pushed EXCEPT ![n] = @ \cup m.batch]
             /\ unpushed' = [unpushed EXCEPT ![n] = @ \ m.batch]
   /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
-  /\ net' = (net \ {m}) \cup {Msg("pull", n, {}, cursor[n], {}, 0)}
+  /\ net' = (net \ {m}) \cup {PullMsg(n)}
   /\ UNCHANGED <<rep, hlc, ahead, cursor, srv, feed, seqHigh, made,
-                 collateral, dropped, writes, faults, spent, backup, srvBackup>>
+                 collateral, dropped, writes, faults, spent, backup, srvBackup,
+                 gen>>
 
 PushRefused(n, m) ==
   /\ m.k = "pushNo"
   /\ m.nd = n
   /\ m.cur
   /\ run[n].ph = "push"
-  /\ run' = [run EXCEPT ![n] = Idle]
-  /\ net' = Stale(n, net \ {m})
-  /\ collateral' = [collateral EXCEPT !.pull = @ \cup {ch \in Waiting(n) : ch.bad = "none"}]
+  /\ IF Variant = "refusalSkipsThePull"
+       THEN /\ run' = [run EXCEPT ![n] = Idle]
+            /\ net' = Stale(n, net \ {m})
+            /\ collateral' = [collateral EXCEPT !.pull = @ \cup {ch \in Waiting(n) : ch.bad = "none"}]
+       ELSE /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
+            /\ net' = (net \ {m}) \cup {PullMsg(n)}
+            /\ UNCHANGED collateral
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, srv, feed, seqHigh,
-                 made, dropped, writes, faults, spent, backup, srvBackup>>
+                 made, dropped, writes, faults, spent, backup, srvBackup, gen>>
 
 PullArrives(n, m) ==
   /\ m.k = "pullOk"
@@ -239,7 +255,7 @@ PullArrives(n, m) ==
   /\ run' = [run EXCEPT ![n] = Idle]
   /\ net' = Stale(n, net \ {m})
   /\ UNCHANGED <<unpushed, pushed, ahead, srv, feed, seqHigh, made, dropped,
-                 writes, faults, spent, backup, srvBackup>>
+                 writes, faults, spent, backup, srvBackup, gen>>
 
 PhaseKinds == [push |-> {"push", "pushOk", "pushNo"}, pull |-> {"pull", "pullOk"}]
 
@@ -257,18 +273,20 @@ TimesOutOnALostMessage(n) ==
   /\ run[n].ph # "idle"
   /\ ~InFlight(n)
   /\ SyncEnds(n)
-  /\ UNCHANGED faults
+  /\ UNCHANGED <<faults, gen>>
 
 TimesOutOnASlowServer(n) ==
   /\ InFlight(n)
   /\ faults < MaxFaults
   /\ faults' = faults + 1
   /\ SyncEnds(n)
+  /\ UNCHANGED gen
 
 AppIsKilled(n) ==
   /\ faults < MaxFaults
   /\ faults' = faults + 1
   /\ SyncEnds(n)
+  /\ Reopens(n)
 
 NetworkLosesAMessage(m) ==
   /\ faults < MaxFaults
@@ -276,7 +294,7 @@ NetworkLosesAMessage(m) ==
   /\ net' = net \ {m}
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
                  seqHigh, made, collateral, dropped, writes, spent, backup,
-                 srvBackup>>
+                 srvBackup, gen>>
 
 ServerCompactsTheFeed ==
   /\ spent["compact"] < MaxCompact
@@ -286,7 +304,7 @@ ServerCompactsTheFeed ==
                ELSE {e \in feed : e.ch = Newest(e.ch.c, {f.ch : f \in feed})}
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, seqHigh,
                  net, made, collateral, dropped, writes, faults, backup,
-                 srvBackup>>
+                 srvBackup, gen>>
 
 PhoneBacksUp(n) ==
   /\ n = OldClient
@@ -296,7 +314,7 @@ PhoneBacksUp(n) ==
                                       pushed |-> pushed[n], cursor |-> cursor[n]]]
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
                  seqHigh, net, made, collateral, dropped, writes, faults,
-                 srvBackup>>
+                 srvBackup, gen>>
 
 PhoneRestoresTheBackup(n) ==
   /\ backup[n] # NoBackup
@@ -308,6 +326,7 @@ PhoneRestoresTheBackup(n) ==
   /\ cursor' = [cursor EXCEPT ![n] = backup[n].cursor]
   /\ run' = [run EXCEPT ![n] = Idle]
   /\ net' = Stale(n, net)
+  /\ Reopens(n)
   /\ UNCHANGED <<hlc, ahead, srv, feed, seqHigh, made, collateral, dropped,
                  writes, faults, backup, srvBackup>>
 
@@ -317,7 +336,7 @@ ServerBacksUp ==
   /\ srvBackup' = [rep |-> "server", srv |-> srv, feed |-> feed, seqHigh |-> seqHigh]
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
                  seqHigh, net, made, collateral, dropped, writes, faults,
-                 backup>>
+                 backup, gen>>
 
 ServerRestoresTheBackup ==
   /\ srvBackup # NoBackup
@@ -327,7 +346,7 @@ ServerRestoresTheBackup ==
   /\ feed' = srvBackup.feed
   /\ seqHigh' = srvBackup.seqHigh
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, net, made,
-                 collateral, dropped, writes, faults, backup, srvBackup>>
+                 collateral, dropped, writes, faults, backup, srvBackup, gen>>
 
 ClientReceives(n) ==
   \E m \in net : PushAccepted(n, m) \/ PushRefused(n, m) \/ PullArrives(n, m)

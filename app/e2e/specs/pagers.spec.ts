@@ -496,6 +496,7 @@ function commonScenarios(input: "mouse" | "touch") {
       await frame(page);
       await expect(page.getByTestId("preview:0")).toBeVisible();
       await expect(sectionHeader(livePage(page), sections.today)).toBeVisible();
+      await expect(page.getByRole("heading", { name: new RegExp(`^${sections.today}\\s`) })).toHaveCount(1);
     };
     if (input === "touch") {
       await touchHold(page, sectionHeader(livePage(page), sections.today), dragPx.short, during);

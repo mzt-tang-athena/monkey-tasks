@@ -55,6 +55,50 @@ waiting or landed.
 - A press writes nothing when its note no longer rings at the pressed
   minute. A later edit is never undone.
 
+## A note write keeps its planned text
+
+SAF has no atomic write. `write` in
+`app/src/lib/vault/adapters/saf.ts` truncates the note, then writes
+the bytes. A kill between the two leaves a short note. LiveSync would
+save it as the newest version and spread it to every device.
+
+- `keepPlannedWrite` in `planned-writes.ts` puts the note's new text
+  in a file in the app's folder first. It writes a temporary file,
+  then moves it into place.
+- The write cuts the note only once that file is in place. When the
+  app cannot keep the plan, the write fails and leaves the note alone.
+- The plan goes once the bytes land, and when the app removes the
+  note.
+- `heal-start.ts` runs `healTornNotes` in the lane at each JavaScript
+  start, before any press runs.
+- A note that holds only the start of its plan, or nothing, is a torn
+  note. The heal writes the whole plan.
+- A note that holds other text changed after the kill. The heal keeps
+  that text and drops the plan.
+
+What the heal leaves open:
+
+- Obsidian can start before the app. LiveSync then saves the torn
+  note first. The healed note becomes the next version, and the torn
+  one stays in LiveSync's history.
+- An edit elsewhere that leaves only the start of the plan reads as
+  torn. The heal writes the plan over it.
+- A write that fails with an error keeps its plan too. When the note
+  still holds the start of it, the next start writes it. A Journal
+  line the page showed as failed can then appear after a restart.
+- A write that fails after the cut leaves a short note until the next
+  start. A save on that short note in the same session replaces the
+  plan. The lost lines then stay lost.
+- The plan goes once `writeBytes` and `close` return. The write does
+  not read the note back: a provider that returns has the bytes.
+- A note the heal cannot read keeps its plan for the next start. Only
+  a note missing from its folder drops it.
+- A create can die after SAF makes the empty file and before the app
+  keeps the plan. It leaves an empty note.
+- LiveSync can read the note between the cut and the bytes with no
+  kill. The desktop then shows the short note until LiveSync saves the
+  whole one.
+
 ## Reader and writer
 
 `app/src/lib/vault/adapter.ts` splits the port in two:
@@ -169,7 +213,7 @@ Notes on the table:
 
 - Direct file access: `0002-direct-vault-file-access`.
 - The vault queue: `0037-writes-are-mutations-behind-a-vault-adapter`.
-- Truncating writes: `0045-saf-write-truncates`.
+- Truncating writes and the heal: `0045-saf-write-truncates`.
 - Repeating notes: `0027-recurring-occurrences-are-notes`.
 - The one lane and the kept press:
   `20261210-how-the-app-writes-the-vault`.
