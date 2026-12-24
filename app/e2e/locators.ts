@@ -7,12 +7,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 const liveBrand: unique symbol = Symbol("live");
 
-/**
- * Finders that skip the pager's previews. A swipe mounts a picture of
- * the next page, with its own headings, so a page-wide query can find
- * two copies of one name. Row, header and tab helpers take this, never
- * a `Page`, so a spec cannot query past the live copy by mistake.
- */
 export type LivePage = {
   readonly [liveBrand]: true;
   getByText(...args: Parameters<Page["getByText"]>): Locator;
