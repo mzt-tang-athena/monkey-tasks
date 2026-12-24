@@ -57,6 +57,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 - A note a kill cut short is whole again at the next start.
 - That repair keeps a newer edit, and waits out a failed read.
+- It finds its note when the folder spells the uri another way.
 
 ## 1.5.0 - 2026-12-08
 

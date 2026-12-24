@@ -22,6 +22,9 @@ import { createFakeAppFiles } from "./fake-app-files";
 
 type Node = { kind: "file"; text: string } | { kind: "folder" };
 
+export type UriSpelling =
+  "plain" | "lowercase" | "lowercase tree" | "raw plus" | "raw slashes";
+
 const AUTHORITY = "content://com.android.externalstorage.documents";
 const ROOT_ID = "primary:vault";
 
@@ -42,7 +45,7 @@ export function createFakeSaf() {
   let killAfterBytes: number | null = null;
   let readFailures = 0;
   const editsAfterRead = new Map<string, string>();
-  let listedSpelling: "plain" | "lowercase" | "raw slashes" = "plain";
+  let listedSpelling: UriSpelling = "plain";
 
   function reset(): void {
     nodes.clear();
@@ -62,21 +65,29 @@ export function createFakeSaf() {
     return `${FAKE_TREE_URI}/document/${encodeURIComponent(id)}`;
   }
 
-  function listedUriOf(id: string): string {
+  function spelledUriOf(id: string, spelling: UriSpelling): string {
     const uri = uriOf(id);
     const marker = "/document/";
     const at = uri.indexOf(marker) + marker.length;
     const documentId = uri.slice(at);
-    if (listedSpelling === "lowercase") {
-      return (
-        uri.slice(0, at) +
-        documentId.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())
-      );
+    const lowercase = (text: string) =>
+      text.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase());
+    switch (spelling) {
+      case "lowercase":
+        return uri.slice(0, at) + lowercase(documentId);
+      case "lowercase tree":
+        return lowercase(FAKE_TREE_URI) + uri.slice(FAKE_TREE_URI.length);
+      case "raw plus":
+        return uri.slice(0, at) + documentId.replace(/%2B/g, "+");
+      case "raw slashes":
+        return uri.slice(0, at) + documentId.replace(/%2F/g, "/");
+      case "plain":
+        return uri;
     }
-    if (listedSpelling === "raw slashes") {
-      return uri.slice(0, at) + documentId.replace(/%2F/g, "/");
-    }
-    return uri;
+  }
+
+  function listedUriOf(id: string): string {
+    return spelledUriOf(id, listedSpelling);
   }
 
   function idOf(uri: string): string {
@@ -284,6 +295,8 @@ export function createFakeSaf() {
     treeUri: FAKE_TREE_URI,
     /** The document uri of a path under the root, "Tasks/Call.md". */
     uriOf: (path: string) => uriOf(`${ROOT_ID}/${path}`),
+    spelledUriOf: (path: string, spelling: UriSpelling) =>
+      spelledUriOf(`${ROOT_ID}/${path}`, spelling),
     /** Every document under the root, as "Tasks/" or "Tasks/Call.md". */
     paths(): string[] {
       return [...nodes.entries()]
@@ -326,7 +339,7 @@ export function createFakeSaf() {
     editAfterNextRead(path: string, text: string): void {
       editsAfterRead.set(`${ROOT_ID}/${path}`, text);
     },
-    spellListedUris(spelling: "lowercase" | "raw slashes"): void {
+    spellListedUris(spelling: UriSpelling): void {
       listedSpelling = spelling;
     },
     appStorage,
