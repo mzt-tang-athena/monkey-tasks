@@ -4,8 +4,10 @@ import {
   describeSyncError,
   pullChanges,
   pushPending,
+  ServerUnreachable,
   type FetchLike,
   type SyncConfig,
+  type SyncDeps,
 } from "./engine";
 import {
   readSyncStatus,
@@ -42,6 +44,22 @@ export type SyncService = {
 };
 
 type Run = { pull: boolean; timeoutMs: number; budgetMs?: number };
+
+async function pushThenPull(
+  transport: SyncDeps,
+  pull: boolean,
+): Promise<{ sent: number; received: number }> {
+  let sent: number;
+  try {
+    sent = await pushPending(transport);
+  } catch (refusal) {
+    if (pull && !(refusal instanceof ServerUnreachable)) {
+      await pullChanges(transport).catch(() => 0);
+    }
+    throw refusal;
+  }
+  return { sent, received: pull ? await pullChanges(transport) : 0 };
+}
 
 export function createSyncService(deps: SyncServiceDeps): SyncService {
   const { db } = deps;
@@ -100,8 +118,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     };
     let outcome: SyncOutcome;
     try {
-      const sent = await pushPending(transport);
-      const received = run.pull ? await pullChanges(transport) : 0;
+      const { sent, received } = await pushThenPull(transport, run.pull);
       recordSyncSuccess(db, deps.now());
       outcome = { kind: "ok", sent, received };
     } catch (error) {

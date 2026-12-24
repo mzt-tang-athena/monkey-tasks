@@ -39,6 +39,8 @@ export const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class SyncError extends Error {}
 
+export class ServerUnreachable extends SyncError {}
+
 function clean(url: string): string {
   return url.replace(/\/+$/, "");
 }
@@ -60,7 +62,7 @@ async function call(
   }
   deps.signal?.addEventListener("abort", abort, { once: true });
   const timedOut = () =>
-    new SyncError("The server did not answer in time");
+    new ServerUnreachable("The server did not answer in time");
   try {
     let response: Awaited<ReturnType<FetchLike>>;
     try {
@@ -76,7 +78,7 @@ async function call(
     } catch (error) {
       throw controller.signal.aborted
         ? timedOut()
-        : new SyncError("Cannot reach the server", { cause: error });
+        : new ServerUnreachable("Cannot reach the server", { cause: error });
     }
     if (response.status === 401) {
       throw new SyncError("The server refused the token");

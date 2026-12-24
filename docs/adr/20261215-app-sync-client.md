@@ -57,3 +57,16 @@ We rejected three options.
 - The first build with the keystore module is a full native build.
 - A change stamped over a day ahead stops all pushes. Settings shows
   the reason. The fix is the phone's clock.
+
+## Amendment, 2026-12-24: a refused push still pulls
+
+A run used to skip its pull when the push failed. One refused change
+then kept every other device's edits off the phone. Now the pull runs
+after any push the server answered. A push that cannot reach the
+server, or times out, still skips the pull. The run still fails with
+the push's reason, and Settings shows it.
+
+A change stamped over a day ahead still blocks the push. Fixing the
+phone's clock does not clear it yet. The clock keeps its largest
+stamp, and the refused change keeps its own. Contracts ticket
+`20261221-sync-survives-a-bad-change` covers the server half.
