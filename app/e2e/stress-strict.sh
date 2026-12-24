@@ -9,7 +9,10 @@ log="${STRESS_LOG:-$(mktemp)}"
 cd "$(dirname "$0")/.."
 
 if [ "$#" -eq 0 ]; then
-  mapfile -t specs < <(grep -lE 'sectionHeader|row\(|listTab|openMain' e2e/specs/*.spec.ts)
+  specs=()
+  while IFS= read -r spec; do
+    specs+=("$spec")
+  done < <(grep -lE 'sectionHeader|row\(|listTab|openMain' e2e/specs/*.spec.ts)
 else
   specs=("$@")
 fi
