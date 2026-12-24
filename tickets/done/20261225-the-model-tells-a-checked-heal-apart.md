@@ -3,7 +3,7 @@ title: The model tells a checked heal apart
 created: 2026-12-25
 priority: normal
 assignee: work-laptop
-pr:
+pr: 377
 depends: []
 ---
 
@@ -37,15 +37,37 @@ https://github.com/mzt-tang-athena/monkey-tasks/pull/376#issuecomment-8044611827
 
 ## Acceptance
 
-- [ ] A NoteSync check passes with the checked heal. A `mutant-*`
+- [x] A NoteSync check passes with the checked heal. A `mutant-*`
   check with the blind heal fails on a lost edit.
-- [ ] `expected.txt`, `SKILL.md` and the #376 Outcome match, and
+- [x] `expected.txt`, `SKILL.md` and the #376 Outcome match, and
   `check.sh --deep` matches every check.
-- [ ] A plan saved under a raw or lowercase uri keeps its plan when
+- [x] A plan saved under a raw or lowercase uri keeps its plan when
   the provider lists the canonical uri. Comparing with the raw
   target fails that test.
-- [ ] One normaliser serves `noteIsGone` and `parentUri`. A test per
+- [x] One normaliser serves `noteIsGone` and `parentUri`. A test per
   spelling fails without it.
-- [ ] `write-paths.md` covers an older plan still on disk.
+- [x] `write-paths.md` covers an older plan still on disk.
 
 ## Outcome
+
+PR #377.
+
+- `NoteSync.tla` gains `HealRaceSpec`. It stops other writers
+  from the app's check to its bytes. Only the gap from the heal's
+  read to its check stays open. `note-sync-heal-races-an-edit`
+  passes there. `mutant-blind-heal` sets `Variant` to
+  `"blindHeal"`. The heal then clobbers an Obsidian edit, and
+  `FileAndDatabaseAgree` fails. `check.sh --deep` matches all 25 checks.
+- `document-uri.ts` parses a SAF document uri into its root, tree
+  id and document id. `noteIsGone` and `parentUri` both use it. It
+  decodes the tree id, reads `+` as a space, and ends the tree id
+  at the first `/document/`.
+- `saf.test.ts` has a test per spelling, each failing on main. A
+  plan saved under a lowercase or raw uri heals against a canonical
+  listing. Comparing with the raw target fails that test.
+- `write-paths.md` says what a kill in the plan's move loses when a
+  failed heal left an older plan on disk.
+
+Proposed follow-up: `plannedFile` keys a plan on the raw uri, so
+two spellings of one note keep two plans. Key it on the canonical
+uri.
