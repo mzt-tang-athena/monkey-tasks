@@ -2,7 +2,8 @@ include template.mk
 
 .PHONY: lint lint-docs ci typecheck eslint vitest web-suite hooks check-docs \
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
-	test-pc-gate check-modules test-check-modules test-android-port test-android-apk
+	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
+	check-sync-model
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
@@ -70,3 +71,7 @@ test-android-port:
 
 test-android-apk:
 	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-apk.sh
+
+check-sync-model:
+	.claude/skills/check-sync-model/scripts/check.sh
+	cd app && npx vitest run --config ../.claude/skills/check-sync-model/replays/vitest.config.mts

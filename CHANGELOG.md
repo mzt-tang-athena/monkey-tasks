@@ -17,6 +17,16 @@ fails a bullet that wraps or runs past 64 characters.
 - Deleting one of two look-alike lines keeps the other's text.
 - The Journal header takes no focus, so no green ring shows.
 - A save lands in the Journal folder Obsidian made first.
+- A line added under a note's unbroken last line stays its own.
+- An edited nested line keeps its indent and trailing spaces.
+- A kept line keeps its own line ending when the next one goes.
+- A note opening with a byte order mark hides its frontmatter.
+- A delete sticks on an accented line another app re-saved.
+
+### Notes
+
+- A body typed under bare frontmatter starts on its own line.
+- A note opening with a byte order mark keeps its frontmatter.
 
 ### Reminders
 
@@ -25,6 +35,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 ### Tasks
 
+- A task edit keeps a CRLF note's frontmatter in CRLF.
 - A tick finds the next note it made, so a restart adds none.
 - Fast taps play the tick once and write the note once.
 - The app opens a task database. No screen reads it yet.
