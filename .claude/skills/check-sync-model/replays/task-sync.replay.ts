@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   Clock,
+  parseStamp,
   readTaskRow,
   tickTask,
   untickTask,
@@ -118,26 +119,41 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     phone.skew.ms = 0;
     time.advance(1000);
     phone.write(OTHER, { title: "edit after the clock is fixed" });
-    expect(await phone.service.sync()).toMatchObject({ kind: "failed" });
-    expect(readTaskRow(phone.db, TASK)).toBeNull();
+    const newest = phone.db.get<{ stamp: string }>(
+      "SELECT stamp FROM log WHERE col='title' ORDER BY stamp DESC LIMIT 1",
+    )!;
+    expect(parseStamp(newest.stamp).ms).toBeGreaterThan(time.now() + DAY);
   });
 
   it("finding-newer-field-stops-the-pull", async () => {
     const desk = device("desk-bbbbbbbb");
     desk.write(TASK, { ...base, title: "from the desk" });
     await desk.service.sync();
-    athena.db.run(
-      "INSERT INTO changes(stamp,tbl,row,col,val,node) VALUES(?,?,?,?,?,?)",
-      `${String(time.now() + 1).padStart(13, "0")}-0000-desk-bbbbbbbb`,
-      "tasks",
-      TASK,
-      "colour",
-      JSON.stringify("red"),
-      "desk-bbbbbbbb",
-    );
+    const newer = {
+      stamp: `${String(time.now() + 1).padStart(13, "0")}-0000-desk-bbbbbbbb`,
+      table: "tasks",
+      row: TASK,
+      column: "colour",
+      value: "red",
+      node: "desk-bbbbbbbb",
+    };
+    server.current = {
+      ...athena,
+      fetch: async (input, init) => {
+        const reply = await athena.fetch(input, init);
+        if (!input.includes("/pull")) {
+          return reply;
+        }
+        const body = (await reply.json()) as { changes: unknown[] };
+        return { ...reply, json: async () => ({ ...body, changes: [...body.changes, newer] }) };
+      },
+    };
 
     const phone = device("phone-aaaaaaaa");
-    expect(await phone.service.sync()).toMatchObject({ kind: "failed" });
+    expect(await phone.service.sync()).toEqual({
+      kind: "failed",
+      error: "The server's reply was not understood",
+    });
     expect(readTaskRow(phone.db, TASK)).toBeNull();
     expect(cursor(phone.db)).toBeUndefined();
   });

@@ -25,12 +25,15 @@ at this device's copy. The replay shows a plain path.
 4. Both devices sync. The next row disappears, with the desk's
    edit.
 
-TLC also finds a shorter path, where both devices tick at once.
+The check counts an edit stamped after the tick and before the
+untick's tombstone. TLC's shortest path has each device tick on its
+own, then the phone edits before it sees the desk's untick.
 
 The rule needs a look that holds across devices. Options for the
 contracts ADR:
 
-- The untick pulls before it decides.
+- The untick pulls before it decides. This narrows the gap, but an
+  edit not yet pushed still loses.
 - The untick never removes a row on its own. The next row stays
   until the user removes it.
 - The tombstone loses to any edit stamped after the tick, when
@@ -42,7 +45,7 @@ prefers.
 ## Acceptance
 
 - [ ] An untick never removes a next row that any device edited
-  after the tick.
+  between the tick and the untick.
 - [ ] The replay and the model check pass, with their expectations
   flipped to `pass`.
 

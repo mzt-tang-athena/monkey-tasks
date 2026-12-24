@@ -165,7 +165,7 @@ ServerTakesAPush(m, keep) ==
          stored == {e.ch : e \in feed}
          good == batch \ refused
          new == IF Variant = "noDedupe" THEN good ELSE good \ stored
-     IN IF refused # {} /\ Variant # "fixPoison"
+     IN IF refused # {}
           THEN /\ Taken(m, keep, Msg("pushNo", m.nd, {}, 0, {}, 0))
                /\ collateral' = [collateral EXCEPT !.push = @ \cup good]
                /\ UNCHANGED <<srv, feed, seqHigh>>
@@ -228,7 +228,7 @@ PullArrives(n, m) ==
          Guarded(c) ==
            IF Later(Newest(c, usable), rep[n][c]) THEN Newest(c, usable) ELSE rep[n][c]
          top == IF usable = {} THEN 0 ELSE MaxIn(usable).st
-     IN IF unreadable # {} /\ Variant # "fixPoison"
+     IN IF unreadable # {}
           THEN /\ collateral' = [collateral EXCEPT !.read = @ \cup {ch \in incoming : ch.bad = "none"}]
                /\ UNCHANGED <<rep, hlc, cursor>>
           ELSE /\ rep' = [rep EXCEPT ![n] = [c \in Cells |->

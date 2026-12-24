@@ -24,7 +24,11 @@ picked=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --deep) deep=1 ;;
-    --keep) keep=$2; shift ;;
+    --keep)
+      [ $# -ge 2 ] || { usage >&2; exit 2; }
+      keep=$2
+      shift
+      ;;
     -h|--help) usage; exit 0 ;;
     -*) usage >&2; exit 2 ;;
     *) picked+=("$1") ;;
@@ -82,8 +86,15 @@ jar=$(find_jar)
 java=$(find_java)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-out_dir=${keep:-$work/out}
+out_dir=${keep:-$(mktemp -d "${TMPDIR:-/tmp}/check-sync-model.XXXXXX")}
 mkdir -p "$out_dir"
+
+for p in ${picked[@]+"${picked[@]}"}; do
+  if ! awk -v n="$p" '$1 == n {found=1} END {exit !found}' "$here/checks/expected.txt"; then
+    echo "check.sh: no check named $p in checks/expected.txt" >&2
+    exit 2
+  fi
+done
 
 outcome() {
   local log=$1 cfg=$2
@@ -128,7 +139,7 @@ while read -r name module expected mode; do
 done < "$here/checks/expected.txt"
 echo "total: $(( $(date +%s) - total_start ))s"
 if [ $failed -ne 0 ]; then
-  [ -z "$keep" ] && keep_note=" Rerun with --keep DIR to keep the TLC output." || keep_note=""
-  echo "check.sh: a check did not match its expected result.${keep_note}" >&2
+  echo "check.sh: a check did not match its expected result. TLC output is in $out_dir" >&2
   exit 1
 fi
+[ -n "$keep" ] || rm -rf "$out_dir"

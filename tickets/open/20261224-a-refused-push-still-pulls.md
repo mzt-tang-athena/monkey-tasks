@@ -27,6 +27,9 @@ contracts core keeps the larger of the wall clock and its last
 stamp. Each new stamp stays ahead until real time passes it. The
 replay `finding-ahead-stamp-stops-the-pull` shows both.
 
+A change that breaks a cell rule in `applyCell` does the same. The
+server's `recordPush` throws, and the push fails with a 500.
+
 The contracts ticket `20261221-sync-survives-a-bad-change` makes
 the server take the good changes in a batch. This ticket is the
 client half: the pull runs whatever the push did.

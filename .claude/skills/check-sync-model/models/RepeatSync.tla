@@ -2,8 +2,7 @@
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS
-  MaxWrites,
-  Variant
+  MaxWrites
 
 NodeOrder == <<"desk", "phone">>
 
@@ -60,7 +59,7 @@ YouUntickTheRepeat(n) ==
   /\ rep[n]["done"].v = "yes"
   /\ LET tick == rep[n]["done"]
          untouched == \A c \in {"nextDeleted", "nextTitle"} : ~Later(rep[n][c], tick)
-         removes == NextExists(n) /\ untouched /\ Variant # "untickKeepsNext"
+         removes == NextExists(n) /\ untouched
          open == Stamp(n, 1, "done", "no")
          gone == Stamp(n, 2, "nextDeleted", "yes")
      IN /\ Write(n, IF removes THEN {open, gone} ELSE {open})
@@ -98,6 +97,6 @@ Spec == Init /\ [][Next]_vars
 UntickKeepsAnEditedNextOccurrence ==
   \A u \in unticks :
     srv["nextDeleted"] = u.gone =>
-      ~\E e \in made : e.c = "nextTitle" /\ Later(e, u.tick)
+      ~\E e \in made : e.c = "nextTitle" /\ Later(e, u.tick) /\ Later(u.gone, e)
 
 ====

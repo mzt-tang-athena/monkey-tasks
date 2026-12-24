@@ -27,8 +27,8 @@ make check-sync-model
   only those.
 - The script fetches `tla2tools.jar` 1.7.4 and checks its
   SHA-256. It uses `java` from `PATH`, then `mise`.
-- Exit 0 means every check matched. Exit 1 prints the
-  TLC output path of each mismatch.
+- Exit 0 means every check matched. Exit 1 keeps the TLC
+  output and prints its folder.
 
 Replay the findings on the real client and core:
 
@@ -55,7 +55,7 @@ fix lands, which is the cue to update the model.
 | `NoAcknowledgedLineLost` | A line in the note or LiveSync stays there |
 | `NoSavedLineLeavesTheHead` | LiveSync's newest version keeps every saved line |
 | `FileAndDatabaseAgree` | The note and LiveSync agree once writes stop |
-| `UntickKeepsAnEditedNextOccurrence` | Untick keeps a next row edited after the tick |
+| `UntickKeepsAnEditedNextOccurrence` | Untick keeps a next row edited since the tick |
 
 The user's four rules map onto them. "Keep every acknowledged
 edit" is the first three and the two line rules. "Replicas
@@ -67,9 +67,11 @@ rules.
 
 ## Read a result
 
-Read every result with the `/statechart` skill. Point it at the
-model and the check's config. It shows each broken rule's shortest
-path in plain words, and charts the states when the check passes.
+Read every result with pstack's `/statechart` skill. Point it at
+the model and the check's config. It shows each broken rule's
+shortest path in plain words, and charts the states when the check
+passes. Without pstack, read the `State N:` lines in the TLC
+output that `--keep` saves.
 
 A mismatch is one of three things:
 
@@ -98,6 +100,11 @@ A change that touches none of the listed code needs nothing.
 A new writer, a new message, or a new way to fail needs a new
 action. Add a `finding-*` check when it breaks a promise.
 
+The athena tasks server lives in athena-infra. The model assumes
+its push and pull handlers call `recordPush` and
+`centralChangesSince` in one step each, as `fake-athena.ts` does.
+A change to those handlers needs the same look.
+
 Sync commits, where a reader last confirmed the models match
 the code:
 
@@ -105,7 +112,7 @@ the code:
 | --- | --- | --- |
 | monkey-tasks | `dfbd8d1b` | `app/src` as of this commit |
 | contracts | `2f1b42d` | Sync core, schemas 0.12.0 |
-| app's schemas | 0.10.0 | Same sync functions as 0.12.0 |
+| app's schemas | 0.10.0 | Same push, pull and clock code |
 | LiveSync | 1.0.54 | commonlib 0.9.1, per `livesync.md` |
 
 ### TaskSync: the task client and the athena server
@@ -117,7 +124,7 @@ task cell through the server. The phone runs the older app.
 | --- | --- |
 | `YouEditATask` | `writeCells`, `Clock.tick` in contracts `sync.ts` |
 | `AClockJumpsAhead` | `Clock.tick` keeps the larger ms |
-| `NewerAppWritesANewField` | A column `change.parse` lacks |
+| `NewerAppWritesANewField` | A change the old phone cannot read |
 | `SyncStarts` | `execute`, `pushPending` in `lib/sync` |
 | `ServerTakesAPush` | `recordPush`, `checkStampAhead` |
 | `ServerAnswersAPull` | `centralChangesSince` |
@@ -131,13 +138,21 @@ task cell through the server. The phone runs the older app.
 | `PhoneBacksUp`, `...Restores...` | Android restores `tasks.db` |
 | `ServerBacksUp`, `...Restores...` | athena restores its database |
 
+A change marked `ahead` stands for any change the server refuses.
+That is a stamp over a day ahead, or a broken cell rule in
+`applyCell`. Either throws and refuses the whole batch. A `newer`
+change is one the old phone cannot apply. Its column is unknown to
+`change.parse`, or it breaks a cell rule in that phone's `applyCell`.
+Schemas 0.10.0 checks fewer cell rules than 0.12.0, so the two
+versions refuse different changes.
+
 The model takes each server request and each SQLite transaction
 as one step, as the code runs them. A stamp is a Lamport counter
 plus the node rank. A restore keeps the clock, because the wall
 clock has moved on. Every run pushes, then pulls. The timer's
 push-only run is a full run whose pull never comes back. The
 `Variant` constant names a broken copy of one check, for the
-`mutant-*` checks, or the fix shape `fixPoison`.
+`mutant-*` checks.
 
 ### NoteSync: the app, Obsidian and LiveSync on one note
 
@@ -162,7 +177,9 @@ same path until tasks move to SQLite.
 A note is a set of lines, and each edit adds one. The model
 cannot see a duplicated line. A merge always succeeds,
 which is LiveSync's best case. `AtomicWriters` makes a writer's
-check and write one step, the fix shape.
+check and write one step. `note-sync-atomic-writes` passes with
+both atomic, so the line rules can hold. `note-sync-app-alone-heals`
+passes with no kill, so the kill is what makes a torn note last.
 
 ### RepeatSync: the untick rule across two devices
 
@@ -184,6 +201,10 @@ faults.
   second budget.
 - Also out: a clock behind the server, and athena's read
   only markdown copy.
+- Also out: a clock less than a day ahead. The server takes
+  it, and it beats later edits until real time catches up.
+- A batch holds every unsent change. The code sends 500 at
+  a time, so a refused change holds back its own batch.
 - A pass covers these bounds only, not every number of
   edits.
 
@@ -194,7 +215,8 @@ faults.
 | `finding-ahead-stamp-holds-back-the-batch` | `20261221-sync-client-survives-a-bad-change`, contracts `20261221-sync-survives-a-bad-change` |
 | `finding-ahead-stamp-stops-the-pull` | `20261224-a-refused-push-still-pulls` |
 | `finding-newer-field-stops-the-pull` | `20261221-sync-client-survives-a-bad-change` |
-| `finding-torn-note-reaches-livesync` | `20261224-a-torn-note-write-heals` |
+| `finding-torn-note-stays-torn` | `20261224-a-torn-note-write-heals` |
+| `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |
 | `finding-restored-phone-never-catches-up` | `20261224-a-restored-phone-catches-up` |
 | `finding-server-restore-loses-pushed-edits` | `20261224-a-server-restore-resends-edits` |
