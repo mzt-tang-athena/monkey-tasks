@@ -338,6 +338,18 @@ describe("a journal note round trip", () => {
                   : [{ ...read, bullets: want.map((bullet) => bullet.normalize(form)) }],
             );
           expect(page).toEqual(expected);
+          const lines = linesWithEndings(disk);
+          const first = note.timeLines[ordinal];
+          const last = first + texts.length;
+          const before = joined(lines.slice(0, first)) + lines[first].line;
+          const after = joined(lines.slice(last + 1));
+          const raw = new Set(lines.slice(first + 1, last + 1).map((line) => line.line));
+          if (want.length > 0) {
+            expect(saved.file.startsWith(before)).toBe(true);
+            expect(saved.file.endsWith(after)).toBe(true);
+            const written = linesWithEndings(saved.file.slice(before.length)).slice(1, 1 + want.length);
+            expect(written.filter((line) => !line.line.includes(TYPED) && !raw.has(line.line))).toEqual([]);
+          }
         },
       ),
       propertyRuns,
