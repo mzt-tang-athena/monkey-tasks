@@ -1,5 +1,11 @@
 import * as React from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type ViewProps,
+} from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   ReduceMotion,
@@ -262,24 +268,55 @@ export function Pager({
             {children}
           </View>
           {previews.map((rel) => (
-            <View
+            <PreviewCell
               key={`preview:${rel}`}
               testID={`preview:${origin + rel}`}
-              style={[
-                styles.preview,
-                {
-                  left: (rel - live) * host.width,
-                  width: host.width,
-                  height: host.height,
-                },
-              ]}
+              style={{
+                left: (rel - live) * host.width,
+                width: host.width,
+                height: host.height,
+              }}
             >
               {renderPreview(origin + rel)}
-            </View>
+            </PreviewCell>
           ))}
         </Animated.View>
       </View>
     </GestureDetector>
+  );
+}
+
+/** A preview is a picture of a page, so assistive tech skips it and
+    focus never lands in it. The web sets `aria-hidden` for the
+    accessibility tree and `inert` for the tab order, which an
+    `aria-hidden` subtree alone leaves open. Android takes
+    `no-hide-descendants`, which also stops TalkBack focus. iOS takes
+    the element flag. */
+const pictureProps: ViewProps = Platform.select<ViewProps>({
+  web: { "aria-hidden": true },
+  android: { importantForAccessibility: "no-hide-descendants" },
+  default: { accessibilityElementsHidden: true },
+});
+
+function PreviewCell({
+  testID,
+  style,
+  children,
+}: {
+  testID: string;
+  style: ViewProps["style"];
+  children: React.ReactNode;
+}) {
+  const ref = React.useRef<React.ComponentRef<typeof View>>(null);
+  React.useLayoutEffect(() => {
+    if (Platform.OS === "web") {
+      (ref.current as unknown as HTMLElement | null)?.toggleAttribute("inert", true);
+    }
+  }, []);
+  return (
+    <View ref={ref} testID={testID} style={[styles.preview, style]} {...pictureProps}>
+      {children}
+    </View>
   );
 }
 

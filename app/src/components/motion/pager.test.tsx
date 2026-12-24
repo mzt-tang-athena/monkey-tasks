@@ -26,7 +26,12 @@ beforeAll(() => {
 let mounts = 0;
 function Live({ page }: { page: number }) {
   const [mount] = React.useState(() => ++mounts);
-  return <Text testID="live">{`page ${page}, mount ${mount}`}</Text>;
+  return (
+    <>
+      <Text role="heading">{`title ${page}`}</Text>
+      <Text testID="live">{`page ${page}, mount ${mount}`}</Text>
+    </>
+  );
 }
 
 function Screen({ onRender, onPage }: { onRender: () => void; onPage?: (next: number) => void }) {
@@ -42,7 +47,12 @@ function Screen({ onRender, onPage }: { onRender: () => void; onPage?: (next: nu
           onPage?.(next);
           setIndex(next);
         }}
-        renderPreview={(page) => <Text>{`preview ${page}`}</Text>}
+        renderPreview={(page) => (
+          <>
+            <Text role="heading">{`title ${page}`}</Text>
+            <Text role="button">{`preview ${page}`}</Text>
+          </>
+        )}
       >
         <Live page={index} />
       </Pager>
@@ -111,6 +121,16 @@ describe("Pager", () => {
     const preview = screen.getByTestId("preview:1");
     expect(getComputedStyle(preview).width).toBe(`${width}px`);
     expect(getComputedStyle(preview).height).toBe("600px");
+  });
+
+  it("leaves a neighbour's heading and controls out of the accessibility tree mid-swipe", async () => {
+    const { host } = await mountScreen();
+    await hold(host, 300, 220);
+    const preview = screen.getByTestId("preview:1");
+    expect(preview.getAttribute("aria-hidden")).toBe("true");
+    expect(preview.hasAttribute("inert")).toBe(true);
+    expect(screen.getAllByRole("heading").map((node) => node.textContent)).toEqual(["title 0"]);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("keeps the live cell mounted when a swipe lands", async () => {
