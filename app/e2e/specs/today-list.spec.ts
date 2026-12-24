@@ -5,6 +5,7 @@ import {
   completedToggle,
   expectAbove,
   listTab,
+  livePage,
   openCompleted,
   openMain,
   press,
@@ -35,13 +36,13 @@ test("a fresh start lands on Today, and Today leads the strip", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
 
-  await expect(listTab(page, "Today")).toHaveAttribute("aria-selected", "true");
-  await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "false");
+  await expect(listTab(livePage(page), "Today")).toHaveAttribute("aria-selected", "true");
+  await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "false");
 
-  const today = await listTab(page, "Today").boundingBox();
-  const main = await listTab(page, tabs.main).boundingBox();
+  const today = await listTab(livePage(page), "Today").boundingBox();
+  const main = await listTab(livePage(page), tabs.main).boundingBox();
   expect(today?.x ?? Number.NaN).toBeLessThan(main?.x ?? Number.NaN);
 });
 
@@ -49,41 +50,41 @@ test("Today holds the due tasks and the past ones, in two groups", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
 
-  const pastHeader = sectionHeader(page, "Past");
-  const todayHeader = sectionHeader(page, "Today");
+  const pastHeader = sectionHeader(livePage(page), "Past");
+  const todayHeader = sectionHeader(livePage(page), "Today");
   await expect(pastHeader).toBeVisible();
   await expect(todayHeader).toBeVisible();
 
   // The past group sits above the day's own rows.
   await expectAbove(pastHeader, todayHeader);
-  await expectAbove(pastHeader, row(page, past));
-  await expectAbove(todayHeader, row(page, supplements));
-  await expectAbove(row(page, dueToday), row(page, supplements));
+  await expectAbove(pastHeader, row(livePage(page), past));
+  await expectAbove(todayHeader, row(livePage(page), supplements));
+  await expectAbove(row(livePage(page), dueToday), row(livePage(page), supplements));
 
   // An undated task waits on Main. Today names no day for it.
-  await expect(row(page, undated.second)).toHaveCount(0);
+  await expect(row(livePage(page), undated.second)).toHaveCount(0);
 });
 
 test("the sort control belongs to the list tabs, not to Today", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
   await expect(page.getByRole("button", { name: "sort list" })).toHaveCount(0);
 
-  await press(page, listTab(page, tabs.main));
+  await press(page, listTab(livePage(page), tabs.main));
   await expect(page.getByRole("button", { name: "sort list" })).toBeVisible();
 });
 
 test("a tick leaves Today and writes its completion", async ({ page }) => {
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
 
-  await press(page, row(page, supplements).getByRole("checkbox"));
+  await press(page, row(livePage(page), supplements).getByRole("checkbox"));
 
-  await expect(row(page, supplements)).toHaveCount(0);
+  await expect(row(livePage(page), supplements)).toHaveCount(0);
   await expect.poll(() => noteText(page, supplementsTick.note)).toContain(
     supplementsTick.completedPrefix,
   );
@@ -100,19 +101,19 @@ for (const name of [past, supplements]) {
     page,
   }) => {
     await page.goto("/");
-    await expect(row(page, supplements)).toBeVisible();
-    await press(page, row(page, name).getByRole("checkbox"));
-    await expect(row(page, name)).toHaveCount(0);
+    await expect(row(livePage(page), supplements)).toBeVisible();
+    await press(page, row(livePage(page), name).getByRole("checkbox"));
+    await expect(row(livePage(page), name)).toHaveCount(0);
 
     await openMain(page);
     await expect(completedToggle(page)).toBeVisible();
-    await expect(row(page, name)).toHaveCount(0);
-    await expect(sectionHeader(page, "Past")).toHaveCount(0);
-    await expect(sectionHeader(page, "Today")).toHaveCount(0);
+    await expect(row(livePage(page), name)).toHaveCount(0);
+    await expect(sectionHeader(livePage(page), "Past")).toHaveCount(0);
+    await expect(sectionHeader(livePage(page), "Today")).toHaveCount(0);
 
     await openCompleted(page);
-    await expect(row(page, name)).toBeVisible();
-    await expect(row(page, name).getByRole("checkbox")).toHaveAttribute(
+    await expect(row(livePage(page), name)).toBeVisible();
+    await expect(row(livePage(page), name).getByRole("checkbox")).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -127,13 +128,13 @@ test("untick and tick after a tick on Today make one next note", async ({
       path.startsWith(`Tasks/${supplements}`),
     );
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
-  await press(page, row(page, supplements).getByRole("checkbox"));
+  await expect(row(livePage(page), supplements)).toBeVisible();
+  await press(page, row(livePage(page), supplements).getByRole("checkbox"));
   await expect.poll(copies).toHaveLength(2);
 
   await openMain(page);
   await openCompleted(page);
-  const circle = row(page, supplements).getByRole("checkbox");
+  const circle = row(livePage(page), supplements).getByRole("checkbox");
   for (let again = 0; again < 2; again += 1) {
     await press(page, circle);
     await expect(circle).toHaveAttribute("aria-checked", "false");
@@ -145,7 +146,7 @@ test("untick and tick after a tick on Today make one next note", async ({
 
 test("a capture on Today is due today", async ({ page }) => {
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
 
   const name = "Water the ferns";
   await press(page, page.getByRole("button", { name: "add task" }));
@@ -160,7 +161,7 @@ test("a capture on Today is due today", async ({ page }) => {
   );
   // It writes no list, so the new task belongs to no list note.
   expect(await noteText(page, `Dock/${name}.md`)).not.toContain("list:");
-  await expect(row(page, name)).toBeVisible();
+  await expect(row(livePage(page), name)).toBeVisible();
 });
 
 test.describe("Settings", () => {
@@ -168,7 +169,7 @@ test.describe("Settings", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(row(page, supplements)).toBeVisible();
+    await expect(row(livePage(page), supplements)).toBeVisible();
 
     await openSettings(page);
     const today = page.getByRole("switch", { name: "Today list" });
@@ -179,41 +180,41 @@ test.describe("Settings", () => {
     await page.goBack();
     await expect(page).toHaveURL("/");
     // Main leads again, and Today's tab is gone.
-    await expect(listTab(page, "Today")).toHaveCount(0);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(listTab(livePage(page), "Today")).toHaveCount(0);
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await page.reload();
-    await expect(row(page, undated.second)).toBeVisible();
-    await expect(listTab(page, "Today")).toHaveCount(0);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(row(livePage(page), undated.second)).toBeVisible();
+    await expect(listTab(livePage(page), "Today")).toHaveCount(0);
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
 
     // Turn it back on, so the suite's other specs see the shipped
     // default.
     await openSettings(page);
     await press(page, page.getByRole("switch", { name: "Today list" }));
     await page.goBack();
-    await expect(listTab(page, "Today")).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), "Today")).toHaveAttribute("aria-selected", "true");
   });
 
   test("a tab pick survives the Settings trip", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await openSettings(page);
     await page.goBack();
 
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
   });
 });
 
 test("Today survives a refresh of the vault read", async ({ page }) => {
   await page.goto("/");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
 
   await returnToTab(page);
 
-  await expect(listTab(page, "Today")).toHaveAttribute("aria-selected", "true");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(listTab(livePage(page), "Today")).toHaveAttribute("aria-selected", "true");
+  await expect(row(livePage(page), supplements)).toBeVisible();
 });

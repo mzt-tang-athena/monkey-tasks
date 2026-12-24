@@ -5,21 +5,48 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * `data.ts`; nothing here knows a sample task.
  */
 
+const liveBrand: unique symbol = Symbol("live");
+
+/**
+ * Finders that skip the pager's previews. A swipe mounts a picture of
+ * the next page, with its own headings, so a page-wide query can find
+ * two copies of one name. Row, header and tab helpers take this, never
+ * a `Page`, so a spec cannot query past the live copy by mistake.
+ */
+export type LivePage = {
+  readonly [liveBrand]: true;
+  getByText(...args: Parameters<Page["getByText"]>): Locator;
+  getByTestId(...args: Parameters<Page["getByTestId"]>): Locator;
+  getByRole(...args: Parameters<Page["getByRole"]>): Locator;
+};
+
+const outsidePreview = ':not([data-testid^="preview:"] *)';
+
+export function livePage(page: Page): LivePage {
+  const outside = page.locator(outsidePreview);
+  return {
+    [liveBrand]: true,
+    getByText: (...args) => page.getByText(...args).and(outside),
+    getByTestId: (...args) => page.getByTestId(...args).and(outside),
+    getByRole: (...args) => page.getByRole(...args).and(outside),
+  };
+}
+
 /** A task row by its name: `testID="task-row:<name>"`. */
-export function row(page: Page, name: string): Locator {
-  return page.getByTestId(`task-row:${name}`);
+export function row(live: LivePage, name: string): Locator {
+  return live.getByTestId(`task-row:${name}`);
 }
 
 /** A list section header. The header reads its title, two spaces and
     its count, for example "Today  3". */
-export function sectionHeader(scope: Page | Locator, title: string): Locator {
+export function sectionHeader(live: LivePage, title: string): Locator {
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return scope.getByText(new RegExp(`^${escaped}\\s+\\d+$`));
+  return live.getByText(new RegExp(`^${escaped}\\s+\\d+$`));
 }
 
 /** A list tab by its name. */
-export function listTab(page: Page, name: string): Locator {
-  return page.getByRole("tab", { name, exact: true });
+export function listTab(live: LivePage, name: string): Locator {
+  return live.getByRole("tab", { name, exact: true });
 }
 
 /**
@@ -30,8 +57,8 @@ export function listTab(page: Page, name: string): Locator {
  */
 export async function openMain(page: Page): Promise<void> {
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
-  await press(page, listTab(page, "Main"));
-  await expect(listTab(page, "Main")).toHaveAttribute("aria-selected", "true");
+  await press(page, listTab(livePage(page), "Main"));
+  await expect(listTab(livePage(page), "Main")).toHaveAttribute("aria-selected", "true");
   await expectPagerAtRest(page, "list-pager");
 }
 
@@ -64,7 +91,7 @@ export async function useDueOrder(page: Page): Promise<void> {
 
 /** The Completed group's disclosure, by the name its count gives it. */
 export function completedToggle(page: Page): Locator {
-  return page.getByRole("button", { name: /^Completed \d+ tasks?$/ });
+  return livePage(page).getByRole("button", { name: /^Completed \d+ tasks?$/ });
 }
 
 /** Show the Completed rows when they are folded. */
