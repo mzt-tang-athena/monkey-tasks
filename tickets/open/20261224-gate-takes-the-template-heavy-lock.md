@@ -4,15 +4,15 @@ created: 2026-12-24
 priority: normal
 assignee:
 pr:
-depends: [https://github.com/mzt-tang-athena/project-template/blob/main/tickets/open/20261224-heavy-lock-in-the-template.md]
+depends: ["project-template ticket `20261224-heavy-lock-in-the-template` (mzt-tang-athena/project-template)"]
 ---
 
 ## Spec
 
 Design unit 2.2 of the verify program
-(`docs/reference/design.md` in mzt-tang-athena/verify). It waits on a
-proposal. The operator has not yet decided that the heavy lock lives in
-project-template. Do not claim this ticket until that ticket ships.
+(`docs/reference/design.md` in mzt-tang-athena/verify). The operator
+decided that the heavy lock lives in project-template (operator,
+2026-12-24). Do not claim this ticket until that ticket ships.
 
 The lock lives here today, in
 `.claude/skills/verify-monkey-tasks/scripts/heavy.sh` and

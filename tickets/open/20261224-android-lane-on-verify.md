@@ -4,7 +4,7 @@ created: 2026-12-24
 priority: normal
 assignee:
 pr:
-depends: [20261224-web-lane-on-verify, https://github.com/mzt-tang-athena/verify/blob/main/tickets/open/20261224-android-lifecycle-and-step-cli.md]
+depends: [20261224-web-lane-on-verify, "verify ticket `20261224-android-lifecycle-and-step-cli` (mzt-tang-athena/verify)"]
 ---
 
 ## Spec
@@ -20,7 +20,8 @@ colour and shade readers.
 The verify ticket in `depends` itself waits on
 `20261224-gate-takes-the-template-heavy-lock`, because verify wraps its
 heavy commands with the checkout's `scripts/heavy.sh`. Both wait on the
-heavy lock proposal. Do not claim this ticket before they ship.
+heavy lock move into project-template, which the operator decided on
+2026-12-24. Do not claim this ticket before they ship.
 
 - Add the `android` block to the adapter from
   `20261224-web-lane-on-verify`. It names the package id and the

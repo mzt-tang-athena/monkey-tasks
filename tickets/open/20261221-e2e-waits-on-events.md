@@ -72,7 +72,7 @@ owns the same fix. verify is the shared verification package
 
 Do this half after `20261224-web-lane-on-verify` lands. That ticket
 moves the lane onto verify, and its own verify ticket,
-<https://github.com/mzt-tang-athena/verify/blob/main/tickets/open/20261224-web-launch-doctor-run-cleanup.md>,
+`20261224-web-launch-doctor-run-cleanup` (mzt-tang-athena/verify),
 ships first. The `app/e2e` half above does not wait for either, so
 `depends` stays empty and the two halves can land in separate PRs.
 

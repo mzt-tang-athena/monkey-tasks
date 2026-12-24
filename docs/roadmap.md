@@ -58,7 +58,7 @@ wait. The fixes, by impact:
 
 Agents prove a change in any home app with one shared package, `verify`.
 The
-[verify design](https://github.com/mzt-tang-athena/verify/blob/main/docs/reference/design.md)
+[verify design](https://github.com/mzt-tang-athena/verify)
 holds the whole migration. This app keeps its adapter, journeys and
 feature map, and hands the launch, drive and evidence code to verify. The
 order, with the Node 26 move first:
@@ -66,8 +66,8 @@ order, with the Node 26 move first:
 - `20261224-web-lane-on-verify`
 - `20261221-e2e-waits-on-events`, whose web journey half comes next
 - `20261224-gate-takes-the-template-heavy-lock`, after project-template
-  `20261224-heavy-lock-in-the-template`, a proposal until the operator
-  decides
+  `20261224-heavy-lock-in-the-template` (decided by the operator,
+  2026-12-24)
 - `20261224-android-lane-on-verify`
 - `20261224-android-journeys-in-typescript`
 

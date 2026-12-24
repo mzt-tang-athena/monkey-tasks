@@ -4,7 +4,7 @@ created: 2026-12-24
 priority: normal
 assignee:
 pr:
-depends: [https://github.com/mzt-tang-athena/verify/blob/main/tickets/open/20261224-web-launch-doctor-run-cleanup.md]
+depends: ["verify ticket `20261224-web-launch-doctor-run-cleanup` (mzt-tang-athena/verify)"]
 ---
 
 ## Spec

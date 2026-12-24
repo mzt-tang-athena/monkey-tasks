@@ -4,7 +4,7 @@ created: 2026-12-24
 priority: low
 assignee:
 pr:
-depends: [20261224-android-lane-on-verify, https://github.com/mzt-tang-athena/verify/blob/main/tickets/open/20261224-android-journey-fixture.md]
+depends: [20261224-android-lane-on-verify, "verify ticket `20261224-android-journey-fixture` (mzt-tang-athena/verify)"]
 ---
 
 ## Spec
