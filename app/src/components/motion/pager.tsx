@@ -286,13 +286,7 @@ export function Pager({
   );
 }
 
-/** A preview is a picture of a page, so assistive tech skips it and
-    focus never lands in it. The web sets `aria-hidden` for the
-    accessibility tree and `inert` for the tab order, which an
-    `aria-hidden` subtree alone leaves open. Android takes
-    `no-hide-descendants`, which also stops TalkBack focus. iOS takes
-    the element flag. */
-const pictureProps: ViewProps = Platform.select<ViewProps>({
+const hiddenFromAssistiveTech: ViewProps = Platform.select<ViewProps>({
   web: { "aria-hidden": true },
   android: { importantForAccessibility: "no-hide-descendants" },
   default: { accessibilityElementsHidden: true },
@@ -314,7 +308,7 @@ function PreviewCell({
     }
   }, []);
   return (
-    <View ref={ref} testID={testID} style={[styles.preview, style]} {...pictureProps}>
+    <View ref={ref} testID={testID} style={[styles.preview, style]} {...hiddenFromAssistiveTech}>
       {children}
     </View>
   );
