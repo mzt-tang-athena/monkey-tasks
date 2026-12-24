@@ -279,6 +279,17 @@ describe("settled", () => {
     expect(target).toEqual(targetIn(text, 0));
   });
 
+  it("follows the block it rewrote when another app adds one at its minute", () => {
+    const page = "9:00\n- a\n";
+    const typedState = { ...openBlock(parseDailyNote(page), 0), text: "x" };
+    const edit = editOf(typedState, "9:30", parseDailyNote(page))!;
+    const saved = planEdit(page, edit).text;
+    const target = landing(typedState.target, edit, saved, 1, true);
+    const state = settled(typedState, target, edit, saved);
+    const later = `${saved}\n9:00\n- z\n`;
+    expect(locate(state, parseDailyNote(later)).target).toEqual(targetIn(later, 0));
+  });
+
   it("waits on a new line once its edit took the block's last bullet", () => {
     const target = landing(
       targetIn(note, 0),
