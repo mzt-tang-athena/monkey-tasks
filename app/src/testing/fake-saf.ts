@@ -107,6 +107,19 @@ export function createFakeSaf() {
     nodes.set(id, { kind: "file", text: new TextDecoder().decode(kept) });
   }
 
+  function truncateDocument(uri: string): void {
+    const id = idOf(uri);
+    const node = nodes.get(id);
+    if (node?.kind !== "file") {
+      throw new Error(`no such file: ${uri}`);
+    }
+    if (writeFailures > 0) {
+      writeFailures -= 1;
+      throw new Error("disk full");
+    }
+    nodes.set(id, { kind: "file", text: "" });
+  }
+
   const StorageAccessFramework = {
     async readDirectoryAsync(uri: string): Promise<string[]> {
       return children(folder(uri)).map(uriOf);
@@ -221,6 +234,7 @@ export function createFakeSaf() {
         )
         .sort();
     },
+    truncate: truncateDocument,
     /** Write a file under the root, with its folders, as another app would. */
     put(path: string, text: string): void {
       const parts = path.split("/");

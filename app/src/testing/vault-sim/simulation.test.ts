@@ -9,7 +9,11 @@ vi.mock("expo-file-system", async () => {
   return sharedSimSaf.files;
 });
 
+import { editNote } from "@/lib/journal/daily-note";
+import { resetLane } from "@/lib/vault/lane";
 import { safAdapter } from "@/lib/vault/adapters/saf";
+import { createSimSaf, sharedSimSaf } from "./sim-saf";
+import { DAY } from "./surfaces";
 import {
   createSimulator,
   describeRun,
@@ -333,4 +337,63 @@ describe("with nothing to interleave, every invariant holds", () => {
 
     expect(violations(results).filter((text) => text.includes("NoDuplicateNote"))).toEqual([]);
   }, BUDGET);
+});
+
+describe("a write shorter than the file", () => {
+  const longer = "# Today\n9:00\n- first\n- second\n- third\n- fourth\n";
+
+  async function shrinkTheNote(): Promise<string | null> {
+    sharedSimSaf.reset();
+    resetLane();
+    const root = await safAdapter.requestRoot();
+    sharedSimSaf.saf.put(`Journal/Daily/${DAY}.md`, longer);
+    const result = await editNote(safAdapter, root!, {
+      day: DAY,
+      base: longer,
+      edit: { kind: "block", ordinal: 0, time: "9:00", lines: ["first"] },
+    });
+    expect(result.outcome).toBe("written");
+    return sharedSimSaf.saf.text(`Journal/Daily/${DAY}.md`);
+  }
+
+  it("leaves no tail of the old note behind", async () => {
+    const text = await shrinkTheNote();
+
+    expect(text).toBe("# Today\n9:00\n- first\n");
+  }, BUDGET);
+});
+
+describe("a truncating open behaves like the provider's", () => {
+  const path = "Tasks/Call.md";
+  const bytes = new TextEncoder().encode("new");
+
+  function opened() {
+    const sim = createSimSaf();
+    sim.saf.put(path, "a longer old text");
+    const handle = new sim.files.File(sim.saf.uriOf(path)).open("wt");
+    return { sim, handle };
+  }
+
+  it("fails on a removed document and does not bring it back", async () => {
+    const { sim, handle } = opened();
+    await sim.legacy.deleteAsync(sim.saf.uriOf(path));
+
+    await expect(handle.writeBytes(bytes)).rejects.toThrow(/no such file/);
+    expect(sim.saf.paths()).toEqual(["Tasks/"]);
+  });
+
+  it("fails on a full disk and keeps the old text", async () => {
+    const { sim, handle } = opened();
+    sim.saf.failNextWrite();
+
+    await expect(handle.writeBytes(bytes)).rejects.toThrow(/disk full/);
+    expect(sim.saf.text(path)).toBe("a longer old text");
+  });
+
+  it("empties the document, then writes the bytes", async () => {
+    const { sim, handle } = opened();
+    await handle.writeBytes(bytes);
+
+    expect(sim.saf.text(path)).toBe("new");
+  });
 });

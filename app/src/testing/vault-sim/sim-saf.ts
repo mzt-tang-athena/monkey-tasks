@@ -1,4 +1,4 @@
-import { createFakeSaf, type FakeSaf } from "../fake-saf";
+import { createFakeSaf, type FakeSaf } from "@/testing/fake-saf";
 
 export type GateStep =
   | "read"
@@ -88,7 +88,7 @@ export function createSimSaf() {
           async writeBytes(bytes: Uint8Array): Promise<void> {
             if (truncating) {
               await gate("truncate");
-              saf.put(pathOf(uri), "");
+              saf.truncate(uri);
             }
             await gate("bytes");
             await real.open(innerFiles.FileMode.WriteOnly).writeBytes(bytes);
