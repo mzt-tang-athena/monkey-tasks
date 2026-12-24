@@ -191,5 +191,4 @@ instead of adding another. A new line only ever takes the block it wrote
 itself. Two equal entries in one minute still both land.
 
 The alternative was to keep looking at the last block only. That is
-simpler, but it doubles an entry whenever another write lands in
-between.
+simpler, but it doubles an entry whenever another write lands first.
