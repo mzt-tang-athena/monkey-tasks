@@ -324,6 +324,30 @@ describe("the server's answers", () => {
     expect(a.service.status().unsent).toBe(3);
   });
 
+  it("still pulls other phones' edits after a refused push", async () => {
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, title: "from the desk" });
+    expect(await desk.service.sync()).toMatchObject({ kind: "ok" });
+
+    const ahead = phone("phone-aaaaaaaa", 2 * 24 * 60 * 60_000);
+    ahead.write(OTHER, { ...base, title: "stamped two days ahead" });
+    const refused = "A change is stamped too far ahead. Check the phone's clock";
+    expect(await ahead.service.sync()).toEqual({ kind: "failed", error: refused });
+    expect(ahead.title(TASK)).toBe("from the desk");
+    expect(ahead.service.status()).toMatchObject({ unsent: 4, error: refused });
+  });
+
+  it("skips the pull when the push cannot reach the server", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    athena.offline = true;
+    expect(await a.service.sync()).toEqual({
+      kind: "failed",
+      error: "Cannot reach the server",
+    });
+    expect(athena.requests).toEqual(["POST /push"]);
+  });
+
   it("learns the server's clock from each reply", async () => {
     const a = phone("phone-aaaaaaaa", -5 * 60_000);
     await a.service.sync();
