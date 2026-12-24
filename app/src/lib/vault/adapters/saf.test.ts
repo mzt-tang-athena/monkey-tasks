@@ -68,6 +68,28 @@ describe("parentUri", () => {
     );
   });
 
+  it("reads lowercase escapes in the tree id", () => {
+    expect(
+      parentUri(
+        "content://com.android.externalstorage.documents/tree/primary%3aDocuments%2fvault/document/primary%3ADocuments%2Fvault%2FTasks%2FCall.md",
+      ),
+    ).toBe(FOLDER_URI);
+  });
+
+  it("reads a plus in the document id as a space", () => {
+    expect(
+      parentUri(
+        `${treeUri}/document/primary%3ADocuments%2Fvault%2FTo+do%2FCall.md`,
+      ),
+    ).toBe(`${treeUri}/document/primary%3ADocuments%2Fvault%2FTo%20do`);
+  });
+
+  it("cuts a raw slashed document id under a folder named document", () => {
+    expect(
+      parentUri(`${treeUri}/document/primary:Documents/vault/document/Call.md`),
+    ).toBe(`${treeUri}/document/primary%3ADocuments%2Fvault%2Fdocument`);
+  });
+
   it("has no parent for a bare file name", () => {
     expect(parentUri("Call.md")).toBe("");
   });
@@ -235,15 +257,39 @@ describe("a note write that a kill cuts short", () => {
     expect(plannedFiles()).toEqual([]);
   });
 
+  it.each([
+    ["lowercase", PATH],
+    ["raw slashes", PATH],
+    ["lowercase tree", PATH],
+    ["plus for space", "Journal/Call Mum.md"],
+    ["raw slashes", "document/2026-12-24.md"],
+  ] as const)(
+    "heals a note the folder lists with %s in its uri, at %s",
+    async (spelling, path) => {
+      saf.put(path, BEFORE);
+      saf.killNextWrite();
+      await expect(safAdapter.write(saf.uriOf(path), PLANNED)).rejects.toThrow(
+        "killed",
+      );
+      saf.spellListedUris(spelling);
+      saf.failNextRead();
+
+      await healTornNotes(safAdapter);
+      expect(saf.text(path)).toBe("");
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(path)).toBe(PLANNED);
+    },
+  );
+
   it.each(["lowercase", "raw slashes"] as const)(
-    "heals a note the folder lists with %s in its uri",
+    "heals a note planned under a uri with %s that the folder lists plainly",
     async (spelling) => {
       saf.put(PATH, BEFORE);
       saf.killNextWrite();
       await expect(
-        safAdapter.write(saf.uriOf(PATH), PLANNED),
+        safAdapter.write(saf.spelledUriOf(PATH, spelling), PLANNED),
       ).rejects.toThrow("killed");
-      saf.spellListedUris(spelling);
       saf.failNextRead();
 
       await healTornNotes(safAdapter);
