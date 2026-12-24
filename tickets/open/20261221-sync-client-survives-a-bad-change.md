@@ -25,6 +25,11 @@ Today one bad change stops this phone's sync for good:
   change, as the contracts ADR decides.
 - Show a stuck change in Settings with its reason and a way out.
 
+The sync model reproduces both cases. Its checks
+`finding-newer-field-stops-the-pull` and
+`finding-ahead-stamp-holds-back-the-batch` live in
+`.claude/skills/check-sync-model`. Flip them to `pass` with the fix.
+
 ## Acceptance
 
 - [ ] A pull with one change of an unknown shape lands the rest.
