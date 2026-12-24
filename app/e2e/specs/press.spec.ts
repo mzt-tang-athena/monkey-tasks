@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { capture, overdue } from "../data";
 import { press, type Input } from "../gestures";
-import { row, openMain } from "../locators";
+import { livePage, openMain, row } from "../locators";
 import { noteText } from "../vault";
 
 /**
@@ -14,7 +14,7 @@ const overdueNote = "Tasks/Return library books.md";
 
 /** The tick target of a live row. */
 function tick(page: Page, name: string) {
-  return row(page, name).getByRole("checkbox");
+  return row(livePage(page), name).getByRole("checkbox");
 }
 
 test("a tap in the first layout frame of a row ticks it", async ({
@@ -24,7 +24,7 @@ test("a tap in the first layout frame of a row ticks it", async ({
   test.skip(reducedMotion === "reduce", "one project is enough");
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, "Call Mum")).toBeVisible();
+  await expect(row(livePage(page), "Call Mum")).toBeVisible();
 
   // The new row's tick gets a whole tap in the same task as its mount:
   // down, up and the click the browser makes, before React has reported

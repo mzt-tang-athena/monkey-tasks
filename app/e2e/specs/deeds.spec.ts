@@ -1,6 +1,6 @@
 import { expect, test } from "../fixtures";
 import { deeds } from "../data";
-import { press, row, openMain } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 import { noteText } from "../vault";
 import { sampleSeed } from "../../src/lib/vault/sample/seed";
 
@@ -23,10 +23,10 @@ test.describe("deeds", () => {
   test("Main shows the plain task and no deed", async ({ page }) => {
     await page.goto(`/?${query}`);
     await openMain(page);
-    await expect(row(page, deeds.plain)).toBeVisible();
+    await expect(row(livePage(page), deeds.plain)).toBeVisible();
 
-    await expect(row(page, deeds.active)).toHaveCount(0);
-    await expect(row(page, deeds.reference)).toHaveCount(0);
+    await expect(row(livePage(page), deeds.active)).toHaveCount(0);
+    await expect(row(livePage(page), deeds.reference)).toHaveCount(0);
   });
 
   test("a dated deed shows on its day, and its notes are unchanged", async ({
@@ -35,8 +35,8 @@ test.describe("deeds", () => {
     await page.goto(`/planner?mode=day&day=${deeds.day}&${query}`);
     await expect(page.getByTestId("day-heading")).toBeVisible();
 
-    await expect(row(page, deeds.active)).toBeVisible();
-    await expect(row(page, deeds.reference)).toHaveCount(0);
+    await expect(row(livePage(page), deeds.active)).toBeVisible();
+    await expect(row(livePage(page), deeds.reference)).toHaveCount(0);
 
     // The read leaves both notes byte-identical, and the second read,
     // after a reload, finds them still untouched.
@@ -46,7 +46,7 @@ test.describe("deeds", () => {
     );
 
     await page.reload();
-    await expect(row(page, deeds.active)).toBeVisible();
+    await expect(row(livePage(page), deeds.active)).toBeVisible();
     expect(await noteText(page, deeds.note)).toBe(FIXTURES[deeds.note]);
   });
 
@@ -54,7 +54,7 @@ test.describe("deeds", () => {
     page,
   }) => {
     await page.goto(`/planner?mode=day&day=${deeds.day}&${query}`);
-    const deedRow = row(page, deeds.active);
+    const deedRow = row(livePage(page), deeds.active);
     await press(page, deedRow.getByRole("button", { name: deeds.active }));
 
     const editor = page.getByRole("dialog", { name: "Task" });

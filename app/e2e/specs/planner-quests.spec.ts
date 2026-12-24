@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { expectAbove, sectionHeader, press, row } from "../locators";
+import { expectAbove, livePage, press, row, sectionHeader } from "../locators";
 import { notePaths, noteText, putNote, returnToTab, vaultCheck } from "../vault";
 
 /**
@@ -152,26 +152,26 @@ test.describe("the month", () => {
     await expect(page.getByTestId("month-title")).toHaveText("October 2026");
 
     // The unpicked list is owed work only.
-    await expect(row(page, "Order printer paper")).toBeVisible();
-    await expect(row(page, "Pottery drop-in")).toHaveCount(0);
+    await expect(row(livePage(page), "Order printer paper")).toBeVisible();
+    await expect(row(livePage(page), "Pottery drop-in")).toHaveCount(0);
 
     await press(page, page.getByRole("gridcell", { name: /^Thursday 29/ }));
 
-    await expect(row(page, "Order printer paper")).toBeVisible();
+    await expect(row(livePage(page), "Order printer paper")).toBeVisible();
     await expect(page.getByTestId("optional-group")).toBeVisible();
-    await expect(row(page, "Pottery drop-in")).toBeVisible();
-    await expect(sectionHeader(page, "Optional")).toBeVisible();
+    await expect(row(livePage(page), "Pottery drop-in")).toBeVisible();
+    await expect(sectionHeader(livePage(page), "Optional")).toBeVisible();
   });
 });
 
 test.describe("Today", () => {
   test("puts today's quest in Optional, never in Past", async ({ page }) => {
     await page.goto(today);
-    await expect(row(page, "Figure drawing")).toBeVisible();
+    await expect(row(livePage(page), "Figure drawing")).toBeVisible();
 
-    const optional = sectionHeader(page, "Optional");
+    const optional = sectionHeader(livePage(page), "Optional");
     await expect(optional).toBeVisible();
-    await expect(row(page, "Figure drawing")).toBeVisible();
+    await expect(row(livePage(page), "Figure drawing")).toBeVisible();
 
     // A recurring quest stored last week occurs today. It is optional,
     // so it joins Optional and reads no overdue word.
@@ -182,28 +182,28 @@ test.describe("Today", () => {
     );
     await returnToTab(page);
 
-    const skipped = row(page, "Skipped drawing");
+    const skipped = row(livePage(page), "Skipped drawing");
     await expect(skipped).toBeVisible();
     await expect(skipped).not.toContainText("overdue");
     // It sits under Optional, below Past and Today, never in Past.
     await expectAbove(optional, skipped);
-    await expectAbove(sectionHeader(page, "Past"), optional);
+    await expectAbove(sectionHeader(livePage(page), "Past"), optional);
   });
 
   test("a tick on a skipped weekly quest records today and makes next week's quest", async ({
     page,
   }) => {
     await page.goto(today);
-    await expect(row(page, "Figure drawing")).toBeVisible();
+    await expect(row(livePage(page), "Figure drawing")).toBeVisible();
     await putNote(
       page,
       "Dock/Skipped drawing.md",
       '---\nkind: "[[quests]]"\ncreated: 2026-10-01\ndue: 2026-10-19T19:00\nrecurrence: FREQ=WEEKLY\n---\n',
     );
     await returnToTab(page);
-    await expect(row(page, "Skipped drawing")).toBeVisible();
+    await expect(row(livePage(page), "Skipped drawing")).toBeVisible();
 
-    await press(page, row(page, "Skipped drawing").getByRole("checkbox"));
+    await press(page, row(livePage(page), "Skipped drawing").getByRole("checkbox"));
 
     await expect
       .poll(() => noteText(page, "Dock/Skipped drawing.md"))
@@ -228,7 +228,7 @@ test.describe("the Quests switch", () => {
     page,
   }) => {
     await page.goto(today);
-    await expect(row(page, "Figure drawing")).toBeVisible();
+    await expect(row(livePage(page), "Figure drawing")).toBeVisible();
 
     await press(page, page.getByRole("button", { name: "list menu" }));
     await press(page, page.getByRole("menuitem", { name: "Settings" }));
@@ -255,8 +255,8 @@ test.describe("the Quests switch", () => {
     await expect(page.getByTestId("month-ring")).toHaveCount(0);
 
     await page.goto(today);
-    await expect(row(page, "Figure drawing")).toHaveCount(0);
-    await expect(sectionHeader(page, "Optional")).toHaveCount(0);
+    await expect(row(livePage(page), "Figure drawing")).toHaveCount(0);
+    await expect(sectionHeader(livePage(page), "Optional")).toHaveCount(0);
 
     // Turn it back on for the rest of the suite.
     await page.goto("/settings");
@@ -272,10 +272,10 @@ test.describe("the Kind chip", () => {
   async function openPayWaterBill(page: Page) {
     await page.goto(planner("mode=day&day=2026-10-28"));
     await expect(page.getByTestId("day-heading")).toContainText("Wednesday 28");
-    await expect(row(page, "Pay water bill")).toBeVisible();
+    await expect(row(livePage(page), "Pay water bill")).toBeVisible();
     await press(
       page,
-      row(page, "Pay water bill").getByRole("button", {
+      row(livePage(page), "Pay water bill").getByRole("button", {
         name: /^Pay water bill/,
       }),
     );
