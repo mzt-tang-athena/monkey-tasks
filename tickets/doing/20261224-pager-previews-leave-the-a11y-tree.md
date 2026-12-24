@@ -2,7 +2,7 @@
 title: Pager previews leave the accessibility tree
 created: 2026-12-24
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
