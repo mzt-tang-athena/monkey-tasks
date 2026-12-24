@@ -28,6 +28,10 @@ fails a bullet that wraps or runs past 64 characters.
 - A body typed under bare frontmatter starts on its own line.
 - A note opening with a byte order mark keeps its frontmatter.
 
+### Planner
+
+- With reduced motion, a scroll on a row shows no hold tint.
+
 ### Reminders
 
 - A reminder rings at its minute, with the phone asleep.
