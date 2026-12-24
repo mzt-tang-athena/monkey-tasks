@@ -337,6 +337,17 @@ describe("the server's answers", () => {
     expect(ahead.service.status()).toMatchObject({ unsent: 4, error: refused });
   });
 
+  it("still pulls after a push the server failed", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    athena.status = 500;
+    expect(await a.service.sync()).toEqual({
+      kind: "failed",
+      error: "The server answered 500",
+    });
+    expect(athena.requests).toEqual(["POST /push", "GET /pull"]);
+  });
+
   it("skips the pull when the push cannot reach the server", async () => {
     const a = phone("phone-aaaaaaaa");
     a.write(TASK, base);

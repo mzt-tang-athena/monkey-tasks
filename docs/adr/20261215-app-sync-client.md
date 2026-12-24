@@ -61,12 +61,14 @@ We rejected three options.
 ## Amendment, 2026-12-24: a refused push still pulls
 
 A run used to skip its pull when the push failed. One refused change
-then kept every other device's edits off the phone. Now the pull runs
-after any push the server answered. A push that cannot reach the
-server, or times out, still skips the pull. The run still fails with
-the push's reason, and Settings shows it.
+then kept every other device's edits off the phone. Now a run that
+pulls still pulls after a failed push. The one exception is a push
+that cannot reach the server or times out. The timer's run and the
+headless press still only push. The run still fails with the push's
+reason, and Settings shows it.
 
 A change stamped over a day ahead still blocks the push. Fixing the
 phone's clock does not clear it yet. The clock keeps its largest
-stamp, and the refused change keeps its own. Contracts ticket
-`20261221-sync-survives-a-bad-change` covers the server half.
+stamp, so each later edit carries a stamp ahead too. Contracts ticket
+`20261221-sync-survives-a-bad-change` lets the good changes in a batch
+through. It does not change the clock.
