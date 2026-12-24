@@ -96,7 +96,7 @@ function ruleUnder(box: { x: number; width: number }) {
 async function ruleAndTabsInOneRead(page: Page, from: string, to: string) {
   const handles = await Promise.all(
     [
-      page.getByTestId("tab-underline"),
+      livePage(page).getByTestId("tab-underline"),
       listTab(livePage(page), from),
       listTab(livePage(page), to),
     ].map((locator) => locator.elementHandle()),
