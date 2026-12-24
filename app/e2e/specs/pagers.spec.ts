@@ -463,6 +463,26 @@ function commonScenarios(input: "mouse" | "touch") {
     await page.clock.resume();
   });
 
+  test("a header query finds the live page while a preview is mounted", async ({ page }, testInfo) => {
+    test.skip(!isMotion(testInfo), "reduce motion never mounts a preview");
+    await page.goto("/");
+    await openMain(page);
+    await expect(row(page, undated.second)).toBeVisible();
+
+    await pauseClock(page);
+    const during = async () => {
+      await frame(page);
+      await expect(page.getByTestId("preview:0")).toBeVisible();
+      await expect(sectionHeader(page, sections.today)).toBeVisible();
+    };
+    if (input === "touch") {
+      await touchHold(page, sectionHeader(page, sections.today), dragPx.short, during);
+    } else {
+      await mouseHold(page, sectionHeader(page, sections.today), dragPx.short, during);
+    }
+    await page.clock.resume();
+  });
+
   test("two fast drags move two tabs", async ({ page }, testInfo) => {
     await page.goto("/");
     await openMain(page);
