@@ -499,3 +499,55 @@ typed lines, the first typed line replaces the first deleted one.
 A merge also finds a base line that another app saved in the other
 Unicode form, NFC or NFD. Before, it missed that line, so a delete of
 it never landed and a change of it kept both lines.
+
+## Amendment, 2026-12-25: a block edit names its block by an address
+
+Ticket `20261221-journal-blocks-get-a-stable-address` changes how a
+save finds the block it edits.
+
+A save named its block by its place and its time. A block another app
+adds above moves every place down one. Two blocks can share a minute.
+The rule that a changed note stops the save hid both. Ticket
+`20261221-one-note-edit-primitive` lets an outside change through, and
+the place would then edit the wrong block.
+
+**The address.** A block edit now carries the page's blocks: the
+block, the blocks above it and the blocks below it. Each holds its
+time and its lines. The note gains no text.
+
+**Finding the block.** The save reads the current note, then finds
+the block in two steps.
+
+- A block whose lines no other block shares, on the page and in the
+  note, matches by its lines. No edit elsewhere moves it, not even a
+  move of another block past it.
+- Otherwise the page's blocks map onto the note's, as the kept page
+  order does (2026-12-08). Blocks with the same lines pair in order. A
+  block left over pairs with one at its time between the same two
+  found blocks. It takes the one that shares the most lines.
+
+A match that reads differently, while a block that reads the same
+still stands, counts as no match. No match is stale, as before. The
+save writes nothing, and the page reads the note again.
+
+The page order and the save share one matcher, `lib/journal/address.ts`.
+The block the page shows is the block a save edits.
+
+**What it costs.** Two blocks with the same time and lines read the
+same. Only the blocks around them tell them apart. When another app
+removes one of two such copies, the save stops. When it adds a copy,
+the save may edit either one, and the note holds the same lines both
+ways. A block another app both edited and moved past another block is
+not found, so the save stops.
+
+We rejected these options:
+
+- Place and time. A block another app adds above moves the place.
+- An Obsidian block id, such as `^a1b2`, on each time line. Exact, but
+  it adds markup the operator does not want, and Obsidian shows it.
+- Time and rank among the blocks at that time. A block at the same
+  time added above moves the rank.
+- Lines alone. A block another app edited no longer matches, so the
+  merge of its lines never runs.
+- The page's whole text and a line diff. That finds lines, not blocks,
+  and a time line can move from one block to another.
