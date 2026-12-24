@@ -41,19 +41,39 @@ export function findBlock(
     return twins[0];
   }
   const ordinal = at.above.length;
-  const { moved, tied } = match(seen, blocks);
+  const { moved, exact } = match(seen, blocks);
   const found = moved.get(ordinal);
-  if (
-    found == null ||
-    tied.has(ordinal) ||
-    (twins.length > 0 && !twins.includes(found))
-  ) {
+  if (found == null || (twins.length > 0 && !twins.includes(found))) {
     return null;
   }
-  return found;
+  if (exact.get(ordinal) === found) {
+    return found;
+  }
+  if (sharedLines(at.block.raw, blocks[found].raw) === 0) {
+    return null;
+  }
+  const gap = distance(at.block, blocks[found]);
+  const heldNow = new Set(exact.values());
+  const rivalNow = blocks.some(
+    (block, index) =>
+      index !== found && !heldNow.has(index) && distance(at.block, block) <= gap,
+  );
+  const rivalSeen = seen.some(
+    (block, index) =>
+      index !== ordinal &&
+      !exact.has(index) &&
+      distance(block, blocks[found]) <= gap,
+  );
+  return rivalNow || rivalSeen ? null : found;
 }
 
-type Match = { moved: Map<number, number>; tied: Set<number> };
+function distance(seen: BlockKey, now: BlockKey): number {
+  const lines = bulletsOfRaw(seen.raw).length + bulletsOfRaw(now.raw).length;
+  const changed = lines - 2 * sharedLines(seen.raw, now.raw);
+  return changed + (seen.time === now.time ? 0 : 1);
+}
+
+type Match = { moved: Map<number, number>; exact: Map<number, number> };
 
 /**
  * Where each block the layout held sits now. A block is the one with
@@ -71,7 +91,7 @@ export function remap(
 function match(before: readonly BlockKey[], after: readonly BlockKey[]): Match {
   const raws = before.map((block) => block.raw);
   const now = after.map((block) => block.raw);
-  const found: Match = { moved: new Map(), tied: new Set() };
+  const found: Match = { moved: new Map(), exact: new Map() };
   let start: [number, number] = [0, 0];
   const bounds: [number, number][] = [
     ...commonRun(raws, now),
@@ -81,6 +101,7 @@ function match(before: readonly BlockKey[], after: readonly BlockKey[]): Match {
     pairByTimeThenSharedLines(before, after, start, [oldAt, newAt], found);
     if (oldAt < raws.length) {
       found.moved.set(oldAt, newAt);
+      found.exact.set(oldAt, newAt);
     }
     start = [oldAt + 1, newAt + 1];
   }
@@ -115,7 +136,7 @@ function pairByTimeThenSharedLines(
   after: readonly BlockKey[],
   start: [number, number],
   end: [number, number],
-  { moved, tied }: Match,
+  { moved }: Match,
 ): void {
   const pairs: { old: number; now: number; shared: number }[] = [];
   for (let old = start[0]; old < end[0]; old += 1) {
@@ -131,23 +152,11 @@ function pairByTimeThenSharedLines(
   }
   pairs.sort((a, b) => b.shared - a.shared || a.old - b.old || a.now - b.now);
   const taken = new Set<number>();
-  const open = (pair: (typeof pairs)[number]) => !moved.has(pair.old) && !taken.has(pair.now);
-  for (const pair of pairs) {
-    if (!open(pair)) {
-      continue;
+  for (const { old, now } of pairs) {
+    if (!moved.has(old) && !taken.has(now)) {
+      taken.add(now);
+      moved.set(old, now);
     }
-    const rival = pairs.some(
-      (other) =>
-        other !== pair &&
-        other.shared === pair.shared &&
-        (other.old === pair.old || other.now === pair.now) &&
-        open(other),
-    );
-    if (rival) {
-      tied.add(pair.old);
-    }
-    taken.add(pair.now);
-    moved.set(pair.old, pair.now);
   }
 }
 

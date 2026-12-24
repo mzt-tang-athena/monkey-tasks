@@ -11,7 +11,7 @@ import {
 import { dailyPath, editNote, readDailyNote } from "./daily-note";
 import { bulletText } from "@/lib/journal/bullet";
 import { parseDailyNote, type JournalBlock } from "./format";
-import { editOf, openBlock, openNew, settled, typed, type EditorState } from "./writing";
+import { editOf, landing, openBlock, openNew, settled, typed, type EditorState } from "./writing";
 
 const DAY = "2026-12-24";
 const PATH = dailyPath(DAY);
@@ -289,7 +289,8 @@ describe("a journal note round trip", () => {
           } else {
             expect(saved.file).toBe(expectedText(note, ordinal, rows));
           }
-          const again = settled(state, state.target, saved.edit, saved.file);
+          const landed = landing(state.target, saved.edit, saved.file, note.blocks.length, saved.outcome === "written");
+          const again = settled(state, landed, saved.edit, saved.file);
           const second = await save(vault, again, saved.file);
           expect(second?.outcome ?? "unchanged").toBe("unchanged");
           expect(vault.hooks.read(PATH)).toBe(saved.file);

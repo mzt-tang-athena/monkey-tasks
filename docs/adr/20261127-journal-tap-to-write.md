@@ -528,12 +528,24 @@ the block in two steps.
   compare as the merge reads them, so a line another app re-saved in
   NFD still counts.
 
-A match that reads differently, while a block that reads the same
-still stands, counts as no match. A tie counts as none too: another
-block at that time shares as many lines. No match is stale. The save
-writes nothing, and the page reads the note again. The page order
-still takes the first of a tie, since a row there moves and writes
-nothing.
+A save takes a block another app changed only if a reader of the page
+and the note would. The distance of two
+blocks counts the lines one has and the other lacks, plus one when
+their times differ.
+
+- The match must share at least one line with the block. Time alone
+  cannot tell two blocks apart.
+- No other block in the note that the page does not explain may be as
+  near the block. Another app may have changed the block's time, so
+  a block at any time counts.
+- No other page block missing from the note may be as near the match.
+  Either one may have become it.
+
+A match that fails any of these counts as no match. A match that reads
+differently while a block that reads the same still stands counts as
+none too. No match is stale. The save writes nothing, and the page
+reads the note again. The page order still takes the match that shares
+the most lines, first on a tie. A row there moves and writes nothing.
 
 The page order and the save share one matcher, `lib/journal/address.ts`.
 The block the page shows is the block a save edits. An open line holds

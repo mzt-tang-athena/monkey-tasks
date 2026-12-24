@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { addressOf, findBlock, remap } from "@/lib/journal/address";
+import { readsAs } from "@/lib/journal/bullet";
 import { parseDailyNote, type JournalBlock } from "@/lib/journal/format";
 import {
   blockOrdinalOf,
@@ -91,8 +92,9 @@ describe("a block address", () => {
     );
   });
 
-  it("follows a block another app edited when no other block holds its time", async () => {
+  it("follows a block another app edited while it keeps a line no other block holds", async () => {
     const change = fc.constantFrom<"add" | "drop" | "swap">("add", "drop", "swap");
+    const lines = (block: JournalBlock) => block.entries.map((entry) => readsAs(entry.text));
     const inPlace = fc.array(
       outsideEditArb.filter((edit) => edit.kind !== "move"),
       { maxLength: 6 },
@@ -104,6 +106,12 @@ describe("a block address", () => {
         const time = blocks[ordinal].time;
         fc.pre(new Set(blocks.map((block) => block.raw)).size === blocks.length);
         fc.pre(blocks.filter((block) => block.time === time).length === 1);
+        const own = new Set(lines(blocks[ordinal]));
+        fc.pre(
+          blocks.every(
+            (block, index) => index === ordinal || lines(block).every((line) => !own.has(line)),
+          ),
+        );
         const now = outside(note, ordinal, ownLines(edits));
         fc.pre(now.blocks.filter((block) => block.time === time).length === 1);
         const section = now.shape.sections[now.target] as Extract<Section, { kind: "block" }>;
@@ -119,7 +127,8 @@ describe("a block address", () => {
           index === now.target ? { ...section, bullets } : each,
         );
         const edited = parseDailyNote(renderNote({ ...now.shape, sections }).text);
-        expect(findBlock(edited, addressOf(blocks, ordinal)!)).toBe(now.ordinal);
+        const kept = lines(edited[now.ordinal]).some((line) => own.has(line));
+        expect(findBlock(edited, addressOf(blocks, ordinal)!)).toBe(kept ? now.ordinal : null);
       }),
       propertyRuns,
     );

@@ -353,6 +353,46 @@ describe("planEdit", () => {
       expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
     });
 
+    it("stops for every block of a tie, not only the first", () => {
+      const page = "9:00\n- a\n- x\n\n9:00\n- a\n- y\n";
+      const outside = "9:00\n- a\n- q\n\n9:00\n- a\n- r\n";
+      for (const ordinal of [0, 1]) {
+        const edit: JournalEdit = {
+          kind: "block",
+          at: addressIn(page, ordinal),
+          lines: ["a", "new"],
+          from: ["a"],
+        };
+        expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
+      }
+    });
+
+    it("stops when another page block is as near the note's block", () => {
+      const page = "9:00\n- a\n- x\n\n9:00\n- a\n- y\n";
+      const outside = "9:00\n- a\n";
+      for (const ordinal of [0, 1]) {
+        const edit: JournalEdit = {
+          kind: "block",
+          at: addressIn(page, ordinal),
+          lines: ["a", "new"],
+          from: ["a"],
+        };
+        expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
+      }
+    });
+
+    it("edits its block beside an unchanged block that reads near it", () => {
+      const page = "9:00\n- a\n- b\n\n9:00\n- a\n";
+      const outside = "9:00\n- a\n- b\n- d\n- e\n\n9:00\n- a\n";
+      const edit: JournalEdit = {
+        kind: "block",
+        at: addressIn(page, 0),
+        lines: ["a", "b", "new"],
+        from: ["a", "b"],
+      };
+      expect(planOn(outside, edit).text).toBe("9:00\n- a\n- b\n- new\n- d\n- e\n\n9:00\n- a\n");
+    });
+
     it("stops when another app deleted the block", () => {
       const outside = "8:00\n- woke\n\n9:00\n- coffee\n";
       expect(planOn(outside, walk(["long walk"]))).toEqual({
