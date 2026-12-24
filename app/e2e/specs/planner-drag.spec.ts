@@ -188,7 +188,7 @@ test.describe("a scroll that starts on a row", () => {
       requestAnimationFrame(sample);
     }, `task-source:${overdue.name}`);
 
-    await touchFlick(page, source, 200, { waitMs: 10 });
+    await touchFlick(page, source, 200);
 
     const tints = await page.evaluate(() => {
       const seen = window as unknown as { tints: number[]; stop: () => void };
