@@ -100,6 +100,12 @@ describe("a note write that a kill cuts short", () => {
   const BEFORE = "- 09:00 coffee\n";
   const PLANNED = "- 09:00 coffee\n- 09:30 call the bank\n";
 
+  function plannedFiles(): string[] {
+    return [...saf.appStorage.files.keys()].filter((uri) =>
+      uri.includes("planned-write"),
+    );
+  }
+
   it("is whole again after the next start when the kill lands before the bytes", async () => {
     saf.put(PATH, BEFORE);
     saf.killNextWrite();
@@ -153,6 +159,7 @@ describe("a note write that a kill cuts short", () => {
     await healTornNotes(safAdapter);
 
     expect(saf.text(PATH)).toBe(BEFORE);
+    expect(plannedFiles()).toEqual([]);
   });
 
   it("forgets the plan of a note deleted after the kill", async () => {
@@ -183,6 +190,69 @@ describe("a note write that a kill cuts short", () => {
 
     expect(saf.text(PATH)).toBe("- 10:00 written on the desktop\n");
   });
+
+  it("keeps a change another app makes between the heal's read and its write", async () => {
+    const desktop = "- 10:00 written on the desktop\n";
+    saf.put(PATH, BEFORE);
+    saf.killNextWrite(20);
+    await expect(safAdapter.write(saf.uriOf(PATH), PLANNED)).rejects.toThrow(
+      "killed",
+    );
+    saf.editAfterNextRead(PATH, desktop);
+
+    await healTornNotes(safAdapter);
+    expect(saf.text(PATH)).toBe(desktop);
+    expect(plannedFiles()).toHaveLength(1);
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(desktop);
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("heals at a later start when the plan will not read at the first", async () => {
+    saf.put(PATH, BEFORE);
+    saf.killNextWrite();
+    await expect(safAdapter.write(saf.uriOf(PATH), PLANNED)).rejects.toThrow(
+      "killed",
+    );
+    saf.appStorage.failNextRead();
+
+    await healTornNotes(safAdapter);
+    expect(saf.text(PATH)).toBe("");
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(PLANNED);
+  });
+
+  it("forgets a plan that is not JSON", async () => {
+    saf.appStorage.files.set(
+      `${saf.appStorage.document.uri}/monkey-tasks-planned-write-cut.json`,
+      '{"uri": "content://',
+    );
+
+    await healTornNotes(safAdapter);
+
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it.each(["lowercase", "raw slashes"] as const)(
+    "heals a note the folder lists with %s in its uri",
+    async (spelling) => {
+      saf.put(PATH, BEFORE);
+      saf.killNextWrite();
+      await expect(
+        safAdapter.write(saf.uriOf(PATH), PLANNED),
+      ).rejects.toThrow("killed");
+      saf.spellListedUris(spelling);
+      saf.failNextRead();
+
+      await healTornNotes(safAdapter);
+      expect(saf.text(PATH)).toBe("");
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(PLANNED);
+    },
+  );
 
   it("leaves a whole note alone at the next start", async () => {
     saf.put(PATH, BEFORE);

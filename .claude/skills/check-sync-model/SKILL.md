@@ -171,7 +171,8 @@ same path until tasks move to SQLite.
 | `SafTruncatesTheNote` | `write` in `adapters/saf.ts` opens "wt" |
 | `SafWritesTheBytes` | `writeBytes` in the same function |
 | `TheAppIsKilled` | A kill between those two steps |
-| `TheAppHealsAtStart` | `healTornNotes` from `heal-start.ts` |
+| `TheAppHealsAtStart` | `healTornNotes` from `heal-start.ts` reads the note |
+| `TheHealChecksTheNote` | `writeNoteIfUnchanged` in the heal |
 | `YouEditInObsidian` | Obsidian saves the note |
 | `LiveSyncSavesTheFile` | `storeFileToDB` on the last written base |
 | `LiveSyncChecksAnIncomingVersion` | `preserveUnsyncedStorageAsConflict` |
@@ -187,6 +188,11 @@ both atomic, so the line rules can hold. `note-sync-app-alone-heals`
 passes with no kill. `plan` is the planned text the lane keeps from
 its check until the bytes land. `finding-torn-note-stays-torn` now
 passes, because the next start writes the plan over a torn note.
+The heal reads, then checks and writes like the lane. No check
+tells it from a heal that skips the check. Only a torn note has a
+plan, and only a split writer tears one. The split lane then has
+the same check-write gap, which `finding-note-check-write-gap`
+shows.
 
 ### RepeatSync: the untick rule across two devices
 

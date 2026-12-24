@@ -103,8 +103,8 @@ SafTruncatesTheNote ==
 
 SafWritesTheBytes ==
   /\ app.ph = "truncated"
-  /\ file' = app.page \cup {app.line}
-  /\ acked' = acked \cup {app.line}
+  /\ file' = plan
+  /\ acked' = acked \cup plan
   /\ app' = AppIdle
   /\ plan' = {}
   /\ UNCHANGED <<vers, nextId, lw, ls, typed, kills>>
@@ -120,11 +120,18 @@ TheAppHealsAtStart ==
   /\ app.ph = "idle"
   /\ plan # {}
   /\ IF file \subseteq plan /\ file # plan
-       THEN /\ file' = plan
-            /\ acked' = acked \cup plan
-       ELSE UNCHANGED <<file, acked>>
-  /\ plan' = {}
-  /\ UNCHANGED <<vers, nextId, lw, ls, app, typed, kills>>
+       THEN /\ app' = [ph |-> "healing", page |-> file, line |-> "none"]
+            /\ UNCHANGED plan
+       ELSE /\ plan' = {}
+            /\ UNCHANGED app
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills>>
+
+TheHealChecksTheNote ==
+  /\ app.ph = "healing"
+  /\ app' = IF file = app.page
+              THEN [app EXCEPT !.ph = "checked"]
+              ELSE AppIdle
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
 
 YouEditInObsidian(l) ==
   /\ l \notin typed
@@ -204,6 +211,7 @@ Next ==
   \/ SafWritesTheBytes
   \/ TheAppIsKilled
   \/ TheAppHealsAtStart
+  \/ TheHealChecksTheNote
   \/ \E l \in ObsidianLines : YouEditInObsidian(l)
   \/ \E l \in DesktopLines : YouEditOnTheDesktop(l)
   \/ LiveSyncSavesTheFile
@@ -217,6 +225,7 @@ Fairness ==
   /\ WF_vars(SafTruncatesTheNote)
   /\ WF_vars(SafWritesTheBytes)
   /\ WF_vars(TheAppHealsAtStart)
+  /\ WF_vars(TheHealChecksTheNote)
   /\ WF_vars(LiveSyncSavesTheFile)
   /\ WF_vars(LiveSyncChecksAnIncomingVersion)
   /\ WF_vars(LiveSyncWritesTheFile)

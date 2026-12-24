@@ -72,9 +72,27 @@ save it as the newest version and spread it to every device.
 - `heal-start.ts` runs `healTornNotes` in the lane at each JavaScript
   start, before any press runs.
 - A note that holds only the start of its plan, or nothing, is a torn
-  note. The heal writes the whole plan.
+  note. The heal writes the whole plan with `writeNoteIfUnchanged`,
+  so it writes only over the text it read.
+- A note that changes between the heal's read and its write keeps the
+  change. The plan waits for the next start, which reads the note
+  again.
 - A note that holds other text changed after the kill. The heal keeps
   that text and drops the plan.
+- A plan file that will not read stays for the next start. Only a
+  plan that reads and is not a whole plan goes.
+- The heal looks for a note in its folder by a normal form of its
+  uri. It decodes the document id and encodes it again, as
+  `parentUri` does. A provider that spells the uri another way
+  still finds the note.
+
+The plan's move is not atomic. With `overwrite`, `moveSync` deletes
+the old plan, then renames the temporary file onto it. A kill between
+the two loses the plan, never the note. The write cuts the note only
+after the move returns. The heal deletes a temporary file it finds,
+since the note it planned for is still whole. A heal that fails
+keeps a torn note's plan. A save to that note in the same session
+still replaces it, kill or no kill. The move's gap adds no loss.
 
 What the heal leaves open:
 
@@ -83,6 +101,9 @@ What the heal leaves open:
   one stays in LiveSync's history.
 - An edit elsewhere that leaves only the start of the plan reads as
   torn. The heal writes the plan over it.
+- The heal's check and its write are two steps, as for every write.
+  An edit between them goes. The window runs from the check's read
+  to the cut, and holds the plan's own write and move.
 - A write that fails with an error keeps its plan too. When the note
   still holds the start of it, the next start writes it. A Journal
   line the page showed as failed can then appear after a restart.
