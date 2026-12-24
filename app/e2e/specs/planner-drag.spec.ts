@@ -134,19 +134,29 @@ async function hoverOpacity(page: Page, testID: string): Promise<number> {
   }, testID);
 }
 
-async function sampleTransform(page: Page, testID: string, frames: number): Promise<string[]> {
-  return page.evaluate(
-    async ({ id, frames }) => {
+async function recordTransforms(page: Page, testID: string): Promise<() => Promise<string[]>> {
+  await page.evaluate((id) => {
+    const record = window as unknown as { transforms: string[]; stopTransforms: () => void };
+    record.transforms = [];
+    let live = true;
+    record.stopTransforms = () => {
+      live = false;
+    };
+    const sample = () => {
       const element = document.querySelector(`[data-testid="${id}"]`);
-      const out: string[] = [];
-      for (let i = 0; i < frames; i++) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        out.push(element == null ? "" : getComputedStyle(element).transform);
+      record.transforms.push(element == null ? "" : getComputedStyle(element).transform);
+      if (live) {
+        requestAnimationFrame(sample);
       }
-      return out;
-    },
-    { id: testID, frames },
-  );
+    };
+    requestAnimationFrame(sample);
+  }, testID);
+  return () =>
+    page.evaluate(() => {
+      const record = window as unknown as { transforms: string[]; stopTransforms: () => void };
+      record.stopTransforms();
+      return record.transforms;
+    });
 }
 
 const restingTransforms = ["none", "matrix(1, 0, 0, 1, 0, 0)"];
@@ -489,10 +499,12 @@ for (const input of inputs) {
       const target = page.getByTestId(`timeline-hour:${overdue.dropHour}`);
       const targetPoint = await pointOn(page, target);
 
+      const transforms = await recordTransforms(page, `task-source:${overdue.name}`);
       const pointer = await press(page, input, source, { holdMs: 400 });
       await pointer.moveTo(targetPoint);
 
-      const samples = await sampleTransform(page, `task-source:${overdue.name}`, 12);
+      const samples = await transforms();
+      expect(samples.length).toBeGreaterThan(5);
       expect(samples.every((sample) => restingTransforms.includes(sample))).toBe(true);
       await expectGhostOnPointer(page, targetPoint, grab.dx, grab.dy);
       await pointer.up();
@@ -516,9 +528,10 @@ test("the source shakes once when it lifts, with motion on", async ({ page, redu
   await source.scrollIntoViewIfNeeded();
   const target = page.getByTestId(`timeline-hour:${overdue.dropHour}`);
 
+  const transforms = await recordTransforms(page, `task-source:${overdue.name}`);
   const pointer = await press(page, "mouse", source, { holdMs: 400 });
 
-  const samples = await sampleTransform(page, `task-source:${overdue.name}`, 12);
+  const samples = await transforms();
   expect(samples.some((sample) => !restingTransforms.includes(sample))).toBe(true);
   await pointer.moveTo(await pointOn(page, target));
   await pointer.up();
