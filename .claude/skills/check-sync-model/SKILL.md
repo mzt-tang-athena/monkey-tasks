@@ -200,7 +200,10 @@ waits. The heal's read-to-check gap is the one left.
 `note-sync-heal-races-an-edit` passes there. `mutant-blind-heal`
 sets `Variant` to `"blindHeal"`, a heal that skips its check. An
 Obsidian edit lands between the heal's read and its write, the
-write clobbers it, and `FileAndDatabaseAgree` fails.
+write clobbers it, and `FileAndDatabaseAgree` fails. Its path needs
+a kill after the lane's check and before the cut. That leaves a
+whole note with a plan, which the heal reads as torn. A note the
+cut emptied takes no edit under this spec.
 
 ### RepeatSync: the untick rule across two devices
 
