@@ -113,8 +113,8 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     phone.write(OTHER, { ...base, title: "edit with a clock two days ahead" });
     const before = pulls();
     expect(await phone.service.sync()).toMatchObject({ kind: "failed" });
-    expect(pulls()).toBe(before);
-    expect(readTaskRow(phone.db, TASK)).toBeNull();
+    expect(pulls()).toBe(before + 1);
+    expect(readTaskRow(phone.db, TASK)?.title).toBe("from the desk");
 
     phone.skew.ms = 0;
     time.advance(1000);

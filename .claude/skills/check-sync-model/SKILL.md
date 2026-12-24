@@ -36,8 +36,10 @@ Replay the findings on the real client and core:
 cd app && npx vitest run --config ../.claude/skills/check-sync-model/replays/vitest.config.mts
 ```
 
-Each replay asserts today's broken behavior. It fails once a
-fix lands, which is the cue to update the model.
+The replay of an open finding asserts today's broken behavior.
+It fails once a fix lands, which is the cue to update the model.
+The fix then flips the replay to assert the fixed behavior. It
+stays as a regression test.
 
 ## What each property promises
 
@@ -129,7 +131,7 @@ task cell through the server. The phone runs the older app.
 | `ServerTakesAPush` | `recordPush`, `checkStampAhead` |
 | `ServerAnswersAPull` | `centralChangesSince` |
 | `PushAccepted` | `applyPushResponse`, `markPushedIn` |
-| `PushRefused` | `call` throws, so `execute` skips the pull |
+| `PushRefused` | `pushThenPull` still pulls after a refusal |
 | `PullArrives` | `pullChanges`, `applyPull`, `Clock.seen` |
 | `TimesOut...` | `call`'s timeout and abort signal |
 | `AppIsKilled` | The JS runtime dies, SQLite keeps its data |
@@ -213,7 +215,7 @@ faults.
 | Check | Ticket |
 | --- | --- |
 | `finding-ahead-stamp-holds-back-the-batch` | `20261221-sync-client-survives-a-bad-change`, contracts `20261221-sync-survives-a-bad-change` |
-| `finding-ahead-stamp-stops-the-pull` | `20261224-a-refused-push-still-pulls` |
+| `finding-ahead-stamp-stops-the-pull` | Fixed by `20261224-a-refused-push-still-pulls`. `mutant-refusal-skips-the-pull` keeps the old path |
 | `finding-newer-field-stops-the-pull` | `20261221-sync-client-survives-a-bad-change` |
 | `finding-torn-note-stays-torn` | `20261224-a-torn-note-write-heals` |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |

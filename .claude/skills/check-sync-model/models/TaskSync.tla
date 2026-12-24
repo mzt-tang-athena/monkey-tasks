@@ -206,9 +206,13 @@ PushRefused(n, m) ==
   /\ m.nd = n
   /\ m.cur
   /\ run[n].ph = "push"
-  /\ run' = [run EXCEPT ![n] = Idle]
-  /\ net' = Stale(n, net \ {m})
-  /\ collateral' = [collateral EXCEPT !.pull = @ \cup {ch \in Waiting(n) : ch.bad = "none"}]
+  /\ IF Variant = "refusalSkipsThePull"
+       THEN /\ run' = [run EXCEPT ![n] = Idle]
+            /\ net' = Stale(n, net \ {m})
+            /\ collateral' = [collateral EXCEPT !.pull = @ \cup {ch \in Waiting(n) : ch.bad = "none"}]
+       ELSE /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
+            /\ net' = (net \ {m}) \cup {Msg("pull", n, {}, cursor[n], {}, 0)}
+            /\ UNCHANGED collateral
   /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, srv, feed, seqHigh,
                  made, dropped, writes, faults, spent, backup, srvBackup>>
 
