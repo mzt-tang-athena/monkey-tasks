@@ -36,8 +36,10 @@ Replay the findings on the real client and core:
 cd app && npx vitest run --config ../.claude/skills/check-sync-model/replays/vitest.config.mts
 ```
 
-Each replay asserts today's broken behavior. It fails once a
-fix lands, which is the cue to update the model.
+The replay of an open finding asserts today's broken behavior.
+It fails once a fix lands, which is the cue to update the model.
+The fix then flips the replay to assert the fixed behavior. It
+stays as a regression test.
 
 ## What each property promises
 
@@ -132,10 +134,10 @@ task cell through the server. The phone runs the older app.
 | `PushRefused` | `call` throws, so `execute` skips the pull |
 | `PullArrives` | `pullChanges`, `applyPull`, `Clock.seen` |
 | `TimesOut...` | `call`'s timeout and abort signal |
-| `AppIsKilled` | The JS runtime dies, SQLite keeps its data |
+| `AppIsKilled` | The JS runtime dies, SQLite keeps its data. The next open's `clockOf` takes a new node id |
 | `NetworkLosesAMessage` | A request or reply that never lands |
 | `ServerCompactsTheFeed` | `compactChanges` |
-| `PhoneBacksUp`, `...Restores...` | Android restores `tasks.db` |
+| `PhoneBacksUp`, `...Restores...` | Android restores `tasks.db`, and `clockOf` takes a new node id |
 | `ServerBacksUp`, `...Restores...` | athena restores its database |
 
 A change marked `ahead` stands for any change the server refuses.
@@ -149,7 +151,9 @@ versions refuse different changes.
 The model takes each server request and each SQLite transaction
 as one step, as the code runs them. A stamp is a Lamport counter
 plus the node rank. A restore keeps the clock, because the wall
-clock has moved on. Every run pushes, then pulls. The timer's
+clock has moved on. Each change also carries `gen`, which open of
+the database made it. A pull leaves out only the changes of its
+own node and `gen`. Every run pushes, then pulls. The timer's
 push-only run is a full run whose pull never comes back. The
 `Variant` constant names a broken copy of one check, for the
 `mutant-*` checks.
@@ -218,7 +222,7 @@ faults.
 | `finding-torn-note-stays-torn` | `20261224-a-torn-note-write-heals` |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |
-| `finding-restored-phone-never-catches-up` | `20261224-a-restored-phone-catches-up` |
+| `finding-restored-phone-never-catches-up` | Fixed by `20261224-a-restored-phone-catches-up`. `mutant-node-kept-on-open` keeps the old node id |
 | `finding-server-restore-loses-pushed-edits` | `20261224-a-server-restore-resends-edits` |
 | `finding-note-check-write-gap` | ADR `20261210-how-the-app-writes-the-vault` accepts it |
 | `finding-livesync-replay-gap` | Inside LiveSync, see below |

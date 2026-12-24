@@ -20,11 +20,12 @@ The same reuse can repeat a stamp. The restored clock starts from the
 backup's last stamp. Two changes with one stamp count as one change.
 The server would keep the first value and drop the second.
 
-Today's build most likely keeps `tasks.db` out of an Android backup.
-The `expo-secure-store` config plugin sets the backup rules. They
-include shared preferences only, and Android then backs up nothing
-else. `expo-sqlite` keeps the file under `files/SQLite`. That holds by
-a plugin default, not by our choice, and no device has confirmed it.
+Android Auto Backup is on, since `allowBackup` is true. The backup
+rules decide whether it carries `tasks.db`, which `expo-sqlite` keeps
+under `files/SQLite`. `expo config --type introspect` shows the
+`expo-secure-store` plugin's rules, which include shared preferences
+only. A check on athena found no exclusions. No device restore has
+settled it yet.
 
 ## Decision
 
@@ -35,9 +36,9 @@ nothing out. The fix holds whatever the backup rules say.
 
 We rejected three options.
 
-- Keep `tasks.db` out of the backup. The plugin's rules already do.
-  That guards one way to copy the file, and the next way brings the
-  fault back.
+- Keep `tasks.db` out of the backup. That guards one way to copy the
+  file, and the next way brings the fault back. It also loses the
+  tasks of a phone that never synced.
 - Keep the id in the keystore, out of the backup, and check it against
   the database. That needs a store per platform. It still misses a
   copy put back on the same install.
@@ -55,5 +56,6 @@ We rejected three options.
 - The central feed holds many node ids. The server keeps no state per
   node.
 - A database from an older build keeps an unused `node` row in `meta`.
-- The sync model's restore step must give the restored copy a new
-  node. Its replay must open that copy through `clockOf`.
+- The sync model gives each open a new `gen`, and its replay opens
+  the restored copy through `clockOf`. `mutant-node-kept-on-open`
+  keeps the old node id and fails `ReplicasConverge`.
