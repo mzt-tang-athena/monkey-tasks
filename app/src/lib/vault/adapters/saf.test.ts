@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-file-system/legacy", async () => {
   const { sharedFakeSaf } = await import("@/testing/fake-saf");
   return sharedFakeSaf.module;

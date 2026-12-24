@@ -32,6 +32,10 @@ fails a bullet that wraps or runs past 64 characters.
 - The web build keeps a task database and syncs it to athena.
 - A headless push now ends inside one 10 second deadline.
 
+### Notes
+
+- A note a kill cut short is whole again at the next start.
+
 ## 1.5.0 - 2026-12-08
 
 ### Quests

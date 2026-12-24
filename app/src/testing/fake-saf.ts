@@ -214,16 +214,19 @@ export function createFakeSaf() {
     },
   };
 
+  function File(...parts: (string | { uri: string })[]) {
+    const [first] = parts;
+    return typeof first === "string" && first.startsWith(AUTHORITY)
+      ? documentFile(first)
+      : new appStorage.File(...parts);
+  }
+  File.prototype = appStorage.File.prototype;
+
   const fileModule = {
     FileMode: { WriteOnly: "w", Truncate: "wt" },
     Paths: { document: appStorage.document },
     Directory: appStorage.Directory,
-    File: function File(...parts: (string | { uri: string })[]) {
-      const [first] = parts;
-      return typeof first === "string" && first.startsWith(AUTHORITY)
-        ? documentFile(first)
-        : new appStorage.File(...parts);
-    },
+    File,
   };
 
   return {

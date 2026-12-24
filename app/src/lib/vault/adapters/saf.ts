@@ -1,6 +1,7 @@
 import { File, FileMode } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
 import type { VaultEntry, VaultWriter } from "../adapter";
+import { dropPlannedWrite, keepPlannedWrite } from "../planned-writes";
 
 const { StorageAccessFramework } = FileSystem;
 
@@ -88,16 +89,19 @@ async function list(folderUri: string): Promise<VaultEntry[]> {
  * truncates.
  */
 async function write(uri: string, text: string): Promise<void> {
+  keepPlannedWrite(uri, text);
   const handle = new File(uri).open(FileMode.Truncate);
   try {
     await handle.writeBytes(new TextEncoder().encode(text));
   } finally {
     handle.close();
   }
+  dropPlannedWrite(uri);
 }
 
 async function remove(uri: string): Promise<void> {
   await FileSystem.deleteAsync(uri, { idempotent: true });
+  dropPlannedWrite(uri);
 }
 
 export const safAdapter: VaultWriter = {
