@@ -3,7 +3,7 @@ title: Pager previews leave the accessibility tree
 created: 2026-12-24
 priority: normal
 assignee: work-laptop
-pr:
+pr: 370
 depends: []
 ---
 
@@ -26,16 +26,26 @@ which the pager specs check.
 
 ## Acceptance
 
-- [ ] A web accessibility snapshot taken mid-swipe holds one `h1`
+- [x] A web accessibility snapshot taken mid-swipe holds one `h1`
       "Today". Before the fix it holds two.
-- [ ] The pager specs still pass, including the preview-matches-landed
+- [x] The pager specs still pass, including the preview-matches-landed
       scenarios.
 - [ ] TalkBack on athena's emulator: swipe from Today to the next page
       and read the screen mid-drag. It reads the live page only and
       never the preview's heading. Record the check in the PR.
-- [ ] If `livePage` in `app/e2e/locators.ts` no longer earns its place,
+- [x] If `livePage` in `app/e2e/locators.ts` no longer earns its place,
       the PR says so and proposes its removal as a ticket.
 
 ## Outcome
 
-(filled in before moving to done/)
+A preview cell now carries `aria-hidden` and `inert` on web,
+`importantForAccessibility="no-hide-descendants"` on Android and
+`accessibilityElementsHidden` on iOS. Mid-swipe, the web tree held
+two "Today" headings before the fix and one after.
+
+The web side passes its checks. The TalkBack box stays open: it needs
+athena's emulator, and the PR names the check.
+
+`livePage` keeps its place. A text or test id query still sees a
+preview, which `aria-hidden` does not change. Its `getByRole` filter
+is now redundant, which a follow-up ticket can trim.
