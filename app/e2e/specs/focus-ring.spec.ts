@@ -1,6 +1,6 @@
 import { expect, test } from "../fixtures";
 import { tabs, undated } from "../data";
-import { listTab, row, tabTo, openMain } from "../locators";
+import { listTab, livePage, openMain, row, tabTo } from "../locators";
 import { rgb, setTheme } from "../theme";
 import { THEMES, type ThemeName } from "../../src/theme/palettes";
 
@@ -27,9 +27,9 @@ test.describe("the focus ring", () => {
         document.body.focus();
       });
       await setTheme(page, palette);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
 
-      const main = listTab(page, tabs.main);
+      const main = listTab(livePage(page), tabs.main);
       await tabTo(page, main);
       await expect(main).toBeFocused();
       await expect(main).toHaveCSS("outline-style", "solid");
@@ -50,7 +50,7 @@ test.describe("the focus ring", () => {
 
       // A tab moves the mark to the next control: another tab, the sort
       // button, then a task row, which is the largest press target.
-      const next = listTab(page, tabs.next);
+      const next = listTab(livePage(page), tabs.next);
       await tabTo(page, next);
       await expect(next).toHaveCSS(
         "outline-color",
@@ -64,7 +64,7 @@ test.describe("the focus ring", () => {
         rgb(THEMES[palette].focusRing),
       );
 
-      const body = row(page, undated.second).getByRole("button");
+      const body = row(livePage(page), undated.second).getByRole("button");
       await tabTo(page, body);
       await expect(body).toBeFocused();
       await expect(body).toHaveCSS("outline-style", "solid");

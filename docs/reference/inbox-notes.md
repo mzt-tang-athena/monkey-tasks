@@ -34,6 +34,9 @@ lists, reads, creates and saves the notes. A read never makes the
 folder; the first capture does.
 
 A save writes the body below the frontmatter through
-`writeNoteIfUnchanged`. A conflict keeps the draft and offers Save a
-copy, Reload note and Keep editing. ADR `20261117-inbox-note-model`
-records the model.
+`writeNoteIfUnchanged`. The frontmatter keeps every byte, a byte order
+mark included. A body typed under a fence that ends the file starts on
+its own line. `round-trip.test.ts` checks both on generated notes.
+
+A conflict keeps the draft and offers Save a copy, Reload note and Keep
+editing. ADR `20261117-inbox-note-model` records the model.

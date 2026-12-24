@@ -61,4 +61,35 @@ one with Chrome's CPU throttled 4x. Or run them with 6 workers while
       steps pace on frames.
 - [ ] The full loaded run passes with 0 failures after the change.
 
+## 2026-12-24: the web journeys
+
+The verify program adds a second place that waits on time. The web
+journeys in `.claude/skills/verify-monkey-tasks/journeys/` hold two
+fixed waits, `task-editor.journey.ts:62` and `:105`, both
+`waitForTimeout(300)`. This ticket covers them too, so no second ticket
+owns the same fix. verify is the shared verification package
+(`docs/reference/design.md` in mzt-tang-athena/verify, design unit 1.3).
+
+Do this half after `20261224-web-lane-on-verify` lands. That ticket
+moves the lane onto verify, and its own verify ticket,
+`20261224-web-launch-doctor-run-cleanup` (mzt-tang-athena/verify),
+ships first. The `app/e2e` half above does not wait for either, so
+`depends` stays empty and the two halves can land in separate PRs.
+
+- Replace each `waitForTimeout(300)` in `task-editor.journey.ts` with
+  the UI state it waits for.
+- Turn on the lint rule for `*.journey.ts` too. verify ships an ESLint
+  rule that bans `waitForTimeout` there, and its `page` fixture throws
+  on the call at run time.
+- The PR's Proof block comes from `verify proof`, with base and head
+  verdicts. That is the acceptance of the verify ticket
+  `20261224-proof-blocks`.
+
+- [ ] `task-editor.journey.ts` holds no `waitForTimeout`, and the
+      journey passes 50 repeats under `scripts/gate.sh`'s load.
+- [ ] The lint rule fails a planted `waitForTimeout` in a
+      `*.journey.ts` file.
+- [ ] The PR's Proof block comes from `verify proof`, with base and
+      head verdicts.
+
 ## Outcome

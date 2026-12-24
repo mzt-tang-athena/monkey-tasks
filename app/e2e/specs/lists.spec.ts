@@ -5,19 +5,20 @@ import {
   completedToggle,
   expectAbove,
   listTab,
+  livePage,
   openCompleted,
+  openMain,
   press,
   row,
   sectionHeader,
   useDueOrder,
-  openMain,
 } from "../locators";
 import { noteText, putNote, returnToTab } from "../vault";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 });
 
 test.describe("tab swipe", () => {
@@ -28,22 +29,22 @@ test.describe("tab swipe", () => {
   });
 
   test("a swipe left turns to the next list", async ({ page }) => {
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
 
-    await swipe(page, sectionHeader(page, sections.today), "left");
+    await swipe(page, sectionHeader(livePage(page), sections.today), "left");
 
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "false");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "false");
   });
 
   test("a short swipe keeps the list", async ({ page }) => {
-    await swipe(page, sectionHeader(page, sections.today), "left", "short");
+    await swipe(page, sectionHeader(livePage(page), sections.today), "left", "short");
 
     // The page springs back. Give it the time a slide would take, then
     // check that nothing turned.
     await page.waitForTimeout(500);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "false");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "false");
   });
 
   test("a swipe that starts on a row does not open the editor", async ({
@@ -52,17 +53,17 @@ test.describe("tab swipe", () => {
     // B1: a mouse swipe that starts on a row ends with a click on that
     // row. The press guard arms when the swipe passes its slop and
     // blocks that click.
-    await swipe(page, row(page, supplements), "left");
+    await swipe(page, row(livePage(page), supplements), "left");
 
     await expect(
-      listTab(page, tabs.next),
+      listTab(livePage(page), tabs.next),
       "the swipe turns the page, and the row's editor stays closed",
     ).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL("/");
   });
 
   test("a plain tap on a row still opens the editor", async ({ page }) => {
-    await press(page, row(page, undated.second).getByRole("button", { name: undated.second }));
+    await press(page, row(livePage(page), undated.second).getByRole("button", { name: undated.second }));
 
     // The editor is a sheet over the list, so the page stays put.
     await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
@@ -80,9 +81,9 @@ test.describe("tab swipe on a touch screen", () => {
   test("a touch swipe turns the page", async ({ page }) => {
     // B2: the pager sets `touch-action: pan-y`, so the browser leaves
     // the horizontal pan to the surface.
-    await touchSwipe(page, sectionHeader(page, sections.today), "left");
+    await touchSwipe(page, sectionHeader(livePage(page), sections.today), "left");
 
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true", {
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true", {
       timeout: 2000,
     });
   });
@@ -90,7 +91,7 @@ test.describe("tab swipe on a touch screen", () => {
 
 test.describe("row names and states", () => {
   test("each row circle is a checkbox named by its task", async ({ page }) => {
-    const tick = row(page, undated.second).getByRole("checkbox", {
+    const tick = row(livePage(page), undated.second).getByRole("checkbox", {
       name: undated.second,
     });
     await expect(tick).toHaveAttribute("aria-checked", "false");
@@ -100,13 +101,13 @@ test.describe("row names and states", () => {
     await press(page, tick);
 
     await expect(
-      row(page, undated.second).getByRole("checkbox", { name: undated.second }),
+      row(livePage(page), undated.second).getByRole("checkbox", { name: undated.second }),
     ).toHaveAttribute("aria-checked", "true");
   });
 
   test("a row body is named by its task and its meta", async ({ page }) => {
     await expect(
-      row(page, supplements).getByRole("button", {
+      row(livePage(page), supplements).getByRole("button", {
         name: `${supplements}, 7:00 PM`,
       }),
     ).toBeVisible();
@@ -117,7 +118,7 @@ test.describe("My order", () => {
   test.beforeEach(async ({ page }) => {
     await page.getByRole("button", { name: "sort list" }).click();
     await page.getByRole("radio", { name: "My order Drag rows to sort" }).click();
-    await expectAbove(row(page, undated.first), row(page, undated.second));
+    await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
   });
 
   test("the sort sheet marks the order in use", async ({ page }) => {
@@ -153,29 +154,29 @@ test.describe("My order", () => {
     await holdDrag(
       page,
       page.getByTestId(`reorder-grip:${undated.second}`),
-      row(page, undated.first),
+      row(livePage(page), undated.first),
       { at: "upper", holdMs: 0 },
     );
 
-    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
 
     // The order is written, not only drawn: it survives a tab round
     // trip.
-    await listTab(page, tabs.next).click();
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
-    await listTab(page, tabs.main).click();
-    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await listTab(livePage(page), tabs.next).click();
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
+    await listTab(livePage(page), tabs.main).click();
+    await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
   });
 
   test("the grip lifts a row without a hold", async ({ page }) => {
     await holdDrag(
       page,
       page.getByTestId(`reorder-grip:${undated.second}`),
-      row(page, undated.first),
+      row(livePage(page), undated.first),
       { at: "upper", holdMs: 0 },
     );
 
-    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
   });
 });
 
@@ -222,7 +223,7 @@ test.describe("the tab strip", () => {
     await page.goto("/");
     // The strip first draws Today and Main, then the list notes arrive.
     // Measure it once they are in, or the wheel finds nothing to scroll.
-    await expect(listTab(page, tabs.focus)).toBeAttached();
+    await expect(listTab(livePage(page), tabs.focus)).toBeAttached();
     // At 412 wide the strip holds more tabs than fit, so the last one
     // shows cut ("Fo"). A fade tells the user that more waits there.
     await expect(page.getByTestId("tab-fade-end")).toBeVisible();
@@ -241,15 +242,15 @@ test.describe("the tab strip", () => {
 
   test("no tab name shows cut at either edge", async ({ page }) => {
     await page.goto("/");
-    await expect(listTab(page, tabs.focus)).toBeAttached();
+    await expect(listTab(livePage(page), tabs.focus)).toBeAttached();
     const strip = page.getByRole("tablist", { name: "Lists" });
     const names = await strip.getByRole("tab").allInnerTexts();
 
     // Every tab in turn, so the strip rests at the start, in the middle
     // and clamped at the end.
     for (const picked of names) {
-      await listTab(page, picked).click();
-      await expect(listTab(page, picked)).toHaveAttribute("aria-selected", "true");
+      await listTab(livePage(page), picked).click();
+      await expect(listTab(livePage(page), picked)).toHaveAttribute("aria-selected", "true");
       let last = Number.NaN;
       await expect
         .poll(async () => {
@@ -272,7 +273,7 @@ test.describe("the tab strip", () => {
           const end = await fadeBox("tab-fade-end");
           const cut: string[] = [];
           for (const name of names) {
-            const box = await listTab(page, name)
+            const box = await listTab(livePage(page), name)
               .getByText(name, { exact: true })
               .boundingBox();
             if (box == null) {
@@ -294,11 +295,11 @@ test.describe("the tab strip", () => {
   });
 
   test("the start fade leaves the selected tab's name clear", async ({ page }) => {
-    await listTab(page, tabs.next).click();
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await listTab(livePage(page), tabs.next).click();
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("tab-fade-start")).toBeVisible();
 
-    const name = listTab(page, tabs.next).getByText(tabs.next, { exact: true });
+    const name = listTab(livePage(page), tabs.next).getByText(tabs.next, { exact: true });
     const left = async () => (await name.boundingBox())?.x ?? Number.NaN;
     // The strip scrolls the tab in with an animation. Wait until it rests.
     let last = Number.NaN;
@@ -336,7 +337,7 @@ test.describe("list menu", () => {
     await expect(page.getByText("Diagnostics")).toBeVisible();
 
     // Supplements sits high on the page, so the click lands on screen.
-    const box = await row(page, supplements).boundingBox();
+    const box = await row(livePage(page), supplements).boundingBox();
     if (box == null) {
       throw new Error("the row has no box");
     }
@@ -370,7 +371,7 @@ test.describe("on a wide screen", () => {
   test("the top chrome is one band from edge to edge", async ({ page }) => {
     // Bug 3: the tab bar capped its surface at the reading measure, and
     // the status strip spanned the window, so the chrome read as an L.
-    const tab = await listTab(page, tabs.main).boundingBox();
+    const tab = await listTab(livePage(page), tabs.main).boundingBox();
     if (tab == null) {
       throw new Error("the Main tab has no box");
     }
@@ -445,12 +446,12 @@ test.describe("a note whose alert weight is a typo", () => {
       page.getByTestId("pager-live").getByText(warnedWeight.warning),
     ).toBeVisible();
 
-    await press(page, listTab(page, tabs.focus));
-    await expect(listTab(page, tabs.focus)).toHaveAttribute(
+    await press(page, listTab(livePage(page), tabs.focus));
+    await expect(listTab(livePage(page), tabs.focus)).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    await expect(row(page, warnedWeight.name)).toBeVisible();
+    await expect(row(livePage(page), warnedWeight.name)).toBeVisible();
     expect(await noteText(page, warnedWeight.path)).toContain(
       "alert weight: loud",
     );

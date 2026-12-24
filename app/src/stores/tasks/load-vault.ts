@@ -1,4 +1,5 @@
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
+import { ensureFolder } from "@/lib/vault/folders";
 import { readNoteFiles } from "@/lib/vault/notes";
 import { listsFromNotes, type ListRead } from "./list-notes";
 import type { BrokenList, ListItem, TaskItem } from "@/types/task";
@@ -108,8 +109,5 @@ export async function captureFolder(
   if (dock != null) {
     return dock;
   }
-  return (
-    (await adapter.findFolder(root, TASKS_FOLDER)) ??
-    (await adapter.makeFolder(root, TASKS_FOLDER))
-  );
+  return ensureFolder(adapter, root, TASKS_FOLDER);
 }

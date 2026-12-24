@@ -26,6 +26,7 @@ export type VaultOp =
 export type MemoryVaultOptions = {
   /** Every call waits this long before it acts. */
   latencyMs?: number;
+  nameKey?: (name: string) => string;
   /** Return an error to fail this call. The uri is the file or folder
    * the call acts on; a create passes the name it asks for. */
   fail?: (op: VaultOp, uri: string) => Error | null | undefined;
@@ -117,13 +118,23 @@ export function createMemoryVault(
     );
   }
 
+  function taken(folder: string, name: string): boolean {
+    const key = options.nameKey;
+    if (key == null) {
+      return nodes.has(join(folder, name));
+    }
+    return childrenOf(folder).some(
+      (path) => key(nameOf(path)) === key(name),
+    );
+  }
+
   /** The provider's own rename for a taken name: "x (1).md". */
   function unique(folder: string, name: string, isFolder: boolean): string {
     const dot = isFolder ? -1 : name.lastIndexOf(".");
     const base = dot > 0 ? name.slice(0, dot) : name;
     const ext = dot > 0 ? name.slice(dot) : "";
     let candidate = name;
-    for (let n = 1; nodes.has(join(folder, candidate)); n += 1) {
+    for (let n = 1; taken(folder, candidate); n += 1) {
       candidate = `${base} (${n})${ext}`;
     }
     return join(folder, candidate);
@@ -214,7 +225,7 @@ export function createMemoryVault(
       const path = unique(folderPath(parentUri), name, true);
       nodes.set(path, { kind: "folder" });
       await settle();
-      return uriOf(path);
+      return { uri: uriOf(path), name: nameOf(path) };
     },
 
     async read(uri) {
