@@ -22,6 +22,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A kept line keeps its own line ending when the next one goes.
 - A note opening with a byte order mark hides its frontmatter.
 - A delete sticks on an accented line another app re-saved.
+- A block Obsidian edits keeps its place beside one at its time.
 
 ### Notes
 
