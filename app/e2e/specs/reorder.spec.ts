@@ -14,6 +14,7 @@ import {
   expectAbove,
   expectBefore,
   listTab,
+  livePage,
   openCompleted,
   openMain,
   row,
@@ -36,7 +37,7 @@ const apples = "Groceries: milk, eggs, oats";
 async function openDueMain(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await useDueOrder(page);
 }
 
@@ -44,7 +45,7 @@ async function openMyOrder(page: Page) {
   await openDueMain(page);
   await page.getByRole("button", { name: "sort list" }).click();
   await page.getByRole("radio", { name: "My order Drag rows to sort" }).click();
-  await expectAbove(row(page, undated.first), row(page, undated.second));
+  await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
 }
 
 /** The `order` a note carries, read back from the vault. */
@@ -129,7 +130,7 @@ function watchRow(page: Page, name: string) {
 /** The row's settled opacity: a Completed row recedes to 0.55. */
 async function restingOpacity(page: Page, name: string): Promise<number> {
   await page.waitForTimeout(400);
-  return row(page, name).evaluate((element) => {
+  return row(livePage(page), name).evaluate((element) => {
     let value = 1;
     let node: HTMLElement | null = element as HTMLElement;
     while (node != null && node !== document.body) {
@@ -154,11 +155,11 @@ async function capture(page: Page, typed: string, name: string) {
   await page.getByRole("button", { name: "add task" }).click();
   await page.getByPlaceholder("Add a task").fill(typed);
   await page.getByRole("button", { name: "send task" }).click();
-  await expect(row(page, name)).toBeVisible();
+  await expect(row(livePage(page), name)).toBeVisible();
 }
 
 const tickButton = (page: Page, name: string) =>
-  row(page, name).getByRole("checkbox");
+  row(livePage(page), name).getByRole("checkbox");
 
 test("the pager keeps pan-y and the grip takes none", async ({ page }) => {
   await openMyOrder(page);
@@ -173,13 +174,13 @@ test("a tick that empties a group keeps the rows below connected", async ({
   page,
 }) => {
   await openDueMain(page);
-  const below = await row(page, undated.first).elementHandle();
+  const below = await row(livePage(page), undated.first).elementHandle();
   expect(below).not.toBeNull();
 
   // Dentist appointment is Tomorrow's only row, so ticking it empties
   // the group above No date.
   await tickButton(page, "Dentist appointment").click();
-  await expect(sectionHeader(page, "Tomorrow")).toHaveCount(0);
+  await expect(sectionHeader(livePage(page), "Tomorrow")).toHaveCount(0);
 
   expect(
     await below!.evaluate((element) => element.isConnected),
@@ -193,9 +194,9 @@ test.describe("the drop", () => {
       page,
     }) => {
       await openMyOrder(page);
-      await row(page, undated.second).scrollIntoViewIfNeeded();
-      const height = (await row(page, undated.first).boundingBox())?.height ?? 0;
-      const point = await pointOn(page, row(page, undated.first), "upper");
+      await row(livePage(page), undated.second).scrollIntoViewIfNeeded();
+      const height = (await row(livePage(page), undated.first).boundingBox())?.height ?? 0;
+      const point = await pointOn(page, row(livePage(page), undated.first), "upper");
 
       const pointer = await press(
         page,
@@ -209,7 +210,7 @@ test.describe("the drop", () => {
         .toBeLessThan(-Math.max(1, height / 2));
       await pointer.up();
 
-      await expectAbove(row(page, undated.second), row(page, undated.first));
+      await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
       await expectResting(page);
     });
 
@@ -217,9 +218,9 @@ test.describe("the drop", () => {
       page,
     }) => {
       await openMyOrder(page);
-      await row(page, undated.second).scrollIntoViewIfNeeded();
-      const first = await row(page, undated.first).boundingBox();
-      const second = await row(page, undated.second).boundingBox();
+      await row(livePage(page), undated.second).scrollIntoViewIfNeeded();
+      const first = await row(livePage(page), undated.first).boundingBox();
+      const second = await row(livePage(page), undated.second).boundingBox();
       if (first == null || second == null) {
         throw new Error("the two rows have no boxes");
       }
@@ -240,7 +241,7 @@ test.describe("the drop", () => {
         .toBeLessThan(-first.height + 1);
       await pointer.up();
 
-      await expectAbove(row(page, undated.second), row(page, undated.first));
+      await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
       await expectResting(page);
     });
 
@@ -248,9 +249,9 @@ test.describe("the drop", () => {
       page,
     }) => {
       await openMyOrder(page);
-      const start = await pointOn(page, row(page, undated.second));
-      const away = await pointOn(page, row(page, undated.first), "upper");
-      const before = await row(page, undated.first)
+      const start = await pointOn(page, row(livePage(page), undated.second));
+      const away = await pointOn(page, row(livePage(page), undated.first), "upper");
+      const before = await row(livePage(page), undated.first)
         .getByRole("checkbox")
         .getAttribute("aria-checked");
 
@@ -269,9 +270,9 @@ test.describe("the drop", () => {
       await pointer.up();
 
       await expect(page).toHaveURL("/");
-      await expectAbove(row(page, undated.first), row(page, undated.second));
+      await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
       expect(
-        await row(page, undated.first)
+        await row(livePage(page), undated.first)
           .getByRole("checkbox")
           .getAttribute("aria-checked"),
       ).toBe(before);
@@ -284,9 +285,9 @@ test.describe("the drop", () => {
     // its shifts in the drop's own commit, and the rows the write moved
     // reached React a task later, so one commit drew the old order.
     await openMyOrder(page);
-    await expect(row(page, undated.second)).toBeVisible();
-    await row(page, undated.second).scrollIntoViewIfNeeded();
-    const point = await pointOn(page, row(page, undated.first), "upper");
+    await expect(row(livePage(page), undated.second)).toBeVisible();
+    await row(livePage(page), undated.second).scrollIntoViewIfNeeded();
+    const point = await pointOn(page, row(livePage(page), undated.first), "upper");
     const read = await sampleCommits(page, "reorder-item:");
     const pointer = await press(
       page,
@@ -301,7 +302,7 @@ test.describe("the drop", () => {
     await pointer.up();
     await expect(page.getByTestId("drag-ghost")).toHaveCount(0);
     await page.clock.resume();
-    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
     await expectResting(page);
     await pauseClock(page);
     const commits = await read();
@@ -313,11 +314,11 @@ test.describe("the drop", () => {
     await holdDrag(
       page,
       page.getByTestId(`reorder-grip:${undated.second}`),
-      row(page, undated.first),
+      row(livePage(page), undated.first),
       { at: "upper", holdMs: 0 },
     );
 
-    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
     await expect
       .poll(() => noteText(page, undated.secondPath))
       .toContain("order: 1");
@@ -336,12 +337,12 @@ test.describe("the drop", () => {
     await holdDrag(
       page,
       page.getByTestId(`reorder-grip:${tomorrow.task}`),
-      row(page, undated.first),
+      row(livePage(page), undated.first),
       { at: "upper", holdMs: 0 },
     );
 
-    await expectAbove(row(page, tomorrow.task), row(page, undated.first));
-    await expectAbove(row(page, undated.first), row(page, undated.second));
+    await expectAbove(row(livePage(page), tomorrow.task), row(livePage(page), undated.first));
+    await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
 
     await expect.poll(() => writtenOrder(page, `Tasks/${tomorrow.task}.md`)).toBe(1);
     await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(2);
@@ -362,9 +363,9 @@ test.describe("the drop", () => {
     // pickup's data indexes off a group that no longer has it, so the
     // row below the held one takes the top slot.
     await openMyOrder(page);
-    await row(page, tomorrow.task).scrollIntoViewIfNeeded();
-    const height = (await row(page, undated.first).boundingBox())?.height ?? 0;
-    const point = await pointOn(page, row(page, undated.first), "upper");
+    await row(livePage(page), tomorrow.task).scrollIntoViewIfNeeded();
+    const height = (await row(livePage(page), undated.first).boundingBox())?.height ?? 0;
+    const point = await pointOn(page, row(livePage(page), undated.first), "upper");
 
     const pointer = await press(
       page,
@@ -392,13 +393,13 @@ test.describe("the drop", () => {
       (button as HTMLElement).click();
     }, undated.second);
     await expect(
-      row(page, undated.second),
+      row(livePage(page), undated.second),
       "the ticked row left the group under the drag",
     ).toHaveCount(0);
 
     await pointer.up();
 
-    await expectAbove(row(page, tomorrow.task), row(page, undated.first));
+    await expectAbove(row(livePage(page), tomorrow.task), row(livePage(page), undated.first));
     await expect.poll(() => writtenOrder(page, `Tasks/${tomorrow.task}.md`)).toBe(1);
     await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(2);
   });
@@ -417,14 +418,14 @@ test.describe("the drop", () => {
       await page.keyboard.press("ArrowDown");
       await expect(grip).toHaveAttribute("aria-valuenow", String(place));
     }
-    await expectAbove(row(page, "Water the plants"), row(page, undated.first));
+    await expectAbove(row(livePage(page), "Water the plants"), row(livePage(page), undated.first));
     await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(12);
 
     for (let place = 11; place >= 1; place -= 1) {
       await page.keyboard.press("ArrowUp");
       await expect(grip).toHaveAttribute("aria-valuenow", String(place));
     }
-    await expectAbove(row(page, undated.first), row(page, tomorrow.task));
+    await expectAbove(row(livePage(page), undated.first), row(livePage(page), tomorrow.task));
     await expect.poll(() => writtenOrder(page, undated.firstPath)).toBe(1);
   });
 });
@@ -435,8 +436,8 @@ test.describe("the row body and the pager", () => {
       page,
     }) => {
       await openMyOrder(page);
-      const start = await pointOn(page, row(page, undated.second));
-      const pointer = await press(page, input, row(page, undated.second), {
+      const start = await pointOn(page, row(livePage(page), undated.second));
+      const pointer = await press(page, input, row(livePage(page), undated.second), {
         holdMs: 400,
       });
       await pointer.moveTo({ x: start.x - dragPx.turn, y: start.y });
@@ -446,7 +447,7 @@ test.describe("the row body and the pager", () => {
       ).toHaveCount(0);
       await pointer.up();
       await expect(
-        listTab(page, "Errands"),
+        listTab(livePage(page), "Errands"),
         "the row's sideways drag turned the page",
       ).toHaveAttribute("aria-selected", "true", { timeout: 3000 });
     });
@@ -455,12 +456,12 @@ test.describe("the row body and the pager", () => {
       page,
     }) => {
       await openDueMain(page);
-      const box = await row(page, supplements).boundingBox();
+      const box = await row(livePage(page), supplements).boundingBox();
       if (box == null) {
         throw new Error("the row has no box");
       }
       const width = page.viewportSize()?.width ?? 412;
-      await press(page, input, row(page, supplements), {
+      await press(page, input, row(livePage(page), supplements), {
         holdMs: 0,
         paused: true,
       }).then(async (pointer) => {
@@ -470,7 +471,7 @@ test.describe("the row body and the pager", () => {
       });
 
       await expect(
-        listTab(page, "Errands"),
+        listTab(livePage(page), "Errands"),
         "the resting row still pages",
       ).toHaveAttribute("aria-selected", "true", { timeout: 3000 });
       await expect(page).toHaveURL("/");
@@ -485,7 +486,7 @@ test.describe("the tick hold", () => {
   }) => {
     test.skip(reducedMotion === "reduce", "a reduced-motion tick regroups at once");
     await openDueMain(page);
-    await row(page, apples).scrollIntoViewIfNeeded();
+    await row(livePage(page), apples).scrollIntoViewIfNeeded();
 
     await page.evaluate(() => {
       const seen = window as unknown as {
@@ -558,9 +559,9 @@ test.describe("the tick hold", () => {
     await pauseClock(page);
     await tickButton(page, supplements).click();
     await page.clock.runFor(200);
-    await expectAbove(row(page, supplements), sectionHeader(page, sections.undated));
+    await expectAbove(row(livePage(page), supplements), sectionHeader(livePage(page), sections.undated));
     await page.clock.runFor(400);
-    await expectAbove(sectionHeader(page, sections.completed), row(page, supplements));
+    await expectAbove(sectionHeader(livePage(page), sections.completed), row(livePage(page), supplements));
     await page.clock.resume();
   });
 });
@@ -572,7 +573,7 @@ test.describe("a tick after a drop", () => {
       await holdDrag(
         page,
         page.getByTestId(`reorder-grip:${undated.second}`),
-        row(page, undated.first),
+        row(livePage(page), undated.first),
         { at: "upper", holdMs: 0 },
       );
       await page.waitForTimeout(100);
@@ -623,7 +624,7 @@ test.describe("leaving a held row", () => {
     await expect(page).toHaveURL("/planner");
 
     await page.evaluate(tap, "Lists");
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await page.waitForTimeout(500);
 
     expect(errors).toEqual([]);
@@ -636,7 +637,7 @@ test("the capture entrance never replays within the freshness window", async ({
 }) => {
   await openDueMain(page);
   await capture(page, captured, captured);
-  const landed = row(page, captured);
+  const landed = row(livePage(page), captured);
 
   // A tick regroups the row under a completed key. The copy that mounts
   // there must show at full opacity on its first frame.
@@ -644,8 +645,8 @@ test("the capture entrance never replays within the freshness window", async ({
   await watchRow(page, captured);
   await tickButton(page, captured).click();
   await expectBefore(
-    sectionHeader(page, sections.completed),
-    row(page, captured),
+    sectionHeader(livePage(page), sections.completed),
+    row(livePage(page), captured),
   );
   await page.waitForTimeout(80);
   const tickedFrames = await stopWatch(page);
@@ -655,10 +656,10 @@ test("the capture entrance never replays within the freshness window", async ({
   }
 
   await watchRow(page, captured);
-  await row(page, captured)
+  await row(livePage(page), captured)
     .getByRole("checkbox")
     .click();
-  await expectBefore(sectionHeader(page, sections.undated), row(page, captured));
+  await expectBefore(sectionHeader(livePage(page), sections.undated), row(livePage(page), captured));
   await page.waitForTimeout(80);
   const untickedFrames = await stopWatch(page);
   const untickedRest = await restingOpacity(page, captured);
@@ -670,8 +671,8 @@ test("the capture entrance never replays within the freshness window", async ({
   // mounts during it. The row then pages away and back.
   await page.getByRole("button", { name: "sort list" }).click();
   await page.getByRole("radio", { name: "My order Drag rows to sort" }).click();
-  await expectAbove(row(page, undated.first), row(page, undated.second));
-  await row(page, captured).scrollIntoViewIfNeeded();
+  await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
+  await row(livePage(page), captured).scrollIntoViewIfNeeded();
   const previous = await page.evaluate((name) => {
     const rows = [
       ...document.querySelectorAll('[data-testid^="task-row:"]'),
@@ -684,7 +685,7 @@ test("the capture entrance never replays within the freshness window", async ({
   }, captured);
   expect(previous, "the captured row has a neighbour above it").not.toBe("");
   const rows = await page.getByTestId(/^task-row:/).count();
-  const target = await pointOn(page, row(page, previous), "center");
+  const target = await pointOn(page, row(livePage(page), previous), "center");
   const pointer = await press(
     page,
     "mouse",
@@ -695,13 +696,13 @@ test("the capture entrance never replays within the freshness window", async ({
   await expect(page.getByTestId("drag-ghost")).toBeVisible();
   expect(await page.getByTestId(/^task-row:/).count()).toBe(rows);
   await pointer.up();
-  await expectAbove(row(page, captured), row(page, previous));
+  await expectAbove(row(livePage(page), captured), row(livePage(page), previous));
   await expectResting(page);
 
   await watchRow(page, captured);
-  await listTab(page, "Errands").click();
-  await expect(listTab(page, "Errands")).toHaveAttribute("aria-selected", "true");
-  await listTab(page, "Main").click();
+  await listTab(livePage(page), "Errands").click();
+  await expect(listTab(livePage(page), "Errands")).toHaveAttribute("aria-selected", "true");
+  await listTab(livePage(page), "Main").click();
   await expect(landed).toBeVisible();
   await page.waitForTimeout(80);
   const backFrames = await stopWatch(page);
@@ -720,8 +721,8 @@ test("a reduced-motion drag lands at once, a tick regroups at once, a capture re
     "the motion project checks the slide instead",
   );
   await openMyOrder(page);
-  await row(page, undated.second).scrollIntoViewIfNeeded();
-  const first = await row(page, undated.first).boundingBox();
+  await row(livePage(page), undated.second).scrollIntoViewIfNeeded();
+  const first = await row(livePage(page), undated.first).boundingBox();
   if (first == null) {
     throw new Error("the first row has no box");
   }
@@ -740,19 +741,19 @@ test("a reduced-motion drag lands at once, a tick regroups at once, a capture re
     .poll(() => offsetOf(page, undated.second))
     .toBeLessThan(-Math.max(1, first.height / 2));
   await pointer.up();
-  await expectAbove(row(page, undated.second), row(page, undated.first));
+  await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
   await expectResting(page);
 
   await openDueMain(page);
   await openCompleted(page);
   await tickButton(page, supplements).click();
   await expectAbove(
-    sectionHeader(page, sections.completed),
-    row(page, supplements),
+    sectionHeader(livePage(page), sections.completed),
+    row(livePage(page), supplements),
   );
 
   await capture(page, captured, captured);
-  const opacity = await row(page, captured).evaluate((element) => {
+  const opacity = await row(livePage(page), captured).evaluate((element) => {
     let value = 1;
     let node: HTMLElement | null = element as HTMLElement;
     while (node != null && node !== document.body) {
