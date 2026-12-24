@@ -2,7 +2,7 @@
 title: A note round trip keeps every untouched byte
 created: 2026-12-21
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
