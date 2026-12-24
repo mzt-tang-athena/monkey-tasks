@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("expo-file-system/legacy", async () => {
+  const { sharedSimSaf } = await import("./sim-saf");
+  return sharedSimSaf.legacy;
+});
+vi.mock("expo-file-system", async () => {
+  const { sharedSimSaf } = await import("./sim-saf");
+  return sharedSimSaf.files;
+});
+
+import { safAdapter } from "@/lib/vault/adapters/saf";
+import {
+  createSimulator,
+  describeRun,
+  type SimConfig,
+  type SimResult,
+} from "./simulation";
+
+const { simulate, findSeed } = createSimulator(safAdapter);
+
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const SEEDS_PER_SWEEP = 300;
+const SWEEP = Array.from({ length: SEEDS_PER_SWEEP }, (_, index) => index + 1);
+const BUDGET = 20_000;
+
+const aloneWithTheApp: Omit<SimConfig, "seed"> = {
+  livesync: false,
+  desktopLines: [],
+};
+
+async function sweep(
+  config: Omit<SimConfig, "seed">,
+): Promise<SimResult[]> {
+  const results: SimResult[] = [];
+  for (const seed of SWEEP) {
+    results.push(await simulate({ ...config, seed }));
+  }
+  return results;
+}
+
+function violations(results: SimResult[]): string[] {
+  return results
+    .filter((result) => result.violation != null)
+    .map(describeRun);
+}
+
+async function firstViolation(
+  config: Omit<SimConfig, "seed">,
+  invariant: string,
+): Promise<SimResult> {
+  const found = await findSeed(
+    config,
+    SWEEP,
+    (result) => result.violation?.invariant === invariant,
+  );
+  if (found == null) {
+    throw new Error(`no seed under ${SEEDS_PER_SWEEP} breaks ${invariant}`);
+  }
+  return found;
+}
+
+function inOrder(trace: string[], names: string[]): boolean {
+  let from = 0;
+  for (const name of names) {
+    const at = trace.indexOf(name, from);
+    if (at === -1) {
+      return false;
+    }
+    from = at + 1;
+  }
+  return true;
+}
+
+describe("a failing seed replays", () => {
+  it("runs the same steps again, and again from its own trace", async () => {
+    const config = { ...aloneWithTheApp, seed: 2 };
+    const first = await simulate(config);
+    const second = await simulate(config);
+    const replayed = await simulate({ ...config, seed: 0 }, first.trace);
+
+    expect(first.violation).not.toBeNull();
+    expect(second).toEqual(first);
+    expect({ ...replayed, seed: first.seed }).toEqual(first);
+  }, BUDGET);
+
+  it("takes another road on another seed", async () => {
+    const a = await simulate({ ...aloneWithTheApp, seed: 2 });
+    const b = await simulate({ ...aloneWithTheApp, seed: 3 });
+
+    expect(b.trace).not.toEqual(a.trace);
+  }, BUDGET);
+
+  it("names a step that is not enabled, so a stale trace says so", async () => {
+    await expect(
+      simulate({ ...aloneWithTheApp, seed: 0 }, ["SafWritesTheBytes"]),
+    ).rejects.toThrow(/step 1 "SafWritesTheBytes" is not enabled/);
+  }, BUDGET);
+});
+
+describe("the compare-and-write gap in writeNoteIfUnchanged", () => {
+  it("loses an Obsidian line from the Journal on seed 2", async () => {
+    const found = await findSeed(aloneWithTheApp, SWEEP);
+
+    expect(found?.seed).toBe(2);
+    expect(found?.violation).toMatchObject({
+      invariant: "NoAcknowledgedLineLost",
+      detail: "obsidian-1",
+    });
+    expect(
+      inOrder(found!.trace, [
+        "TheLaneChecksTheNote",
+        "YouEditInObsidian(obsidian-1)",
+        "SafTruncatesTheNote",
+        "SafWritesTheBytes",
+      ]),
+    ).toBe(true);
+    expect(found!.text).not.toContain("obsidian-1");
+  }, BUDGET);
+
+  it("replays the model's trace step by step", async () => {
+    const trace = [
+      "AppOpensThePage",
+      "AppListsTheFolder",
+      "AppListsTheFolder",
+      "AppListsTheFolder",
+      "AppReadsThePage",
+      "YouTypeALine(app-1)",
+      "TheLaneFindsTheNote",
+      "TheLaneFindsTheNote",
+      "TheLaneFindsTheNote",
+      "TheLaneChecksTheNote",
+      "TheLaneChecksTheNote",
+      "YouEditInObsidian(obsidian-1)",
+      "SafTruncatesTheNote",
+      "SafWritesTheBytes",
+    ];
+
+    const result = await simulate(
+      { ...aloneWithTheApp, seed: 0, appLines: ["app-1"], obsidianLines: ["obsidian-1"] },
+      trace,
+    );
+
+    expect(result.trace).toEqual(trace);
+    expect(result.violation).toMatchObject({
+      invariant: "NoAcknowledgedLineLost",
+      detail: "obsidian-1",
+    });
+    expect(result.text).toContain("- app-1");
+    expect(result.text).not.toContain("obsidian-1");
+  }, BUDGET);
+
+  it("loses an Obsidian line from an Inbox note the same way", async () => {
+    const found = await firstViolation(
+      { ...aloneWithTheApp, surface: "inbox" },
+      "NoAcknowledgedLineLost",
+    );
+
+    expect(found.violation?.detail).toMatch(/^obsidian-/);
+    expect(
+      inOrder(found.trace, [
+        "TheLaneChecksTheNote",
+        "SafTruncatesTheNote",
+        "SafWritesTheBytes",
+      ]),
+    ).toBe(true);
+  }, BUDGET);
+
+  it("brings a line deleted in Obsidian back from the app's older text", async () => {
+    const found = await firstViolation(
+      { ...aloneWithTheApp, obsidianDeletes: true },
+      "NoDeletedLineBack",
+    );
+    const deleteAt = found.trace.findIndex((step) =>
+      step.startsWith("YouDeleteInObsidian"),
+    );
+
+    expect(deleteAt).toBeGreaterThan(-1);
+    expect(found.trace.slice(deleteAt)).toContain("SafWritesTheBytes");
+  }, BUDGET);
+});
+
+describe("a kill mid-write", () => {
+  it("leaves a torn Journal note after the truncate", async () => {
+    const found = await firstViolation(
+      { ...aloneWithTheApp, obsidianLines: [], maxKills: 1 },
+      "NoAcknowledgedLineLost",
+    );
+
+    expect(found.trace.slice(-2)).toEqual([
+      "SafTruncatesTheNote",
+      "TheAppIsKilled",
+    ]);
+    expect(found.text).toBe("");
+  }, BUDGET);
+
+  it("leaves a torn Inbox note after the truncate", async () => {
+    const found = await findSeed(
+      { ...aloneWithTheApp, surface: "inbox", obsidianLines: [], maxKills: 1 },
+      SWEEP,
+    );
+
+    expect(found?.trace.slice(-2)).toEqual([
+      "SafTruncatesTheNote",
+      "TheAppIsKilled",
+    ]);
+    expect(found?.text).toBe("");
+  }, BUDGET);
+
+  it("leaves an empty note when a create dies, and the next save lands on it", async () => {
+    const trace = [
+      "AppOpensThePage",
+      "AppListsTheFolder",
+      "AppListsTheFolder",
+      "AppListsTheFolder",
+      "YouTypeALine(app-1)",
+      "TheLaneFindsTheNote",
+      "TheLaneFindsTheNote",
+      "TheLaneFindsTheNote",
+      "SafCreatesTheNote",
+      "TheAppIsKilled",
+    ];
+
+    const result = await simulate(
+      {
+        ...aloneWithTheApp,
+        seed: 0,
+        noteExists: false,
+        obsidianLines: [],
+        maxKills: 1,
+      },
+      trace,
+    );
+
+    expect(result.violation).toBeNull();
+    expect(result.trace.slice(0, trace.length)).toEqual(trace);
+    expect(result.files).toContain("Journal/Daily/2026-12-24.md");
+    expect(result.text).toContain("- app-2");
+    expect(result.text).not.toContain("app-1");
+    expect(
+      result.files.filter((path) => path.endsWith(".md")),
+    ).toHaveLength(1);
+  }, BUDGET);
+});
+
+describe("a LiveSync replay", () => {
+  it("overwrites the app's saved line with the whole file it staged", async () => {
+    const found = await firstViolation(
+      {
+        atomicWriters: ["app"],
+        appLines: ["app-1"],
+        obsidianLines: [],
+        desktopLines: ["desktop-1"],
+      },
+      "NoAcknowledgedLineLost",
+    );
+
+    expect(found.violation?.detail).toBe("app-1");
+    expect(
+      inOrder(found.trace, [
+        "LiveSyncChecksAnIncomingVersion",
+        "YouTypeALine(app-1)",
+        "LiveSyncWritesTheFile",
+      ]),
+    ).toBe(true);
+  }, BUDGET);
+});
+
+describe("with nothing to interleave, every invariant holds", () => {
+  it("keeps every line when the app alone writes, on every seed", async () => {
+    for (const surface of ["journal", "inbox"] as const) {
+      const results = await sweep({
+        ...aloneWithTheApp,
+        surface,
+        obsidianLines: [],
+      });
+
+      expect(violations(results)).toEqual([]);
+      expect(results.every((result) => result.text?.includes("app-2"))).toBe(
+        true,
+      );
+    }
+  }, BUDGET);
+
+  it("keeps every line when every writer is atomic", async () => {
+    for (const surface of ["journal", "inbox"] as const) {
+      const results = await sweep({
+        surface,
+        atomicWriters: ["app", "livesync"],
+        obsidianDeletes: true,
+      });
+
+      expect(violations(results)).toEqual([]);
+    }
+  }, BUDGET);
+
+  it("makes one daily note when Obsidian and the app both create it", async () => {
+    const results = await sweep({
+      noteExists: false,
+      atomicWriters: ["app", "livesync"],
+    });
+
+    expect(violations(results)).toEqual([]);
+    for (const result of results) {
+      expect(
+        result.files.filter((path) => path.endsWith(".md")),
+      ).toEqual(["Journal/Daily/2026-12-24.md"]);
+    }
+  }, BUDGET);
+
+  it("takes a note of any shape that a generator hands it", async () => {
+    const text =
+      "---\r\ntags: [daily]\r\n---\r\n# Today\r\n9:00\r\n- Ate: [[oatmeal]] #food\r\n- caf\u00e9 \u65e5\u8a18 \ud83c\udf5c\r\n";
+
+    const results = await sweep({
+      initial: { text },
+      atomicWriters: ["app", "livesync"],
+    });
+
+    expect(violations(results)).toEqual([]);
+  }, BUDGET);
+});
