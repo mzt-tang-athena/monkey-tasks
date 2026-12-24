@@ -1,3 +1,4 @@
+import { addressOf } from "@/lib/journal/address";
 import {
   bulletText,
   bulletsOf,
@@ -173,13 +174,17 @@ export function editOf(
     return { kind: "append", time: state.target.time ?? clock, lines };
   }
   const block = blocks[state.target.ordinal];
-  if (bullets.length === 0 && (block == null || block.entries.length === 0)) {
+  const at = addressOf(blocks, state.target.ordinal);
+  if (
+    at == null ||
+    block.time !== state.target.time ||
+    (bullets.length === 0 && block.entries.length === 0)
+  ) {
     return null;
   }
   return {
     kind: "block",
-    ordinal: state.target.ordinal,
-    time: state.target.time,
+    at,
     lines,
     from: state.base,
     fromLines: state.baseLines,
@@ -324,7 +329,7 @@ export function landing(
       : target;
   }
   return written && after < blocksBefore
-    ? { kind: "new", time: edit.time }
+    ? { kind: "new", time: edit.at.block.time }
     : target;
 }
 

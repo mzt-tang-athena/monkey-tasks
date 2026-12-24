@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addressIn } from "@/testing/block-address";
 import {
   bulletText,
   parseDailyNote,
@@ -157,8 +158,7 @@ describe("editOf", () => {
       editOf({ ...openBlock(blocks[0], 0), text: "up" }, "09:12", blocks),
     ).toEqual({
       kind: "block",
-      ordinal: 0,
-      time: "8:05",
+      at: addressIn(note, 0),
       lines: ["up"],
       from: ["up", "coffee"],
     });
@@ -167,7 +167,7 @@ describe("editOf", () => {
   it("still edits a block whose text went, so it can be deleted", () => {
     expect(
       editOf({ ...openBlock(blocks[0], 0), text: "" }, "09:12", blocks),
-    ).toMatchObject({ kind: "block", ordinal: 0 });
+    ).toMatchObject({ kind: "block", at: addressIn(note, 0) });
   });
 
   it("writes nothing for a block that never held a bullet", () => {
@@ -254,8 +254,7 @@ describe("settled", () => {
   });
   const onFirst = (lines: string[]): JournalEdit => ({
     kind: "block",
-    ordinal: 0,
-    time: "8:05",
+    at: addressIn(note, 0),
     lines,
   });
 
@@ -535,8 +534,7 @@ describe("a stale field change", () => {
 describe("another app's lines", () => {
   const onFirst = (lines: string[]): JournalEdit => ({
     kind: "block",
-    ordinal: 0,
-    time: "8:05",
+    at: addressIn(note, 0),
     lines,
   });
 

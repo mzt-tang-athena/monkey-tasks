@@ -1,3 +1,4 @@
+import { findBlock, type BlockAddress } from "@/lib/journal/address";
 import { frontmatterSpan } from "@/lib/vault/frontmatter";
 
 /**
@@ -84,8 +85,7 @@ export type JournalEdit =
     }
   | {
       kind: "block";
-      ordinal: number;
-      time: string;
+      at: BlockAddress;
       lines: string[];
       /**
        * The bullets the session started from, when they differ from the
@@ -305,7 +305,7 @@ function scanNote(text: string): NoteScan {
  */
 export function parseDailyNote(text: string): JournalBlock[] {
   return scanNote(text).blocks.map(({ time, bullets }, ordinal) => {
-    const raw = [time, ...bullets.map((bullet) => `- ${bullet}`)].join("\n");
+    const raw = rawOf(time, bullets);
     const id = blockId(raw, ordinal);
     return {
       id,
@@ -320,6 +320,10 @@ export function parseDailyNote(text: string): JournalBlock[] {
       }),
     };
   });
+}
+
+function rawOf(time: string, bullets: string[]): string {
+  return [time, ...bullets.map((bullet) => `- ${bullet}`)].join("\n");
 }
 
 /** The page for one day: blocks in file order and the food lines. */
@@ -613,7 +617,7 @@ function removeBlock(text: string, scan: NoteScan, block: BlockScan): string {
 /**
  * The whole edit rule. An append goes at the end of the note, before
  * the embed, as `planAppend` does. A block edit finds its block by
- * place and time, then rewrites only the bullets that changed: every
+ * its address, then rewrites only the bullets that changed: every
  * other line keeps its bytes, and a block that loses its last bullet
  * loses its time line. `stale` means the note no longer holds that
  * block, so nothing is written.
@@ -636,10 +640,14 @@ export function planEdit(
   }
 
   const scan = scanNote(text);
-  const block = scan.blocks[edit.ordinal];
-  if (block == null || block.time !== edit.time) {
+  const found = findBlock(
+    scan.blocks.map(({ time, bullets }) => ({ time, raw: rawOf(time, bullets) })),
+    edit.at,
+  );
+  if (found == null) {
     return { text, outcome: "stale" };
   }
+  const block = scan.blocks[found];
   // The note already holds what this session would write: a retry whose
   // first try landed, or a save of text the note gained meanwhile.
   if (sameLines(block.bullets, lines)) {
