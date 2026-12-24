@@ -82,18 +82,17 @@ save it as the newest version and spread it to every device.
 - A plan file that will not read stays for the next start. Only a
   plan that reads and is not a whole plan goes.
 - The heal looks for a note in its folder by a normal form of its
-  uri. It decodes and encodes each part, as `parentUri` does. A
-  provider that spells the uri another way still finds the note.
+  uri. It decodes the document id and encodes it again, as
+  `parentUri` does. A provider that spells the uri another way
+  still finds the note.
 
 The plan's move is not atomic. With `overwrite`, `moveSync` deletes
 the old plan, then renames the temporary file onto it. A kill between
 the two loses the plan, never the note. The write cuts the note only
 after the move returns. The heal deletes a temporary file it finds,
-since the note it planned for is still whole. One case loses more.
-A heal that fails, such as on a read error, keeps a torn note's plan.
-A save to that same note in the same session then replaces the plan.
-A kill inside that save's move loses both plans, and the torn note
-stays short.
+since the note it planned for is still whole. A heal that fails
+keeps a torn note's plan. A save to that note in the same session
+still replaces it, kill or no kill. The move's gap adds no loss.
 
 What the heal leaves open:
 
@@ -103,7 +102,8 @@ What the heal leaves open:
 - An edit elsewhere that leaves only the start of the plan reads as
   torn. The heal writes the plan over it.
 - The heal's check and its write are two steps, as for every write.
-  An edit between them goes. The window is one read long.
+  An edit between them goes. The window runs from the check's read
+  to the cut, and holds the plan's own write and move.
 - A write that fails with an error keeps its plan too. When the note
   still holds the start of it, the next start writes it. A Journal
   line the page showed as failed can then appear after a restart.

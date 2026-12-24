@@ -128,17 +128,10 @@ TheAppHealsAtStart ==
 
 TheHealChecksTheNote ==
   /\ app.ph = "healing"
-  /\ IF file = app.page
-       THEN IF "app" \in AtomicWriters
-              THEN /\ file' = plan
-                   /\ acked' = acked \cup plan
-                   /\ app' = AppIdle
-                   /\ plan' = {}
-              ELSE /\ app' = [app EXCEPT !.ph = "checked"]
-                   /\ UNCHANGED <<file, acked, plan>>
-       ELSE /\ app' = AppIdle
-            /\ UNCHANGED <<file, acked, plan>>
-  /\ UNCHANGED <<vers, nextId, lw, ls, typed, kills>>
+  /\ app' = IF file = app.page
+              THEN [app EXCEPT !.ph = "checked"]
+              ELSE AppIdle
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
 
 YouEditInObsidian(l) ==
   /\ l \notin typed
