@@ -15,6 +15,7 @@ import {
 } from "@mzt-tang-athena/schemas";
 import { openSqlite, type SqliteDb } from "@mzt-tang-athena/schemas/sqlite";
 import { createSyncService, type SyncService } from "@/lib/sync/service";
+import { clockOf } from "@/lib/task-db/shared";
 import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
 import { createFakeTime, type FakeTime } from "@/testing/fake-phone";
 
@@ -38,10 +39,18 @@ let server: { current: FakeAthena };
 let opened: { close(): void }[];
 let scratch: string;
 
-function device(node: string, db: SqliteDb = openSqlite(":memory:")): Device {
+type OpenClock = (db: SqliteDb, now: () => number) => Clock;
+
+const asTheAppOpens: OpenClock = (db, now) => clockOf(db, "phone", now);
+
+function device(
+  node: string,
+  db: SqliteDb = openSqlite(":memory:"),
+  openClock: OpenClock = (db, now) => new Clock(db, node, { now }),
+): Device {
   const skew = { ms: 0 };
   const now = () => time.now() + skew.ms;
-  const clock = new Clock(db, node, { now });
+  const clock = openClock(db, now);
   const service = createSyncService({
     db,
     clock,
@@ -113,8 +122,8 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     phone.write(OTHER, { ...base, title: "edit with a clock two days ahead" });
     const before = pulls();
     expect(await phone.service.sync()).toMatchObject({ kind: "failed" });
-    expect(pulls()).toBe(before);
-    expect(readTaskRow(phone.db, TASK)).toBeNull();
+    expect(pulls()).toBe(before + 1);
+    expect(readTaskRow(phone.db, TASK)?.title).toBe("from the desk");
 
     phone.skew.ms = 0;
     time.advance(1000);
@@ -161,7 +170,7 @@ describe("TaskSync findings, replayed on the real client and core", () => {
   it("finding-restored-phone-never-catches-up", async () => {
     const file = path.join(scratch, "tasks.db");
     const backupFile = path.join(scratch, "backup.db");
-    const phone = device("phone-aaaaaaaa", openSqlite(file));
+    const phone = device("phone", openSqlite(file), asTheAppOpens);
     phone.write(TASK, { ...base, title: "before the backup" });
     await phone.service.sync();
     phone.db.run("VACUUM INTO ?", backupFile);
@@ -172,14 +181,15 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     phone.service.stop();
     phone.db.close();
 
-    const restored = device("phone-aaaaaaaa", openSqlite(backupFile));
+    const restored = device("phone", openSqlite(backupFile), asTheAppOpens);
     time.advance(1000);
     expect(await restored.service.sync()).toMatchObject({ kind: "ok" });
     const desk = device("desk-bbbbbbbb");
     await desk.service.sync();
 
     expect(readTaskRow(desk.db, TASK)?.title).toBe("after the backup");
-    expect(readTaskRow(restored.db, TASK)?.title).toBe("before the backup");
+    expect(readTaskRow(restored.db, TASK)?.title).toBe("after the backup");
+    expect(restored.clock.node).not.toBe(phone.clock.node);
   });
 
   it("finding-server-restore-loses-pushed-edits", async () => {

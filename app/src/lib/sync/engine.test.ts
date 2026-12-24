@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Clock, type RowId, writeCells } from "@mzt-tang-athena/schemas";
 import { openSqlite } from "@mzt-tang-athena/schemas/sqlite";
 import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
-import { describeSyncError, pullChanges, pushPending, SyncError } from "./engine";
+import {
+  describeSyncError,
+  pullChanges,
+  pushPending,
+  ServerUnreachable,
+  SyncError,
+} from "./engine";
 
 const TASK = "a1".repeat(10) as RowId;
 
@@ -66,6 +72,19 @@ describe("a call", () => {
       );
     },
   );
+
+  it.each([
+    ["a server that never answers", true, { hang: true }],
+    ["a network that is down", true, { offline: true }],
+    ["a 500 reply", false, { status: 500 }],
+    ["a refused stamp", false, { status: 422 }],
+  ] as const)("says whether %s reached the server", async (_name, unreachable, fault) => {
+    const { deps } = client();
+    Object.assign(athena!, fault);
+    const error = await pushPending(deps).then(() => null, (thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(SyncError);
+    expect(error instanceof ServerUnreachable).toBe(unreachable);
+  });
 
   it("ends the call when the run's deadline passes", async () => {
     const { deps } = client();

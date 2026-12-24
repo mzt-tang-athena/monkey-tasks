@@ -2,8 +2,8 @@
 title: A simulated vault with outside writers
 created: 2026-12-21
 priority: high
-assignee:
-pr:
+assignee: work-laptop
+pr: 366
 depends: []
 ---
 
@@ -33,10 +33,25 @@ Start with the Journal and the Inbox, which stay on markdown.
 
 ## Acceptance
 
-- [ ] The simulation runs the real Journal and Inbox write paths.
-- [ ] It finds the compare-and-write gap in `notes.ts:86` on a seed.
-- [ ] A failing seed replays the same steps.
-- [ ] It runs in `make ci` within a fixed time budget.
-- [ ] A guide in `docs/guides/` says how to add a writer.
+- [x] The simulation runs the real Journal and Inbox write paths.
+- [x] It finds the compare-and-write gap in `notes.ts:86` on a seed.
+- [x] A failing seed replays the same steps.
+- [x] It runs in `make ci` within a fixed time budget.
+- [x] A guide in `docs/guides/` says how to add a writer.
 
 ## Outcome
+
+The simulation lives in `app/src/testing/vault-sim`. It gates every
+document provider call. The real Journal and Inbox save paths then
+interleave with Obsidian, desktop and LiveSync writers. A seeded
+scheduler picks each step. Step names follow `NoteSync.tla`. A failing seed prints its
+steps, and a seed or a trace replays them.
+
+It finds the compare-and-write gap in `writeNoteIfUnchanged` on seed 2.
+It finds a torn note after a kill between the truncate and the bytes. It
+also finds LiveSync's stale replay and a deleted line coming back.
+Controls with atomic writers find nothing across 300 seeds.
+
+Left out: the scheduler skips a Journal block edit and an Inbox
+create. The invariants read lines and never bytes. The guide lists
+the limits.
