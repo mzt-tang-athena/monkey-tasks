@@ -174,6 +174,14 @@ describe("editOf", () => {
     const only = parseDailyNote("9:00\n");
     expect(editOf({ ...openBlock(only, 0), text: "" }, "09:12", only)).toBeNull();
   });
+
+  it("deletes a cleared block that moved below an empty block at its old place", () => {
+    const page = parseDailyNote("9:00\n- a\n");
+    const note = "9:00\n\n9:00\n- a\n";
+    const edit = editOf({ ...openBlock(page, 0), text: "" }, "09:12", parseDailyNote(note));
+    expect(edit).not.toBeNull();
+    expect(planEdit(note, edit!)).toEqual({ text: "9:00\n", outcome: "written" });
+  });
 });
 
 describe("the caret", () => {
