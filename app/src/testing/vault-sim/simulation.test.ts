@@ -315,7 +315,7 @@ describe("with nothing to interleave, every invariant holds", () => {
     }
   }, BUDGET);
 
-  it("takes a note of any shape that a generator hands it", async () => {
+  it("keeps the lines of a CRLF note with unicode text", async () => {
     const text =
       "---\r\ntags: [daily]\r\n---\r\n# Today\r\n9:00\r\n- Ate: [[oatmeal]] #food\r\n- caf\u00e9 \u65e5\u8a18 \ud83c\udf5c\r\n";
 
@@ -325,5 +325,12 @@ describe("with nothing to interleave, every invariant holds", () => {
     });
 
     expect(violations(results)).toEqual([]);
+    expect(results.every((result) => result.text?.includes("- app-2"))).toBe(true);
+  }, BUDGET);
+
+  it("leaves one note when a create races Obsidian's, on every seed", async () => {
+    const results = await sweep({ noteExists: false, ...aloneWithTheApp });
+
+    expect(violations(results).filter((text) => text.includes("NoDuplicateNote"))).toEqual([]);
   }, BUDGET);
 });

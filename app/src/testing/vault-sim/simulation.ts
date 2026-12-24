@@ -169,7 +169,7 @@ async function run(
     return settle(turn);
   }
 
-  function failTheLine(error: unknown, line: string): void {
+  function failTheLine(error: unknown): void {
     app.page = null;
     app.tries += 1;
     if (!(error instanceof NoteChangedError) || app.tries >= c.retries) {
@@ -212,7 +212,7 @@ async function run(
         app.line = null;
         app.tries = 0;
       } catch (error) {
-        failTheLine(error, line);
+        failTheLine(error);
       }
     });
   }

@@ -53,9 +53,10 @@ seed 2: NoAcknowledgedLineLost (obsidian-1) at step 15
 To replay it, call `simulate({ seed: 2 })` again, or pass the printed
 steps as the second argument: `simulate(config, trace)`. A test file
 gets `simulate` from `createSimulator(safAdapter)`, because only a test
-may import the adapter. A trace names
-each step, so a trace from the TLA+ model in
-`.claude/skills/check-sync-model` replays here once its names match.
+may import the adapter. The step names follow the TLA+ model in
+`.claude/skills/check-sync-model`. A model trace needs mapping first.
+The sim has extra list and read steps, and a stale page throws
+`NoteChangedError`, so the app reopens the page.
 
 ## The writers
 
@@ -69,8 +70,8 @@ Step names follow `NoteSync.tla`.
 | LiveSync | `LiveSyncSavesTheFile`, `LiveSyncChecksAnIncomingVersion`, `LiveSyncWritesTheFile`, `LiveSyncMergesAConflict` |
 
 The app also has steps the model folds away: `AppListsTheFolder`,
-`TheLaneFindsTheNote`, `SafCreatesTheNote`, `SafMakesTheFolder` and
-`SafDeletesTheNote`. `YouDeleteInObsidian` and
+`TheLaneFindsTheNote`, `SafCreatesTheNote`, `SafMakesTheFolder`,
+`AppReadsThePage` and `SafDeletesTheNote`. `YouDeleteInObsidian` and
 `YouCreateTheNoteInObsidian` are not in the model.
 
 `atomicWriters: ["app"]` collapses a save into one step.
@@ -79,8 +80,11 @@ step, as `AtomicWriters` does in the model.
 
 ## The invariants
 
-The scheduler checks them after each step that leaves the app between
-calls. It checks once more when no step remains.
+The scheduler checks them after each step that finds the app between
+jobs. A state torn in the middle of a save counts only when a kill
+leaves it. It checks once more when no step remains. The
+checks read lines, not bytes: a changed line ending or blank line goes
+unseen.
 
 | Invariant | Holds when |
 | --- | --- |
@@ -92,7 +96,8 @@ calls. It checks once more when no step remains.
 
 ## Known gaps
 
-Three tests assert a violation today, because the code has the bug:
+Seven tests assert a violation today, because the code has one of
+three bugs:
 
 - `writeNoteIfUnchanged` reads, then writes. A writer that lands
   between the last read and the truncate loses its line.
@@ -111,7 +116,7 @@ atomic, 300 seeds find nothing.
    fits, and make `run` change the vault through `sim.saf.put`.
 2. Call it in the step list in `simulate`, so the scheduler offers it.
 3. If the writer adds lines, record them in `acked` and `typed` when
-   it writes, and add them to `allowed`.
+   it writes, and add them to `allowed` and `everyLine`.
 4. Add a config field for its lines, and a test that finds a seed.
    Use `firstViolation` to search and assert the trace order that
    shows the clobber.
