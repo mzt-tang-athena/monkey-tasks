@@ -123,6 +123,12 @@ describe("updateProperty", () => {
       '---\nkind: "[[tasks]]"\ndue: 2026-10-26\n---\n',
     );
   });
+
+  it("edits frontmatter behind a byte order mark and keeps the mark", () => {
+    expect(updateProperty("\uFEFF---\ntitle: a\n---\nBody.\n", "title", "b")).toBe(
+      "\uFEFF---\ntitle: b\n---\nBody.\n",
+    );
+  });
 });
 
 describe("setBlockList", () => {

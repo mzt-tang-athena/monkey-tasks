@@ -10,15 +10,15 @@ type FrontmatterSpan = {
 
 /** The frontmatter block that opens a note, or null when it has none. */
 export function frontmatterSpan(text: string): FrontmatterSpan | null {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  const match = /^(\uFEFF?)---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!match) {
     return null;
   }
-  const insertAt = text.indexOf("\n", match.index) + 1;
+  const insertAt = text.indexOf("\n") + 1;
   return {
-    body: match[1],
-    start: match.index,
-    end: match.index + match[0].length,
+    body: match[2],
+    start: match[1].length,
+    end: match[0].length,
     insertAt,
   };
 }
