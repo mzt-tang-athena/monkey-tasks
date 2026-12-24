@@ -11,8 +11,15 @@ import { describe, expect, it } from "vitest";
 
 const app = path.resolve(import.meta.dirname, "../../..");
 
-function lint(text: string, fileName: string) {
+async function linterWithTheAppConfigLoaded() {
   const eslint = new ESLint({ cwd: app });
+  await eslint.calculateConfigForFile(path.join(app, "src/lib/vault/writer.ts"));
+  return eslint;
+}
+
+const eslint = await linterWithTheAppConfigLoaded();
+
+function lint(text: string, fileName: string) {
   return eslint.lintText(text, { filePath: path.join(app, fileName) });
 }
 
