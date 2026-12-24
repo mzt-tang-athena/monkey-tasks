@@ -66,23 +66,23 @@ export function createSimSaf() {
     },
   };
 
-  const files = {
-    FileMode: innerFiles.FileMode,
-    File: class {
-      private readonly real: InstanceType<typeof innerFiles.File>;
+  type Document = {
+    text(): Promise<string>;
+    open(mode: string): {
+      writeBytes(bytes: Uint8Array): Promise<void>;
+      close(): void;
+    };
+  };
 
-      constructor(private readonly uri: string) {
-        this.real = new innerFiles.File(uri);
-      }
-
+  function gatedDocument(uri: string) {
+    const real = innerFiles.File(uri) as unknown as Document;
+    return {
+      uri,
       async text(): Promise<string> {
         await gate("read");
-        return this.real.text();
-      }
-
+        return real.text();
+      },
       open(mode: string) {
-        const uri = this.uri;
-        const real = this.real;
         const truncating = mode === innerFiles.FileMode.Truncate;
         return {
           async writeBytes(bytes: Uint8Array): Promise<void> {
@@ -95,9 +95,23 @@ export function createSimSaf() {
           },
           close(): void {},
         };
-      }
-    },
-  };
+      },
+    };
+  }
+
+  function simFile(
+    ...parts: (string | { uri: string })[]
+  ): ReturnType<typeof gatedDocument> {
+    const [first] = parts;
+    return typeof first === "string" && first.startsWith("content://")
+      ? gatedDocument(first)
+      : (innerFiles.File(...parts) as unknown as ReturnType<
+          typeof gatedDocument
+        >);
+  }
+  simFile.prototype = innerFiles.File.prototype;
+
+  const files = { ...innerFiles, File: simFile };
 
   return {
     saf,

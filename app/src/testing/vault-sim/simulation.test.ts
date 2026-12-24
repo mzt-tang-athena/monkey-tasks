@@ -370,7 +370,7 @@ describe("a truncating open behaves like the provider's", () => {
   function opened() {
     const sim = createSimSaf();
     sim.saf.put(path, "a longer old text");
-    const handle = new sim.files.File(sim.saf.uriOf(path)).open("wt");
+    const handle = sim.files.File(sim.saf.uriOf(path)).open("wt");
     return { sim, handle };
   }
 
