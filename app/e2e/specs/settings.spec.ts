@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { swipeOpen } from "../commands";
 import { supplements, tabs, tomorrow, undated } from "../data";
-import { listTab, press, row, openMain } from "../locators";
+import { listTab, livePage, openMain, press, row } from "../locators";
 import { rgb } from "../theme";
 import {
   THEMES,
@@ -68,7 +68,7 @@ test.describe("entry points", () => {
   test("opens from Lists in one tap and names every palette", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await openFromLists(page);
 
@@ -99,7 +99,7 @@ test.describe("the settings persist", () => {
   test("a theme pick repaints in place and survives a reload", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await expectColor(page, "lists-screen", THEMES.budget.paper, "before");
 
     await openFromLists(page);
@@ -133,7 +133,7 @@ test.describe("the settings persist", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const before = await page.evaluate(() => globalThis.__vault?.files() ?? {});
 
     await openFromLists(page);
@@ -167,7 +167,7 @@ test.describe("the settings persist", () => {
     await expect(page.getByTestId(`pill:${supplements}`)).toBeVisible();
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await press(page, page.getByRole("button", { name: "sort list" }));
     await expect(
       page.getByRole("radio", { name: "My order Drag rows to sort" }),
@@ -212,15 +212,15 @@ test.describe("back", () => {
   test("returns to the same Lists tab and screen", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
-    await press(page, listTab(page, tabs.next));
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(row(livePage(page), undated.second)).toBeVisible();
+    await press(page, listTab(livePage(page), tabs.next));
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
 
     await openFromLists(page);
     await page.goBack();
 
     await expect(page).toHaveURL("/");
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
   });
 
   test("returns to the same Planner mode and day", async ({ page }) => {
@@ -251,7 +251,7 @@ test.describe("accessibility", () => {
     }) => {
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await openFromLists(page);
       await expect(page.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
       await press(page, page.getByRole("radio", { name: label }));

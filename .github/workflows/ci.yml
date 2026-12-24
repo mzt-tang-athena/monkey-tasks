@@ -92,6 +92,8 @@ jobs:
       - name: Test app
         run: npx vitest run
         working-directory: app
+      - name: Check the sync model
+        run: make check-sync-model
       # Runs last so type and test failures stop the job before the slower bundle build.
       - name: Bundle app with Metro
         run: npx expo export --platform android --output-dir /tmp/bundle

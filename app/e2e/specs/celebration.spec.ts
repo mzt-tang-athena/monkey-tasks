@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { completedNotes, undated } from "../data";
-import { openCompleted, press, row, openMain } from "../locators";
+import { livePage, openCompleted, openMain, press, row } from "../locators";
 
 type Watched = { burstSeen?: boolean };
 
@@ -187,7 +187,7 @@ test.describe("completion celebration", () => {
   }, testInfo) => {
     await page.goto("/");
     await openMain(page);
-    const tick = row(page, undated.second).getByRole("checkbox", {
+    const tick = row(livePage(page), undated.second).getByRole("checkbox", {
       name: undated.second,
     });
     await expect(tick).toHaveAttribute("aria-checked", "false");
@@ -207,7 +207,7 @@ test.describe("completion celebration", () => {
   }, testInfo) => {
     await page.goto("/");
     await openMain(page);
-    const tick = row(page, undated.second).getByRole("checkbox", {
+    const tick = row(livePage(page), undated.second).getByRole("checkbox", {
       name: undated.second,
     });
     const bar = page.getByTestId("bottom-bar");
@@ -250,7 +250,7 @@ test.describe("completion celebration", () => {
     // Open the group first: the sheet is modal, so the page behind it
     // takes no press, and the row must stay on the page after the tick.
     await openCompleted(page);
-    const target = row(page, undated.first);
+    const target = row(livePage(page), undated.first);
     await press(page, target.getByRole("button", { name: undated.first }));
     const editor = page.getByRole("dialog", { name: "Task" });
     const mark = editor.getByRole("button", { name: "mark done" });
@@ -273,7 +273,7 @@ test.describe("completion celebration", () => {
     await openMain(page);
     // A done task sits in the folded Completed group until it opens.
     await openCompleted(page);
-    const target = row(page, completedNotes.timed);
+    const target = row(livePage(page), completedNotes.timed);
     await press(page, target.getByRole("button", { name: completedNotes.timed }));
     const editor = page.getByRole("dialog", { name: "Task" });
     const reopen = editor.getByRole("button", { name: "mark not done" });

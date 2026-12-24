@@ -1,0 +1,389 @@
+---- MODULE TaskSync ----
+EXTENDS Naturals, FiniteSets, Sequences
+
+CONSTANTS
+  Cells,
+  OldClient,
+  NewClient,
+  MaxWrites,
+  MaxFaults,
+  MaxCompact,
+  MaxAhead,
+  MaxNewer,
+  MaxBackup,
+  MaxServerBackup,
+  Variant
+
+NodeOrder == <<"desk", "phone">>
+
+Nodes == {NodeOrder[i] : i \in 1..Len(NodeOrder)}
+
+Rank(n) == CHOOSE i \in 1..Len(NodeOrder) : NodeOrder[i] = n
+
+None == [st |-> 0, nd |-> "none", c |-> "none", bad |-> "none"]
+
+Later(a, b) ==
+  \/ a.st > b.st
+  \/ /\ a.st = b.st
+     /\ a.st > 0
+     /\ Rank(a.nd) > Rank(b.nd)
+
+AtLeast(a, b) == a = b \/ Later(a, b)
+
+MaxIn(S) == CHOOSE x \in S : \A y \in S : AtLeast(x, y)
+
+Newest(c, S) ==
+  LET T == {x \in S : x.c = c}
+  IN IF T = {} THEN None ELSE MaxIn(T)
+
+Max(a, b) == IF a > b THEN a ELSE b
+
+Idle == [ph |-> "idle", batch |-> {}]
+
+NoBackup == [rep |-> "none"]
+
+VARIABLES
+  rep,
+  unpushed,
+  pushed,
+  hlc,
+  ahead,
+  cursor,
+  run,
+  srv,
+  feed,
+  seqHigh,
+  net,
+  made,
+  collateral,
+  dropped,
+  writes,
+  faults,
+  spent,
+  backup,
+  srvBackup
+
+vars == <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed, seqHigh,
+          net, made, collateral, dropped, writes, faults, spent, backup,
+          srvBackup>>
+
+Msg(k, n, batch, since, chs, seq) ==
+  [k |-> k, nd |-> n, cur |-> TRUE, batch |-> batch, since |-> since,
+   chs |-> chs, seq |-> seq]
+
+Responses == {"pushOk", "pushNo", "pullOk"}
+
+Stale(n, msgs) ==
+  {IF m.nd = n THEN [m EXCEPT !.cur = FALSE] ELSE m :
+     m \in {x \in msgs : ~(x.nd = n /\ x.k \in Responses)}}
+
+MaxSeq == IF feed = {} THEN 0 ELSE (CHOOSE e \in feed : \A f \in feed : e.seq >= f.seq).seq
+
+Waiting(n) == {e.ch : e \in {f \in feed : f.seq > cursor[n] /\ f.ch.nd # n}}
+
+Init ==
+  /\ rep = [n \in Nodes |-> [c \in Cells |-> None]]
+  /\ unpushed = [n \in Nodes |-> {}]
+  /\ pushed = [n \in Nodes |-> {}]
+  /\ hlc = [n \in Nodes |-> 0]
+  /\ ahead = [n \in Nodes |-> FALSE]
+  /\ cursor = [n \in Nodes |-> 0]
+  /\ run = [n \in Nodes |-> Idle]
+  /\ srv = [c \in Cells |-> None]
+  /\ feed = {}
+  /\ seqHigh = 0
+  /\ net = {}
+  /\ made = {}
+  /\ collateral = [push |-> {}, pull |-> {}, read |-> {}]
+  /\ dropped = {}
+  /\ writes = 0
+  /\ faults = 0
+  /\ spent = [k \in {"compact", "ahead", "newer", "backup", "restore",
+                     "sbackup", "srestore"} |-> 0]
+  /\ backup = [n \in Nodes |-> NoBackup]
+  /\ srvBackup = NoBackup
+
+Spend(k) == spent' = [spent EXCEPT ![k] = @ + 1]
+
+LocalWrite(n, c, bad) ==
+  LET ch == [st |-> hlc[n] + 1, nd |-> n, c |-> c, bad |-> bad]
+  IN /\ writes < MaxWrites
+     /\ writes' = writes + 1
+     /\ rep' = IF Later(ch, rep[n][c]) THEN [rep EXCEPT ![n][c] = ch] ELSE rep
+     /\ dropped' = IF Later(ch, rep[n][c]) THEN dropped ELSE dropped \cup {ch}
+     /\ unpushed' = [unpushed EXCEPT ![n] = @ \cup {ch}]
+     /\ hlc' = [hlc EXCEPT ![n] = @ + 1]
+     /\ made' = made \cup {ch}
+     /\ UNCHANGED <<pushed, ahead, cursor, run, srv, feed, seqHigh, net,
+                    collateral, faults, backup, srvBackup>>
+
+YouEditATask(n, c) ==
+  /\ LocalWrite(n, c, IF ahead[n] THEN "ahead" ELSE "none")
+  /\ UNCHANGED spent
+
+NewerAppWritesANewField(n, c) ==
+  /\ n = NewClient
+  /\ spent["newer"] < MaxNewer
+  /\ Spend("newer")
+  /\ LocalWrite(n, c, "newer")
+
+AClockJumpsAhead(n) ==
+  /\ spent["ahead"] < MaxAhead
+  /\ ~ahead[n]
+  /\ Spend("ahead")
+  /\ ahead' = [ahead EXCEPT ![n] = TRUE]
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, cursor, run, srv, feed, seqHigh,
+                 net, made, collateral, dropped, writes, faults, backup,
+                 srvBackup>>
+
+SyncStarts(n) ==
+  /\ run[n].ph = "idle"
+  /\ IF unpushed[n] # {}
+       THEN /\ run' = [run EXCEPT ![n] = [ph |-> "push", batch |-> unpushed[n]]]
+            /\ net' = net \cup {Msg("push", n, unpushed[n], 0, {}, 0)}
+            /\ IF Variant = "markOnSend"
+                 THEN /\ pushed' = [pushed EXCEPT ![n] = @ \cup unpushed[n]]
+                      /\ unpushed' = [unpushed EXCEPT ![n] = {}]
+                 ELSE UNCHANGED <<pushed, unpushed>>
+       ELSE /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
+            /\ net' = net \cup {Msg("pull", n, {}, cursor[n], {}, 0)}
+            /\ UNCHANGED <<pushed, unpushed>>
+  /\ UNCHANGED <<rep, hlc, ahead, cursor, srv, feed, seqHigh, made,
+                 collateral, dropped, writes, faults, spent, backup, srvBackup>>
+
+Reply(m, r) == IF m.cur THEN {r} ELSE {}
+
+Taken(m, keep, r) ==
+  /\ keep => faults < MaxFaults
+  /\ faults' = IF keep THEN faults + 1 ELSE faults
+  /\ net' = (IF keep THEN net ELSE net \ {m}) \cup Reply(m, r)
+
+ServerTakesAPush(m, keep) ==
+  /\ m.k = "push"
+  /\ LET batch == m.batch
+         refused == {ch \in batch : ch.bad = "ahead"}
+         stored == {e.ch : e \in feed}
+         good == batch \ refused
+         new == IF Variant = "noDedupe" THEN good ELSE good \ stored
+     IN IF refused # {}
+          THEN /\ Taken(m, keep, Msg("pushNo", m.nd, {}, 0, {}, 0))
+               /\ collateral' = [collateral EXCEPT !.push = @ \cup good]
+               /\ UNCHANGED <<srv, feed, seqHigh>>
+          ELSE /\ Taken(m, keep, Msg("pushOk", m.nd, good, 0, {}, 0))
+               /\ feed' = IF new = {} THEN feed
+                          ELSE feed \cup {[seq |-> seqHigh + 1, ch |-> ch] : ch \in new}
+               /\ seqHigh' = IF new = {} THEN seqHigh ELSE seqHigh + 1
+               /\ srv' = [c \in Cells |-> IF Later(Newest(c, good), srv[c])
+                                           THEN Newest(c, good) ELSE srv[c]]
+               /\ UNCHANGED collateral
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, made,
+                 dropped, writes, spent, backup, srvBackup>>
+
+ServerAnswersAPull(m, keep) ==
+  /\ m.k = "pull"
+  /\ Taken(m, keep, Msg("pullOk", m.nd, {}, 0,
+                        {e \in feed : e.seq > m.since /\ e.ch.nd # m.nd}, MaxSeq))
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
+                 seqHigh, made, collateral, dropped, writes, spent, backup,
+                 srvBackup>>
+
+PushAccepted(n, m) ==
+  /\ m.k = "pushOk"
+  /\ m.nd = n
+  /\ m.cur
+  /\ run[n].ph = "push"
+  /\ IF Variant = "markOnSend"
+       THEN UNCHANGED <<pushed, unpushed>>
+       ELSE /\ pushed' = [pushed EXCEPT ![n] = @ \cup m.batch]
+            /\ unpushed' = [unpushed EXCEPT ![n] = @ \ m.batch]
+  /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
+  /\ net' = (net \ {m}) \cup {Msg("pull", n, {}, cursor[n], {}, 0)}
+  /\ UNCHANGED <<rep, hlc, ahead, cursor, srv, feed, seqHigh, made,
+                 collateral, dropped, writes, faults, spent, backup, srvBackup>>
+
+PushRefused(n, m) ==
+  /\ m.k = "pushNo"
+  /\ m.nd = n
+  /\ m.cur
+  /\ run[n].ph = "push"
+  /\ run' = [run EXCEPT ![n] = Idle]
+  /\ net' = Stale(n, net \ {m})
+  /\ collateral' = [collateral EXCEPT !.pull = @ \cup {ch \in Waiting(n) : ch.bad = "none"}]
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, srv, feed, seqHigh,
+                 made, dropped, writes, faults, spent, backup, srvBackup>>
+
+PullArrives(n, m) ==
+  /\ m.k = "pullOk"
+  /\ m.nd = n
+  /\ m.cur
+  /\ run[n].ph = "pull"
+  /\ LET incoming == {e.ch : e \in m.chs}
+         unreadable == IF n = OldClient THEN {ch \in incoming : ch.bad = "newer"} ELSE {}
+         usable == incoming \ unreadable
+         Unguarded(c) ==
+           LET T == {e \in m.chs : e.ch.c = c /\ e.ch \in usable}
+           IN IF T = {} THEN rep[n][c]
+              ELSE (CHOOSE e \in T : \A f \in T :
+                      e.seq > f.seq \/ (e.seq = f.seq /\ AtLeast(e.ch, f.ch))).ch
+         Guarded(c) ==
+           IF Later(Newest(c, usable), rep[n][c]) THEN Newest(c, usable) ELSE rep[n][c]
+         top == IF usable = {} THEN 0 ELSE MaxIn(usable).st
+     IN IF unreadable # {}
+          THEN /\ collateral' = [collateral EXCEPT !.read = @ \cup {ch \in incoming : ch.bad = "none"}]
+               /\ UNCHANGED <<rep, hlc, cursor>>
+          ELSE /\ rep' = [rep EXCEPT ![n] = [c \in Cells |->
+                            IF Variant = "noStampGuard" THEN Unguarded(c) ELSE Guarded(c)]]
+               /\ hlc' = IF Variant = "noSeen" THEN hlc ELSE [hlc EXCEPT ![n] = Max(@, top)]
+               /\ cursor' = [cursor EXCEPT ![n] = m.seq]
+               /\ UNCHANGED collateral
+  /\ run' = [run EXCEPT ![n] = Idle]
+  /\ net' = Stale(n, net \ {m})
+  /\ UNCHANGED <<unpushed, pushed, ahead, srv, feed, seqHigh, made, dropped,
+                 writes, faults, spent, backup, srvBackup>>
+
+PhaseKinds == [push |-> {"push", "pushOk", "pushNo"}, pull |-> {"pull", "pullOk"}]
+
+InFlight(n) ==
+  /\ run[n].ph # "idle"
+  /\ \E m \in net : m.nd = n /\ m.cur /\ m.k \in PhaseKinds[run[n].ph]
+
+SyncEnds(n) ==
+  /\ run' = [run EXCEPT ![n] = Idle]
+  /\ net' = Stale(n, net)
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, srv, feed, seqHigh,
+                 made, collateral, dropped, writes, spent, backup, srvBackup>>
+
+TimesOutOnALostMessage(n) ==
+  /\ run[n].ph # "idle"
+  /\ ~InFlight(n)
+  /\ SyncEnds(n)
+  /\ UNCHANGED faults
+
+TimesOutOnASlowServer(n) ==
+  /\ InFlight(n)
+  /\ faults < MaxFaults
+  /\ faults' = faults + 1
+  /\ SyncEnds(n)
+
+AppIsKilled(n) ==
+  /\ faults < MaxFaults
+  /\ faults' = faults + 1
+  /\ SyncEnds(n)
+
+NetworkLosesAMessage(m) ==
+  /\ faults < MaxFaults
+  /\ faults' = faults + 1
+  /\ net' = net \ {m}
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
+                 seqHigh, made, collateral, dropped, writes, spent, backup,
+                 srvBackup>>
+
+ServerCompactsTheFeed ==
+  /\ spent["compact"] < MaxCompact
+  /\ Spend("compact")
+  /\ feed' = IF Variant = "compactKeepsFirst"
+               THEN {e \in feed : \A f \in feed : f.ch.c = e.ch.c => e.seq <= f.seq}
+               ELSE {e \in feed : e.ch = Newest(e.ch.c, {f.ch : f \in feed})}
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, seqHigh,
+                 net, made, collateral, dropped, writes, faults, backup,
+                 srvBackup>>
+
+PhoneBacksUp(n) ==
+  /\ n = OldClient
+  /\ spent["backup"] < MaxBackup
+  /\ Spend("backup")
+  /\ backup' = [backup EXCEPT ![n] = [rep |-> rep[n], unpushed |-> unpushed[n],
+                                      pushed |-> pushed[n], cursor |-> cursor[n]]]
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
+                 seqHigh, net, made, collateral, dropped, writes, faults,
+                 srvBackup>>
+
+PhoneRestoresTheBackup(n) ==
+  /\ backup[n] # NoBackup
+  /\ spent["restore"] < MaxBackup
+  /\ Spend("restore")
+  /\ rep' = [rep EXCEPT ![n] = backup[n].rep]
+  /\ unpushed' = [unpushed EXCEPT ![n] = backup[n].unpushed]
+  /\ pushed' = [pushed EXCEPT ![n] = backup[n].pushed]
+  /\ cursor' = [cursor EXCEPT ![n] = backup[n].cursor]
+  /\ run' = [run EXCEPT ![n] = Idle]
+  /\ net' = Stale(n, net)
+  /\ UNCHANGED <<hlc, ahead, srv, feed, seqHigh, made, collateral, dropped,
+                 writes, faults, backup, srvBackup>>
+
+ServerBacksUp ==
+  /\ spent["sbackup"] < MaxServerBackup
+  /\ Spend("sbackup")
+  /\ srvBackup' = [rep |-> "server", srv |-> srv, feed |-> feed, seqHigh |-> seqHigh]
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, srv, feed,
+                 seqHigh, net, made, collateral, dropped, writes, faults,
+                 backup>>
+
+ServerRestoresTheBackup ==
+  /\ srvBackup # NoBackup
+  /\ spent["srestore"] < MaxServerBackup
+  /\ Spend("srestore")
+  /\ srv' = srvBackup.srv
+  /\ feed' = srvBackup.feed
+  /\ seqHigh' = srvBackup.seqHigh
+  /\ UNCHANGED <<rep, unpushed, pushed, hlc, ahead, cursor, run, net, made,
+                 collateral, dropped, writes, faults, backup, srvBackup>>
+
+ClientReceives(n) ==
+  \E m \in net : PushAccepted(n, m) \/ PushRefused(n, m) \/ PullArrives(n, m)
+
+ServerServes(n) ==
+  \E m \in net, keep \in BOOLEAN :
+    /\ m.nd = n
+    /\ ServerTakesAPush(m, keep) \/ ServerAnswersAPull(m, keep)
+
+Next ==
+  \/ \E n \in Nodes, c \in Cells : YouEditATask(n, c)
+  \/ \E n \in Nodes, c \in Cells : NewerAppWritesANewField(n, c)
+  \/ \E n \in Nodes : AClockJumpsAhead(n)
+  \/ \E n \in Nodes : SyncStarts(n)
+  \/ \E n \in Nodes : ServerServes(n)
+  \/ \E n \in Nodes : ClientReceives(n)
+  \/ \E n \in Nodes : TimesOutOnALostMessage(n)
+  \/ \E n \in Nodes : TimesOutOnASlowServer(n)
+  \/ \E n \in Nodes : AppIsKilled(n)
+  \/ \E m \in net : NetworkLosesAMessage(m)
+  \/ ServerCompactsTheFeed
+  \/ \E n \in Nodes : PhoneBacksUp(n)
+  \/ \E n \in Nodes : PhoneRestoresTheBackup(n)
+  \/ ServerBacksUp
+  \/ ServerRestoresTheBackup
+
+Fairness ==
+  \A n \in Nodes :
+    /\ WF_vars(SyncStarts(n))
+    /\ WF_vars(ServerServes(n))
+    /\ WF_vars(ClientReceives(n))
+    /\ WF_vars(TimesOutOnALostMessage(n))
+
+Spec == Init /\ [][Next]_vars /\ Fairness
+
+AckedEditsAreStored ==
+  \A n \in Nodes : \A ch \in pushed[n] : AtLeast(srv[ch.c], ch)
+
+EveryLocalEditLands == dropped = {}
+
+NoChangeRecordedTwice == \A e, f \in feed : e.ch = f.ch => e = f
+
+NoRefusedPushHoldsBackOthers == collateral.push = {}
+
+NoRefusedPushStopsThePull == collateral.pull = {}
+
+NoUnreadableChangeHoldsBackOthers == collateral.read = {}
+
+CellsNeverGoBack ==
+  [][\/ \E n \in Nodes : PhoneRestoresTheBackup(n)
+     \/ ServerRestoresTheBackup
+     \/ /\ \A n \in Nodes, c \in Cells : AtLeast(rep'[n][c], rep[n][c])
+        /\ \A c \in Cells : AtLeast(srv'[c], srv[c])]_vars
+
+EveryEditReachesTheServer == <>[](\A ch \in made : AtLeast(srv[ch.c], ch))
+
+ReplicasConverge == <>[](\A n \in Nodes : rep[n] = srv)
+
+====
