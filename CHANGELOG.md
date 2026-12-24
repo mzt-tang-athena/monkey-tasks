@@ -44,6 +44,7 @@ fails a bullet that wraps or runs past 64 characters.
 - Fast taps play the tick once and write the note once.
 - The app opens a task database. No screen reads it yet.
 - The app pushes and pulls task changes to athena.
+- A phone restored from a backup gets its later edits back.
 - Settings has a Sync section: server, token and status.
 - The web build keeps a task database and syncs it to athena.
 - A headless push now ends inside one 10 second deadline.
