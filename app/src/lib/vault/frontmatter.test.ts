@@ -124,6 +124,12 @@ describe("updateProperty", () => {
     );
   });
 
+  it("writes a CRLF note's frontmatter in CRLF", () => {
+    expect(updateProperty("---\r\ntitle: a\r\n---\r\nBody.\r\n", "tags", ["x", "y"])).toBe(
+      "---\r\ntitle: a\r\ntags:\r\n  - x\r\n  - y\r\n---\r\nBody.\r\n",
+    );
+  });
+
   it("edits frontmatter behind a byte order mark and keeps the mark", () => {
     expect(updateProperty("\uFEFF---\ntitle: a\n---\nBody.\n", "title", "b")).toBe(
       "\uFEFF---\ntitle: b\n---\nBody.\n",

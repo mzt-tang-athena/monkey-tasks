@@ -93,7 +93,9 @@ function replaceSpan(
   // after it is the body as it was, blank first line and all.
   const before = text.slice(0, span.start);
   const after = text.slice(span.end);
-  return `${before}---\n${newBody}\n---\n${after}`;
+  const eol = text.slice(span.start, span.end).includes("\r\n") ? "\r\n" : "\n";
+  const fence = `---\n${newBody}\n---\n`.replace(/\r?\n/g, eol);
+  return `${before}${fence}${after}`;
 }
 
 /**

@@ -34,6 +34,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 ### Tasks
 
+- A task edit keeps a CRLF note's frontmatter in CRLF.
 - A tick finds the next note it made, so a restart adds none.
 - Fast taps play the tick once and write the note once.
 - The app opens a task database. No screen reads it yet.
