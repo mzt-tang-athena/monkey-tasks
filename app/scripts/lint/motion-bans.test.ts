@@ -30,8 +30,10 @@ function expected(): Map<number, string> {
   return lines;
 }
 
+const eslint = new ESLint({ cwd: app });
+await eslint.calculateConfigForFile(path.join(app, "src/features/lint-check/fixture.tsx"));
+
 async function lint(filePath: string): Promise<Map<number, string[]>> {
-  const eslint = new ESLint({ cwd: app });
   const [result] = await eslint.lintText(fixture, { filePath: path.join(app, filePath) });
   const errors = new Map<number, string[]>();
   for (const message of result.messages) {
@@ -54,5 +56,5 @@ function check(errors: Map<number, string[]>, want: Map<number, string>) {
 describe("motion lint bans", () => {
   it("fails each banned line once in a feature", async () => {
     check(await lint("src/features/lint-check/fixture.tsx"), expected());
-  }, 60_000);
+  });
 });

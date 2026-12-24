@@ -13,8 +13,12 @@ const fixture = fs.readFileSync(
 );
 const banned = [1, 2];
 
+const eslint = new ESLint({ cwd: app });
+await eslint.calculateConfigForFile(
+  path.join(app, "src/features/lint-check/fixture.tsx"),
+);
+
 async function lint(filePath: string): Promise<number[]> {
-  const eslint = new ESLint({ cwd: app });
   const [result] = await eslint.lintText(fixture, {
     filePath: path.join(app, filePath),
   });
@@ -33,6 +37,6 @@ describe("theme lint ban", () => {
       expect(
         await lint(`src/${folder}/lint-check/fixture.tsx`),
       ).toEqual(banned);
-    }, 60_000);
+    });
   }
 });
