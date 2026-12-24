@@ -1,0 +1,20 @@
+task-sync TaskSync pass
+task-sync-deep-faults TaskSync pass deep
+task-sync-deep-writes TaskSync pass deep
+mutant-mark-on-send TaskSync AckedEditsAreStored
+mutant-no-stamp-guard TaskSync CellsNeverGoBack
+mutant-no-dedupe TaskSync NoChangeRecordedTwice
+mutant-no-seen TaskSync EveryLocalEditLands
+mutant-compaction-keeps-first TaskSync ReplicasConverge
+finding-ahead-stamp-holds-back-the-batch TaskSync NoRefusedPushHoldsBackOthers
+finding-ahead-stamp-stops-the-pull TaskSync NoRefusedPushStopsThePull
+finding-newer-field-stops-the-pull TaskSync NoUnreadableChangeHoldsBackOthers
+finding-restored-phone-never-catches-up TaskSync ReplicasConverge
+finding-server-restore-loses-pushed-edits TaskSync AckedEditsAreStored
+fix-shape-poison TaskSync pass
+note-sync-fix-shape NoteSync pass
+finding-torn-note-reaches-livesync NoteSync NoSavedLineLeavesTheHead
+finding-note-check-write-gap NoteSync NoAcknowledgedLineLost
+finding-livesync-replay-gap NoteSync NoAcknowledgedLineLost
+repeat-sync-fix-shape RepeatSync pass
+finding-untick-removes-an-edited-next RepeatSync UntickKeepsAnEditedNextOccurrence
