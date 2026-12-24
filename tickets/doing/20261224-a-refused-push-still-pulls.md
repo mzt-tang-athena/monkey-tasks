@@ -2,7 +2,7 @@
 title: A refused push still pulls
 created: 2026-12-24
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
