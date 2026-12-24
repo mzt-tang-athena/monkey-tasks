@@ -49,10 +49,11 @@ differently while a copy still stands, is stale.
 - The choice and five rejected options are in ADR
   `20261127-journal-tap-to-write`, amendment 2026-12-25.
 
-After the laptop review, the matcher reads lines in NFC and a tie is
-stale. An open line now holds the address it opened on, so it follows
-its block with `findBlock`. This removes `nextTarget`, which wrote into
-a new block at its minute above.
+After the laptop reviews, the matcher reads lines in NFC. A save takes
+a changed block only when it shares a line and nothing is as near. An
+open line now holds the address it
+opened on. It follows its block with `findBlock`. This removes
+`nextTarget`, which wrote into a new block at its minute above.
 
 `editNote` still refuses a changed note. Ticket
 `20261221-one-note-edit-primitive` lifts that.
