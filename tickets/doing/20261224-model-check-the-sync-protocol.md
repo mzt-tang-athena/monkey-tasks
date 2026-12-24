@@ -3,7 +3,7 @@ title: Model-check the sync protocol
 created: 2026-12-24
 priority: high
 assignee: work-laptop
-pr:
+pr: 362
 depends: []
 ---
 
