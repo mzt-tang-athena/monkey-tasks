@@ -2,7 +2,7 @@
 title: A simulated vault with outside writers
 created: 2026-12-21
 priority: high
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
