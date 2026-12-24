@@ -144,7 +144,6 @@ export type Layout = {
   items: LayoutItem[];
 };
 
-
 type LayoutItem =
   { kind: "block"; ordinal: number } | { kind: "done"; row: DoneTask };
 

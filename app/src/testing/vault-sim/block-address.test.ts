@@ -2,11 +2,11 @@ import * as fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-file-system/legacy", async () => {
-  const { sharedSimSaf } = await import("./sim-saf");
+  const { sharedSimSaf } = await import("@/testing/vault-sim/sim-saf");
   return sharedSimSaf.legacy;
 });
 vi.mock("expo-file-system", async () => {
-  const { sharedSimSaf } = await import("./sim-saf");
+  const { sharedSimSaf } = await import("@/testing/vault-sim/sim-saf");
   return sharedSimSaf.files;
 });
 
@@ -27,8 +27,8 @@ import {
   renderNote,
   type OutsideEdit,
 } from "@/testing/note-arbitraries";
-import { sharedSimSaf } from "./sim-saf";
-import { DAY } from "./surfaces";
+import { sharedSimSaf } from "@/testing/vault-sim/sim-saf";
+import { DAY } from "@/testing/vault-sim/surfaces";
 
 const PATH = dailyPath(DAY);
 

@@ -358,6 +358,15 @@ describe("keptTimeline", () => {
     );
   });
 
+  it("keeps each place on the block that shares its lines when another app edits both", () => {
+    const two = parseDailyNote("9:00\n- coffee\n- walk\n\n9:00\n- tea\n");
+    const layout = layoutOf(timelineOf(two, []));
+    const swapped = parseDailyNote("9:00\n- tea\n- cake\n\n9:00\n- coffee\n- walk\n- dog\n");
+    expect(
+      keptTimeline(layout, swapped).map((item) => item.kind === "block" && item.block.raw),
+    ).toEqual(["9:00\n- coffee\n- walk\n- dog", "9:00\n- tea\n- cake"]);
+  });
+
   it("drops a place whose block is gone", () => {
     const layout = layoutOf(timelineOf(blocks, []));
     const fewer = parseDailyNote("8:05\n- Woke up early\n");
