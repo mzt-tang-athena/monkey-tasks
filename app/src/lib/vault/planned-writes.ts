@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
+import { canonicalDocumentUri } from "@/lib/vault/document-uri";
 import { fingerprint } from "@/utils/fingerprint";
 import type { VaultWriter } from "./adapter";
 import { fileNameOf, writeNoteIfUnchanged } from "./notes";
@@ -59,25 +60,11 @@ function isTornCopyOf(current: string, planned: string): boolean {
   );
 }
 
-function spelledOneWay(uri: string): string {
-  const marker = "/document/";
-  const at = uri.lastIndexOf(marker);
-  if (at === -1) {
-    return uri;
-  }
-  const head = uri.slice(0, at + marker.length);
-  try {
-    return `${head}${encodeURIComponent(decodeURIComponent(uri.slice(head.length)))}`;
-  } catch {
-    return uri;
-  }
-}
-
 async function noteIsGone(writer: VaultWriter, uri: string): Promise<boolean> {
-  const note = spelledOneWay(uri);
+  const note = canonicalDocumentUri(uri);
   try {
     const entries = await writer.list(writer.parentOf(uri));
-    return !entries.some((entry) => spelledOneWay(entry.uri) === note);
+    return !entries.some((entry) => canonicalDocumentUri(entry.uri) === note);
   } catch {
     return false;
   }

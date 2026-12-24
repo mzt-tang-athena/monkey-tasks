@@ -82,17 +82,27 @@ save it as the newest version and spread it to every device.
 - A plan file that will not read stays for the next start. Only a
   plan that reads and is not a whole plan goes.
 - The heal looks for a note in its folder by a normal form of its
-  uri. It decodes the document id and encodes it again, as
-  `parentUri` does. A provider that spells the uri another way
-  still finds the note.
+  uri. `canonicalDocumentUri` in `document-uri.ts` decodes the tree
+  id and the document id, then encodes both again. `parentUri` cuts
+  the folder from the same parse. A provider that spells the uri
+  another way still finds the note.
+- The tree id ends at the first `/document/`, so a raw document id
+  may hold a folder named `document`.
 
 The plan's move is not atomic. With `overwrite`, `moveSync` deletes
 the old plan, then renames the temporary file onto it. A kill between
 the two loses the plan, never the note. The write cuts the note only
-after the move returns. The heal deletes a temporary file it finds,
-since the note it planned for is still whole. A heal that fails
-keeps a torn note's plan. A save to that note in the same session
-still replaces it, kill or no kill. The move's gap adds no loss.
+after the move returns. The heal deletes a temporary file it finds.
+Most often the note it planned for is still whole.
+
+The old plan the move deletes can belong to a torn note. A heal that
+fails keeps that plan, and the note stays torn. A save to that note
+in the same session then replaces the plan. A kill inside that move
+loses both, since the move deletes the old plan before the new one
+lands. The next start deletes the temporary file and leaves the note
+torn. That takes two failures in a row. A save that lands replaces
+the old plan too, so its lines go either way. The kill adds only the
+new save, as any kill before the cut does.
 
 What the heal leaves open:
 

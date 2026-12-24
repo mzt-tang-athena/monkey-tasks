@@ -1,5 +1,6 @@
 import { File, FileMode } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
+import { formatDocumentUri, parseDocumentUri } from "@/lib/vault/document-uri";
 import type { VaultEntry, VaultWriter } from "../adapter";
 import { dropPlannedWrite, keepPlannedWrite } from "../planned-writes";
 
@@ -41,15 +42,13 @@ export function displayName(uri: string): string {
  * tree's document id instead of the folder's.
  */
 export function parentUri(uri: string): string {
-  const marker = "/document/";
-  const at = uri.lastIndexOf(marker);
-  if (at !== -1) {
-    const head = uri.slice(0, at + marker.length);
-    const documentId = decodeURIComponent(uri.slice(head.length));
-    const cut = documentId.lastIndexOf("/");
-    if (cut !== -1) {
-      return `${head}${encodeURIComponent(documentId.slice(0, cut))}`;
-    }
+  const parsed = parseDocumentUri(uri);
+  const folderEnd = parsed?.documentId.lastIndexOf("/") ?? -1;
+  if (parsed != null && folderEnd !== -1) {
+    return formatDocumentUri({
+      ...parsed,
+      documentId: parsed.documentId.slice(0, folderEnd),
+    });
   }
   const cut = uri.lastIndexOf("/");
   return cut === -1 ? "" : uri.slice(0, cut);

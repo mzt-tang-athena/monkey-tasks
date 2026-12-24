@@ -6,7 +6,8 @@ CONSTANTS
   ObsidianLines,
   DesktopLines,
   MaxKills,
-  AtomicWriters
+  AtomicWriters,
+  Variant
 
 Base == "base"
 
@@ -128,7 +129,7 @@ TheAppHealsAtStart ==
 
 TheHealChecksTheNote ==
   /\ app.ph = "healing"
-  /\ app' = IF file = app.page
+  /\ app' = IF file = app.page \/ Variant = "blindHeal"
               THEN [app EXCEPT !.ph = "checked"]
               ELSE AppIdle
   /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
@@ -232,6 +233,14 @@ Fairness ==
   /\ WF_vars(LiveSyncMergesAConflict)
 
 Spec == Init /\ [][Next]_vars /\ Fairness
+
+OthersWaitForTheAppWrite ==
+  /\ ~(app.ph \in {"checked", "truncated"} /\ app' = app /\ acked' # acked)
+  /\ ~(plan # {} /\ vers' # vers)
+  /\ ~(file = {} /\ app' = app /\ acked' # acked)
+
+HealRaceSpec ==
+  Init /\ [][Next /\ OthersWaitForTheAppWrite]_vars /\ Fairness
 
 NoAcknowledgedLineLost ==
   \A l \in acked : l \in file \/ \E i \in Leaves : l \in Content(i)

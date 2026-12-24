@@ -67,10 +67,13 @@ during the plan's move still leaves the note whole and no plan.
 `write-paths.md` says why.
 
 `NoteSync.tla` now has the heal read, then check and write.
-No check tells it from a heal with no check. Only a torn note has a
-plan, and only a split lane write tears one. That split lane has the
-same check-write gap, `finding-note-check-write-gap`. The PR has the
-run that shows both heals give the same results.
+No check in this PR's configs tells it from a heal with no check.
+Only a torn note has a plan, and only a split lane write tears one.
+That split lane has the same check-write gap,
+`finding-note-check-write-gap`. The PR has the run that shows both
+heals give the same results. The model can still tell them apart:
+`20261225-the-model-tells-a-checked-heal-apart` adds
+`note-sync-heal-races-an-edit` and `mutant-blind-heal`, which do.
 
 Proposed follow-up: `readTask` in `stores/tasks/alert-actions.ts`
 matches a press's note by exact uri too.
