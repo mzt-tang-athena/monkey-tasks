@@ -464,3 +464,38 @@ The work runs in five steps. Each ticket proves itself.
   lookup and the file write the press file uses.
 - `0065-list-menu-actions` and `20261130-app-repeats-on-series` write
   many notes. They should land after step 2 and use its patch function.
+
+## Amendment, 2026-12-24: a torn note heals at the next start
+
+The sync model in PR #362 found what a torn note costs. LiveSync
+saves the short note as the newest version, and every device gets
+it. Nothing repaired it. This reverses two lines above. The kill
+table said "A kill inside SAF's own write can still tear the note".
+The rerun after it "fails and posts its failure".
+
+Each SAF write now keeps its planned text in the app's folder before
+it cuts the note. At each JavaScript start, one lane job runs before
+any press. It rewrites a note that holds only the start of its plan.
+`docs/reference/write-paths.md` lists the rules and what stays open.
+
+We weighed three ways against what SAF and `expo-file-system` 58
+allow:
+
+| Way | What a kill leaves | Pick |
+| --- | --- | --- |
+| A sibling file, then a rename | no note, or a copy in the vault | no |
+| A write in place, with no cut | the old tail past the new text | no |
+| A kept plan, healed at start | a short note until the next start | yes |
+
+- **A sibling file, then a rename.** SAF cannot rename over a note.
+  `File.rename` works on paths only. `File.move` with overwrite
+  deletes the note, then moves the copy (`CopyMoveStrategy.kt`). A
+  kill between the two loses the note, and LiveSync spreads the
+  delete. The copy also sits in the vault, so LiveSync syncs it.
+- **A write in place, with no cut.** The provider opens "w" without a
+  cut, and SAF refuses "rw". The API has no call that cuts a file to
+  a length. A shorter text keeps the old tail, the bug ADR 0045
+  fixed.
+- **A kept plan and a heal.** The note can still be short for a
+  while, but it never stays short. The plan sits in the app's own
+  folder, where a move is one rename.

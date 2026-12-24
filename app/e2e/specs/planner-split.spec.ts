@@ -46,11 +46,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("day-heading")).toBeVisible();
 });
 
-/** The live source toggle, whatever it reads. While a page slides,
-    the pager also renders the still preview's toggle; the live one is
-    the last in the pager. */
+/** The live source toggle, whatever it reads. A preview's copy is
+    hidden from the accessibility tree, so a role query finds one. */
 function sourceToggle(page: Page) {
-  return page.getByRole("button", { name: /^task source:/ }).last();
+  return page.getByRole("button", { name: /^task source:/ });
 }
 
 /** Wait until the source toggle sits above the bottom bar. On a small

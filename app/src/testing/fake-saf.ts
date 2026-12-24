@@ -18,6 +18,8 @@
  *   opened with mode "wt" (`fileModule`) truncates first.
  */
 
+import { createFakeAppFiles } from "./fake-app-files";
+
 type Node = { kind: "file"; text: string } | { kind: "folder" };
 
 const AUTHORITY = "content://com.android.externalstorage.documents";
@@ -33,15 +35,19 @@ export function createFakeSaf() {
   const nodes = new Map<string, Node>();
   /** The app's private files, by file:// uri. */
   const appFiles = new Map<string, string>();
+  const appStorage = createFakeAppFiles();
   let grantOnRequest = true;
   let writeFailures = 0;
+  let killAfterBytes: number | null = null;
 
   function reset(): void {
     nodes.clear();
     nodes.set(ROOT_ID, { kind: "folder" });
     appFiles.clear();
+    appStorage.reset();
     grantOnRequest = true;
     writeFailures = 0;
+    killAfterBytes = null;
   }
   reset();
 
@@ -99,12 +105,35 @@ export function createFakeSaf() {
       writeFailures -= 1;
       throw new Error("disk full");
     }
-    const bytes = new TextEncoder().encode(text);
+    const kill = killAfterBytes;
+    killAfterBytes = null;
+    const encoded = new TextEncoder().encode(text);
+    const bytes = kill == null ? encoded : encoded.slice(0, kill);
     const old = truncate ? new Uint8Array() : new TextEncoder().encode(node.text);
     const kept = new Uint8Array(Math.max(bytes.length, old.length));
     kept.set(old);
     kept.set(bytes);
     nodes.set(id, { kind: "file", text: new TextDecoder().decode(kept) });
+    if (kill != null) {
+      throw new Error(`killed mid-write: ${uri}`);
+    }
+  }
+
+  function documentFile(uri: string) {
+    return {
+      uri,
+      async text(): Promise<string> {
+        return module.readAsStringAsync(uri);
+      },
+      open(mode: string) {
+        return {
+          async writeBytes(bytes: Uint8Array): Promise<void> {
+            writeDocument(uri, new TextDecoder().decode(bytes), mode === "wt");
+          },
+          close(): void {},
+        };
+      },
+    };
   }
 
   function truncateDocument(uri: string): void {
@@ -198,23 +227,19 @@ export function createFakeSaf() {
     },
   };
 
+  function File(...parts: (string | { uri: string })[]) {
+    const [first] = parts;
+    return typeof first === "string" && first.startsWith(AUTHORITY)
+      ? documentFile(first)
+      : new appStorage.File(...parts);
+  }
+  File.prototype = appStorage.File.prototype;
+
   const fileModule = {
     FileMode: { WriteOnly: "w", Truncate: "wt" },
-    File: class {
-      constructor(private readonly uri: string) {}
-      async text(): Promise<string> {
-        return module.readAsStringAsync(this.uri);
-      }
-      open(mode: string) {
-        const uri = this.uri;
-        return {
-          async writeBytes(bytes: Uint8Array): Promise<void> {
-            writeDocument(uri, new TextDecoder().decode(bytes), mode === "wt");
-          },
-          close(): void {},
-        };
-      }
-    },
+    Paths: { document: appStorage.document },
+    Directory: appStorage.Directory,
+    File,
   };
 
   return {
@@ -258,6 +283,10 @@ export function createFakeSaf() {
     failNextWrite(): void {
       writeFailures += 1;
     },
+    killNextWrite(afterBytes = 0): void {
+      killAfterBytes = afterBytes;
+    },
+    appStorage,
     reset,
   };
 }
