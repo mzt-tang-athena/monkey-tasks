@@ -41,7 +41,7 @@ export function createFakeSaf() {
   let killAfterBytes: number | null = null;
   let readFailures = 0;
   const editsAfterRead = new Map<string, string>();
-  let listsLowercaseEscapes = false;
+  let listedSpelling: "plain" | "lowercase" | "raw slashes" = "plain";
 
   function reset(): void {
     nodes.clear();
@@ -53,7 +53,7 @@ export function createFakeSaf() {
     killAfterBytes = null;
     readFailures = 0;
     editsAfterRead.clear();
-    listsLowercaseEscapes = false;
+    listedSpelling = "plain";
   }
   reset();
 
@@ -63,15 +63,19 @@ export function createFakeSaf() {
 
   function listedUriOf(id: string): string {
     const uri = uriOf(id);
-    if (!listsLowercaseEscapes) {
-      return uri;
-    }
     const marker = "/document/";
     const at = uri.indexOf(marker) + marker.length;
-    return (
-      uri.slice(0, at) +
-      uri.slice(at).replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())
-    );
+    const documentId = uri.slice(at);
+    if (listedSpelling === "lowercase") {
+      return (
+        uri.slice(0, at) +
+        documentId.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())
+      );
+    }
+    if (listedSpelling === "raw slashes") {
+      return uri.slice(0, at) + documentId.replace(/%2F/g, "/");
+    }
+    return uri;
   }
 
   function idOf(uri: string): string {
@@ -307,8 +311,8 @@ export function createFakeSaf() {
     editAfterNextRead(path: string, text: string): void {
       editsAfterRead.set(`${ROOT_ID}/${path}`, text);
     },
-    lowercaseListedEscapes(): void {
-      listsLowercaseEscapes = true;
+    spellListedUris(spelling: "lowercase" | "raw slashes"): void {
+      listedSpelling = spelling;
     },
     appStorage,
     reset,

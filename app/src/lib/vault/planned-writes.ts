@@ -60,16 +60,17 @@ function isTornCopyOf(current: string, planned: string): boolean {
 }
 
 function spelledOneWay(uri: string): string {
-  return uri
-    .split("/")
-    .map((part) => {
-      try {
-        return encodeURIComponent(decodeURIComponent(part));
-      } catch {
-        return part;
-      }
-    })
-    .join("/");
+  const marker = "/document/";
+  const at = uri.lastIndexOf(marker);
+  if (at === -1) {
+    return uri;
+  }
+  const head = uri.slice(0, at + marker.length);
+  try {
+    return `${head}${encodeURIComponent(decodeURIComponent(uri.slice(head.length)))}`;
+  } catch {
+    return uri;
+  }
 }
 
 async function noteIsGone(writer: VaultWriter, uri: string): Promise<boolean> {

@@ -202,6 +202,7 @@ describe("a note write that a kill cuts short", () => {
 
     await healTornNotes(safAdapter);
     expect(saf.text(PATH)).toBe(desktop);
+    expect(plannedFiles()).toHaveLength(1);
     await healTornNotes(safAdapter);
 
     expect(saf.text(PATH)).toBe(desktop);
@@ -234,21 +235,24 @@ describe("a note write that a kill cuts short", () => {
     expect(plannedFiles()).toEqual([]);
   });
 
-  it("heals a note the folder lists under another spelling of its uri", async () => {
-    saf.put(PATH, BEFORE);
-    saf.killNextWrite();
-    await expect(safAdapter.write(saf.uriOf(PATH), PLANNED)).rejects.toThrow(
-      "killed",
-    );
-    saf.lowercaseListedEscapes();
-    saf.failNextRead();
+  it.each(["lowercase", "raw slashes"] as const)(
+    "heals a note the folder lists with %s in its uri",
+    async (spelling) => {
+      saf.put(PATH, BEFORE);
+      saf.killNextWrite();
+      await expect(
+        safAdapter.write(saf.uriOf(PATH), PLANNED),
+      ).rejects.toThrow("killed");
+      saf.spellListedUris(spelling);
+      saf.failNextRead();
 
-    await healTornNotes(safAdapter);
-    expect(saf.text(PATH)).toBe("");
-    await healTornNotes(safAdapter);
+      await healTornNotes(safAdapter);
+      expect(saf.text(PATH)).toBe("");
+      await healTornNotes(safAdapter);
 
-    expect(saf.text(PATH)).toBe(PLANNED);
-  });
+      expect(saf.text(PATH)).toBe(PLANNED);
+    },
+  );
 
   it("leaves a whole note alone at the next start", async () => {
     saf.put(PATH, BEFORE);
