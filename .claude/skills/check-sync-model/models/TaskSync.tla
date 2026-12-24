@@ -127,7 +127,7 @@ NewerAppWritesANewField(n, c) ==
   /\ Spend("newer")
   /\ LocalWrite(n, c, "newer")
 
-PhoneClockJumpsAhead(n) ==
+AClockJumpsAhead(n) ==
   /\ spent["ahead"] < MaxAhead
   /\ ~ahead[n]
   /\ Spend("ahead")
@@ -340,7 +340,7 @@ ServerServes(n) ==
 Next ==
   \/ \E n \in Nodes, c \in Cells : YouEditATask(n, c)
   \/ \E n \in Nodes, c \in Cells : NewerAppWritesANewField(n, c)
-  \/ \E n \in Nodes : PhoneClockJumpsAhead(n)
+  \/ \E n \in Nodes : AClockJumpsAhead(n)
   \/ \E n \in Nodes : SyncStarts(n)
   \/ \E n \in Nodes : ServerServes(n)
   \/ \E n \in Nodes : ClientReceives(n)

@@ -185,10 +185,10 @@ describe("TaskSync findings, replayed on the real client and core", () => {
   it("finding-untick-removes-an-edited-next", async () => {
     const phone = device("phone-aaaaaaaa");
     const desk = device("desk-bbbbbbbb");
-    phone.write(TASK, { ...base, due: "2026-12-24", recurrence: "every day" });
+    phone.write(TASK, { ...base, due: "2026-12-24", recurrence: "FREQ=DAILY" });
     const ticked = tickTask(phone.db, phone.clock, TASK, {
       parent: { completed: "2026-12-24" },
-      successor: { due: "2026-12-25", cells: { ...base, recurrence: "every day" } },
+      successor: { due: "2026-12-25", cells: { ...base, recurrence: "FREQ=DAILY" } },
     });
     const next = ticked.nextId!;
     await phone.service.sync();

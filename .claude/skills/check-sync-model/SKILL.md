@@ -116,7 +116,7 @@ task cell through the server. The phone runs the older app.
 | Action | Code |
 | --- | --- |
 | `YouEditATask` | `writeCells`, `Clock.tick` in contracts `sync.ts` |
-| `PhoneClockJumpsAhead` | `Clock.tick` keeps the larger ms |
+| `AClockJumpsAhead` | `Clock.tick` keeps the larger ms |
 | `NewerAppWritesANewField` | A column `change.parse` lacks |
 | `SyncStarts` | `execute`, `pushPending` in `lib/sync` |
 | `ServerTakesAPush` | `recordPush`, `checkStampAhead` |

@@ -1,14 +1,14 @@
 import path from "node:path";
-import { defineConfig } from "vitest/config";
 
 const app = path.resolve(import.meta.dirname, "../../../../app");
 const modules = path.join(app, "node_modules");
 
-export default defineConfig({
+export default {
   root: app,
   resolve: {
     alias: [
       { find: /^@\//, replacement: `${app}/src/` },
+      { find: /^vitest$/, replacement: path.join(modules, "vitest/dist/index.js") },
       {
         find: /^@mzt-tang-athena\/schemas\/sqlite$/,
         replacement: path.join(modules, "@mzt-tang-athena/schemas/dist/sqlite.js"),
@@ -24,4 +24,4 @@ export default defineConfig({
     dir: import.meta.dirname,
     include: ["**/*.replay.ts"],
   },
-});
+};
