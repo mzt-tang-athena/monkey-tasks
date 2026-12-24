@@ -17,15 +17,11 @@ export function parseDocumentUri(uri: string): DocumentUri | null {
     return null;
   }
   const [, root, treeId, documentId] = match;
-  try {
-    return {
-      root,
-      treeId: treeId == null ? null : decodePart(treeId),
-      documentId: decodePart(documentId),
-    };
-  } catch {
-    return null;
-  }
+  return {
+    root,
+    treeId: treeId == null ? null : decodePart(treeId),
+    documentId: decodePart(documentId),
+  };
 }
 
 export function formatDocumentUri({
@@ -38,6 +34,10 @@ export function formatDocumentUri({
 }
 
 export function canonicalDocumentUri(uri: string): string {
-  const parsed = parseDocumentUri(uri);
-  return parsed == null ? uri : formatDocumentUri(parsed);
+  try {
+    const parsed = parseDocumentUri(uri);
+    return parsed == null ? uri : formatDocumentUri(parsed);
+  } catch {
+    return uri;
+  }
 }
