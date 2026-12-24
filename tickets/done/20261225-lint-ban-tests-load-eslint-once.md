@@ -3,7 +3,7 @@ title: The lint ban tests load ESLint once
 created: 2026-12-25
 priority: normal
 assignee: work-laptop
-pr:
+pr: 374
 depends: []
 ---
 
@@ -26,11 +26,17 @@ for either file.
 
 ## Acceptance
 
-- [ ] Neither file sets a per-test timeout. No `testTimeout` covers them.
-- [ ] Each file builds one `ESLint` at import and lints per test.
-- [ ] 50 runs under 32 busy loops pass after the fix. Record the times before and after.
-- [ ] Breaking one ban in the config fails each file. Reverting passes.
+- [x] Neither file sets a per-test timeout. No `testTimeout` covers them.
+- [x] Each file builds one `ESLint` at import and lints per test.
+- [x] 50 runs under 32 busy loops pass after the fix. Record the times before and after.
+- [x] Breaking one ban in the config fails each file. Reverting passes.
 
 ## Outcome
 
-(filled in before moving to done/)
+Each file now builds one `ESLint` and warms its config through a top-level
+await, as #373 does. No 60 s timeout remains.
+
+Under 32 busy loops, the slowest test of a run took 3.4 s on average
+before. The worst was 4.8 s, close to the 5 s default the timeout hid.
+After, the average is 0.85 s and the worst 1.0 s. All 50 runs of both
+files passed. Removing one ban from the config fails each file.
