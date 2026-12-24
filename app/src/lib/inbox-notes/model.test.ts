@@ -111,6 +111,13 @@ describe("splitNote", () => {
     }
   });
 
+  it("keeps a byte order mark in the head", () => {
+    expect(splitNote("\uFEFF---\r\nkind: resource\r\n---\r\nbody")).toEqual({
+      head: "\uFEFF---\r\nkind: resource\r\n---\r\n",
+      body: "body",
+    });
+  });
+
   it("treats an unclosed fence as body", () => {
     expect(splitNote("---\nkind: resource\nbody\n")).toEqual({
       head: "",

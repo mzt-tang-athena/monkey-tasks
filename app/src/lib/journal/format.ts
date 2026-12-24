@@ -448,33 +448,81 @@ export function savedBullets(edit: JournalEdit): string[] {
     : lineBullets(edit.from, edit.fromLines, edit.lines);
 }
 
-type Planned = { kind: "keep"; at: number } | { kind: "insert"; line: string };
+type Planned =
+  | { kind: "keep"; at: number }
+  | { kind: "insert"; line: string; frame?: number };
 
-function planned(ops: LineOp[]): Planned[] {
-  return ops.filter((op): op is Planned => op.kind !== "delete");
+class Gap {
+  private gone: number[] = [];
+  private typed: string[] = [];
+
+  delete(at: number) {
+    this.gone.push(at);
+  }
+
+  insert(line: string) {
+    this.typed.push(line);
+  }
+
+  flush(into: Planned[]) {
+    this.typed.forEach((line, index) =>
+      into.push({ kind: "insert", line, frame: this.gone[index] }),
+    );
+    this.gone = [];
+    this.typed = [];
+  }
 }
 
-/**
- * The file lines a block writes, joined: a kept bullet keeps its bytes
- * and its own line ending, and a new one takes the note's.
- */
+function planned(ops: LineOp[]): Planned[] {
+  const plan: Planned[] = [];
+  const gap = new Gap();
+  for (const op of ops) {
+    if (op.kind === "insert") {
+      gap.insert(op.line);
+    } else if (op.kind === "delete") {
+      gap.delete(op.at);
+    } else {
+      gap.flush(plan);
+      plan.push({ kind: "keep", at: op.at });
+    }
+  }
+  gap.flush(plan);
+  return plan;
+}
+
+const FRAME = /^(\s*-\s+)(.*?)(\s*)$/;
+
+function framed(raw: string | undefined, line: string): string {
+  const text = bulletText(line);
+  const frame = raw == null ? null : FRAME.exec(raw);
+  return frame == null ? `- ${text}` : `${frame[1]}${text}${frame[3]}`;
+}
+
 function mergeBullets(
   raw: string[],
   endings: string[],
   plan: Planned[],
   eol: string,
+  atEof: boolean,
 ): string {
-  const merged = plan.map((op) =>
-    op.kind === "keep"
-      ? { line: raw[op.at], ending: endings[op.at] }
-      : { line: `- ${bulletText(op.line)}`, ending: eol },
-  );
-  return merged
-    .map((entry, index) =>
-      index < merged.length - 1 ? entry.line + entry.ending : entry.line,
-    )
+  return plan
+    .map((op, index) => {
+      const line =
+        op.kind === "keep"
+          ? raw[op.at]
+          : framed(op.frame == null ? undefined : raw[op.frame], op.line);
+      const own = op.kind === "keep" ? endings[op.at] : "";
+      const ending = atEof && index === plan.length - 1 ? "" : own || eol;
+      return line + ending;
+    })
     .join("");
 }
+
+const MATCHES: ((line: string) => string)[] = [
+  (line) => line,
+  (line) => line.normalize("NFC"),
+  (line) => bulletText(line).normalize("NFC"),
+];
 
 /**
  * A session's changes applied to the note as it is now. The steps run
@@ -489,19 +537,26 @@ function mergeInto(
   steps: LineOp[],
 ): Planned[] {
   const merged: Planned[] = [];
+  const gap = new Gap();
+  const keep = (index: number) => {
+    gap.flush(merged);
+    merged.push({ kind: "keep", at: index });
+  };
   let at = 0;
   const find = (line: string) => {
-    const same = current.indexOf(line, at);
-    if (same >= 0) {
-      return same;
+    for (const reads of MATCHES) {
+      const found = current.findIndex(
+        (bullet, index) => index >= at && reads(bullet) === reads(line),
+      );
+      if (found >= 0) {
+        return found;
+      }
     }
-    return current.findIndex(
-      (bullet, index) => index >= at && bulletText(bullet) === bulletText(line),
-    );
+    return -1;
   };
   for (const op of steps) {
     if (op.kind === "insert") {
-      merged.push(op);
+      gap.insert(op.line);
       continue;
     }
     const found = find(from[op.at]);
@@ -509,16 +564,19 @@ function mergeInto(
       continue;
     }
     for (; at < found; at += 1) {
-      merged.push({ kind: "keep", at });
+      keep(at);
     }
     at = found + 1;
     if (op.kind === "keep") {
-      merged.push({ kind: "keep", at: found });
+      keep(found);
+    } else {
+      gap.delete(found);
     }
   }
   for (; at < current.length; at += 1) {
-    merged.push({ kind: "keep", at });
+    keep(at);
   }
+  gap.flush(merged);
   return merged;
 }
 
@@ -600,17 +658,13 @@ export function planEdit(
     const line = scan.lines[block.first + 1 + index];
     return text.slice(line.end, line.next);
   });
-  const merged = mergeBullets(raw, endings, next, scan.eol);
   const timeLine = scan.lines[block.first];
-  const startsEmpty = block.bullets.length === 0;
-  const from = startsEmpty ? timeLine.next : scan.lines[block.first + 1].start;
-  const to = startsEmpty ? timeLine.next : scan.lines[block.last].end;
-  // A time line with no break after it needs one in front of the first
-  // bullet. One with a line after it keeps that line's break.
-  const atEnd = timeLine.next === timeLine.end;
-  const lead = startsEmpty && atEnd ? scan.eol : "";
-  const tail = startsEmpty && !atEnd ? scan.eol : "";
-  const written = text.slice(0, from) + lead + merged + tail + text.slice(to);
+  const lastLine = scan.lines[block.last];
+  const atEof = lastLine.next === lastLine.end;
+  const merged = mergeBullets(raw, endings, next, scan.eol, atEof);
+  const lead = timeLine.next === timeLine.end ? scan.eol : "";
+  const written =
+    text.slice(0, timeLine.next) + lead + merged + text.slice(lastLine.next);
   return { text: written, outcome: written === text ? "unchanged" : "written" };
 }
 
