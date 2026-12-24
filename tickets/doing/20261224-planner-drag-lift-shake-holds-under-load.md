@@ -3,7 +3,7 @@ title: The planner drag lift shake holds under load
 created: 2026-12-24
 priority: high
 assignee: work-laptop
-pr:
+pr: 371
 depends: [20261223-page-queries-find-the-live-copy]
 ---
 
