@@ -53,6 +53,7 @@ fails a bullet that wraps or runs past 64 characters.
 ### Notes
 
 - A note a kill cut short is whole again at the next start.
+- That repair keeps a newer edit, and waits out a failed read.
 
 ## 1.5.0 - 2026-12-08
 

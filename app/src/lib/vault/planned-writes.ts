@@ -2,7 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
 import { fingerprint } from "@/utils/fingerprint";
 import type { VaultWriter } from "./adapter";
-import { fileNameOf } from "./notes";
+import { fileNameOf, writeNoteIfUnchanged } from "./notes";
 
 type PlannedWrite = { uri: string; text: string };
 
@@ -32,9 +32,10 @@ export function dropPlannedWrite(uri: string): void {
   }
 }
 
-function parsePlannedWrite(file: File): PlannedWrite | null {
+function readPlannedWrite(file: File): PlannedWrite | null {
+  const kept = file.textSync();
   try {
-    const entry = JSON.parse(file.textSync()) as Partial<PlannedWrite>;
+    const entry = JSON.parse(kept) as Partial<PlannedWrite>;
     return typeof entry.uri === "string" && typeof entry.text === "string"
       ? { uri: entry.uri, text: entry.text }
       : null;
@@ -58,10 +59,24 @@ function isTornCopyOf(current: string, planned: string): boolean {
   );
 }
 
+function spelledOneWay(uri: string): string {
+  return uri
+    .split("/")
+    .map((part) => {
+      try {
+        return encodeURIComponent(decodeURIComponent(part));
+      } catch {
+        return part;
+      }
+    })
+    .join("/");
+}
+
 async function noteIsGone(writer: VaultWriter, uri: string): Promise<boolean> {
+  const note = spelledOneWay(uri);
   try {
     const entries = await writer.list(writer.parentOf(uri));
-    return !entries.some((entry) => entry.uri === uri);
+    return !entries.some((entry) => spelledOneWay(entry.uri) === note);
   } catch {
     return false;
   }
@@ -83,7 +98,7 @@ async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
     return;
   }
   recordBreadcrumb("write", `heal ${fileNameOf(planned.uri)}`);
-  await writer.write(planned.uri, planned.text);
+  await writeNoteIfUnchanged(writer, planned.uri, current, planned.text);
 }
 
 export async function healTornNotes(writer: VaultWriter): Promise<void> {
@@ -95,8 +110,8 @@ export async function healTornNotes(writer: VaultWriter): Promise<void> {
     return;
   }
   for (const file of files) {
-    const planned = file.name.endsWith(TEMP) ? null : parsePlannedWrite(file);
     try {
+      const planned = file.name.endsWith(TEMP) ? null : readPlannedWrite(file);
       if (planned == null) {
         file.delete();
       } else {
