@@ -10,15 +10,15 @@ type FrontmatterSpan = {
 
 /** The frontmatter block that opens a note, or null when it has none. */
 export function frontmatterSpan(text: string): FrontmatterSpan | null {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  const match = /^(\uFEFF?)---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!match) {
     return null;
   }
-  const insertAt = text.indexOf("\n", match.index) + 1;
+  const insertAt = text.indexOf("\n") + 1;
   return {
-    body: match[1],
-    start: match.index,
-    end: match.index + match[0].length,
+    body: match[2],
+    start: match[1].length,
+    end: match[0].length,
     insertAt,
   };
 }
@@ -93,7 +93,9 @@ function replaceSpan(
   // after it is the body as it was, blank first line and all.
   const before = text.slice(0, span.start);
   const after = text.slice(span.end);
-  return `${before}---\n${newBody}\n---\n${after}`;
+  const eol = text.slice(span.start, span.end).includes("\r\n") ? "\r\n" : "\n";
+  const fence = `---\n${newBody}\n---\n`.replace(/\r?\n/g, eol);
+  return `${before}${fence}${after}`;
 }
 
 /**
@@ -118,9 +120,12 @@ export function replaceBody(text: string, body: string): string {
   if (!span) {
     throw new Error("note has no frontmatter block");
   }
-  const fence = text.slice(0, span.end);
-  if (body === "" || fence.endsWith("\n")) {
-    return `${fence}${body}`;
+  return joinBody(text.slice(0, span.end), body);
+}
+
+export function joinBody(head: string, body: string): string {
+  if (head === "" || body === "" || head.endsWith("\n")) {
+    return `${head}${body}`;
   }
-  return `${fence}\n${body}`;
+  return `${head}${head.includes("\r\n") ? "\r\n" : "\n"}${body}`;
 }

@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, pauseClock, test } from "../fixtures";
 import { capture, undated } from "../data";
 import type { Input } from "../gestures";
-import { row, openMain } from "../locators";
+import { livePage, openMain, row } from "../locators";
 import { notePaths } from "../vault";
 
 /**
@@ -185,7 +185,7 @@ for (const input of inputs) {
     }) => {
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
 
       // Step the page clock, so a loaded runner cannot skip every
       // intermediate frame of the 220 ms entrance.
@@ -210,7 +210,7 @@ for (const input of inputs) {
     }) => {
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await tap(page, input, page.getByRole("button", { name: "add task" }));
       await page.getByPlaceholder("Add a task").fill(capture.typed);
 
@@ -226,7 +226,7 @@ for (const input of inputs) {
       await tap(page, input, page.getByRole("button", { name: "send task" }));
       await page.clock.runFor(400);
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(row(page, capture.name)).toBeVisible();
+      await expect(row(livePage(page), capture.name)).toBeVisible();
       expect(
         await notePaths(page, "Dock/"),
         "the sheet leaves before the write lands",
@@ -309,7 +309,7 @@ for (const input of inputs) {
 
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await tap(page, input, page.getByRole("button", { name: "add task" }));
       await expect(page.getByRole("dialog")).toBeVisible();
       await page.waitForTimeout(300);
@@ -358,7 +358,7 @@ for (const input of inputs) {
     }) => {
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await tap(page, input, page.getByRole("button", { name: "add task" }));
       await expect(page.getByRole("dialog")).toBeVisible();
 
@@ -377,9 +377,9 @@ for (const input of inputs) {
       });
 
       await page.getByRole("tab", { name: "Lists" }).click();
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expectReachable(row(page, undated.second));
+      await expectReachable(row(livePage(page), undated.second));
       await expect(page.getByRole("tab", { name: "Lists" })).toBeInViewport({
         ratio: 1,
       });
@@ -401,7 +401,7 @@ for (const input of inputs) {
     }) => {
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
 
       // Step the 220 ms entrance on the page clock. A loaded runner
       // can otherwise sample past every fade frame.

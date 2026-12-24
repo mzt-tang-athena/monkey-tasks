@@ -54,6 +54,18 @@ Vitest runs two projects (ADR 0038). `npm run test:unit` runs the logic
 tests in node. `npm run test:component` renders components through
 React Native Web in jsdom.
 
+The note round-trip tests in `round-trip.test.ts` are property tests.
+fast-check generates notes from `src/testing/note-arbitraries.ts` and
+runs each property 1000 times on a fixed seed, so a run replays. For a
+long hunt on a new seed, run from `app`:
+
+```bash
+PROPERTY_RUNS=20000 PROPERTY_SEED=$RANDOM npm run test:property
+```
+
+A failure prints its seed and the smallest note that fails. Add that
+note as a named case beside the code it breaks, then fix the code.
+
 Run the end-to-end tests from `app`:
 
 ```bash

@@ -29,8 +29,10 @@ logs today's ticked tasks, read live from the task store (ADR
 `lib/journal/format.ts` holds the note grammar and the edit plan. Both
 are pure functions. A block is a time line with bullets under it.
 `planEdit` appends a block or rewrites one by place and time. It keeps
-every untouched line's bytes. A block that loses its last bullet loses
-its time line.
+every untouched line's bytes and line ending. A changed bullet keeps its
+indent, marker and trailing spaces. A note with no final line break
+keeps none. A block that loses its last bullet loses its time line.
+`round-trip.test.ts` checks these rules on generated notes.
 
 `lib/journal/writing.ts` holds the session: where its text goes and
 the bullets it started from. `lib/journal/daily-note.ts` is the

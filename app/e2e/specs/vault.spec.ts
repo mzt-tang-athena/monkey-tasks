@@ -9,11 +9,12 @@ import {
 } from "../data";
 import {
   expectInSection,
+  livePage,
   openCompleted,
+  openMain,
   press,
   row,
   sectionHeader,
-  openMain,
 } from "../locators";
 import {
   failNextWrite,
@@ -32,12 +33,12 @@ test("a captured name with a colon keeps it after the vault is read again", asyn
 }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 
   await page.getByRole("button", { name: "add task" }).click();
   await page.getByPlaceholder("Add a task").fill(colonCapture.typed);
   await page.getByRole("button", { name: "send task" }).click();
-  await expect(row(page, colonCapture.typed)).toBeVisible();
+  await expect(row(livePage(page), colonCapture.typed)).toBeVisible();
   await expect.poll(() => noteText(page, colonCapture.note)).toContain(
     colonCapture.title,
   );
@@ -46,9 +47,9 @@ test("a captured name with a colon keeps it after the vault is read again", asyn
   // That note's row shows only once the read has landed.
   await putNote(page, outsideNote.path, outsideNote.text);
   await returnToTab(page);
-  await expect(row(page, outsideNote.name)).toBeVisible();
+  await expect(row(livePage(page), outsideNote.name)).toBeVisible();
 
-  await expect(row(page, colonCapture.typed)).toBeVisible();
+  await expect(row(livePage(page), colonCapture.typed)).toBeVisible();
 });
 
 test("a tick on a repeating task makes its next occurrence a note", async ({
@@ -56,9 +57,9 @@ test("a tick on a repeating task makes its next occurrence a note", async ({
 }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, supplements)).toHaveCount(1);
+  await expect(row(livePage(page), supplements)).toHaveCount(1);
 
-  await press(page, row(page, supplements).getByRole("checkbox"));
+  await press(page, row(livePage(page), supplements).getByRole("checkbox"));
 
   // The next occurrence is its own note, linked to this one (ADR 0027).
   await expect.poll(() => noteText(page, supplementsTick.next)).toContain(
@@ -73,13 +74,13 @@ test("a tick on a repeating task makes its next occurrence a note", async ({
   // Today's row moves to a folded Completed. The next one waits for its
   // day, so the list shows it tomorrow, not now.
   await openCompleted(page);
-  const done = row(page, supplements);
+  const done = row(livePage(page), supplements);
   await expect(done).toHaveCount(1);
   await expect(done.getByRole("checkbox")).toHaveAttribute(
     "aria-checked",
     "true",
   );
-  await expectInSection(done, sectionHeader(page, sections.completed));
+  await expectInSection(done, sectionHeader(livePage(page), sections.completed));
 });
 
 test("a Retry on a tick that landed since makes no second next occurrence", async ({
@@ -87,7 +88,7 @@ test("a Retry on a tick that landed since makes no second next occurrence", asyn
 }) => {
   await page.goto("/");
   await openMain(page);
-  const target = row(page, supplements);
+  const target = row(livePage(page), supplements);
   await expect(target).toHaveCount(1);
   const retry = page.getByRole("button", { name: "retry tick" });
 
@@ -108,7 +109,7 @@ test("a Retry on a tick that landed since makes no second next occurrence", asyn
   await expect(retry).toHaveCount(0);
   // Writes run one at a time in call order, so once a later tick lands,
   // the retry has run too.
-  await press(page, row(page, undated.second).getByRole("checkbox"));
+  await press(page, row(livePage(page), undated.second).getByRole("checkbox"));
   await expect.poll(() => noteText(page, undated.secondPath)).toContain(
     "completed:",
   );
@@ -135,14 +136,14 @@ test.describe("a slow vault and a failed write", () => {
           `/?latency=${latencyMs}&fail=${encodeURIComponent(`write:${fileName}`)}`,
         );
         await openMain(page);
-        await expect(row(page, name)).toBeVisible();
+        await expect(row(livePage(page), name)).toBeVisible();
       } else {
         await page.goto("/");
         await openMain(page);
-        await expect(row(page, name)).toBeVisible();
+        await expect(row(livePage(page), name)).toBeVisible();
         await slowVaultAndFailWrite(page, latencyMs, fileName);
       }
-      const target = row(page, name);
+      const target = row(livePage(page), name);
 
       // With the clock stopped, the vault call waits until the test
       // moves the clock on. A short step lets the row render.
@@ -153,7 +154,7 @@ test.describe("a slow vault and a failed write", () => {
       if (reducedMotion === "reduce") {
         // A reduced-motion tick folds the row away at once.
         await expect(
-          row(page, name),
+          row(livePage(page), name),
           "the row ticks before the slow vault answers",
         ).toHaveCount(0);
       } else {
@@ -183,7 +184,7 @@ test("three ticks of a month-end task land on the last day of each month", async
 }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 
   // A bare monthly rule on the 31st, as another app writes it. The note
   // is overdue, so each next occurrence shows at once (ticket 0066).
@@ -209,7 +210,7 @@ test("three ticks of a month-end task land on the last day of each month", async
     await pauseClock(page);
     await press(
       page,
-      row(page, "Pay rent").getByRole("checkbox", { checked: false }),
+      row(livePage(page), "Pay rent").getByRole("checkbox", { checked: false }),
     );
     await page.clock.runFor(600);
     await page.clock.resume();
