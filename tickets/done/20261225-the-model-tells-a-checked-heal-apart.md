@@ -24,10 +24,13 @@ The laptop review of PR #376 approved it with four follow-ups.
    listing with a normalised target. Comparing with the raw target
    still passes every test. Add a test where the plan holds a raw
    or lowercase uri and the provider lists the canonical one.
-3. **Other uri spellings.** `spelledOneWay` misses three: lowercase
-   escapes in the tree id, `+` for a space, and raw slashes under a
-   folder named `document`. `parentUri` in `adapters/saf.ts` misses
-   the last one too. Write one document uri normaliser that both use.
+3. **Other uri spellings.** `spelledOneWay` misses lowercase escapes
+   in the tree id, and raw slashes under a folder named `document`.
+   `parentUri` in `adapters/saf.ts` misses the last one too. Write
+   one document uri normaliser that both use. The review also named
+   `+` for a space. A SAF uri spells a space `%20`, and Android's
+   `Uri.decode` keeps a raw `+` as a plus, so the normaliser does
+   too.
 4. **The `write-paths.md` move paragraph** says the note stays
    whole. An older plan for the same note can still be on disk
    after a failed heal. Say what a kill in the move loses then.
@@ -60,14 +63,15 @@ PR #377.
   `FileAndDatabaseAgree` fails. `check.sh --deep` matches all 25 checks.
 - `document-uri.ts` parses a SAF document uri into its root, tree
   id and document id. `noteIsGone` and `parentUri` both use it. It
-  decodes the tree id, reads `+` as a space, and ends the tree id
-  at the first `/document/`.
-- `saf.test.ts` has a test per spelling, each failing on main. A
+  decodes the tree id and ends it at the first `/document/`. A raw
+  `+` stays a plus, as in Android's `Uri.decode`.
+- `saf.test.ts` has a test per spelling. The lowercase tree and
+  `document` folder tests fail on main. The raw plus tests keep
+  main's reading, and mapping `+` to a space fails them. A
   plan saved under a lowercase or raw uri heals against a canonical
   listing. Comparing with the raw target fails that test.
 - `write-paths.md` says what a kill in the plan's move loses when a
   failed heal left an older plan on disk.
 
-Proposed follow-up: `plannedFile` keys a plan on the raw uri, so
-two spellings of one note keep two plans. Key it on the canonical
-uri.
+Follow-up: `20261225-a-plan-keys-on-the-canonical-uri`, since
+`plannedFile` keys a plan on the raw uri.
