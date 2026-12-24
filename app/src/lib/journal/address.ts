@@ -1,3 +1,5 @@
+import { readsAs } from "@/lib/journal/bullet";
+
 export type BlockKey = { time: string; raw: string };
 
 export type BlockAddress = {
@@ -38,12 +40,20 @@ export function findBlock(
   if (twins.length === 1 && placesOf(seen, at.block.raw).length === 1) {
     return twins[0];
   }
-  const found = remap(seen, blocks).get(at.above.length);
-  if (found == null || (twins.length > 0 && !twins.includes(found))) {
+  const ordinal = at.above.length;
+  const { moved, tied } = match(seen, blocks);
+  const found = moved.get(ordinal);
+  if (
+    found == null ||
+    tied.has(ordinal) ||
+    (twins.length > 0 && !twins.includes(found))
+  ) {
     return null;
   }
   return found;
 }
+
+type Match = { moved: Map<number, number>; tied: Set<number> };
 
 /**
  * Where each block the layout held sits now. A block is the one with
@@ -55,31 +65,42 @@ export function remap(
   before: readonly BlockKey[],
   after: readonly BlockKey[],
 ): Map<number, number> {
+  return match(before, after).moved;
+}
+
+function match(before: readonly BlockKey[], after: readonly BlockKey[]): Match {
   const raws = before.map((block) => block.raw);
   const now = after.map((block) => block.raw);
-  const moved = new Map<number, number>();
+  const found: Match = { moved: new Map(), tied: new Set() };
   let start: [number, number] = [0, 0];
   const bounds: [number, number][] = [
     ...commonRun(raws, now),
     [raws.length, now.length],
   ];
   for (const [oldAt, newAt] of bounds) {
-    pairByTimeThenSharedLines(before, after, start, [oldAt, newAt], moved);
+    pairByTimeThenSharedLines(before, after, start, [oldAt, newAt], found);
     if (oldAt < raws.length) {
-      moved.set(oldAt, newAt);
+      found.moved.set(oldAt, newAt);
     }
     start = [oldAt + 1, newAt + 1];
   }
-  return moved;
+  return found;
+}
+
+function bulletsOfRaw(raw: string): string[] {
+  return raw
+    .split("\n")
+    .slice(1)
+    .map((line) => readsAs(line.slice(2)));
 }
 
 function sharedLines(before: string, after: string): number {
   const left = new Map<string, number>();
-  for (const line of before.split("\n").slice(1)) {
+  for (const line of bulletsOfRaw(before)) {
     left.set(line, (left.get(line) ?? 0) + 1);
   }
   let shared = 0;
-  for (const line of after.split("\n").slice(1)) {
+  for (const line of bulletsOfRaw(after)) {
     const count = left.get(line) ?? 0;
     if (count > 0) {
       left.set(line, count - 1);
@@ -94,7 +115,7 @@ function pairByTimeThenSharedLines(
   after: readonly BlockKey[],
   start: [number, number],
   end: [number, number],
-  moved: Map<number, number>,
+  { moved, tied }: Match,
 ): void {
   const pairs: { old: number; now: number; shared: number }[] = [];
   for (let old = start[0]; old < end[0]; old += 1) {
@@ -110,11 +131,23 @@ function pairByTimeThenSharedLines(
   }
   pairs.sort((a, b) => b.shared - a.shared || a.old - b.old || a.now - b.now);
   const taken = new Set<number>();
-  for (const { old, now } of pairs) {
-    if (!moved.has(old) && !taken.has(now)) {
-      taken.add(now);
-      moved.set(old, now);
+  const open = (pair: (typeof pairs)[number]) => !moved.has(pair.old) && !taken.has(pair.now);
+  for (const pair of pairs) {
+    if (!open(pair)) {
+      continue;
     }
+    const rival = pairs.some(
+      (other) =>
+        other !== pair &&
+        other.shared === pair.shared &&
+        (other.old === pair.old || other.now === pair.now) &&
+        open(other),
+    );
+    if (rival) {
+      tied.add(pair.old);
+    }
+    taken.add(pair.now);
+    moved.set(pair.old, pair.now);
   }
 }
 

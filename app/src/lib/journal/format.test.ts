@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { bulletText } from "@/lib/journal/bullet";
 import { addressIn } from "@/testing/block-address";
 import {
-  bulletText,
   bulletsOf,
   entrySegments,
   foodLabel,
@@ -317,6 +317,40 @@ describe("planEdit", () => {
       expect(planOn(outside, walk(["long walk"])).text).toBe(
         "9:00\n- coffee\n\n9:00\n- obsidian\n\n9:00\n- long walk\n- dog\n",
       );
+    });
+
+    describe("another app re-saved the block in NFD", () => {
+      const nfc = "10:00\n- caf\u00e9\n";
+      const cafe: JournalEdit = {
+        kind: "block",
+        at: addressIn(nfc, 0),
+        lines: ["caf\u00e9 latte"],
+        from: ["caf\u00e9"],
+      };
+
+      it("edits it, not a new block at its time above", () => {
+        const outside = "10:00\n- fresh\n\n10:00\n- cafe\u0301\n";
+        expect(planOn(outside, cafe).text).toBe(
+          "10:00\n- fresh\n\n10:00\n- caf\u00e9 latte\n",
+        );
+      });
+
+      it("edits it, not an empty block at its time above", () => {
+        const outside = "10:00\n\n10:00\n- cafe\u0301\n";
+        expect(planOn(outside, cafe).text).toBe("10:00\n\n10:00\n- caf\u00e9 latte\n");
+      });
+    });
+
+    it("stops when two blocks at its time share its lines alike", () => {
+      const ab = "9:00\n- a\n- b\n";
+      const edit: JournalEdit = {
+        kind: "block",
+        at: addressIn(ab, 0),
+        lines: ["a", "b", "new"],
+        from: ["a", "b"],
+      };
+      const outside = "9:00\n- a\n- q\n\n9:00\n- a\n- z\n";
+      expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
     });
 
     it("stops when another app deleted the block", () => {

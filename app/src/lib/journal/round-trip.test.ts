@@ -9,7 +9,8 @@ import {
   type Note,
 } from "@/testing/note-arbitraries";
 import { dailyPath, editNote, readDailyNote } from "./daily-note";
-import { bulletText, parseDailyNote, type JournalBlock } from "./format";
+import { bulletText } from "@/lib/journal/bullet";
+import { parseDailyNote, type JournalBlock } from "./format";
 import { editOf, openBlock, openNew, settled, typed, type EditorState } from "./writing";
 
 const DAY = "2026-12-24";

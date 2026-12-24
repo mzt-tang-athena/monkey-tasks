@@ -524,11 +524,16 @@ the block in two steps.
 - Otherwise the page's blocks map onto the note's, as the kept page
   order does (2026-12-08). Blocks with the same lines pair in order. A
   block left over pairs with one at its time between the same two
-  found blocks. It takes the one that shares the most lines.
+  found blocks. It takes the one that shares the most lines. Lines
+  compare as the merge reads them, so a line another app re-saved in
+  NFD still counts.
 
 A match that reads differently, while a block that reads the same
-still stands, counts as no match. No match is stale, as before. The
-save writes nothing, and the page reads the note again.
+still stands, counts as no match. A tie counts as none too: another
+block at that time shares as many lines. No match is stale. The save
+writes nothing, and the page reads the note again. The page order
+still takes the first of a tie, since a row there moves and writes
+nothing.
 
 The page order and the save share one matcher, `lib/journal/address.ts`.
 The block the page shows is the block a save edits.
@@ -536,9 +541,10 @@ The block the page shows is the block a save edits.
 **What it costs.** Two blocks with the same time and lines read the
 same. Only the blocks around them tell them apart. When another app
 removes one of two such copies, the save stops. When it adds a copy,
-the save may edit either one, and the note holds the same lines both
-ways. A block another app both edited and moved past another block is
-not found, so the save stops.
+the save may edit either one. The trimmed lines then match both ways.
+Indent, marker and trailing spaces stay with each block, so the bytes
+can differ. A block another app both edited and moved past another
+block is not found, so the save stops.
 
 We rejected these options:
 

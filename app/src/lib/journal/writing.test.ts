@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { bulletText } from "@/lib/journal/bullet";
 import { addressIn } from "@/testing/block-address";
 import {
-  bulletText,
   parseDailyNote,
   planEdit,
   type JournalEdit,

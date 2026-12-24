@@ -1,6 +1,6 @@
 import { addressOf } from "@/lib/journal/address";
+import { bulletText } from "@/lib/journal/bullet";
 import {
-  bulletText,
   bulletsOf,
   diffLines,
   hasFoodTag,

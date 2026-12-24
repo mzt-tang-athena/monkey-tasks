@@ -1,4 +1,5 @@
 import { findBlock, type BlockAddress } from "@/lib/journal/address";
+import { bulletText, readsAs } from "@/lib/journal/bullet";
 import { frontmatterSpan } from "@/lib/vault/frontmatter";
 
 /**
@@ -340,11 +341,6 @@ export function sameLines(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((line, index) => line === b[index]);
 }
 
-/** One typed line as the note writes it: no `- `, no edge spaces. */
-export function bulletText(line: string): string {
-  return line.trim().replace(/^-\s+/, "").trim();
-}
-
 /** The bullets one session's text holds, empty lines dropped. */
 export function bulletsOf(lines: string[]): string[] {
   return lines.map(bulletText).filter((line) => line !== "");
@@ -525,7 +521,7 @@ function mergeBullets(
 const MATCHES: ((line: string) => string)[] = [
   (line) => line,
   (line) => line.normalize("NFC"),
-  (line) => bulletText(line).normalize("NFC"),
+  readsAs,
 ];
 
 /**

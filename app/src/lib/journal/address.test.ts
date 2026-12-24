@@ -145,4 +145,15 @@ describe("a block address", () => {
       ]),
     );
   });
+
+  it("counts only the lines two blocks share, not how many lines a block has", () => {
+    const key = (time: string, ...bullets: string[]) => ({
+      time,
+      raw: [time, ...bullets.map((bullet) => `- ${bullet}`)].join("\n"),
+    });
+    const before = [key("9:00", "walk", "tea")];
+    const after = [key("9:00", "x", "y", "z"), key("9:00", "walk", "dog")];
+    expect(remap(before, after)).toEqual(new Map([[0, 1]]));
+    expect(findBlock(after, addressOf(before, 0)!)).toBe(1);
+  });
 });
