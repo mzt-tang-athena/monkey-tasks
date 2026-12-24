@@ -167,6 +167,7 @@ same path until tasks move to SQLite.
 | `SafTruncatesTheNote` | `write` in `adapters/saf.ts` opens "wt" |
 | `SafWritesTheBytes` | `writeBytes` in the same function |
 | `TheAppIsKilled` | A kill between those two steps |
+| `TheAppHealsAtStart` | `healTornNotes` from `heal-start.ts` |
 | `YouEditInObsidian` | Obsidian saves the note |
 | `LiveSyncSavesTheFile` | `storeFileToDB` on the last written base |
 | `LiveSyncChecksAnIncomingVersion` | `preserveUnsyncedStorageAsConflict` |
@@ -179,7 +180,9 @@ cannot see a duplicated line. A merge always succeeds,
 which is LiveSync's best case. `AtomicWriters` makes a writer's
 check and write one step. `note-sync-atomic-writes` passes with
 both atomic, so the line rules can hold. `note-sync-app-alone-heals`
-passes with no kill, so the kill is what makes a torn note last.
+passes with no kill. `plan` is the planned text the lane keeps from
+its check until the bytes land. `finding-torn-note-stays-torn` now
+passes, because the next start writes the plan over a torn note.
 
 ### RepeatSync: the untick rule across two devices
 
@@ -215,7 +218,7 @@ faults.
 | `finding-ahead-stamp-holds-back-the-batch` | `20261221-sync-client-survives-a-bad-change`, contracts `20261221-sync-survives-a-bad-change` |
 | `finding-ahead-stamp-stops-the-pull` | `20261224-a-refused-push-still-pulls` |
 | `finding-newer-field-stops-the-pull` | `20261221-sync-client-survives-a-bad-change` |
-| `finding-torn-note-stays-torn` | `20261224-a-torn-note-write-heals` |
+| `finding-torn-note-stays-torn` | Fixed by `20261224-a-torn-note-write-heals`, now a regression check |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |
 | `finding-restored-phone-never-catches-up` | `20261224-a-restored-phone-catches-up` |
