@@ -131,7 +131,7 @@ task cell through the server. The phone runs the older app.
 | `ServerTakesAPush` | `recordPush`, `checkStampAhead` |
 | `ServerAnswersAPull` | `centralChangesSince` |
 | `PushAccepted` | `applyPushResponse`, `markPushedIn` |
-| `PushRefused` | `call` throws, so `execute` skips the pull |
+| `PushRefused` | `pushThenPull` still pulls after a refusal |
 | `PullArrives` | `pullChanges`, `applyPull`, `Clock.seen` |
 | `TimesOut...` | `call`'s timeout and abort signal |
 | `AppIsKilled` | The JS runtime dies, SQLite keeps its data. The next open's `clockOf` takes a new node id |
@@ -226,7 +226,7 @@ faults.
 | Check | Ticket |
 | --- | --- |
 | `finding-ahead-stamp-holds-back-the-batch` | `20261221-sync-client-survives-a-bad-change`, contracts `20261221-sync-survives-a-bad-change` |
-| `finding-ahead-stamp-stops-the-pull` | `20261224-a-refused-push-still-pulls` |
+| `finding-ahead-stamp-stops-the-pull` | Fixed by `20261224-a-refused-push-still-pulls`. `mutant-refusal-skips-the-pull` keeps the old path |
 | `finding-newer-field-stops-the-pull` | `20261221-sync-client-survives-a-bad-change` |
 | `finding-torn-note-stays-torn` | Fixed by `20261224-a-torn-note-write-heals`, now a regression check |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |

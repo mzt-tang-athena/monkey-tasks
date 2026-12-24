@@ -17,6 +17,8 @@ The index of every doc in this repo. The layout is in
   the vault check
 - [Seed and drive the preview's vault](guides/preview-vault.md): the
   sample seeds and the test hooks
+- [Simulate the vault](guides/simulate-the-vault.md): outside writers,
+  a seeded scheduler and the invariants
 - [Use the shared toolchain](guides/toolchain.md): the package token,
   prose lint, the gate, template sync, hooks, and the docs check
 
