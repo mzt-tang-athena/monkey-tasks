@@ -2,7 +2,7 @@
 title: The writer lint test holds under load
 created: 2026-12-23
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
