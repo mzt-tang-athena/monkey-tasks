@@ -2,7 +2,7 @@
 title: A restored phone catches up on its own edits
 created: 2026-12-24
 priority: high
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
