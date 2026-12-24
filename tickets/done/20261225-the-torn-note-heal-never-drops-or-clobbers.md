@@ -3,7 +3,7 @@ title: The torn note heal never drops a plan or clobbers an edit
 created: 2026-12-25
 priority: high
 assignee: work-laptop
-pr:
+pr: 376
 depends: []
 ---
 
@@ -37,18 +37,40 @@ https://github.com/mzt-tang-athena/monkey-tasks/pull/368#issuecomment-8041749661
 
 ## Acceptance
 
-- [ ] A plan file whose read fails stays, and the next start heals
+- [x] A plan file whose read fails stays, and the next start heals
   its note. A plan with bad JSON still goes.
-- [ ] An edit between the heal's read and its write survives. The
+- [x] An edit between the heal's read and its write survives. The
   plan waits for the next start.
-- [ ] A note listed under another spelling of its uri keeps its plan
+- [x] A note listed under another spelling of its uri keeps its plan
   when its read fails.
-- [ ] A kill during the plan's move leaves the note whole, and
+- [x] A kill during the plan's move leaves the note whole, and
   `write-paths.md` says why.
-- [ ] Each fix has a test on the fake SAF provider that fails
+- [x] Each fix has a test on the fake SAF provider that fails
   before it. A mutation of the fix makes it fail again.
-- [ ] `NoteSync.tla` models the heal's read and write as two steps.
+- [x] `NoteSync.tla` models the heal's read and write as two steps.
   A check fails with the old heal and passes with the new one. If no
   check can, the PR says why.
 
 ## Outcome
+
+PR #376. `healTornNotes` in `planned-writes.ts` now:
+
+- keeps a plan file it cannot read, and deletes one that is not JSON
+- writes the plan with `writeNoteIfUnchanged`: an edit after its
+  read stops the write, and the plan waits
+- finds the note by its document id decoded and encoded again, as
+  `parentUri` does: lowercase escapes and raw slashes match
+
+`saf.test.ts` has a repro per gap on the fake SAF provider. Each
+fails on main, and a mutation of each fix fails it again. A kill
+during the plan's move still leaves the note whole and no plan.
+`write-paths.md` says why.
+
+`NoteSync.tla` now has the heal read, then check and write.
+No check tells it from a heal with no check. Only a torn note has a
+plan, and only a split lane write tears one. That split lane has the
+same check-write gap, `finding-note-check-write-gap`. The PR has the
+run that shows both heals give the same results.
+
+Proposed follow-up: `readTask` in `stores/tasks/alert-actions.ts`
+matches a press's note by exact uri too.
