@@ -536,7 +536,11 @@ still takes the first of a tie, since a row there moves and writes
 nothing.
 
 The page order and the save share one matcher, `lib/journal/address.ts`.
-The block the page shows is the block a save edits.
+The block the page shows is the block a save edits. An open line holds
+the address of the block it opened on and follows it with the same
+matcher. Each save moves that address onto the text it wrote. Before,
+the line followed its block by time and bullets. It could then write
+into a new block at its minute above.
 
 **What it costs.** Two blocks with the same time and lines read the
 same. Only the blocks around them tell them apart. When another app
