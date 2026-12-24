@@ -2,7 +2,7 @@
 title: Journal and Inbox folder create checks its name
 created: 2026-12-21
 priority: high
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
