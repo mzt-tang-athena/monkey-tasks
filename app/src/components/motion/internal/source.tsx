@@ -128,6 +128,7 @@ export function Source({
           cue.set(withDelay(
             motion.hold.cue,
             withTiming(1, { duration: ms - motion.hold.cue, reduceMotion: reduce }),
+            ReduceMotion.Never,
           ));
         }
       },
