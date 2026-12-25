@@ -9,8 +9,9 @@ import {
   type Note,
 } from "@/testing/note-arbitraries";
 import { dailyPath, editNote, readDailyNote } from "./daily-note";
-import { bulletText, parseDailyNote, type JournalBlock } from "./format";
-import { editOf, openBlock, openNew, settled, typed, type EditorState } from "./writing";
+import { bulletText } from "@/lib/journal/bullet";
+import { parseDailyNote, type JournalBlock } from "./format";
+import { editOf, landing, openBlock, openNew, settled, typed, type EditorState } from "./writing";
 
 const DAY = "2026-12-24";
 const PATH = dailyPath(DAY);
@@ -230,8 +231,9 @@ describe("a journal note round trip", () => {
       fc.asyncProperty(noteArb, async (note) => {
         const vault = seeded(note.text);
         const text = await readDailyNote(vault, MEMORY_ROOT, DAY);
-        for (const [ordinal, block] of parseDailyNote(text).entries()) {
-          const saved = await save(vault, openBlock(block, ordinal), text);
+        const blocks = parseDailyNote(text);
+        for (const ordinal of blocks.keys()) {
+          const saved = await save(vault, openBlock(blocks, ordinal), text);
           expect(saved?.outcome ?? "unchanged").toBe("unchanged");
           expect(vault.hooks.read(PATH)).toBe(note.text);
         }
@@ -255,7 +257,7 @@ describe("a journal note round trip", () => {
             texts.map((line, from) => ({ line, from })),
             ops,
           );
-          const opened = openBlock(block, ordinal);
+          const opened = openBlock(parseDailyNote(note.text), ordinal);
           const state = { ...opened, text: rows.map((row) => row.line).join("\n") };
           const saved = await save(vault, state, note.text);
           if (saved == null) {
@@ -287,7 +289,8 @@ describe("a journal note round trip", () => {
           } else {
             expect(saved.file).toBe(expectedText(note, ordinal, rows));
           }
-          const again = settled(state, state.target, saved.edit, saved.file);
+          const landed = landing(state.target, saved.edit, saved.file, note.blocks.length, saved.outcome === "written");
+          const again = settled(state, landed, saved.edit, saved.file);
           const second = await save(vault, again, saved.file);
           expect(second?.outcome ?? "unchanged").toBe("unchanged");
           expect(vault.hooks.read(PATH)).toBe(saved.file);
@@ -315,7 +318,7 @@ describe("a journal note round trip", () => {
             texts.map((line, from) => ({ line, from })),
             ops,
           );
-          const state = { ...openBlock(block, ordinal), text: rows.map((row) => row.line).join("\n") };
+          const state = { ...openBlock(parseDailyNote(shown), ordinal), text: rows.map((row) => row.line).join("\n") };
           const vault = seeded(disk);
           const saved = await save(vault, state, disk);
           if (saved == null) {

@@ -499,3 +499,80 @@ typed lines, the first typed line replaces the first deleted one.
 A merge also finds a base line that another app saved in the other
 Unicode form, NFC or NFD. Before, it missed that line, so a delete of
 it never landed and a change of it kept both lines.
+
+## Amendment, 2026-12-25: a block edit names its block by an address
+
+Ticket `20261221-journal-blocks-get-a-stable-address` changes how a
+save finds the block it edits.
+
+A save named its block by its place and its time. A block another app
+adds above moves every place down one. Two blocks can share a minute.
+The rule that a changed note stops the save hid both. Ticket
+`20261221-one-note-edit-primitive` lets an outside change through, and
+the place would then edit the wrong block.
+
+**The address.** A block edit now carries the page's blocks: the
+block, the blocks above it and the blocks below it. Each holds its
+time and its lines. The note gains no text.
+
+**The contract.** A save edits its block when the note holds it byte
+for byte. It also does when one outside edit explains the note.
+Otherwise the save is stale.
+
+**Finding the block.** The save reads the current note and compares
+its blocks with the page's. Blocks compare in NFC. A line another app
+re-saved in NFD reads the same.
+
+- A block whose exact text the page and the note each hold once is the
+  block. No edit elsewhere moves it.
+- Otherwise the save looks for one outside edit that turns the page
+  into the note. That edit changes, adds, deletes or moves one block.
+- A changed block counts only when one line or its time differs. The
+  other app added, dropped, rewrote or moved one line.
+- Every such reading must put the block in the same place. Readings
+  that disagree, or none at all, make the save stale.
+
+A stale save writes nothing. The open line keeps the typed text and
+the toast offers a retry. The page reads the note again. A line closed
+with nothing typed writes nothing and raises no toast. A food tag the
+save added does not count as typed. Only a tap on retry saves a line
+whose block is still lost, as a new block at its time. The block's old
+lines then show twice. A retry saves only the lines whose save failed,
+never the line that happens to be open.
+
+**Why one edit.** Two outside edits can make the same note as one
+different edit. Another app can delete the block and add one that
+shares a line. That note reads the same as an edit of the block. No
+rule that sees only the page and the note can tell them apart. The
+round-3 review found 35 wrong-block writes at head `60d701c6`, all
+from histories of two or more edits. Its attack found none from a
+single edit. One edit is where the page and the note still name one
+answer.
+
+The page order (2026-12-08) keeps its own pairing by time and shared
+lines. It places rows and writes nothing. An open line holds the
+address of the block it opened on. Each page read moves that address
+onto the block the read finds. A line then follows a run of outside
+edits one read at a time. Each save moves the address onto the text
+it wrote.
+
+**What it costs.** More saves stop. A block another app rewrote by
+two lines stops the save. One outside read that brings two edits
+stops it too, even when a reader could tell. When another app adds a copy of
+the block, the save stops if either copy fits. When it removes one of
+two copies, the save stops too.
+
+We rejected these options:
+
+- Place and time. A block another app adds above moves the place.
+- An Obsidian block id, such as `^a1b2`, on each time line. Exact, but
+  it adds markup the operator does not want, and Obsidian shows it.
+- Time and rank among the blocks at that time. A block at the same
+  time added above moves the rank.
+- Lines alone. A block another app edited no longer matches, so the
+  merge of its lines never runs.
+- The page's whole text and a line diff. That finds lines, not blocks,
+  and a time line can move from one block to another.
+- The nearest rewrite, at head `60d701c6`. A save followed a changed
+  block when no other block read as near. Two outside edits could make
+  a stranger nearer, and the save wrote into it.

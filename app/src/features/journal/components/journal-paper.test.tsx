@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { journalPage } from "@/lib/journal/format";
 import { openNew } from "@/lib/journal/writing";
+import { targetIn } from "@/testing/block-address";
 import { JournalPaper } from "./journal-paper";
 
 type JournalPaperProps = React.ComponentProps<typeof JournalPaper>;
@@ -71,8 +72,8 @@ describe("JournalPaper", () => {
     const { onEdit } = paper();
     fireEvent.click(screen.getByText("Coffee"));
     expect(onEdit).toHaveBeenCalledTimes(1);
-    const [block, ordinal, line] = onEdit.mock.calls[0];
-    expect(block.time).toBe("8:05");
+    const [blocks, ordinal, line] = onEdit.mock.calls[0];
+    expect(blocks[ordinal].time).toBe("8:05");
     expect(ordinal).toBe(0);
     expect(line).toBe(1);
   });
@@ -127,7 +128,7 @@ describe("JournalPaper", () => {
     const outside = "8:05\n- Woke up early\n- Bought stamps\n- Coffee\n";
     const editor = {
       id: 1,
-      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      target: targetIn("8:05\n- Woke up early\n- Coffee\n", 0),
       text: "Woke up early\nCoffee",
       base: ["Woke up early", "Coffee"],
       attempt: null,
@@ -144,8 +145,8 @@ describe("JournalPaper", () => {
     // A tap on it opens the block, as a tap on any old line does.
     fireEvent.click(row);
     expect(onEdit).toHaveBeenCalledTimes(1);
-    const [block, ordinal, line] = onEdit.mock.calls[0];
-    expect(block.time).toBe("8:05");
+    const [blocks, ordinal, line] = onEdit.mock.calls[0];
+    expect(blocks[ordinal].time).toBe("8:05");
     expect(ordinal).toBe(0);
     expect(line).toBe(1);
   });
@@ -154,7 +155,7 @@ describe("JournalPaper", () => {
     const outside = "8:05\n- Coffee\n- Woke up early\n";
     const editor = {
       id: 1,
-      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      target: targetIn("8:05\n- Woke up early\n- Coffee\n", 0),
       text: "Woke up early\nCoffee",
       base: ["Woke up early", "Coffee"],
       attempt: null,
@@ -169,7 +170,7 @@ describe("JournalPaper", () => {
     const { props } = paper({
       editor: {
         id: 1,
-        target: { kind: "block", ordinal: 0, time: "8:05" },
+        target: targetIn(note, 0),
         text: "Woke up early\nCoffee",
         base: ["Woke up early", "Coffee"],
         attempt: null,
@@ -186,7 +187,7 @@ describe("JournalPaper", () => {
     const onText = vi.fn();
     const editor = {
       id: 1,
-      target: { kind: "block" as const, ordinal: 0, time: "8:05" },
+      target: targetIn(note, 0),
       text: "Woke up early\nCoffee",
       base: ["Woke up early", "Coffee"],
       attempt: null,
@@ -203,7 +204,7 @@ describe("JournalPaper", () => {
         {...paperProps(editor)}
         editor={{
           ...editor,
-          target: { kind: "block", ordinal: 1, time: "12:40" },
+          target: targetIn(note, 1),
           text: "Ate: [[oatmeal]] #food",
         }}
       />,
@@ -261,7 +262,7 @@ describe("JournalPaper", () => {
   it("keeps the field on its block when a tick sits between blocks", () => {
     const editor = {
       id: 1,
-      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      target: targetIn(note, 1),
       text: "Ate: [[oatmeal]] #food",
       base: ["Ate: [[oatmeal]] #food"],
       attempt: null,
@@ -282,7 +283,7 @@ describe("JournalPaper", () => {
   it("holds the log still while a field is open, then takes it", () => {
     const editor = {
       id: 1,
-      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      target: targetIn(note, 1),
       text: "Ate: [[oatmeal]] #food",
       base: ["Ate: [[oatmeal]] #food"],
       attempt: null,
@@ -304,7 +305,7 @@ describe("JournalPaper", () => {
   it("keeps a row that was on the page when the field opened", () => {
     const editor = {
       id: 1,
-      target: { kind: "block" as const, ordinal: 1, time: "12:40" },
+      target: targetIn(note, 1),
       text: "Ate: [[oatmeal]] #food",
       base: ["Ate: [[oatmeal]] #food"],
       attempt: null,

@@ -70,7 +70,7 @@ export function JournalPaper({
   /** Today's ticked tasks, read from the task store. */
   done: DoneLog;
   onStart: () => void;
-  onEdit: (block: JournalBlock, ordinal: number, line: number) => void;
+  onEdit: (blocks: JournalBlock[], ordinal: number, line: number) => void;
   onText: (text: string) => void;
   onReturn: (text: string) => void;
   onBlur?: () => void;
@@ -102,10 +102,6 @@ export function JournalPaper({
     () => (layout == null ? live : keptTimeline(layout, page.blocks)),
     [layout, live, page.blocks],
   );
-  // The field follows its block by the session's own rule: its time,
-  // then its bullets. A save that lands, or another app that adds a
-  // block above, moves the note's ordinals; the rule finds the block
-  // again, so the field stays on the line the operator tapped.
   const editing = React.useMemo(
     () => fieldPlace(editor, page.blocks),
     [editor, page.blocks],
@@ -144,6 +140,12 @@ export function JournalPaper({
       ? timeline[timeline.length - 1].kind === "done"
       : log.dateOnly.length > 0;
   const gap = <View style={styles.blankRule} testID="journal-gap" />;
+  const fieldTime =
+    editor?.target.kind === "block"
+      ? editor.target.at.block.time
+      : (editor?.target.time ?? null);
+  const openAt = (_block: JournalBlock, ordinal: number, line: number) =>
+    onEdit(page.blocks, ordinal, line);
 
   const field = (time: string, ticking: boolean) => (
     <View
@@ -177,7 +179,7 @@ export function JournalPaper({
         <BlockRows
           block={item.block}
           ordinal={item.ordinal}
-          onEdit={onEdit}
+          onEdit={openAt}
           onReference={onReference}
         />
       </View>
@@ -205,7 +207,7 @@ export function JournalPaper({
       {(open ? logAbove : endsOnTick) ? gap : null}
       {editor == null
         ? null
-        : field(editor.target.time ?? clock, editor.target.time == null)}
+        : field(fieldTime ?? clock, fieldTime == null)}
       {extras == null
         ? null
         : extras.rows.map((entry) => (
@@ -215,7 +217,7 @@ export function JournalPaper({
               entry={entry}
               onPress={() =>
                 onEdit(
-                  extras.block,
+                  page.blocks,
                   page.blocks.indexOf(extras.block),
                   extras.block.entries.indexOf(entry),
                 )

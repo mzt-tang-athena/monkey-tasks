@@ -30,6 +30,7 @@ const ROOT_ID = "primary:vault";
 
 export const FAKE_TREE_URI = `${AUTHORITY}/tree/${encodeURIComponent(ROOT_ID)}`;
 const DOCUMENT_DIRECTORY = "file:///data/user/0/monkey.tasks/files/";
+const keepingBom = new TextDecoder("utf-8", { ignoreBOM: true });
 
 export type FakeSaf = ReturnType<typeof createFakeSaf>;
 
@@ -147,7 +148,7 @@ export function createFakeSaf() {
     const kept = new Uint8Array(Math.max(bytes.length, old.length));
     kept.set(old);
     kept.set(bytes);
-    nodes.set(id, { kind: "file", text: new TextDecoder().decode(kept) });
+    nodes.set(id, { kind: "file", text: keepingBom.decode(kept) });
     if (kill != null) {
       throw new Error(`killed mid-write: ${uri}`);
     }
@@ -162,7 +163,7 @@ export function createFakeSaf() {
       open(mode: string) {
         return {
           async writeBytes(bytes: Uint8Array): Promise<void> {
-            writeDocument(uri, new TextDecoder().decode(bytes), mode === "wt");
+            writeDocument(uri, keepingBom.decode(bytes), mode === "wt");
           },
           close(): void {},
         };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { bulletText } from "@/lib/journal/bullet";
+import { addressIn, targetIn } from "@/testing/block-address";
 import {
-  bulletText,
   parseDailyNote,
   planEdit,
   type JournalEdit,
@@ -22,7 +23,7 @@ import {
   editOf,
   hasTypedText,
   lineAt,
-  nextTarget,
+
   openBlock,
   openNew,
   pruned,
@@ -46,9 +47,9 @@ describe("a session", () => {
   });
 
   it("opens a block with its bullets and its time", () => {
-    const state = openBlock(blocks[0], 0);
+    const state = openBlock(blocks, 0);
     expect(state.text).toBe("up\ncoffee");
-    expect(state.target).toEqual({ kind: "block", ordinal: 0, time: "8:05" });
+    expect(state.target).toEqual(targetIn(note, 0));
     expect(blockText(blocks[1])).toBe("ate");
   });
 
@@ -154,11 +155,10 @@ describe("editOf", () => {
 
   it("edits a block by place and time", () => {
     expect(
-      editOf({ ...openBlock(blocks[0], 0), text: "up" }, "09:12", blocks),
+      editOf({ ...openBlock(blocks, 0), text: "up" }, "09:12", blocks),
     ).toEqual({
       kind: "block",
-      ordinal: 0,
-      time: "8:05",
+      at: addressIn(note, 0),
       lines: ["up"],
       from: ["up", "coffee"],
     });
@@ -166,13 +166,21 @@ describe("editOf", () => {
 
   it("still edits a block whose text went, so it can be deleted", () => {
     expect(
-      editOf({ ...openBlock(blocks[0], 0), text: "" }, "09:12", blocks),
-    ).toMatchObject({ kind: "block", ordinal: 0 });
+      editOf({ ...openBlock(blocks, 0), text: "" }, "09:12", blocks),
+    ).toMatchObject({ kind: "block", at: addressIn(note, 0) });
   });
 
   it("writes nothing for a block that never held a bullet", () => {
     const only = parseDailyNote("9:00\n");
-    expect(editOf({ ...openBlock(only[0], 0), text: "" }, "09:12", only)).toBeNull();
+    expect(editOf({ ...openBlock(only, 0), text: "" }, "09:12", only)).toBeNull();
+  });
+
+  it("deletes a cleared block that moved below an empty block at its old place", () => {
+    const page = parseDailyNote("9:00\n- a\n");
+    const note = "9:00\n\n9:00\n- a\n";
+    const edit = editOf({ ...openBlock(page, 0), text: "" }, "09:12", parseDailyNote(note));
+    expect(edit).not.toBeNull();
+    expect(planEdit(note, edit!)).toEqual({ text: "9:00\n", outcome: "written" });
   });
 });
 
@@ -194,55 +202,54 @@ describe("the caret", () => {
   });
 });
 
-describe("nextTarget", () => {
+describe("locate", () => {
   it("keeps a block that is still where it was", () => {
-    const state = openBlock(blocks[1], 1);
-    expect(nextTarget(blocks, state.target)).toEqual(state.target);
+    const state = openBlock(blocks, 1);
+    expect(locate(state, blocks).target).toEqual(state.target);
   });
 
   it("never moves a new line onto a block with its time", () => {
     const after = parseDailyNote(`${note}\n09:12\n- one\n`);
-    expect(nextTarget(after, { kind: "new", time: "09:12" })).toEqual({
-      kind: "new",
-      time: "09:12",
-    });
+    const state = openNew("09:12");
+    expect(locate(state, after).target).toEqual({ kind: "new", time: "09:12" });
   });
 
-  it("waits on a new line when its block was deleted", () => {
-    const state = openBlock(blocks[0], 0);
-    const after = parseDailyNote("12:40\n- ate\n");
-    expect(nextTarget(after, state.target)).toEqual({
-      kind: "new",
-      time: "8:05",
-    });
+  it("keeps its address when its block was deleted", () => {
+    const state = openBlock(blocks, 0);
+    expect(locate(state, parseDailyNote("12:40\n- ate\n"))).toBe(state);
   });
 
-  it("follows the time when the block moved", () => {
-    const state = openBlock(blocks[1], 1);
-    const after = parseDailyNote("9:00\n- other\n\n12:40\n- ate\n");
-    expect(nextTarget(after, state.target)).toEqual({
-      kind: "block",
-      ordinal: 1,
-      time: "12:40",
-    });
+  it("follows the block when another one joins above", () => {
+    const state = openBlock(blocks, 1);
+    const text = "7:00\n- other\n\n8:05\n- up\n- coffee\n\n12:40\n- ate\n";
+    expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 2));
   });
 
   it("finds the block it edits among two in the same minute", () => {
-    const before = parseDailyNote("8:05\n- a\n\n8:05\n- b\n");
-    const state = openBlock(before[1], 1);
-    const after = parseDailyNote("9:00\n- new\n\n8:05\n- a\n\n8:05\n- b\n");
-    expect(nextTarget(after, state.target, state.base)).toEqual({
-      kind: "block",
-      ordinal: 2,
-      time: "8:05",
-    });
+    const before = "8:05\n- a\n\n8:05\n- b\n";
+    const state = openBlock(parseDailyNote(before), 1);
+    const text = "9:00\n- new\n\n8:05\n- a\n\n8:05\n- b\n";
+    expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 2));
+  });
+
+  it("follows its block when another app gives it one more line", () => {
+    const state = openBlock(parseDailyNote("9:00\n- fresh\n\n9:00\n- a\n"), 1);
+    const text = "9:00\n- fresh\n\n9:00\n- a\n- c\n";
+    expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 1));
+  });
+
+  it("keeps its address when one read brings an edit to its block and a block above", () => {
+    const state = openBlock(parseDailyNote("9:00\n- a\n"), 0);
+    expect(locate(state, parseDailyNote("9:00\n- fresh\n\n9:00\n- a\n- c\n"))).toBe(state);
+  });
+
+  it("keeps the same session when the page reads its block the same", () => {
+    const state = openBlock(blocks, 1);
+    expect(locate(state, parseDailyNote(note))).toBe(state);
   });
 
   it("keeps a live clock live until the first keystroke", () => {
-    expect(nextTarget(blocks, openNew().target)).toEqual({
-      kind: "new",
-      time: null,
-    });
+    expect(locate(openNew(), blocks).target).toEqual({ kind: "new", time: null });
   });
 });
 
@@ -254,8 +261,7 @@ describe("settled", () => {
   });
   const onFirst = (lines: string[]): JournalEdit => ({
     kind: "block",
-    ordinal: 0,
-    time: "8:05",
+    at: addressIn(note, 0),
     lines,
   });
 
@@ -274,25 +280,36 @@ describe("settled", () => {
       append(["one"]),
       text,
     );
-    expect(state.target).toEqual({ kind: "block", ordinal: 2, time: "09:12" });
+    expect(state.target).toEqual(targetIn(text, 2));
     expect(state.base).toEqual(["one"]);
   });
 
   it("keeps the block it was placed on when the note already held it", () => {
     const text = "09:12\n- one\n\n09:12\n- other\n";
     const target = landing(
-      { kind: "block", ordinal: 0, time: "09:12" },
+      targetIn(text, 0),
       onFirst(["one"]),
       text,
-      parseDailyNote("09:12\n- one\n\n09:12\n- other\n").length,
+      parseDailyNote(text).length,
       false,
     );
-    expect(target).toEqual({ kind: "block", ordinal: 0, time: "09:12" });
+    expect(target).toEqual(targetIn(text, 0));
+  });
+
+  it("follows the block it rewrote when another app adds one at its minute", () => {
+    const page = "9:00\n- a\n";
+    const typedState = { ...openBlock(parseDailyNote(page), 0), text: "x" };
+    const edit = editOf(typedState, "9:30", parseDailyNote(page))!;
+    const saved = planEdit(page, edit).text;
+    const target = landing(typedState.target, edit, saved, 1, true);
+    const state = settled(typedState, target, edit, saved);
+    const later = `${saved}\n9:00\n- z\n`;
+    expect(locate(state, parseDailyNote(later)).target).toEqual(targetIn(later, 0));
   });
 
   it("waits on a new line once its edit took the block's last bullet", () => {
     const target = landing(
-      { kind: "block", ordinal: 0, time: "8:05" },
+      targetIn(note, 0),
       onFirst([""]),
       "12:40\n- ate\n",
       blocks.length,
@@ -300,7 +317,7 @@ describe("settled", () => {
     );
     expect(target).toEqual({ kind: "new", time: "8:05" });
     const state = settled(
-      { ...openBlock(blocks[0], 0), text: "" },
+      { ...openBlock(blocks, 0), text: "" },
       target,
       onFirst([""]),
       "12:40\n- ate\n",
@@ -310,8 +327,8 @@ describe("settled", () => {
 
   it("makes the block's bullets the base for the next save", () => {
     const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\ncoffee\ntea" },
-      { kind: "block", ordinal: 0, time: "8:05" },
+      { ...openBlock(blocks, 0), text: "up\ncoffee\ntea" },
+      targetIn(note, 0),
       onFirst(["up", "coffee", "tea"]),
       "8:05\n- up\n- coffee\n- tea\n",
     );
@@ -321,8 +338,8 @@ describe("settled", () => {
   it("keeps the field's text when another app wrote a line", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\ncoffee" },
-      { kind: "block", ordinal: 0, time: "8:05" },
+      { ...openBlock(blocks, 0), text: "up\ncoffee" },
+      targetIn(note, 0),
       onFirst(["up", "coffee"]),
       outside,
     );
@@ -335,8 +352,8 @@ describe("settled", () => {
 
   it("keeps the blank line Return made in the middle of a block", () => {
     const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
-      { kind: "block", ordinal: 0, time: "8:05" },
+      { ...openBlock(blocks, 0), text: "up\n\ncoffee" },
+      targetIn(note, 0),
       onFirst(["up", "", "coffee"]),
       note,
     );
@@ -347,8 +364,8 @@ describe("settled", () => {
   it("keeps the note's bullets in the base when two read alike", () => {
     const text = "9:00\n- x\n- - x\n";
     const block = parseDailyNote(text)[0];
-    const target = { kind: "block", ordinal: 0, time: "9:00" } as const;
-    const first = { ...openBlock(block, 0), text: "x\n- x\nmore" };
+    const target = targetIn(text, 0);
+    const first = { ...openBlock([block], 0), text: "x\n- x\nmore" };
     const saved = planEdit(text, editOf(first, "9:30", [block])!).text;
     expect(saved).toBe("9:00\n- x\n- - x\n- more\n");
     const state = settled(first, target, editOf(first, "9:30", [block])!, saved);
@@ -361,8 +378,8 @@ describe("settled", () => {
   it("leaves the field alone when the operator typed on", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\ncoffee\nmore" },
-      { kind: "block", ordinal: 0, time: "8:05" },
+      { ...openBlock(blocks, 0), text: "up\ncoffee\nmore" },
+      targetIn(note, 0),
       onFirst(["up", "coffee"]),
       outside,
     );
@@ -377,8 +394,8 @@ describe("a failed new line", () => {
 
   it("waits on the bottom line and keeps what it tried", () => {
     const state = failed(
-      { ...typedLine, target: { kind: "block", ordinal: 2, time: "09:12" } },
-      { kind: "block", ordinal: 2, time: "09:12" },
+      { ...typedLine, target: targetIn(`${note}\n09:12\n- kept\n`, 2) },
+      targetIn(`${note}\n09:12\n- kept\n`, 2),
       note,
       append,
     );
@@ -393,11 +410,9 @@ describe("a failed new line", () => {
       note,
       append,
     );
-    const landed = parseDailyNote(
-      `${note}\n09:12\n- kept\n\n09:12\n- other\n`,
-    );
-    expect(locate(state, landed)).toMatchObject({
-      target: { kind: "block", ordinal: 2, time: "09:12" },
+    const text = `${note}\n09:12\n- kept\n\n09:12\n- other\n`;
+    expect(locate(state, parseDailyNote(text))).toMatchObject({
+      target: targetIn(text, 2),
       base: ["kept"],
       attempt: null,
     });
@@ -413,9 +428,8 @@ describe("a failed new line", () => {
     );
     expect(state.attempt?.prior).toBe(1);
     expect(locate(state, parseDailyNote(older))).toEqual(state);
-    expect(
-      locate(state, parseDailyNote(`${older}\n09:12\n- kept\n`)).target,
-    ).toEqual({ kind: "block", ordinal: 3, time: "09:12" });
+    const text = `${older}\n09:12\n- kept\n`;
+    expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 3));
   });
 });
 
@@ -452,7 +466,7 @@ describe("caretAfter", () => {
 describe("fieldPlace", () => {
   it("follows the block a session edits when the note moves", () => {
     const before = parseDailyNote("9:00\n- one\n");
-    const state = openBlock(before[0], 0);
+    const state = openBlock(before, 0);
     const after = parseDailyNote("7:00\n- zero\n\n9:00\n- one\n");
     expect(fieldPlace(state, after)).toBe(1);
   });
@@ -474,8 +488,8 @@ describe("fieldPlace", () => {
 
 describe("blockAt", () => {
   it("names the block a session edits", () => {
-    expect(blockAt(blocks, { kind: "block", ordinal: 1, time: "12:40" })).toBe(1);
-    expect(blockAt(blocks, { kind: "block", ordinal: 1, time: "8:05" })).toBeNull();
+    expect(blockAt(blocks, targetIn(note, 1))).toBe(1);
+    expect(blockAt(blocks, targetIn("9:30\n- gone\n", 0))).toBeNull();
     expect(blockAt(blocks, { kind: "new", time: "12:40" })).toBeNull();
   });
 });
@@ -535,16 +549,15 @@ describe("a stale field change", () => {
 describe("another app's lines", () => {
   const onFirst = (lines: string[]): JournalEdit => ({
     kind: "block",
-    ordinal: 0,
-    time: "8:05",
+    at: addressIn(note, 0),
     lines,
   });
 
   it("never enter the field, blank line or not", () => {
     const outside = "8:05\n- up\n- coffee\n- wrote this in Obsidian\n";
     const state = settled(
-      { ...openBlock(blocks[0], 0), text: "up\n\ncoffee" },
-      { kind: "block", ordinal: 0, time: "8:05" },
+      { ...openBlock(blocks, 0), text: "up\n\ncoffee" },
+      targetIn(note, 0),
       onFirst(["up", "", "coffee"]),
       outside,
     );
@@ -555,30 +568,30 @@ describe("another app's lines", () => {
   it("show as the block's lines the session does not hold", () => {
     const before = parseDailyNote("8:05\n- up\n- coffee\n")[0];
     const after = parseDailyNote("8:05\n- up\n- wrote this\n- coffee\n")[0];
-    const state = { ...openBlock(before, 0), text: "up\n\ncoffee" };
+    const state = { ...openBlock([before], 0), text: "up\n\ncoffee" };
     expect(foreignLines(state, after)).toEqual(["wrote this"]);
   });
 
   it("leave the block's own lines out of the rows", () => {
     const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
-    const state = openBlock(block, 0);
+    const state = openBlock([block], 0);
     expect(foreignLines(state, block)).toEqual([]);
   });
 
   it("show a bullet that reads with a dash once", () => {
     const block = parseDailyNote("8:05\n- - x\n- coffee\n")[0];
     // The field shows `- x` for the note's `- - x`, so it holds that line.
-    expect(openBlock(block, 0).text).toBe("- x\ncoffee");
-    expect(foreignLines(openBlock(block, 0), block)).toEqual([]);
+    expect(openBlock([block], 0).text).toBe("- x\ncoffee");
+    expect(foreignLines(openBlock([block], 0), block)).toEqual([]);
   });
 
   it("leave out a dash bullet the operator saved without its dash", () => {
     const text = "8:05\n- - x\n";
     const block = parseDailyNote(text)[0];
-    const typed = { ...openBlock(block, 0), text: "x" };
+    const typed = { ...openBlock([block], 0), text: "x" };
     const state = settled(
       typed,
-      { kind: "block", ordinal: 0, time: "8:05" },
+      targetIn(note, 0),
       editOf(typed, "8:30", [block])!,
       text,
     );
@@ -587,20 +600,20 @@ describe("another app's lines", () => {
 
   it("leave out a line the operator edited", () => {
     const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
-    const state = { ...openBlock(block, 0), text: "up\ncoffee, longer" };
+    const state = { ...openBlock([block], 0), text: "up\ncoffee, longer" };
     expect(foreignLines(state, block)).toEqual([]);
   });
 
   it("leave out a line the operator deleted", () => {
     const block = parseDailyNote("8:05\n- up\n- coffee\n")[0];
-    const state = { ...openBlock(block, 0), text: "up" };
+    const state = { ...openBlock([block], 0), text: "up" };
     expect(foreignLines(state, block)).toEqual([]);
   });
 
   it("show an edit to a held line as the note's line", () => {
     const before = parseDailyNote("8:05\n- up\n- coffee\n")[0];
     const after = parseDailyNote("8:05\n- up\n- coffee, longer\n")[0];
-    expect(foreignLines(openBlock(before, 0), after)).toEqual([
+    expect(foreignLines(openBlock([before], 0), after)).toEqual([
       "coffee, longer",
     ]);
   });
@@ -615,25 +628,25 @@ describe("a line another app deleted", () => {
   const held = parseDailyNote("8:05\n- a\n- b\n")[0];
 
   it("leaves a field that changed nothing", () => {
-    const open = openBlock(held, 0);
+    const open = openBlock([held], 0);
     const next = pruned(open, parseDailyNote("8:05\n- a\n"));
     expect(next.text).toBe("a");
     expect(next.base).toEqual(["a"]);
   });
 
   it("keeps a blank line the operator made", () => {
-    const open = { ...openBlock(held, 0), text: "a\nb\n" };
+    const open = { ...openBlock([held], 0), text: "a\nb\n" };
     expect(pruned(open, parseDailyNote("8:05\n- a\n")).text).toBe("a\n");
   });
 
   it("stays in a field with typing, for the save to merge", () => {
-    const open = { ...openBlock(held, 0), text: "a\nb\nc" };
+    const open = { ...openBlock([held], 0), text: "a\nb\nc" };
     const note = parseDailyNote("8:05\n- a\n");
     expect(pruned(open, note)).toBe(open);
   });
 
   it("keeps a line the note holds in another shape", () => {
-    const open = { ...openBlock(held, 0), text: "a \nb" };
+    const open = { ...openBlock([held], 0), text: "a \nb" };
     expect(pruned(open, parseDailyNote("8:05\n- a\n- b\n"))).toBe(open);
   });
 
@@ -700,7 +713,7 @@ describe("the rows the page shows", () => {
       const text = `8:05\n${note.map((line) => `- ${line}`).join("\n")}\n`;
       const block = parseDailyNote(text)[0];
       const state = {
-        ...openBlock(block, 0),
+        ...openBlock([block], 0),
         text: field.join("\n"),
         base,
       };
@@ -745,7 +758,6 @@ describe("the rows the page shows", () => {
 
 describe("bullets that read alike", () => {
   const pool = ["x", "- x", "- - x", "y"];
-  const target = { kind: "block", ordinal: 0, time: "9:00" } as const;
   const blocksOf = (size: number): string[][] =>
     size === 0
       ? [[]]
@@ -767,6 +779,7 @@ describe("bullets that read alike", () => {
       return { state, text: note };
     }
     const text = planEdit(note, edit).text;
+    const target = landing(state.target, edit, text, parseDailyNote(note).length, true);
     return { state: settled(state, target, edit, text), text };
   };
   const bulletsIn = (note: string) =>
@@ -791,7 +804,7 @@ describe("bullets that read alike", () => {
             if (twins(once) || twins(twice)) {
               continue;
             }
-            let state = openBlock(block, 0);
+            let state = openBlock([block], 0);
             let note = text;
             for (const rows of [once, twice]) {
               state = { ...state, text: rows.map((row) => row.line).join("\n") };
@@ -814,7 +827,7 @@ describe("bullets that read alike", () => {
 
   it("keeps another app's look-alike line when the operator deletes theirs", () => {
     const opened = parseDailyNote("9:00\n- a\n")[0];
-    let state: EditorState = { ...openBlock(opened, 0), text: "a\n- y" };
+    let state: EditorState = { ...openBlock([opened], 0), text: "a\n- y" };
     let note = "9:00\n- a\n- - y\n";
     ({ state, text: note } = save(state, note));
     expect(note).toBe("9:00\n- a\n- y\n- - y\n");
