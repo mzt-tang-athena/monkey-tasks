@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDailyNote, timeLine } from "@/lib/journal/format";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { journalKey } from "@/stores/journal/query";
@@ -40,8 +40,14 @@ function setup(text = note, isFood: (name: string) => boolean = () => false) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${day}T09:30:20`));
   spy.save.mockReset();
   spy.save.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("useJournalWriting", () => {
