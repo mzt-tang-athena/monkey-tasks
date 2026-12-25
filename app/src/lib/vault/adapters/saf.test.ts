@@ -10,6 +10,7 @@ vi.mock("expo-file-system", async () => {
 });
 
 import { sharedFakeSaf as saf } from "@/testing/fake-saf";
+import { fingerprint } from "@/utils/fingerprint";
 import { healTornNotes } from "../planned-writes";
 import { displayName, parentUri, safAdapter } from "./saf";
 
@@ -88,6 +89,12 @@ describe("parentUri", () => {
     expect(
       parentUri(`${treeUri}/document/primary:Documents/vault/document/Call.md`),
     ).toBe(`${treeUri}/document/primary%3ADocuments%2Fvault%2Fdocument`);
+  });
+
+  it("throws on a malformed escape in the document id", () => {
+    expect(() =>
+      parentUri(`${treeUri}/document/primary%3ADocuments%2Fvault%2F100%.md`),
+    ).toThrow(URIError);
   });
 
   it("has no parent for a bare file name", () => {
@@ -299,6 +306,227 @@ describe("a note write that a kill cuts short", () => {
       expect(saf.text(PATH)).toBe(PLANNED);
     },
   );
+
+  function keepPlanUnderSpelledKey(uri: string, text: string): void {
+    new saf.appStorage.File(
+      saf.appStorage.document,
+      `monkey-tasks-planned-write-${fingerprint(uri)}.json`,
+    ).writeSync(JSON.stringify({ uri, text }));
+  }
+
+  it("keeps a removed line removed when a failed save used another spelling", async () => {
+    saf.put(PATH, PLANNED);
+    saf.failNextWrite();
+    await expect(
+      safAdapter.write(
+        saf.spelledUriOf(PATH, "lowercase"),
+        `${PLANNED}- 10:00 walk\n`,
+      ),
+    ).rejects.toThrow("disk full");
+
+    await safAdapter.write(saf.uriOf(PATH), BEFORE);
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(BEFORE);
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("finishes the newer save when a failed one used another spelling", async () => {
+    const newer = "- 09:00 coffee\n- 11:00 post the parcel\n";
+    saf.put(PATH, BEFORE);
+    saf.failNextWrite();
+    await expect(
+      safAdapter.write(saf.spelledUriOf(PATH, "lowercase"), PLANNED),
+    ).rejects.toThrow("disk full");
+    saf.killNextWrite(BEFORE.length);
+    await expect(safAdapter.write(saf.uriOf(PATH), newer)).rejects.toThrow(
+      "killed",
+    );
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(newer);
+  });
+
+  it("heals a plan left under the key of its spelled uri, then forgets it", async () => {
+    saf.put(PATH, "");
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), PLANNED);
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(PLANNED);
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("forgets a whole note's plan left under the key of its spelled uri", async () => {
+    saf.put(PATH, "- 10:00 written on the desktop\n");
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), PLANNED);
+
+    await healTornNotes(safAdapter);
+
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("prefers the newer plan over one left under a spelled key", async () => {
+    const newer = "- 09:00 coffee\n- 11:00 post the parcel\n";
+    saf.put(PATH, BEFORE);
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), PLANNED);
+    saf.killNextWrite(BEFORE.length);
+    await expect(safAdapter.write(saf.uriOf(PATH), newer)).rejects.toThrow(
+      "killed",
+    );
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(newer);
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it.each([
+    ["spelled", "plain"],
+    ["plain", "spelled"],
+  ] as const)(
+    "finishes the newest of two old plans, %s key then %s key",
+    async (...order) => {
+      const newer = "- 09:00 coffee\n- 11:00 post the parcel\n";
+      const uris = {
+        plain: saf.uriOf(PATH),
+        spelled: saf.spelledUriOf(PATH, "lowercase"),
+      };
+      saf.put(PATH, "");
+      keepPlanUnderSpelledKey(uris[order[0]], PLANNED);
+      keepPlanUnderSpelledKey(uris[order[1]], newer);
+
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(newer);
+      expect(plannedFiles()).toEqual([]);
+    },
+  );
+
+  describe("two old plans written in one clock tick", () => {
+    const OLDER = `${BEFORE}- 10:00 walk\n`;
+    const NEWER = `${OLDER}- 11:00 post the parcel\n`;
+    const DIVERGED = `${BEFORE}- 11:00 post the parcel\n`;
+
+    function twoPlans(
+      first: ["plain" | "lowercase" | "raw slashes", string],
+      second: ["plain" | "lowercase" | "raw slashes", string],
+    ): void {
+      saf.appStorage.holdClock();
+      for (const [spelling, text] of [first, second]) {
+        keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, spelling), text);
+      }
+    }
+
+    it.each([
+      ["plain", "lowercase"],
+      ["lowercase", "plain"],
+      ["lowercase", "raw slashes"],
+    ] as const)(
+      "finishes the longer plan, older under %s and newer under %s",
+      async (older, newer) => {
+        twoPlans([older, OLDER], [newer, NEWER]);
+        saf.put(PATH, NEWER.slice(0, BEFORE.length + 6));
+
+        await healTornNotes(safAdapter);
+
+        expect(saf.text(PATH)).toBe(NEWER);
+        expect(plannedFiles()).toEqual([]);
+      },
+    );
+
+    it.each([
+      ["plain", "lowercase"],
+      ["lowercase", "plain"],
+    ] as const)(
+      "finishes the plan the note is a torn copy of, under %s not %s",
+      async (torn, other) => {
+        twoPlans([torn, OLDER], [other, DIVERGED]);
+        saf.put(PATH, OLDER.slice(0, BEFORE.length + 4));
+
+        await healTornNotes(safAdapter);
+
+        expect(saf.text(PATH)).toBe(OLDER);
+        expect(plannedFiles()).toEqual([]);
+      },
+    );
+
+    it("keeps the longer plan when a kill cuts the heal's write", async () => {
+      twoPlans(["lowercase", OLDER], ["plain", NEWER]);
+      saf.put(PATH, BEFORE);
+      saf.killNextWrite();
+
+      await healTornNotes(safAdapter);
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(NEWER);
+    });
+  });
+
+  it.each(["killBeforeMove", "killDuringMove"] as const)(
+    "never applies the older plan after %s on the newer one",
+    async (kill) => {
+      const newer = `${PLANNED}- 11:00 post the parcel\n`;
+      const torn = newer.slice(0, BEFORE.length + 6);
+      saf.put(PATH, torn);
+      keepPlanUnderSpelledKey(saf.uriOf(PATH), PLANNED);
+      keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), newer);
+      saf.appStorage[kill]();
+
+      await healTornNotes(safAdapter);
+      expect(saf.text(PATH)).toBe(torn);
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(newer);
+      expect(plannedFiles()).toEqual([]);
+    },
+  );
+
+  it.each(["failNextRead", "killDuringMove"] as const)(
+    "drops an old plan on a save under its own spelling after %s at start",
+    async (failure) => {
+      const spelled = saf.spelledUriOf(PATH, "lowercase");
+      keepPlanUnderSpelledKey(spelled, PLANNED);
+      saf.put(PATH, PLANNED.slice(0, BEFORE.length + 3));
+      if (failure === "failNextRead") {
+        saf.appStorage.failNextRead();
+      } else {
+        saf.appStorage.killDuringMove();
+      }
+      await healTornNotes(safAdapter);
+
+      await safAdapter.write(spelled, BEFORE);
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(BEFORE);
+      expect(plannedFiles()).toEqual([]);
+    },
+  );
+
+  it("forgets two tied plans of a deleted note", async () => {
+    saf.appStorage.holdClock();
+    keepPlanUnderSpelledKey(saf.uriOf(PATH), PLANNED);
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), BEFORE);
+    saf.put("Journal/other.md", "");
+
+    await healTornNotes(safAdapter);
+
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("drops an old plan on the next save after a heal that could not read", async () => {
+    const spelled = saf.spelledUriOf(PATH, "lowercase");
+    saf.put(PATH, "");
+    keepPlanUnderSpelledKey(spelled, PLANNED);
+    saf.failNextRead();
+    await healTornNotes(safAdapter);
+
+    await safAdapter.write(spelled, BEFORE);
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(BEFORE);
+  });
 
   it("leaves a whole note alone at the next start", async () => {
     saf.put(PATH, BEFORE);
