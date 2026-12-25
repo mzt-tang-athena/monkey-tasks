@@ -408,7 +408,7 @@ function commonScenarios(input: "mouse" | "touch") {
       .poll(async () => {
         const settled = await underline(page);
         const target = await tabRule(page, tabs.next);
-        return Math.round(settled.x - target.left);
+        return Math.round(Math.abs(settled.x - target.left));
       })
       .toBeLessThanOrEqual(2);
   });
@@ -441,7 +441,7 @@ function commonScenarios(input: "mouse" | "touch") {
       .poll(async () => {
         const settled = await underline(page);
         const target = await tabRule(page, focus);
-        return Math.round(settled.x - target.left);
+        return Math.round(Math.abs(settled.x - target.left));
       })
       .toBeLessThanOrEqual(2);
   });
