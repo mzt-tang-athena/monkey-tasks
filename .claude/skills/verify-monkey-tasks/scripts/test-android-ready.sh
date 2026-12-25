@@ -11,17 +11,17 @@ fail() {
 }
 
 mkdir -p "$tmp/bin"
-real_uname=$(command -v uname)
-cat >"$tmp/bin/uname" <<EOF
+cat >"$tmp/bin/uname" <<'EOF'
 #!/bin/sh
-if [ "\$1" = -m ] && [ "\$("$real_uname" -s)" = Linux ]; then
-    echo x86_64
-else
-    exec "$real_uname" "\$@"
-fi
+case "$STUB_OS/$1" in
+    Darwin/-m) echo arm64 ;;
+    Darwin/*) echo Darwin ;;
+    */-m) echo x86_64 ;;
+    *) echo Linux ;;
+esac
 EOF
 chmod +x "$tmp/bin/uname"
-export PATH="$tmp/bin:$PATH" ANDROID_VERIFY_PORT=5584
+export PATH="$tmp/bin:$PATH" ANDROID_VERIFY_PORT=5584 STUB_OS=Darwin
 unset ANDROID_VERIFY_MAX_LOAD ANDROID_VERIFY_LOAD_WAIT
 
 wait_with_loads() {
@@ -55,5 +55,8 @@ out=$(ANDROID_VERIFY_LOAD_WAIT=3 wait_with_loads 40) || rc=$?
 grep -qF "host load 40 stayed at or above 15 for 3 s" <<<"$out" || fail "no reason on a busy host: $out"
 
 out=$(ANDROID_VERIFY_MAX_LOAD=50 wait_with_loads 40) || fail "ANDROID_VERIFY_MAX_LOAD=50 did not let load 40 pass: $out"
+
+out=$(STUB_OS=Linux ANDROID_VERIFY_LOAD_WAIT=1 wait_with_loads 99) || fail "a busy Linux host was held: $out"
+[ -z "$out" ] || fail "a busy Linux host printed: $out"
 
 echo "test-android-ready: ok"

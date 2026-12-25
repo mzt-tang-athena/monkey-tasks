@@ -86,7 +86,9 @@ fi
 wait_for_host_room() {
   local limit load waited=0 secs=${ANDROID_VERIFY_LOAD_WAIT:-600}
   local deadline=$((SECONDS + secs))
-  limit=${ANDROID_VERIFY_MAX_LOAD:-$(($(host_cpus) * 3 / 2))}
+  limit=$(host_load_bar)
+  [[ -n "$limit" ]] || return 0
+  limit=${ANDROID_VERIFY_MAX_LOAD:-$limit}
   until load=$(host_load) && awk -v l="$load" -v m="$limit" 'BEGIN { exit !(l < m) }'; do
     if ((SECONDS >= deadline)); then
       echo "host load $load stayed at or above $limit for $secs s, so the emulator would starve." \

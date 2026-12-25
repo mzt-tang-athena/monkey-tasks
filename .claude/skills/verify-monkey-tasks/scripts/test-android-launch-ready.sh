@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+scripts="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+pids=()
+
+fail() {
+    printf 'test-android-launch-ready: %s\n' "$*" >&2
+    exit 1
+}
+
+command -v lsof >/dev/null || fail "lsof is needed: the Mac lock check runs on this host"
+
+repo=$tmp/repo
+skill=$repo/.claude/skills/verify-monkey-tasks
+state=$repo/app/build/verify/android-5584.state
+mkdir -p "$skill" "$tmp/bin" "$tmp/avd" \
+    "$tmp/sdk/system-images/android-35/google_apis/arm64-v8a" \
+    "$tmp/sdk/emulator/qemu/darwin-aarch64"
+cp -R "$scripts" "$skill/scripts"
+git -C "$repo" init -q
+git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m fixture
+printf '#!/bin/sh\n' >"$tmp/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless"
+chmod +x "$tmp/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless"
+
+stop_lane() {
+    local key pid
+    for key in pid watcher; do
+        if [ -f "$state" ]; then
+            pid=$(sed -n "s/^$key=//p" "$state" | tail -1)
+            if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
+        fi
+    done
+    rm -f "$state"
+}
+
+cleanup() {
+    stop_lane
+    for pid in "${pids[@]}"; do
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    done
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+cat >"$tmp/bin/uname" <<'EOF'
+#!/bin/sh
+case "$1" in
+    -m) echo arm64 ;;
+    *) echo Darwin ;;
+esac
+EOF
+cat >"$tmp/bin/sysctl" <<'EOF'
+#!/bin/sh
+case "$2" in
+    hw.ncpu) echo 10 ;;
+    vm.loadavg)
+        if [ -e "$STUB_DIR/emulator-up" ]; then load=$LOAD_AFTER_BOOT; else load=$LOAD_BEFORE_BOOT; fi
+        echo "{ $load $load $load }"
+        ;;
+esac
+EOF
+cat >"$tmp/bin/vm_stat" <<'EOF'
+#!/bin/sh
+echo "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
+echo "Pages free:                               500000."
+EOF
+cat >"$tmp/bin/emulator" <<'EOF'
+#!/bin/sh
+if [ "$1" = -accel-check ]; then
+    printf 'accel:\n0\nHypervisor.Framework\naccel\n'
+    exit 0
+fi
+touch "$STUB_DIR/emulator-up"
+exec perl -e 'sleep 120' -- "$@"
+EOF
+cat >"$tmp/bin/avdmanager" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$STUB_DIR/avd-calls"
+if [ "$1" = create ]; then
+    mkdir -p "$ANDROID_AVD_HOME/$4.avd"
+    echo hw.keyboard=no >"$ANDROID_AVD_HOME/$4.avd/config.ini"
+fi
+exit 0
+EOF
+cat >"$tmp/bin/adb" <<'EOF'
+#!/bin/sh
+if [ "$1" = -s ]; then shift 2; fi
+case "$*" in
+    devices) echo "List of devices attached" ;;
+    get-state) cat "$STUB_DIR/state" ;;
+    "shell getprop sys.boot_completed") echo 1 ;;
+    "shell date +%F") echo 2026-12-26 ;;
+    "shell pm path"*) echo package:/data/app/base.apk ;;
+    "exec-out cat"*)
+        echo '<?xml version="1.0"?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.view.View" package="dev.monkey.monkeytasks" content-desc="task-row:Buy stamps" bounds="[0,400][1080,520]" /></hierarchy>'
+        ;;
+esac
+exit 0
+EOF
+cat >"$tmp/bin/npx" <<'EOF'
+#!/bin/sh
+while [ $# -gt 0 ] && [ "${1%.ts}" = "$1" ]; do shift; done
+shift
+mkdir -p "$1"
+EOF
+chmod +x "$tmp/bin/"*
+
+export PATH="$tmp/bin:$PATH" STUB_DIR=$tmp ANDROID_HOME=$tmp/sdk JAVA_HOME=$tmp/jdk
+export ANDROID_AVD_HOME=$tmp/avd ANDROID_VERIFY_PORT=5584 ANDROID_VERIFY_LOAD_WAIT=3
+export MONKEY_EMULATOR_LOCK_FILE=$tmp/emulator.lock
+unset ANDROID_VERIFY_AVD ANDROID_VERIFY_MAX_LOAD MONKEY_HEAVY_LOCK
+launch=$skill/scripts/android-launch.sh
+
+fresh() {
+    stop_lane
+    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/avd-calls"
+    : >"$tmp/avd-calls"
+    echo "${1:-device}" >"$tmp/state"
+    export LOAD_BEFORE_BOOT=${2:-2} LOAD_AFTER_BOOT=${3:-2}
+}
+
+fresh device 2 2
+out=$(timeout 60 "$launch" 2>&1) || fail "a launch on a quiet host failed: $out"
+grep -qF "ready: a task row shows" <<<"$out" || fail "a quiet launch did not say ready: $out"
+
+fresh device 40 40
+rc=0
+out=$(timeout 60 "$launch" 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "a launch on a busy host exited $rc, not 1: $out"
+grep -qF "host load 40 stayed at or above 15" <<<"$out" || fail "a busy host gave no reason: $out"
+if grep -q '^create avd' "$tmp/avd-calls"; then fail "a busy host still created the AVD: $(cat "$tmp/avd-calls")"; fi
+[ ! -e "$tmp/emulator-up" ] || fail "a busy host still booted the emulator"
+
+fresh device 2 40
+out=$(timeout 60 "$launch" 2>&1) || fail "load that rose after the boot stopped the launch: $out"
+grep -qF "ready: a task row shows" <<<"$out" || fail "load after the boot kept the launch from ready: $out"
+if grep -q "waiting for room" <<<"$out"; then fail "launch waited for room after the boot: $out"; fi
+
+fresh offline 2 2
+rc=0
+out=$(timeout 60 "$launch" 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "a device offline at the end exited $rc, not 1: $out"
+grep -qF "emulator-5584 is not online and booted" <<<"$out" || fail "an offline device gave no reason: $out"
+if grep -q "ready: a task row shows" <<<"$out"; then fail "an offline device was called ready: $out"; fi
+
+fresh device 2 2
+bash -c 'exec 9>"$1"; flock 9; exec sleep 60' _ "$MONKEY_EMULATOR_LOCK_FILE" &
+holder=$!
+pids+=("$holder")
+for _ in $(seq 1 50); do
+    if ! flock -n "$MONKEY_EMULATOR_LOCK_FILE" true 2>/dev/null; then break; fi
+    sleep 0.1
+done
+timeout 60 "$launch" >"$tmp/held.out" 2>&1 &
+waiter=$!
+pids+=("$waiter")
+sleep 2
+kill -0 "$waiter" 2>/dev/null || fail "launch ran while another lane held the emulator lock: $(cat "$tmp/held.out")"
+[ ! -s "$tmp/avd-calls" ] || fail "launch touched the AVDs while another lane held the emulator lock: $(cat "$tmp/avd-calls")"
+kill "$holder"
+wait "$holder" 2>/dev/null || true
+rc=0
+wait "$waiter" || rc=$?
+[ "$rc" = 0 ] || fail "launch exited $rc after the other lane left: $(cat "$tmp/held.out")"
+
+echo "test-android-launch-ready: ok"

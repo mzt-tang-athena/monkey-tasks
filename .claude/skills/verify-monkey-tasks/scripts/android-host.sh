@@ -17,7 +17,7 @@ case "$(uname -s)/$(uname -m)" in
     host_now() { date -Is; }
     host_detach() { exec setsid "$@"; }
     host_load() { cut -d' ' -f1 /proc/loadavg; }
-    host_cpus() { nproc; }
+    host_load_bar() { :; }
     ;;
   Darwin/arm64)
     HOST_ABI=arm64-v8a
@@ -49,6 +49,7 @@ case "$(uname -s)/$(uname -m)" in
     }
     host_load() { sysctl -n vm.loadavg | awk '{ print $2 }'; }
     host_cpus() { sysctl -n hw.ncpu; }
+    host_load_bar() { echo $(($(host_cpus) * 3 / 2)); }
     ;;
   *)
     echo "android-host: no emulator profile for $(uname -s) $(uname -m). Linux x86_64 and macOS arm64 have one." >&2
