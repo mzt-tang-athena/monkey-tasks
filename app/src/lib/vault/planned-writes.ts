@@ -6,6 +6,7 @@ import type { VaultWriter } from "./adapter";
 import { fileNameOf, writeNoteIfUnchanged } from "./notes";
 
 type PlannedWrite = { uri: string; text: string };
+type StoredPlan = { file: File; planned: PlannedWrite };
 
 const PREFIX = "monkey-tasks-planned-write-";
 const TEMP = ".tmp";
@@ -55,20 +56,8 @@ function plannedFiles(): File[] {
     );
 }
 
-function keepNewestUnderNoteKey(file: File, target: File): boolean {
-  if (file.name === target.name) {
-    return true;
-  }
-  if (target.exists && (target.lastModified ?? 0) >= (file.lastModified ?? 0)) {
-    file.delete();
-    return false;
-  }
-  file.moveSync(target, { overwrite: true });
-  return true;
-}
-
-function onePlanPerNote(files: File[]): Map<string, PlannedWrite> {
-  const plans = new Map<string, PlannedWrite>();
+function plansByNote(files: File[]): Map<string, StoredPlan[]> {
+  const notes = new Map<string, StoredPlan[]>();
   for (const file of files) {
     try {
       const planned = file.name.endsWith(TEMP) ? null : readPlannedWrite(file);
@@ -76,15 +65,27 @@ function onePlanPerNote(files: File[]): Map<string, PlannedWrite> {
         file.delete();
         continue;
       }
-      const target = plannedFile(planned.uri);
-      if (keepNewestUnderNoteKey(file, target)) {
-        plans.set(target.name, planned);
-      }
+      const key = plannedFile(planned.uri).name;
+      notes.set(key, [...(notes.get(key) ?? []), { file, planned }]);
     } catch {
       recordBreadcrumb("write", `heal failed ${file.name}`);
     }
   }
-  return plans;
+  return notes;
+}
+
+function modifiedAt({ file }: StoredPlan): number {
+  return file.lastModified ?? 0;
+}
+
+function newestLongestFirst(plans: StoredPlan[]): StoredPlan[] {
+  const newest = Math.max(...plans.map(modifiedAt));
+  for (const older of plans.filter((plan) => modifiedAt(plan) < newest)) {
+    older.file.delete();
+  }
+  return plans
+    .filter((plan) => modifiedAt(plan) === newest)
+    .sort((a, b) => b.planned.text.length - a.planned.text.length);
 }
 
 function isTornCopyOf(current: string, planned: string): boolean {
@@ -122,6 +123,24 @@ async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
   await writeNoteIfUnchanged(writer, planned.uri, current, planned.text);
 }
 
+async function healNote(
+  writer: VaultWriter,
+  key: string,
+  plans: StoredPlan[],
+): Promise<void> {
+  const newest = newestLongestFirst(plans);
+  if (newest.length === 1 && newest[0].file.name !== key) {
+    const target = new File(Paths.document, key);
+    newest[0].file.moveSync(target, { overwrite: true });
+  }
+  for (const { file, planned } of newest) {
+    await heal(writer, planned);
+    if (file.name !== key && file.exists) {
+      file.delete();
+    }
+  }
+}
+
 export async function healTornNotes(writer: VaultWriter): Promise<void> {
   let files: File[];
   try {
@@ -130,11 +149,11 @@ export async function healTornNotes(writer: VaultWriter): Promise<void> {
     recordBreadcrumb("write", "planned texts would not list");
     return;
   }
-  for (const [name, planned] of onePlanPerNote(files)) {
+  for (const [key, plans] of plansByNote(files)) {
     try {
-      await heal(writer, planned);
+      await healNote(writer, key, plans);
     } catch {
-      recordBreadcrumb("write", `heal failed ${name}`);
+      recordBreadcrumb("write", `heal failed ${key}`);
     }
   }
 }
