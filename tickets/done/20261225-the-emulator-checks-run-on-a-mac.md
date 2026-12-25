@@ -36,18 +36,33 @@ Make the scripts host-aware in one place:
 
 ## Acceptance
 
-- [ ] On Linux x86_64, `android-env.sh` yields the same values as
+- [x] On Linux x86_64, `android-env.sh` yields the same values as
       before (diff under a faked `uname`).
-- [ ] On the Mac, `make test-android-port` and `make test-android-apk`
+- [x] On the Mac, `make test-android-port` and `make test-android-apk`
       pass.
-- [ ] On the Mac, `android-doctor.sh --host` passes on an arm64 SDK.
-- [ ] On the Mac, `android-apk.sh` builds an arm64 release APK and
+- [x] On the Mac, `android-doctor.sh --host` passes on an arm64 SDK.
+- [x] On the Mac, `android-apk.sh` builds an arm64 release APK and
       `heavy-emulator.sh` runs a Journal journey on the arm64 emulator,
       with a screenshot.
-- [ ] A deliberate break in the app makes that journey fail.
-- [ ] The PR gives the time of a cold run and a warm run.
-- [ ] The skill's Android section says how to set up a Mac.
+- [x] A deliberate break in the app makes that journey fail.
+- [x] The PR gives the time of a cold run and a warm run.
+- [x] The skill's Android section says how to set up a Mac.
 
 ## Outcome
 
-(filled in before moving to done/)
+Done in PR 379. `android-host.sh` is the one host table. Linux x86_64
+keeps every value and command it had. macOS arm64 gets the arm64-v8a
+image, Hypervisor.Framework, `ps`, `vm_stat`, `date -r` and a perl
+`setsid`. `heavy.sh` runs a Mac job under a plain `flock` on
+the same lock file, with no memory cap.
+
+Two Mac facts surfaced on the emulator:
+
+- The arm64 AVD lacks a hardware keyboard. The launch monkey then
+  exits 251, so `HOST_AVD_PROPS` sets `hw.keyboard=yes`.
+- With GNU `stat` first on PATH, `stat -f` broke the idle watcher.
+  `date -r` works with either.
+
+The Journal journey passed on the arm64 emulator, cold and warm. It
+failed against a build whose journal save writes nothing.
+`test-heavy` still needs Linux, as on main.
