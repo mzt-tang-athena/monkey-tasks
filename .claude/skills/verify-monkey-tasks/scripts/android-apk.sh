@@ -108,7 +108,7 @@ if [ "$mode" = full ]; then
   [ -f "$ks" ] || die "no signing key after the build"
   cp "$ks" "$cache/debug.keystore"
   printf '{"fingerprint":"%s","assets":"%s","versionCode":%s,"commit":"%s","built":"%s"}\n' \
-    "$fp" "$asset_digest" "$version_code" "$(git -C "$src" rev-parse --short HEAD)" "$(date -Is)" >"$keydir/meta.json"
+    "$fp" "$asset_digest" "$version_code" "$(git -C "$src" rev-parse --short HEAD)" "$(host_now)" >"$keydir/meta.json"
 else
   ks=$cache/debug.keystore
   [ -f "$ks" ] || ks=$app/android/app/debug.keystore

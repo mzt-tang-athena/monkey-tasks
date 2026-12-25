@@ -11,21 +11,20 @@ source "$(dirname "$0")/android-env.sh"
 fail=0
 say() { printf '%-5s %s\n' "$1" "$2"; if [[ $1 == FAIL ]]; then fail=1; fi; }
 
-for tool in adb emulator avdmanager node; do
+for tool in adb emulator avdmanager node $HOST_TOOLS; do
   command -v "$tool" >/dev/null || say FAIL "$tool not found. Install the Android SDK in $ANDROID_HOME (platform-tools, emulator, cmdline-tools)."
 done
 [[ -d "$ANDROID_HOME/${SYSTEM_IMAGE//;//}" ]] \
   && say ok "system image $SYSTEM_IMAGE" \
   || say FAIL "no $SYSTEM_IMAGE. Run: sdkmanager '$SYSTEM_IMAGE'"
 if emulator -accel-check 2>/dev/null | grep -q "is installed and usable"; then
-  say ok "KVM usable"
+  say ok "$HOST_ACCEL usable"
 else
-  say FAIL "no KVM. The user needs the kvm group: sudo usermod -aG kvm \$USER, then log in again."
+  say FAIL "no $HOST_ACCEL. $HOST_ACCEL_FIX"
 fi
-qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless"
-missing=$(LD_LIBRARY_PATH="$ANDROID_HOME/emulator/lib64:$ANDROID_HOME/emulator/lib64/qt/lib" ldd "$qemu" 2>/dev/null | awk '/not found/ { print $1 }' | tr '\n' ' ')
+missing=$(host_qemu_missing)
 [[ -z "$missing" ]] && say ok "headless qemu links" || say FAIL "headless qemu misses: $missing. Install the package that ships them."
-avail=$(awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
+avail=$(host_mem_available_mb)
 need=$(( ${ANDROID_VERIFY_MEMORY:-2048} + 512 ))
 pid=$(state_get pid)
 if ours "$pid"; then

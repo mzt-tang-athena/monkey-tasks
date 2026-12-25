@@ -7,7 +7,8 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
-SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
+source "$(dirname "${BASH_SOURCE[0]}")/android-host.sh" || exit 1
+SYSTEM_IMAGE="system-images;android-35;google_apis;$HOST_ABI"
 DEVICE_PROFILE="pixel_7"
 # pixel_7 is 1080 by 2400 px at 420 dpi. Swipes and scrolls assume it.
 SCREEN_W=1080
@@ -45,8 +46,7 @@ state_set() {
 
 # True when $1 is alive and is the emulator this skill started on our port.
 ours() {
-  [[ -n "${1:-}" && -r /proc/$1/cmdline ]] && tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null \
-    | grep -q -- "-avd $AVD -port $EMU_PORT "
+  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -q -- "-avd $AVD -port $EMU_PORT "
 }
 
 booted() {

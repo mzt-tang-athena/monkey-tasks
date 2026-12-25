@@ -21,7 +21,7 @@ set -euo pipefail
 # script, so a copy they inherit would hold the lock for their whole
 # life. Close every inherited fd above 2 before anything starts. Bash
 # reads this script through fd 255, so that one stays.
-for fd in "/proc/$$/fd/"*; do
+for fd in "/dev/fd/"*; do
   fd=${fd##*/}
   if ((fd > 2 && fd != 255)); then
     eval "exec $fd>&-"
@@ -53,7 +53,7 @@ else
   lap "booting $AVD on port $EMU_PORT"
   : >"$LOGFILE"
   # -no-window runs the headless qemu, which needs no audio or Qt libs.
-  setsid emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
+  host_detach emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-2048}" -cores 2 \
     >>"$LOGFILE" 2>&1 </dev/null &
   pid=$!
@@ -91,7 +91,7 @@ start_idle_watch() {
     lap "idle watcher $watcher is up"
     return 0
   fi
-  setsid "$SKILL_DIR/scripts/android-idle-watch.sh" >>"$LOGFILE" 2>&1 </dev/null &
+  host_detach "$SKILL_DIR/scripts/android-idle-watch.sh" >>"$LOGFILE" 2>&1 </dev/null &
   state_set watcher "$!"
   lap "idle watcher $! stops the emulator after ${IDLE_SECS}s of no use"
 }
