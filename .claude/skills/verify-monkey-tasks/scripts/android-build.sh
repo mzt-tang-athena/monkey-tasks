@@ -3,10 +3,11 @@
 # lands at $1/app/android/app/build/outputs/apk/release/app-release.apk.
 # The build runs in one shared builder folder, so Gradle and CMake reuse
 # the native outputs of the last build. CLEAN=1 builds in place from
-# scratch instead. Every build targets the emulator's x86_64 unless
+# scratch instead. Every build targets the emulator's ABI unless
 # ARCHS says otherwise; only scripts/release.sh builds all four types.
 # Usage: android-build.sh <checkout> [--background]
 . "$(dirname "$0")/heavy.sh" android-build "$@" || exit 1
+. "$(dirname "$0")/android-host.sh" || exit 1
 set -o pipefail
 logs=${MONKEY_LOG_DIR:-/tmp/monkey-tasks}
 mkdir -p "$logs"
@@ -27,7 +28,7 @@ fi
 cd "$work/app" || exit 1
 npx expo prebuild --platform android --no-install > "$logs/prebuild.log" 2>&1 || { echo "prebuild failed"; exit 1; }
 cd android && ./gradlew assembleRelease --no-daemon \
-  -PreactNativeArchitectures="${ARCHS:-x86_64}" > "$logs/gradle.log" 2>&1
+  -PreactNativeArchitectures="${ARCHS:-$HOST_ABI}" > "$logs/gradle.log" 2>&1
 rc=$?
 echo "end $(date +%T) exit $rc"
 out=app/build/outputs/apk/release

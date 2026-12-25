@@ -30,6 +30,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 - A body typed under bare frontmatter starts on its own line.
 - A note opening with a byte order mark keeps its frontmatter.
+- An old failed save no longer overwrites a newer note.
 
 ### Planner
 

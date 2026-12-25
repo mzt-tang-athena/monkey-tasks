@@ -44,7 +44,7 @@ for i in $(seq 1 "$runs"); do
   done
   sleep 1
   tp0=$SECONDS
-  cut -d' ' -f1 /proc/loadavg >"$d/host-load.txt"
+  host_load >"$d/host-load.txt"
   adb shell am start -W -n "$PKG/.MainActivity" >"$d/am-start.txt"
   seen=0
   for _ in $(seq 1 240); do

@@ -34,7 +34,6 @@ afterEach(() => {
 
 const SEEDS_PER_SWEEP = 300;
 const SWEEP = Array.from({ length: SEEDS_PER_SWEEP }, (_, index) => index + 1);
-const BUDGET = 20_000;
 
 const aloneWithTheApp: Omit<SimConfig, "seed"> = {
   livesync: false,
@@ -94,20 +93,20 @@ describe("a failing seed replays", () => {
     expect(first.violation).not.toBeNull();
     expect(second).toEqual(first);
     expect({ ...replayed, seed: first.seed }).toEqual(first);
-  }, BUDGET);
+  });
 
   it("takes another road on another seed", async () => {
     const a = await simulate({ ...aloneWithTheApp, seed: 2 });
     const b = await simulate({ ...aloneWithTheApp, seed: 3 });
 
     expect(b.trace).not.toEqual(a.trace);
-  }, BUDGET);
+  });
 
   it("names a step that is not enabled, so a stale trace says so", async () => {
     await expect(
       simulate({ ...aloneWithTheApp, seed: 0 }, ["SafWritesTheBytes"]),
     ).rejects.toThrow(/step 1 "SafWritesTheBytes" is not enabled/);
-  }, BUDGET);
+  });
 });
 
 describe("the compare-and-write gap in writeNoteIfUnchanged", () => {
@@ -128,7 +127,7 @@ describe("the compare-and-write gap in writeNoteIfUnchanged", () => {
       ]),
     ).toBe(true);
     expect(found!.text).not.toContain("obsidian-1");
-  }, BUDGET);
+  });
 
   it("replays the model's trace step by step", async () => {
     const trace = [
@@ -160,7 +159,7 @@ describe("the compare-and-write gap in writeNoteIfUnchanged", () => {
     });
     expect(result.text).toContain("- app-1");
     expect(result.text).not.toContain("obsidian-1");
-  }, BUDGET);
+  });
 
   it("loses an Obsidian line from an Inbox note the same way", async () => {
     const found = await firstViolation(
@@ -176,7 +175,7 @@ describe("the compare-and-write gap in writeNoteIfUnchanged", () => {
         "SafWritesTheBytes",
       ]),
     ).toBe(true);
-  }, BUDGET);
+  });
 
   it("brings a line deleted in Obsidian back from the app's older text", async () => {
     const found = await firstViolation(
@@ -189,7 +188,7 @@ describe("the compare-and-write gap in writeNoteIfUnchanged", () => {
 
     expect(deleteAt).toBeGreaterThan(-1);
     expect(found.trace.slice(deleteAt)).toContain("SafWritesTheBytes");
-  }, BUDGET);
+  });
 });
 
 describe("a kill mid-write", () => {
@@ -204,7 +203,7 @@ describe("a kill mid-write", () => {
       "TheAppIsKilled",
     ]);
     expect(found.text).toBe("");
-  }, BUDGET);
+  });
 
   it("leaves a torn Inbox note after the truncate", async () => {
     const found = await findSeed(
@@ -217,7 +216,7 @@ describe("a kill mid-write", () => {
       "TheAppIsKilled",
     ]);
     expect(found?.text).toBe("");
-  }, BUDGET);
+  });
 
   it("leaves an empty note when a create dies, and the next save lands on it", async () => {
     const trace = [
@@ -252,7 +251,7 @@ describe("a kill mid-write", () => {
     expect(
       result.files.filter((path) => path.endsWith(".md")),
     ).toHaveLength(1);
-  }, BUDGET);
+  });
 });
 
 describe("a LiveSync replay", () => {
@@ -275,7 +274,7 @@ describe("a LiveSync replay", () => {
         "LiveSyncWritesTheFile",
       ]),
     ).toBe(true);
-  }, BUDGET);
+  });
 });
 
 describe("with nothing to interleave, every invariant holds", () => {
@@ -292,7 +291,7 @@ describe("with nothing to interleave, every invariant holds", () => {
         true,
       );
     }
-  }, BUDGET);
+  });
 
   it("keeps every line when every writer is atomic", async () => {
     for (const surface of ["journal", "inbox"] as const) {
@@ -304,7 +303,7 @@ describe("with nothing to interleave, every invariant holds", () => {
 
       expect(violations(results)).toEqual([]);
     }
-  }, BUDGET);
+  });
 
   it("makes one daily note when Obsidian and the app both create it", async () => {
     const results = await sweep({
@@ -318,7 +317,7 @@ describe("with nothing to interleave, every invariant holds", () => {
         result.files.filter((path) => path.endsWith(".md")),
       ).toEqual(["Journal/Daily/2026-12-24.md"]);
     }
-  }, BUDGET);
+  });
 
   it("keeps the lines of a CRLF note with unicode text", async () => {
     const text =
@@ -331,13 +330,110 @@ describe("with nothing to interleave, every invariant holds", () => {
 
     expect(violations(results)).toEqual([]);
     expect(results.every((result) => result.text?.includes("- app-2"))).toBe(true);
-  }, BUDGET);
+  });
 
   it("leaves one note when a create races Obsidian's, on every seed", async () => {
     const results = await sweep({ noteExists: false, ...aloneWithTheApp });
 
     expect(violations(results).filter((text) => text.includes("NoDuplicateNote"))).toEqual([]);
-  }, BUDGET);
+  });
+});
+
+describe("app work that waits a turn of the event loop", () => {
+  const note = `Journal/Daily/${DAY}.md`;
+
+  it("loses an Obsidian line when a write lands again a turn later, on every seed", async () => {
+    let run = 0;
+    const late = createSimulator({
+      ...safAdapter,
+      async write(uri: string, text: string) {
+        await safAdapter.write(uri, text);
+        const mine = run;
+        setImmediate(() => {
+          if (mine === run) {
+            sharedSimSaf.saf.put(note, text);
+          }
+        });
+      },
+    });
+    const results: SimResult[] = [];
+    for (const seed of SWEEP) {
+      run += 1;
+      results.push(
+        await late.simulate({ ...aloneWithTheApp, atomicWriters: ["app"], seed }),
+      );
+    }
+    run += 1;
+
+    expect(
+      results.filter(
+        (result) => result.violation?.invariant === "NoAcknowledgedLineLost",
+      ),
+    ).toHaveLength(SEEDS_PER_SWEEP);
+  });
+
+  it.each([
+    ["a turn", 1],
+    ["two turns", 2],
+  ])(
+    "runs app work %s late before the next outside step",
+    async (_label, turns) => {
+      const events: string[] = [];
+      let first = true;
+      const delayed = createSimulator({
+        ...safAdapter,
+        async list(uri: string) {
+          if (first) {
+            first = false;
+            void (async () => {
+              for (let turn = 0; turn < turns; turn += 1) {
+                await new Promise<void>((resolve) => setImmediate(resolve));
+              }
+              events.push("late app work");
+            })();
+          }
+          return safAdapter.list(uri);
+        },
+      });
+      const put = sharedSimSaf.saf.put;
+      vi.spyOn(sharedSimSaf.saf, "put").mockImplementation((path, text) => {
+        events.push("vault put");
+        put(path, text);
+      });
+
+      await delayed.simulate(
+        { ...aloneWithTheApp, seed: 1 },
+        [
+          "AppOpensThePage",
+          "AppListsTheFolder",
+          "AppListsTheFolder",
+          "AppListsTheFolder",
+          "AppReadsThePage",
+          "YouTypeALine(app-1)",
+          "YouEditInObsidian(obsidian-1)",
+        ],
+      );
+
+      expect(events.slice(0, 3)).toEqual([
+        "vault put",
+        "late app work",
+        "vault put",
+      ]);
+    },
+  );
+});
+
+describe("an app that waits on something outside the sim", () => {
+  it("fails the run instead of hanging", async () => {
+    const stuck = createSimulator({
+      ...safAdapter,
+      findFolder: () => new Promise<string | null>(() => undefined),
+    });
+
+    await expect(
+      stuck.simulate({ ...aloneWithTheApp, obsidianLines: [], seed: 1 }),
+    ).rejects.toThrow("the app neither reached a gate nor finished");
+  });
 });
 
 describe("a write shorter than the file", () => {
@@ -361,7 +457,7 @@ describe("a write shorter than the file", () => {
     const text = await shrinkTheNote();
 
     expect(text).toBe("# Today\n9:00\n- first\n");
-  }, BUDGET);
+  });
 });
 
 describe("a truncating open behaves like the provider's", () => {

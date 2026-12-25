@@ -131,9 +131,10 @@ All in `scripts/`, all run from anywhere in the checkout.
 ## Android
 
 The emulator runs a release APK on the `monkey-tasks-verify-<port>`
-AVD (API 35, x86_64, Pixel 7 at 1080 by 2400). It reads a real vault
-through the system folder grant (SAF), and Reanimated runs on the UI
-thread. One instance runs per console port. The default is 5580. Set
+AVD. The AVD is API 35 on a Pixel 7 at 1080 by 2400. Its ABI is x86_64
+on Linux and arm64-v8a on a Mac. It reads a real vault through the
+system folder grant (SAF), and Reanimated runs on the UI thread. One
+instance runs per console port. The default is 5580. Set
 `ANDROID_VERIFY_PORT` to run a second one. Each port boots its own AVD,
 so two lanes run emulators at once. The emulator refuses to run one AVD
 twice. `ANDROID_VERIFY_AVD` names another AVD when a check needs a
@@ -187,6 +188,12 @@ place too. That run skips the heavy lock and the 8G cap. A wait on the
 heavy lock there would invert the lock order. The job must not start
 another heavy job. It stays in the foreground, even with `--background`.
 
+`android-launch.sh` and `android-cleanup.sh` take the emulator lock
+themselves when no caller holds it. Every checkout shares one AVD
+folder, and a create, a config write or a delete waits for another
+lane's journey. `--delete-avd` keeps an AVD that a running
+emulator still uses.
+
 The emulator does not hold the lock after its unit ends. It stops
 itself instead. `android-launch.sh` starts `android-idle-watch.sh`,
 which stops it after `ANDROID_VERIFY_IDLE` seconds (300) with no use.
@@ -195,7 +202,44 @@ script that is still running keeps the emulator up too, so a journey
 never loses it. A leftover emulator cost 2911 MB for 90 minutes on
 2026-11-26.
 
+A Mac has no systemd. The job runs under a plain `flock` on the same
+lock file, with no memory cap. `--background` writes a log under
+`$MONKEY_LOG_DIR` and prints a `tail -f` line.
+
 Logs land in `$MONKEY_LOG_DIR`, default `/tmp/monkey-tasks`.
+
+### On a Mac
+
+An Apple silicon Mac runs a native arm64 emulator with
+Hypervisor.framework. `android-host.sh` holds the host table, and
+`android-doctor.sh --host` checks the machine.
+
+Set up once:
+
+- `brew install --cask android-commandlinetools`
+- `brew install coreutils flock` for `timeout` and `flock`
+- `mise install java@temurin-17`, then link it as the JDK:
+
+```sh
+ln -s ~/.local/share/mise/installs/java/temurin-17 ~/Android/jdk
+```
+
+The cask's `sdkmanager` now wraps the Android CLI, `android`. Its
+`--licenses` flag does nothing, and `android sdk install` writes the
+license files itself. The operator agrees to the licenses before this
+step:
+
+```sh
+android --sdk=$HOME/Android/Sdk sdk install cmdline-tools/latest \
+  platform-tools emulator platforms/android-37.0 platforms/android-35 \
+  build-tools/37.0.0 ndk/27.1.12297006 cmake/3.22.1 \
+  system-images/android-35/google_apis/arm64-v8a
+```
+
+A network that re-signs TLS breaks the Gradle download with
+`PKIX path building failed`. Import its CA into a copy of the JDK's
+`cacerts`, and point `JAVA_TOOL_OPTIONS` at that copy with
+`-Djavax.net.ssl.trustStore`.
 
 ### The release pass
 
@@ -302,9 +346,10 @@ back with `aapt2`. A version bump misses the cache and builds a new
 base, so the APK installs over the last release. The script stops
 when the APK's code differs from the app config.
 
-Every build targets only the emulator's x86_64, so it does not install
-on the phone. `CLEAN=1` included: the flag changes where the build runs,
-not which CPU types it compiles. Set `ARCHS` to build more.
+Every build targets only the host's emulator ABI. That is x86_64 on
+Linux, which does not install on the phone, and arm64-v8a on a Mac.
+`CLEAN=1` included: the flag changes where the build runs, not which CPU
+types it compiles. Set `ARCHS` to build more.
 
 Never ship a swapped APK. `scripts/release.sh` runs the build with
 `CLEAN=1` and `ARCHS=armeabi-v7a,arm64-v8a,x86,x86_64`, the only place
@@ -364,6 +409,14 @@ walk took 37 to 76 s. A rerun on a running emulator skips the boot and
 an unchanged APK. Keep the emulator running between passes in one lane.
 Clean up once at the end, so each extra pass skips the boot.
 `MOTION=off` starts with the three animation scales at 0.
+
+On a Mac, launch waits for room on the host before the boot. Room
+means a 1-minute load below 1.5 per core. `ANDROID_VERIFY_MAX_LOAD`
+moves that bar, and `ANDROID_VERIFY_LOAD_WAIT` (600 s) bounds the
+wait. On 2026-12-25 the Journal journey failed on this Mac at host
+load 40 and above. The keyboard or a page missed its wait. Linux
+has no such wait, since athena's 4 cores often sit at load 9 to 20.
+On every host, launch ends only when the device is online and booted.
 
 Start launch through the emulator entry point. It takes both locks and
 leaves the emulator and the adb server running:

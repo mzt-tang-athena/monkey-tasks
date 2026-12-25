@@ -89,7 +89,7 @@ async function followsHalfSwipe(
 
   // The mark lands on the period the pager turned to.
   await expect
-    .poll(async () => Math.round((await strip(page, name)).mark.x - next.x))
+    .poll(async () => Math.round(Math.abs((await strip(page, name)).mark.x - next.x)))
     .toBeLessThanOrEqual(2);
   await expect(at.cells.nth(cell + 1)).toHaveAttribute("aria-selected", "true");
   await expect(at.cells.nth(cell)).toHaveAttribute("aria-selected", "false");
