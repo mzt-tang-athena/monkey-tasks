@@ -41,7 +41,7 @@ out=$(flock -o "$lock" bash -c 'echo "$PPID $(holder_of)"')
 read -r flock_pid named <<<"$out"
 [ "$named" = "$flock_pid" ] || fail "inside flock -o the holder was '$named', not flock's pid $flock_pid"
 
-flock "$lock" sleep 60 &
+bash -c 'exec 9>"$1"; flock 9; exec sleep 60' _ "$lock" &
 stranger=$!
 for _ in $(seq 1 50); do
     if ! flock -n "$lock" true 2>/dev/null; then

@@ -3,7 +3,7 @@ include template.mk
 .PHONY: lint lint-docs ci typecheck eslint vitest web-suite hooks check-docs \
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
 	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
-	test-lock-holder check-sync-model
+	test-lock-holder test-android-cleanup check-sync-model
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
@@ -17,7 +17,8 @@ lint-docs:
 # gate leaves it out. `scripts/gate.sh full --web` runs it here, and a
 # lane still needs it when CI is down.
 ci: check-modules typecheck eslint vitest lint test-pre-commit test-release test-heavy \
-	test-pc-gate test-check-modules test-android-port test-android-apk test-lock-holder
+	test-pc-gate test-check-modules test-android-port test-android-apk test-lock-holder \
+	test-android-cleanup
 
 check-modules:
 	@node scripts/check-modules.mjs app
@@ -74,6 +75,9 @@ test-android-apk:
 
 test-lock-holder:
 	@bash .claude/skills/verify-monkey-tasks/scripts/test-lock-holder.sh
+
+test-android-cleanup:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-cleanup.sh
 
 check-sync-model:
 	.claude/skills/check-sync-model/scripts/check.sh

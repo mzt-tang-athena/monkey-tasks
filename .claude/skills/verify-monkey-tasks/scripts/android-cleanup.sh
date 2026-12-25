@@ -5,6 +5,7 @@
 #   android-cleanup.sh               stop our emulator
 #   android-cleanup.sh --delete-avd  also delete the AVD and its disk
 set -uo pipefail
+. "$(dirname "$0")/emulator-lock.sh"
 source "$(dirname "$0")/android-env.sh"
 
 pid=$(state_get pid)
@@ -26,6 +27,10 @@ rm -f "$ASTATE" "$ASTATE.tmp" "$STATE/android-$EMU_PORT".*.xml "$IDLE_STAMP"
 rm -rf "$STATE/android-$EMU_PORT-seed"
 
 if [[ "${1:-}" == --delete-avd ]]; then
-  avdmanager delete avd -n "$AVD" >/dev/null 2>&1 && echo "deleted AVD $AVD"
+  if pgrep -f -- "-avd $AVD " >/dev/null; then
+    echo "$AVD is in use by a running emulator, so it stays" >&2
+  else
+    avdmanager delete avd -n "$AVD" >/dev/null 2>&1 && echo "deleted AVD $AVD"
+  fi
 fi
 echo "evidence kept in ${run:-$EVIDENCE_ROOT}"

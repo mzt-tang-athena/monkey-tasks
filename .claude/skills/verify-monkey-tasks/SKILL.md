@@ -188,6 +188,12 @@ place too. That run skips the heavy lock and the 8G cap. A wait on the
 heavy lock there would invert the lock order. The job must not start
 another heavy job. It stays in the foreground, even with `--background`.
 
+`android-launch.sh` and `android-cleanup.sh` take the emulator lock
+themselves when no caller holds it. Every checkout shares one AVD
+folder, and a create, a config write or a delete waits for another
+lane's journey. `--delete-avd` keeps an AVD that a running
+emulator still uses.
+
 The emulator does not hold the lock after its unit ends. It stops
 itself instead. `android-launch.sh` starts `android-idle-watch.sh`,
 which stops it after `ANDROID_VERIFY_IDLE` seconds (300) with no use.

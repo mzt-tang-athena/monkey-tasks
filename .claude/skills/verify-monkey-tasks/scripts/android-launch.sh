@@ -16,6 +16,7 @@
 # clear the app data, then grant the folder and the notification
 # permission again.
 set -euo pipefail
+. "$(dirname "$0")/emulator-lock.sh"
 # A wrapper such as `flock` hands its lock to this script as an open
 # fd, on no fixed number. The emulator and the adb server outlive this
 # script, so a copy they inherit would hold the lock for their whole
