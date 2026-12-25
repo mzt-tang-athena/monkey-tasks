@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Print the pid of an ancestor of this shell that holds the lock file,
-# or nothing. lslocks names the holder, and on a Mac an ancestor with
-# the lock file open is the holder. Neither check takes the lock.
+# or nothing. lslocks names the holder, and on a Mac a flock(1) ancestor
+# with the lock file open is the holder. Neither check takes the lock.
 case "$(uname -s)" in
     Darwin)
         lock_resolve() { realpath -- "$1" 2>/dev/null; }
-        lock_holders() { lsof -t -- "$1" 2>/dev/null; }
+        lock_holders() {
+            local pid
+            for pid in $(lsof -t -- "$1" 2>/dev/null); do
+                [ "$(basename -- "$(ps -o comm= -p "$pid" 2>/dev/null)")" = flock ] && echo "$pid"
+            done
+            return 0
+        }
         lock_parent() { ps -o ppid= -p "$1" 2>/dev/null | tr -d ' '; }
         ;;
     *)
