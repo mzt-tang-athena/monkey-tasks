@@ -66,3 +66,12 @@ Two Mac facts surfaced on the emulator:
 The Journal journey passed on the arm64 emulator, cold and warm. It
 failed against a build whose journal save writes nothing.
 `test-heavy` still needs Linux, as on main.
+
+The laptop review asked for four more fixes, all in the same PR:
+
+- The stub tests pin a Linux x86_64 `uname`, so the gate passes on
+  an aarch64 Linux VM.
+- On a Mac, only a `flock(1)` ancestor counts as a lock holder.
+- Launch and cleanup take the emulator lock. `--delete-avd` keeps
+  an AVD that a running emulator uses.
+- Launch waits for host room before the boot and before ready.
