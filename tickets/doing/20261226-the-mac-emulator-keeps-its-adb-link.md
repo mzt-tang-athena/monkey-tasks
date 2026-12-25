@@ -36,8 +36,8 @@ PR 383 has the runs. The cause is still open, and no script changed.
   dropped. From 02:00 to 04:00, 1 of 27 dropped, with the same
   scripts and APK. Something on the host that varies by hour drives
   the rate.
-- Each of the 6 drops came at the Journal journey's first keyboard,
-  19 to 55 s in.
+- Each of the 6 drops came in the Journal journey's first two
+  keyboard steps, 19 to 73 s in.
 - Both ends lose the link in the same instant. The guest adbd logs
   `write failed` on the adb server's transport. The adb server logs
   `read failed`. The emulator sits between them, so it closed both
