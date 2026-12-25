@@ -93,4 +93,7 @@ PR 382 moves the app to schemas 0.13.0.
 athena's tasks server lives in athena-infra at
 `compose/tasks-server`, on schemas 0.11.0 and Node 24. Its move
 needs Node 26, raw changes into `recordPush`, and no empty
-`rejected` in the push reply.
+`rejected` in the push reply. It also waits on contracts ticket
+`20261226-a-dropped-push-keeps-the-server-value`. Today a Drop of a
+pushed change can blank the cell when this phone wrote the server's
+value.
