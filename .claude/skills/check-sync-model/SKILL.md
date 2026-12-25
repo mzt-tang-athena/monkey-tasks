@@ -147,7 +147,11 @@ The server stores the rest of the batch and names the refused one.
 The phone
 keeps it unsent. The next reply teaches the phone the offset.
 `Heals` then gives each such change a fresh stamp, in its old
-order, and clears the lead. Under `oldServer`, athena's schemas
+order, and clears the lead. The code rewinds to the newest stamp
+it knows within the guard. The fresh stamp is then lower than the
+old one. The model gives it the next Lamport count instead. Both order
+it after every stamp the phone knows, but the model does not check
+the code's floor. Under `oldServer`, athena's schemas
 0.11.0 refuses the whole batch instead.
 
 A `newer` change is one the old phone cannot read, such as a column

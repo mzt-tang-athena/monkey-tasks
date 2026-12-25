@@ -33,6 +33,8 @@ function reply(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
+class LegacyRefusal extends Error {}
+
 function legacyPush(db: Db, raw: unknown[], now: () => number) {
   const parsed = change.array().safeParse(raw);
   if (!parsed.success) {
@@ -48,8 +50,22 @@ function legacyPush(db: Db, raw: unknown[], now: () => number) {
     }
     throw error;
   }
-  const { accepted, seq } = recordPush(db, parsed.data, { now });
-  return reply(200, { accepted, seq, now: now() });
+  const inside: Db = { ...db, transaction: (fn) => fn() };
+  try {
+    const { accepted, seq } = db.transaction(() => {
+      const result = recordPush(inside, parsed.data, { now });
+      if (result.rejected !== undefined) {
+        throw new LegacyRefusal();
+      }
+      return result;
+    });
+    return reply(200, { accepted, seq, now: now() });
+  } catch (error) {
+    if (error instanceof LegacyRefusal) {
+      return reply(500, { error: "server-error" });
+    }
+    throw error;
+  }
 }
 
 export function createFakeAthena(

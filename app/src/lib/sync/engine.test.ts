@@ -122,7 +122,7 @@ describe("a call", () => {
     athena!.legacy = true;
     athena!.now = () => 1_000;
     await expect(pushPending(deps)).rejects.toThrow(
-      "A change is stamped too far ahead. Check the phone's clock",
+      "A change is stamped too far ahead. The next sync gives it a fresh stamp",
     );
   });
 

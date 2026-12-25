@@ -95,7 +95,7 @@ async function call(
       }
       throw new SyncError(
         reason === "stamp-ahead"
-          ? "A change is stamped too far ahead. Check the phone's clock"
+          ? "A change is stamped too far ahead. The next sync gives it a fresh stamp"
           : `The server answered ${response.status}`,
       );
     }

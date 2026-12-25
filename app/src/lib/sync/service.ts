@@ -112,8 +112,13 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     try {
       run.first?.();
     } catch (error) {
+      const message = describeSyncError(error);
+      try {
+        recordSyncFailure(db, message, deps.now());
+      } catch {
+      }
       announce();
-      return { kind: "failed", error: describeSyncError(error) };
+      return { kind: "failed", error: message };
     }
     const config = deps.config();
     if (config === null) {

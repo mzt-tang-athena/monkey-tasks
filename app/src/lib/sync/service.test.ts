@@ -358,7 +358,7 @@ describe("the server's answers", () => {
 
     const ahead = phone("phone-aaaaaaaa", 2 * DAY);
     ahead.write(OTHER, { ...base, title: "stamped two days ahead" });
-    const refused = "A change is stamped too far ahead. Check the phone's clock";
+    const refused = "A change is stamped too far ahead. The next sync gives it a fresh stamp";
     expect(await ahead.service.sync()).toEqual({ kind: "failed", error: refused });
     expect(ahead.title(TASK)).toBe("from the desk");
     expect(ahead.service.status()).toMatchObject({ unsent: 4, error: refused });
@@ -458,6 +458,26 @@ describe("the server's answers", () => {
     expect(await a.service.settle(pushed!.id, "drop")).toMatchObject({ kind: "ok" });
     expect(a.service.status().parked.filter((entry) => entry.source === "push")).toEqual([]);
     expect(a.db.get("SELECT kind FROM tasks WHERE id=?", TASK)).toEqual({ kind: "deeds" });
+
+    const pulled = a.service.status().parked.find((entry) => entry.source === "pull");
+    expect(pulled).toMatchObject({ reason: "rule", field: "status" });
+    expect(await a.service.settle(pulled!.id, "retry")).toMatchObject({ kind: "ok" });
+    expect(a.service.status().parked).toEqual([]);
+    expect(a.db.get("SELECT status FROM tasks WHERE id=?", TASK)).toEqual({ status: "active" });
+  });
+
+  it("loses no edit when a server on 0.11 refuses a batch for a broken rule", async () => {
+    athena.legacy = true;
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, kind: "deeds", status: "active", title: "a deed" });
+    await desk.service.sync();
+    time.advance(1000);
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, { ...base, title: "a task with the same id" });
+
+    expect(await a.service.sync()).toEqual({ kind: "failed", error: "The server answered 500" });
+    expect(a.service.status().unsent).toBe(4);
+    expect(serverTitle(TASK)).toBe("a deed");
   });
 
   it("still pulls after a push the server failed", async () => {
