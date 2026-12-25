@@ -532,6 +532,67 @@ describe("the server's answers", () => {
   });
 });
 
+describe("settling a held back change", () => {
+  async function heldBack(): Promise<{ a: FakePhone; id: number }> {
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, title: "from the desk" });
+    await desk.service.sync();
+    athena.unreadable = [newerColumn(TASK)];
+    const a = phone("phone-aaaaaaaa");
+    await a.service.sync();
+    const [parked] = a.service.status().parked;
+    return { a, id: parked!.id };
+  }
+
+  function holdRequests(): () => void {
+    let release: () => void = () => undefined;
+    athena.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      athena.gate = null;
+      release();
+    };
+  }
+
+  it("runs a Drop pressed during a sync once that sync ends", async () => {
+    const { a, id } = await heldBack();
+    const release = holdRequests();
+    const running = a.service.sync();
+    await settle();
+    const dropping = a.service.settle(id, "drop");
+    release();
+    await Promise.all([running, dropping]);
+    expect(a.service.status().parked).toEqual([]);
+  });
+
+  it("changes nothing until the sync in flight ends", async () => {
+    const { a, id } = await heldBack();
+    const release = holdRequests();
+    const running = a.service.sync();
+    await settle();
+    const sent = athena.requests.length;
+    const dropping = a.service.settle(id, "drop");
+    await settle();
+    expect(a.service.status().parked).toHaveLength(1);
+    expect(athena.requests).toHaveLength(sent);
+    release();
+    await Promise.all([running, dropping]);
+    expect(athena.requests.slice(sent)).toEqual(["GET /pull"]);
+  });
+
+  it("records a Drop the database refuses, so Settings shows it", async () => {
+    const { a, id } = await heldBack();
+    a.db.run("DROP TABLE dropped");
+    const outcome = await a.service.settle(id, "drop");
+    expect(outcome).toMatchObject({ kind: "failed" });
+    expect(a.service.status().error).toBe(
+      outcome.kind === "failed" ? outcome.error : "not failed",
+    );
+    expect(a.service.status().error).toMatch(/dropped/);
+  });
+});
+
 describe("status", () => {
   it("tells a listener after each write and each run", async () => {
     const a = phone("phone-aaaaaaaa");
