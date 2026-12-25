@@ -276,7 +276,7 @@ export async function touchFlick(
   page: Page,
   from: Locator,
   dy: number,
-  { steps = 10, waitMs = 16 }: { steps?: number; waitMs?: number } = {},
+  { steps = 10, stepMs = 16 }: { steps?: number; stepMs?: number } = {},
 ) {
   const box = await boxOf(from);
   const cdp = await page.context().newCDPSession(page);
@@ -287,12 +287,15 @@ export async function touchFlick(
     });
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
+  await pauseClock(page);
   await send("touchStart", { x, y });
   for (let i = 1; i <= steps; i++) {
+    await page.clock.runFor(stepMs);
     await send("touchMove", { x, y: y + (dy * i) / steps });
-    await page.waitForTimeout(waitMs);
   }
+  await page.clock.runFor(stepMs);
   await send("touchEnd");
+  await page.clock.resume();
   await cdp.detach();
 }
 

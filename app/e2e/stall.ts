@@ -12,11 +12,16 @@ const answerWaitMs = 1_000;
 const pauseWaitMs = 5_000;
 const framesShown = 25;
 const sourceAround = 80;
+const detachWaitMs = 2_000;
 
 export async function attachStallDebugger(page: Page): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Debugger.enable");
   return cdp;
+}
+
+export async function detachUnlessThePageSpins(cdp: CDPSession): Promise<void> {
+  await within(detachWaitMs, cdp.detach().catch(() => undefined));
 }
 
 function within<T>(ms: number, work: Promise<T>): Promise<T | "late"> {
@@ -73,7 +78,7 @@ export async function stalledStack(cdp: CDPSession): Promise<string> {
   );
   const event = await within(pauseWaitMs, Promise.race<Paused | string>([pause, refused]));
   if (typeof event === "string") {
-    await cdp.detach().catch(() => undefined);
+    await detachUnlessThePageSpins(cdp);
     return event === "late"
       ? `${answer}\nno script ran for ${pauseWaitMs} ms: the main thread is idle or blocked outside script`
       : `${answer}\n${event}`;

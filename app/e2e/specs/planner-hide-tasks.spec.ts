@@ -38,7 +38,7 @@ function hiddenHandle(page: Page, { mode }: Mode) {
 
 /** The live source toggle: the first thing the task half draws. */
 function sourceToggle(page: Page) {
-  return page.getByRole("button", { name: /^task source:/ }).last();
+  return page.getByRole("button", { name: /^task source:/ });
 }
 
 async function height(page: Page, id: string): Promise<number> {

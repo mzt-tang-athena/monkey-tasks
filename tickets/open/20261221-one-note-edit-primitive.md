@@ -36,7 +36,7 @@ Build one primitive, `editNote(target, intent, policy)`, in the lane:
 
 Move the Journal block edit, Journal append, daily note create,
 Inbox save and Inbox create onto it. Record the contract and each
-path's conflict policy in an ADR, and update `docs/write-paths.md`.
+path's conflict policy in an ADR, and update `docs/reference/write-paths.md`.
 
 ## Acceptance
 

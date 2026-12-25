@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import { capture, deeds, undated } from "../data";
 import { noteText, putNote, returnToTab } from "../vault";
-import { openMain, press, row } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 
 /**
  * The vault in between: Dock is where every new note lands once it
@@ -13,8 +13,8 @@ test.describe("Dock and the old folders", () => {
     await page.goto("/");
     await openMain(page);
 
-    await expect(row(page, undated.first)).toBeVisible();
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.first)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
   });
 
   test("a name in both places shows both rows, and a tick writes one", async ({
@@ -22,7 +22,7 @@ test.describe("Dock and the old folders", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     // A leftover copy in the old folder, as a half-done move leaves.
     await putNote(
@@ -32,7 +32,7 @@ test.describe("Dock and the old folders", () => {
     );
     await returnToTab(page);
 
-    const rows = row(page, undated.second);
+    const rows = row(livePage(page), undated.second);
     await expect(rows).toHaveCount(2);
 
     await press(page, rows.first().getByRole("checkbox"));
@@ -62,7 +62,7 @@ test.describe("Dock and the old folders", () => {
     await expect
       .poll(() => noteText(page, capture.path))
       .toContain('kind: "[[tasks]]"');
-    await expect(row(page, capture.name)).toBeVisible();
+    await expect(row(livePage(page), capture.name)).toBeVisible();
   });
 
   test("a capture lands in Tasks when the vault has no Dock", async ({ page }) => {
@@ -76,6 +76,6 @@ test.describe("Dock and the old folders", () => {
     await expect
       .poll(() => noteText(page, `Tasks/${capture.name}.md`))
       .toContain('kind: "[[tasks]]"');
-    await expect(row(page, capture.name)).toBeVisible();
+    await expect(row(livePage(page), capture.name)).toBeVisible();
   });
 });

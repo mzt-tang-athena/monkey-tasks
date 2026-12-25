@@ -251,6 +251,29 @@ for um in 022 002; do
 done
 repo="$orig_repo"
 
+# The real template.mk adds prerequisites to lint but owns no lint recipe, so
+# a repo's own lint recipe draws no warning. A tab-led continuation line would
+# read as a recipe.
+real_template="$tmp/real-template"
+real_repo="$tmp/real-repo"
+mkdir -p "$real_template/scripts" "$real_repo"
+cp "$here/../template.mk" "$real_template/template.mk"
+cp "$here/../template.mk" "$real_repo/template.mk"
+printf 'template.mk\n' > "$real_template/scripts/template-files.txt"
+git -C "$real_template" init -q .
+git -C "$real_template" add -A
+git -C "$real_template" -c user.email=t@example.com -c user.name=t commit -qm real
+printf 'include template.mk\n\nlint:\n\t@true\n' > "$real_repo/Makefile"
+set +e
+out="$(TEMPLATE_DIR="$real_template" "$sync" --dry-run --repo "$real_repo" 2>&1)"
+code=$?
+set -e
+[ "$code" -eq 0 ] || fail "real template.mk: expected exit 0, got $code: $out"
+case "$out" in
+    *'also defines'*) fail "real template.mk: a repo lint recipe drew a warning: $out" ;;
+    *) pass ;;
+esac
+
 # A path the template lacks must not empty the repo's copy.
 printf 'scripts/a.sh\nscripts/b.sh\nscripts/gone.sh\ntemplate.mk\n' \
     > "$template/scripts/template-files.txt"

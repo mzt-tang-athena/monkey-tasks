@@ -1,6 +1,7 @@
 import { test as base, type Page } from "@playwright/test";
 import { TODAY } from "./data";
-import { attachStallDebugger, stalledStack } from "./stall";
+import { formatHangReport, readHangReport } from "./hang-report";
+import { attachStallDebugger, detachUnlessThePageSpins, stalledStack } from "./stall";
 
 export { TODAY };
 
@@ -30,18 +31,23 @@ const networkChanged = "net::ERR_NETWORK_CHANGED";
  * moment. A press whose page stopped answering then names its cause.
  */
 export const test = base.extend({
-  page: async ({ page }, use, testInfo) => {
+  page: async ({ page, browser }, use, testInfo) => {
     await page.clock.install({ time: TODAY });
     recoverFromNetworkChange(page);
     const debug = await attachStallDebugger(page);
     await use(page);
     if (testInfo.status === "timedOut") {
+      const body = await readHangReport(page, browser).then(
+        formatHangReport,
+        (error: unknown) => `hang report failed: ${String(error)}`,
+      );
+      await testInfo.attach("hang report", { body, contentType: "text/plain" });
       await testInfo.attach("page script at the timeout", {
         body: await stalledStack(debug),
         contentType: "text/plain",
       });
     }
-    await debug.detach().catch(() => undefined);
+    await detachUnlessThePageSpins(debug);
   },
 });
 

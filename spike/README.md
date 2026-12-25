@@ -1,7 +1,7 @@
 # Spike code: tasks in SQLite
 
 Throwaway. Ticket `20261214-tasks-in-sqlite-spike`, report
-`docs/spike-tasks-in-sqlite.md`. Nothing here ships. The app does not
+`docs/history/spike-tasks-in-sqlite.md`. Nothing here ships. The app does not
 import it, and the real build starts over in TypeScript, in the
 contracts repo first.
 

@@ -12,7 +12,7 @@ import {
   touchFlick,
   type Input,
 } from "../gestures";
-import { row, sectionHeader } from "../locators";
+import { livePage, row, sectionHeader } from "../locators";
 import { noteText, putNote, returnToTab } from "../vault";
 
 /**
@@ -49,7 +49,7 @@ async function openPlanner(page: Page) {
 async function addTimed(page: Page) {
   await putNote(page, timed.path, timed.text);
   await returnToTab(page);
-  await expect(row(page, timed.name)).toBeVisible();
+  await expect(row(livePage(page), timed.name)).toBeVisible();
 }
 
 /** The grab offset a ghost must keep: the finger's place in its source. */
@@ -134,19 +134,29 @@ async function hoverOpacity(page: Page, testID: string): Promise<number> {
   }, testID);
 }
 
-async function sampleTransform(page: Page, testID: string, frames: number): Promise<string[]> {
-  return page.evaluate(
-    async ({ id, frames }) => {
+async function recordTransforms(page: Page, testID: string): Promise<() => Promise<string[]>> {
+  await page.evaluate((id) => {
+    const record = window as unknown as { transforms: string[]; stopTransforms: () => void };
+    record.transforms = [];
+    let live = true;
+    record.stopTransforms = () => {
+      live = false;
+    };
+    const sample = () => {
       const element = document.querySelector(`[data-testid="${id}"]`);
-      const out: string[] = [];
-      for (let i = 0; i < frames; i++) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        out.push(element == null ? "" : getComputedStyle(element).transform);
+      record.transforms.push(element == null ? "" : getComputedStyle(element).transform);
+      if (live) {
+        requestAnimationFrame(sample);
       }
-      return out;
-    },
-    { id: testID, frames },
-  );
+    };
+    requestAnimationFrame(sample);
+  }, testID);
+  return () =>
+    page.evaluate(() => {
+      const record = window as unknown as { transforms: string[]; stopTransforms: () => void };
+      record.stopTransforms();
+      return record.transforms;
+    });
 }
 
 const restingTransforms = ["none", "matrix(1, 0, 0, 1, 0, 0)"];
@@ -188,7 +198,7 @@ test.describe("a scroll that starts on a row", () => {
       requestAnimationFrame(sample);
     }, `task-source:${overdue.name}`);
 
-    await touchFlick(page, source, 200, { waitMs: 10 });
+    await touchFlick(page, source, 200);
 
     const tints = await page.evaluate(() => {
       const seen = window as unknown as { tints: number[]; stop: () => void };
@@ -197,6 +207,19 @@ test.describe("a scroll that starts on a row", () => {
     });
     expect(tints.length).toBeGreaterThan(5);
     expect(Math.max(...tints)).toBeLessThan(0.05);
+  });
+
+  test("a touch held past its hold shows the hold tint", async ({ page }) => {
+    await openPlanner(page);
+    const source = page.getByTestId(`task-source:${overdue.name}`);
+    await source.scrollIntoViewIfNeeded();
+
+    const pointer = await press(page, "touch", source, { holdMs: 400 });
+
+    await expect
+      .poll(() => source.evaluate((element) => Number(getComputedStyle(element.firstElementChild as Element).opacity)))
+      .toBeGreaterThan(0.9);
+    await cancelTouch(pointer);
   });
 });
 
@@ -259,7 +282,7 @@ for (const input of inputs) {
       await dragWith(page, input, source, page.getByTestId(`timeline-hour:${overdue.dropHour}`));
 
       await page.waitForTimeout(100);
-      await row(page, overdue.name)
+      await row(livePage(page), overdue.name)
         .getByRole("checkbox")
         .click();
 
@@ -306,10 +329,10 @@ for (const input of inputs) {
       await dragWith(page, input, source, cell);
 
       await expect.poll(() => noteText(page, supplementsNote)).toContain("due: 2026-10-28T19:00");
-      await expect(sectionHeader(page, "Wednesday 28")).toHaveCount(0);
+      await expect(sectionHeader(livePage(page), "Wednesday 28")).toHaveCount(0);
 
       await cell.click();
-      await expect(sectionHeader(page, "Wednesday 28")).toBeVisible();
+      await expect(sectionHeader(livePage(page), "Wednesday 28")).toBeVisible();
     });
 
     test("a release over no zone writes nothing", async ({ page }) => {
@@ -334,7 +357,7 @@ for (const input of inputs) {
 
       await putNote(page, added.path, added.text);
       await returnToTab(page);
-      await expect(row(page, added.name)).toBeVisible();
+      await expect(row(livePage(page), added.name)).toBeVisible();
 
       await pointer.moveTo(await pointOn(page, page.getByTestId(`timeline-hour:${overdue.dropHour}`)));
       await pointer.up();
@@ -489,10 +512,12 @@ for (const input of inputs) {
       const target = page.getByTestId(`timeline-hour:${overdue.dropHour}`);
       const targetPoint = await pointOn(page, target);
 
+      const transforms = await recordTransforms(page, `task-source:${overdue.name}`);
       const pointer = await press(page, input, source, { holdMs: 400 });
       await pointer.moveTo(targetPoint);
 
-      const samples = await sampleTransform(page, `task-source:${overdue.name}`, 12);
+      const samples = await transforms();
+      expect(samples.length).toBeGreaterThan(5);
       expect(samples.every((sample) => restingTransforms.includes(sample))).toBe(true);
       await expectGhostOnPointer(page, targetPoint, grab.dx, grab.dy);
       await pointer.up();
@@ -516,9 +541,10 @@ test("the source shakes once when it lifts, with motion on", async ({ page, redu
   await source.scrollIntoViewIfNeeded();
   const target = page.getByTestId(`timeline-hour:${overdue.dropHour}`);
 
+  const transforms = await recordTransforms(page, `task-source:${overdue.name}`);
   const pointer = await press(page, "mouse", source, { holdMs: 400 });
 
-  const samples = await sampleTransform(page, `task-source:${overdue.name}`, 12);
+  const samples = await transforms();
   expect(samples.some((sample) => !restingTransforms.includes(sample))).toBe(true);
   await pointer.moveTo(await pointOn(page, target));
   await pointer.up();

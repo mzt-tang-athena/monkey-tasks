@@ -1,7 +1,9 @@
 # Notes for agents working in this repo
 
-Read `README.md` first. The ADRs in `docs/adr/` are the
-decision record. The tickets in `tickets/` are the work queue.
+Read `README.md`, then `docs/README.md`. Then read
+[the shared agent rules](docs/reference/agent-rules.md). They hold the
+workspace layout and the rules for any change that every home repo
+shares. project-template owns that file, so edit it only there.
 
 ## Commands
 
@@ -27,25 +29,15 @@ decision record. The tickets in `tickets/` are the work queue.
   lane's build instead of sharing the box. `test-heavy.sh` proves the
   lock still queues.
 
-## Rules for any change
+## Rules for this repo
 
-0. Workflow: do not push to main. Work on a branch, open a PR, wait for
-   CI, and squash-merge when green. Branch protection is not available
-   on the free plan. This rule is convention only, because nothing
-   enforces it.
-1. All work starts as a ticket. Claim one by moving it to `tickets/doing/`
-   and filling `assignee` in the same commit. The rules live in
-   `tickets/README.md`.
-2. Write an ADR the same day a decision carries a trade-off. That means
-   an alternative existed, and a future agent could plausibly reopen it.
-   Copy `docs/adr/adr-template.md` to `YYYYMMDD-short-title.md`. Record
-   later changes as dated amendments at the bottom of the same file
-   (never rewrite the original decision). A legacy `NNNN` file keeps its name. Adjustments with no real
-   alternative only need a commit.
-3. Write docs in the ADR template's plain style: short sentences, active
-   voice, plain words, no em dashes. A bullet fits one phone line, about
-   60 characters. `scripts/check-changelog.sh` enforces it for the
-   changelog, which becomes the release notes.
-4. Keep `README.md` current. The README is the source of truth for what
-   this project is and what comes next.
-5. Never run sudo. Never commit secrets or tokens.
+- A bullet fits one phone line, about 60 characters. Split or cut a
+  longer one. `scripts/check-changelog.sh` enforces it for the
+  changelog, which becomes the release notes.
+- `make hooks` points Git at `.githooks/`, not the shared `hooks/`. Its
+  commit-msg rejects co-author trailers. Its pre-commit runs ESLint,
+  the changelog check and Vale on the staged files. Its pre-push runs
+  the shared `hooks/pre-push`.
+- Two docs checks run. `make check-docs` is this repo's Vale lint of
+  the markdown a branch changed. `make check-doc-layout` is the shared
+  check of the README sections, the docs index and every link.

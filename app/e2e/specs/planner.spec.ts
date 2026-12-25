@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import { broken, months, overdue, supplements, tomorrow, undated } from "../data";
 import { holdDrag, swipe } from "../gestures";
-import { expectAbove, row } from "../locators";
+import { expectAbove, livePage, row } from "../locators";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/planner");
@@ -32,12 +32,12 @@ test("a swipe left on the month turns to the next month", async ({ page }) => {
 test("a task dropped on an hour takes that time", async ({ page }) => {
   const hour = page.getByTestId(`timeline-hour:${overdue.dropHour}`);
 
-  await holdDrag(page, row(page, overdue.name), hour, { holdMs: 450 });
+  await holdDrag(page, row(livePage(page), overdue.name), hour, { holdMs: 450 });
 
   await expect(hour).toContainText(overdue.name);
   await expect(hour).toContainText(overdue.dropTime);
   // The day list keeps the row, now due today at that time.
-  const listed = row(page, overdue.name);
+  const listed = row(livePage(page), overdue.name);
   await expect(listed).toContainText(overdue.dropTime);
   await expect(listed).not.toContainText("overdue");
 });
@@ -45,13 +45,13 @@ test("a task dropped on an hour takes that time", async ({ page }) => {
 test.describe("week", () => {
   test.beforeEach(async ({ page }) => {
     await page.getByRole("tab", { name: "Week", exact: true }).click();
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
   });
 
   test("the week list leaves out a note that needs repair", async ({ page }) => {
     // The Lists screen shows a broken note in its repair block and
     // never as a row. The planner must not offer it as a task.
-    await expect(row(page, broken)).toHaveCount(0);
+    await expect(row(livePage(page), broken)).toHaveCount(0);
   });
 
   test("a day column lists its tasks in time order", async ({ page }) => {

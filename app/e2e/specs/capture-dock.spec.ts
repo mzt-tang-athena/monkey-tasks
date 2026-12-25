@@ -1,6 +1,6 @@
 import { expect, test } from "../fixtures";
 import { capture, undated } from "../data";
-import { press, row, openMain } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 import type { Locator, Page } from "@playwright/test";
 
 // ADR 0010 caps content at 720. On a 1280 wide window the column runs
@@ -45,7 +45,7 @@ test.describe("the floating chrome on a wide window", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await expectInColumn(page.getByRole("tab", { name: "Lists" }), "the Lists tab");
     await expectInColumn(
@@ -68,7 +68,7 @@ test.describe("the floating chrome on a wide window", () => {
   test("the editor sheet sits inside the column", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await press(page, row(page, undated.second));
+    await press(page, row(livePage(page), undated.second));
     const editor = page.getByRole("dialog", { name: "Task" });
     await expect(editor).toBeVisible();
 
@@ -88,7 +88,7 @@ test("a failed capture shows the toast, and Retry sends the same draft", async (
 }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await failCapture(page);
 
   await page.getByRole("button", { name: "add task" }).click();
@@ -96,10 +96,10 @@ test("a failed capture shows the toast, and Retry sends the same draft", async (
   await page.getByRole("button", { name: "send task" }).click();
 
   await expect(page.getByText(`create failed: ${capture.name}.md`)).toBeVisible();
-  await expect(row(page, capture.name)).toHaveCount(0);
+  await expect(row(livePage(page), capture.name)).toHaveCount(0);
 
   await page.getByRole("button", { name: "retry capture" }).click();
-  await expect(row(page, capture.name)).toBeVisible();
+  await expect(row(livePage(page), capture.name)).toBeVisible();
   await expect(page.getByText(/create failed/)).toHaveCount(0);
 });
 
@@ -110,7 +110,7 @@ test("a failed capture toast belongs to its tab and shows over no other screen",
   const toast = page.getByRole("alert").filter({ hasText: "create failed" });
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await failCapture(page);
 
   await page.getByRole("button", { name: "add task" }).click();
@@ -121,7 +121,7 @@ test("a failed capture toast belongs to its tab and shows over no other screen",
   // The editor opens over the tab. No toast floats over it. The row
   // sits below the fold, and a click that scrolls it in can land before
   // its press target is measured; `press` scrolls and waits a frame.
-  await press(page, row(page, undated.second));
+  await press(page, row(livePage(page), undated.second));
   // The capture sheet's name holds "task", and it can still be on its
   // way out, so the editor's name is read whole.
   const editor = page.getByRole("dialog", { name: "Task", exact: true });
@@ -146,7 +146,7 @@ test.describe("the sheet belongs to its tab", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await page.getByRole("button", { name: "add task" }).click();
     await page.getByPlaceholder("Add a task").fill(capture.typed);
     await expect(page.getByRole("dialog")).toHaveCount(1);
@@ -166,14 +166,14 @@ test.describe("the sheet belongs to its tab", () => {
     await page.getByRole("tab", { name: "Planner" }).click();
     await expect(page).toHaveURL(/\/planner$/);
     await page.getByRole("tab", { name: "Lists" }).click();
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await expectBarBack(page);
   });
 
   test("a row cannot take focus behind the sheet, and opens after it closes", async ({
     page,
   }) => {
-    const open = row(page, undated.second).getByRole("button", { name: undated.second });
+    const open = row(livePage(page), undated.second).getByRole("button", { name: undated.second });
     await open.focus();
     await expect(open).not.toBeFocused();
 
@@ -191,7 +191,7 @@ test.describe("the sheet belongs to its tab", () => {
 
     await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
     await page.getByRole("button", { name: "close the task" }).click();
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expectBarBack(page);
   });
@@ -225,7 +225,7 @@ test("Escape closes the sheet while the capture input has focus", async ({
 }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await page.getByRole("button", { name: "add task" }).click();
   const input = page.getByPlaceholder("Add a task");
   await input.fill(capture.typed);
