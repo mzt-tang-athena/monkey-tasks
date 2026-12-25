@@ -41,7 +41,7 @@ if ! avdmanager list avd -c 2>/dev/null | grep -qx "$AVD"; then
   lap "creating AVD $AVD"
   echo no | avdmanager create avd -n "$AVD" -k "$SYSTEM_IMAGE" -d "$DEVICE_PROFILE" >/dev/null
 fi
-avd_config="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$AVD.avd/config.ini"
+avd_config="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}/$AVD.avd/config.ini"
 for prop in $HOST_AVD_PROPS; do
   if ! grep -qxF "$prop" "$avd_config"; then
     grep -v "^${prop%%=*}=" "$avd_config" >"$avd_config.tmp" || true

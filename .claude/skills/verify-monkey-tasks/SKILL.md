@@ -212,8 +212,11 @@ Set up once:
 
 - `brew install --cask android-commandlinetools`
 - `brew install coreutils flock` for `timeout` and `flock`
-- `mise install java@temurin-17`
-- `ln -s ~/.local/share/mise/installs/java/temurin-17 ~/Android/jdk`
+- `mise install java@temurin-17`, then link it as the JDK:
+
+```sh
+ln -s ~/.local/share/mise/installs/java/temurin-17 ~/Android/jdk
+```
 
 The cask's `sdkmanager` now wraps the Android CLI, `android`. Its
 `--licenses` flag does nothing, and `android sdk install` writes the

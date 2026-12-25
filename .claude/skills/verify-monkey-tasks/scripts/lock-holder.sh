@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Print the pid of an ancestor of this shell that holds the lock file,
-# or nothing. lslocks (lsof on a Mac) names the holder without
-# taking the lock itself, and lslocks ships with flock's own package.
+# or nothing. lslocks names the holder without taking the lock itself,
+# and it ships with flock's own package. A Mac has no lslocks, so there
+# an ancestor with the lock file open counts as its holder.
 case "$(uname -s)" in
     Darwin)
         lock_resolve() { realpath -- "$1" 2>/dev/null; }

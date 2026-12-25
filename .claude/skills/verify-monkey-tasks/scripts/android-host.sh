@@ -44,7 +44,7 @@ case "$(uname -s)/$(uname -m)" in
       printf '%s:%s\n' "${stamp%??}" "${stamp: -2}"
     }
     host_detach() {
-      exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"
+      exec perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "exec $ARGV[0]: $!\n"' "$@"
     }
     host_load() { sysctl -n vm.loadavg | awk '{ print $2 }'; }
     ;;

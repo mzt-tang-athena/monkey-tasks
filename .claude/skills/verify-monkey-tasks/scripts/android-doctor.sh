@@ -11,8 +11,11 @@ source "$(dirname "$0")/android-env.sh"
 fail=0
 say() { printf '%-5s %s\n' "$1" "$2"; if [[ $1 == FAIL ]]; then fail=1; fi; }
 
-for tool in adb emulator avdmanager node $HOST_TOOLS; do
+for tool in adb emulator avdmanager node; do
   command -v "$tool" >/dev/null || say FAIL "$tool not found. Install the Android SDK in $ANDROID_HOME (platform-tools, emulator, cmdline-tools)."
+done
+for tool in $HOST_TOOLS; do
+  command -v "$tool" >/dev/null || say FAIL "$tool not found. Install it with Homebrew."
 done
 [[ -d "$ANDROID_HOME/${SYSTEM_IMAGE//;//}" ]] \
   && say ok "system image $SYSTEM_IMAGE" \
