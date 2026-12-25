@@ -338,6 +338,103 @@ describe("with nothing to interleave, every invariant holds", () => {
   });
 });
 
+describe("app work that waits a turn of the event loop", () => {
+  const note = `Journal/Daily/${DAY}.md`;
+
+  it("loses an Obsidian line when a write lands again a turn later, on every seed", async () => {
+    let run = 0;
+    const late = createSimulator({
+      ...safAdapter,
+      async write(uri: string, text: string) {
+        await safAdapter.write(uri, text);
+        const mine = run;
+        setImmediate(() => {
+          if (mine === run) {
+            sharedSimSaf.saf.put(note, text);
+          }
+        });
+      },
+    });
+    const results: SimResult[] = [];
+    for (const seed of SWEEP) {
+      run += 1;
+      results.push(
+        await late.simulate({ ...aloneWithTheApp, atomicWriters: ["app"], seed }),
+      );
+    }
+    run += 1;
+
+    expect(
+      results.filter(
+        (result) => result.violation?.invariant === "NoAcknowledgedLineLost",
+      ),
+    ).toHaveLength(SEEDS_PER_SWEEP);
+  });
+
+  it.each([
+    ["a turn", 1],
+    ["two turns", 2],
+  ])(
+    "runs app work %s late before the next outside step",
+    async (_label, turns) => {
+      const events: string[] = [];
+      let first = true;
+      const delayed = createSimulator({
+        ...safAdapter,
+        async list(uri: string) {
+          if (first) {
+            first = false;
+            void (async () => {
+              for (let turn = 0; turn < turns; turn += 1) {
+                await new Promise<void>((resolve) => setImmediate(resolve));
+              }
+              events.push("late app work");
+            })();
+          }
+          return safAdapter.list(uri);
+        },
+      });
+      const put = sharedSimSaf.saf.put;
+      vi.spyOn(sharedSimSaf.saf, "put").mockImplementation((path, text) => {
+        events.push("vault put");
+        put(path, text);
+      });
+
+      await delayed.simulate(
+        { ...aloneWithTheApp, seed: 1 },
+        [
+          "AppOpensThePage",
+          "AppListsTheFolder",
+          "AppListsTheFolder",
+          "AppListsTheFolder",
+          "AppReadsThePage",
+          "YouTypeALine(app-1)",
+          "YouEditInObsidian(obsidian-1)",
+        ],
+      );
+
+      expect(events.slice(0, 3)).toEqual([
+        "vault put",
+        "late app work",
+        "vault put",
+      ]);
+    },
+  );
+});
+
+describe("an app that waits on something outside the sim", () => {
+  it("fails the run instead of hanging", async () => {
+    const stuck = createSimulator({
+      ...safAdapter,
+      findFolder: () => new Promise<string | null>(() => undefined),
+    });
+
+    await expect(
+      stuck.simulate({ ...aloneWithTheApp, obsidianLines: [], seed: 1 }),
+    ).rejects.toThrow("the app neither reached a gate nor finished");
+  });
+});
+
 describe("a write shorter than the file", () => {
   const longer = "# Today\n9:00\n- first\n- second\n- third\n- fourth\n";
 
