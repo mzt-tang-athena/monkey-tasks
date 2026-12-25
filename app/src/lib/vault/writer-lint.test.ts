@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
-import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
+import { app, loadedLinter } from "@/testing/loaded-linter";
 
 // Only the lane may hold the writer (ADR
 // 20261210-how-the-app-writes-the-vault). tsc stops a `.write` call on
@@ -9,11 +9,8 @@ import { describe, expect, it } from "vitest";
 // importing the writer at all. The probes are linted by text, so no
 // violation ever sits in the tree.
 
-const app = path.resolve(import.meta.dirname, "../../..");
-
 function lint(text: string, fileName: string) {
-  const eslint = new ESLint({ cwd: app });
-  return eslint.lintText(text, { filePath: path.join(app, fileName) });
+  return loadedLinter.lintText(text, { filePath: path.join(app, fileName) });
 }
 
 function ruleIds(results: { messages: { ruleId: string | null }[] }[]) {

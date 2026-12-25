@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { references } from "../data";
-import { press, row, openMain } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 import { noteText, putNote, returnToTab } from "../vault";
 
 // A task can point at a note in the References folder (ticket 0091).
@@ -11,14 +11,14 @@ import { noteText, putNote, returnToTab } from "../vault";
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, references.task)).toBeVisible();
+  await expect(row(livePage(page), references.task)).toBeVisible();
 });
 
 /** Open the task in its sheet. The row's name carries any links. */
 async function openTask(page: Page) {
   await press(
     page,
-    row(page, references.task).getByRole("button", {
+    row(livePage(page), references.task).getByRole("button", {
       name: new RegExp(`^${references.task}`),
     }),
   );
@@ -111,7 +111,7 @@ test("a reference attaches, previews, survives a re-read and detaches", async ({
 
   // A fresh vault read keeps both links on the row.
   await returnToTab(page);
-  const reopened = row(page, references.task);
+  const reopened = row(livePage(page), references.task);
   await expect(reopened.getByText(`${references.eggs}, ${references.oatmeal}`)).toBeVisible();
   await expect(
     reopened.getByRole("button", {
@@ -152,7 +152,7 @@ test("a link to a note that is not in the folder says so and detaches", async ({
   await returnToTab(page);
   // The linked word on the row proves the re-read reached the task, so
   // the sheet opens with the body this test just wrote.
-  await expect(row(page, references.task)).toContainText(references.missing);
+  await expect(row(livePage(page), references.task)).toContainText(references.missing);
   await openTask(page);
 
   await press(

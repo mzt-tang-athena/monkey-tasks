@@ -10,7 +10,7 @@ import {
   tomorrow,
   undated,
 } from "../data";
-import { expectAbove, press, row, openMain } from "../locators";
+import { expectAbove, livePage, openMain, press, row } from "../locators";
 import { smallTargets, type SmallTarget } from "../targets";
 import { rgb, setTheme } from "../theme";
 import { THEMES } from "../../src/theme/palettes";
@@ -30,7 +30,7 @@ import {
 async function openLists(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 }
 
 async function openPlanner(page: Page, mode: "day" | "week" | "month") {
@@ -89,7 +89,7 @@ async function openBoard(page: Page) {
   await page.goBack();
   await press(page, page.getByRole("tab", { name: board.tab, exact: true }));
   await expect(page.getByTestId("board-header:active")).toBeVisible();
-  await expect(row(page, board.active.first)).toBeVisible();
+  await expect(row(livePage(page), board.active.first)).toBeVisible();
 }
 
 /** The Journal tab at 360, on today's note. */
@@ -144,7 +144,7 @@ test.describe("row names and states", () => {
     await openLists(page);
 
     await expect(
-      row(page, supplements).getByRole("button", {
+      row(livePage(page), supplements).getByRole("button", {
         name: `${supplements}, 7:00 PM`,
       }),
     ).toBeVisible();
@@ -242,7 +242,7 @@ test.describe("states", () => {
     await openLists(page);
     await press(
       page,
-      row(page, undated.second).getByRole("button", { name: undated.second }),
+      row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
     );
     const editor = page.getByRole("dialog", { name: "Task" });
     await expect(
@@ -313,7 +313,7 @@ test.describe("touch targets", () => {
     await openLists(page);
     await press(
       page,
-      row(page, undated.second).getByRole("button", { name: undated.second }),
+      row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
     );
     const editor = page.getByRole("dialog", { name: "Task" });
     await expect(
@@ -379,7 +379,7 @@ test.describe("errors announce", () => {
     await openLists(page);
     await failNextWrite(page, `${undated.second}.md`);
 
-    await press(page, row(page, undated.second).getByRole("checkbox"));
+    await press(page, row(livePage(page), undated.second).getByRole("checkbox"));
 
     await expect(
       page.getByRole("alert").filter({ hasText: "not saved" }),
@@ -409,7 +409,7 @@ test.describe("errors announce", () => {
     await openLists(page);
     await press(
       page,
-      row(page, undated.second).getByRole("button", { name: undated.second }),
+      row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
     );
     await failNextWrite(page, `${undated.second}.md`);
 
@@ -445,7 +445,7 @@ test.describe("non-drag paths", () => {
       page,
       page.getByRole("radio", { name: "My order Drag rows to sort" }),
     );
-    await expectAbove(row(page, undated.first), row(page, undated.second));
+    await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
 
     const grip = page.getByRole("slider", {
       name: `reorder ${undated.first}`,
@@ -456,7 +456,7 @@ test.describe("non-drag paths", () => {
     await grip.focus();
     await expect(grip).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expectAbove(row(page, undated.second), row(page, undated.first));
+    await expectAbove(row(livePage(page), undated.second), row(livePage(page), undated.first));
     await expect
       .poll(() => noteText(page, `Tasks/${undated.first}.md`))
       .toContain("order: 2");
@@ -467,7 +467,7 @@ test.describe("non-drag paths", () => {
 
     // Arrow up is the decrement action, and it lands the row back.
     await page.keyboard.press("ArrowUp");
-    await expectAbove(row(page, undated.first), row(page, undated.second));
+    await expectAbove(row(livePage(page), undated.first), row(livePage(page), undated.second));
     await expect
       .poll(() => noteText(page, `Tasks/${undated.first}.md`))
       .toContain("order: 1");
@@ -609,7 +609,7 @@ test.describe("axe", () => {
     await openLists(page);
     await press(
       page,
-      row(page, undated.second).getByRole("button", { name: undated.second }),
+      row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
     );
     const editor = page.getByRole("dialog", { name: "Task" });
     await expect(editor.getByRole("textbox", { name: "Task name" })).toBeVisible();
@@ -628,7 +628,7 @@ test.describe("axe", () => {
     await openLists(page);
     await press(
       page,
-      row(page, undated.second).getByRole("button", { name: undated.second }),
+      row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
     );
     const editor = page.getByRole("dialog", { name: "Task" });
     await expect(editor.getByRole("textbox", { name: "Task name" })).toBeVisible();

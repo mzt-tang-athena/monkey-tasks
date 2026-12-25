@@ -417,6 +417,46 @@ test("a tap with no typing writes nothing", async ({ page }) => {
   expect(await noteText(page, journalPath)).toBe(before);
 });
 
+test("the header is read but takes no focus, and a tap there leaves the line", async ({
+  page,
+}) => {
+  // Ticket 20261207-journal-header-focus-ring: the header is no control,
+  // so a tab walk from the top passes it on the way into the page. On the
+  // web the field's blur also closes the line, so only Android proves the
+  // header's own tap (android-journal-header-focus.sh).
+  await openJournal(page);
+  const header = page.getByTestId("journal-header");
+  await expect(
+    header.getByRole("group", { name: "food today, 2 entries" }),
+  ).toBeVisible();
+  await expect(header).not.toHaveAttribute("tabindex");
+  await expect(header.locator("[tabindex]")).toHaveCount(0);
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+  });
+
+  const write = page.getByRole("button", { name: "Tap to write" });
+  const stops: boolean[] = [];
+  for (let step = 0; step < 80; step++) {
+    await page.keyboard.press("Tab");
+    stops.push(
+      await header.evaluate((box) => {
+        const focused = document.activeElement;
+        return focused != null && (box.contains(focused) || focused.contains(box));
+      }),
+    );
+    if (await write.evaluate((element) => element === document.activeElement)) {
+      break;
+    }
+  }
+  expect(stops).not.toContain(true);
+  await expect(write).toBeFocused();
+
+  await tapPage(page);
+  await leave(page);
+});
+
 test("@oat lists the reference, and a pick writes it with #food", async ({
   page,
 }) => {
