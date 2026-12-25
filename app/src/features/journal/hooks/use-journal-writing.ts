@@ -162,7 +162,7 @@ export function useJournalWriting(
       const blocks = parseDailyNote(base);
       const placed = locate(state, blocks);
       const lost = lostBlock(placed, blocks);
-      if (lost && !retrying && untouched(placed)) {
+      if (lost && !retrying && untouched(placed, isFood)) {
         return null;
       }
       const fixed = lost && retrying ? asNewBlock(placed) : placed;
@@ -255,13 +255,15 @@ export function useJournalWriting(
     }
   });
   const retryRef = React.useRef(() => {
-    if (stranded.current.size === 0 && current.current == null) {
+    const open = current.current;
+    const openFailed = open != null && failing.current.has(open.id);
+    if (stranded.current.size === 0 && !openFailed) {
       return;
     }
     setToast(null);
     resave.current(true);
-    if (current.current != null) {
-      latest.current(current.current, true);
+    if (openFailed) {
+      latest.current(open, true);
     }
   });
 

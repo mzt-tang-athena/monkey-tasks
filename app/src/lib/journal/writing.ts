@@ -180,9 +180,7 @@ export function editOf(
   blocks: JournalBlock[],
   isFood: FoodCheck = NEVER_FOOD,
 ): JournalEdit | null {
-  const tagged = state.text
-    .split("\n")
-    .map((line) => withFoodTag(line, isFood));
+  const tagged = savedForm(state, isFood);
   const lines =
     state.target.kind === "new" ? tagged.map(withoutIdleMention) : tagged;
   const bullets = bulletsOf(lines);
@@ -227,8 +225,12 @@ export function lostBlock(state: EditorState, blocks: JournalBlock[]): boolean {
   return state.target.kind === "block" && findBlock(blocks, state.target.at) == null;
 }
 
-export function untouched(state: EditorState): boolean {
-  return sameLines(bulletsOf(state.text.split("\n")), bulletsOf(state.base));
+function savedForm(state: EditorState, isFood: FoodCheck): string[] {
+  return state.text.split("\n").map((line) => withFoodTag(line, isFood));
+}
+
+export function untouched(state: EditorState, isFood: FoodCheck = NEVER_FOOD): boolean {
+  return sameLines(bulletsOf(savedForm(state, isFood)), bulletsOf(state.base));
 }
 
 export function asNewBlock(state: EditorState): EditorState {
