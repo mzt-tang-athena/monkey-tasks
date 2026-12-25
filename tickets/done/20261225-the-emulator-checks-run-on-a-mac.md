@@ -74,4 +74,7 @@ The laptop review asked for four more fixes, all in the same PR:
 - On a Mac, only a `flock(1)` ancestor counts as a lock holder.
 - Launch and cleanup take the emulator lock. `--delete-avd` keeps
   an AVD that a running emulator uses.
-- Launch waits for host room before the boot and before ready.
+- On a Mac, launch waits for host room before the boot. Every launch
+  ends only when the device is online and booted.
+- A fresh AVD still drops its adb link a minute or more after boot,
+  at host load 10 too. The cause is open, so it needs a ticket.

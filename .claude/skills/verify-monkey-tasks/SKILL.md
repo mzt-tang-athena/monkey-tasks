@@ -413,12 +413,10 @@ Clean up once at the end, so each extra pass skips the boot.
 On a Mac, launch waits for room on the host before the boot. Room
 means a 1-minute load below 1.5 per core. `ANDROID_VERIFY_MAX_LOAD`
 moves that bar, and `ANDROID_VERIFY_LOAD_WAIT` (600 s) bounds the
-wait. A starved emulator drops its adb link. On 2026-12-25 a fresh AVD
-at host load 19 and above lost it mid-journey. The Journal journey
-then failed with `adb: device offline`. At load 10 the same journey
-passed. Linux has no such wait, since athena's 4 cores often sit at
-load 9 to 20. On every host, launch ends only when the device is
-online and booted.
+wait. On 2026-12-25 the Journal journey failed on this Mac at host
+load 40 and above. The keyboard or a page missed its wait. Linux
+has no such wait, since athena's 4 cores often sit at load 9 to 20.
+On every host, launch ends only when the device is online and booted.
 
 Start launch through the emulator entry point. It takes both locks and
 leaves the emulator and the adb server running:
