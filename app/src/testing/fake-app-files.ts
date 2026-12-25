@@ -16,6 +16,7 @@ export function createFakeAppFiles() {
   let tearWrite = false;
   let moveKill: "before" | "during" | null = null;
   let listFailure = false;
+  let readFailure = false;
   const document = { uri: "file:///documents" };
 
   class File {
@@ -40,6 +41,10 @@ export function createFakeAppFiles() {
     }
 
     textSync(): string {
+      if (readFailure) {
+        readFailure = false;
+        throw new Error(`the read failed: ${this.uri}`);
+      }
       const text = files.get(this.uri);
       if (text == null) {
         throw new Error(`no such file: ${this.uri}`);
@@ -148,6 +153,9 @@ export function createFakeAppFiles() {
     failNextList(): void {
       listFailure = true;
     },
+    failNextRead(): void {
+      readFailure = true;
+    },
     reset(): void {
       files.clear();
       writes.length = 0;
@@ -156,6 +164,7 @@ export function createFakeAppFiles() {
       tearWrite = false;
       moveKill = null;
       listFailure = false;
+      readFailure = false;
     },
   };
 }

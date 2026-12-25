@@ -448,6 +448,52 @@ describe("planEdit", () => {
     ).toBe("9:00\r\n- one\r\n- new\r\n- two\n- three\r\n");
   });
 
+  it("starts a line added under a note's unbroken last line on its own line", () => {
+    expect(planEdit("9:00\n- one", block(0, "9:00", ["one", "two"])).text).toBe(
+      "9:00\n- one\n- two",
+    );
+  });
+
+  it("keeps a kept line's own ending when the line after it goes", () => {
+    expect(planEdit("9:00\r\n- a\n- b\r\n", block(0, "9:00", ["a"])).text).toBe(
+      "9:00\r\n- a\n",
+    );
+  });
+
+  it("keeps a changed bullet's indent, marker and trailing spaces", () => {
+    expect(
+      planEdit("9:00\n- shop\n  -  milk  \n", block(0, "9:00", ["shop", "oat milk"])).text,
+    ).toBe("9:00\n- shop\n  -  oat milk  \n");
+  });
+
+  it("keeps a changed bullet's indent beside another app's line", () => {
+    const plan = planEdit("9:00\n- shop\n\t- milk\n- wrote this\n", {
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["shop", "oat milk"],
+      from: ["shop", "milk"],
+    });
+    expect(plan.text).toBe("9:00\n- shop\n\t- oat milk\n- wrote this\n");
+  });
+
+  it("deletes a line another app saved in another Unicode form", () => {
+    const plan = planEdit("9:00\n- cafe\u0301\n- tea\n", {
+      kind: "block",
+      ordinal: 0,
+      time: "9:00",
+      lines: ["tea"],
+      from: ["caf\u00e9", "tea"],
+    });
+    expect(plan.text).toBe("9:00\n- tea\n");
+  });
+
+  it("never reads a block from frontmatter behind a byte order mark", () => {
+    expect(parseDailyNote("\uFEFF---\n9:30\n- x\n---\n\n10:00\n- y\n")).toMatchObject([
+      { time: "10:00", entries: [{ text: "y" }] },
+    ]);
+  });
+
   it("never touches the frontmatter or a to-do bullet", () => {
     const plan = planEdit(live, block(0, "8:05", ["Woke up early, before the alarm!"]));
     const before = live.split("\n");

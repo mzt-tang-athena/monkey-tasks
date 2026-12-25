@@ -19,7 +19,7 @@ fail() {
 }
 
 command -v vale >/dev/null 2>&1 ||
-    fail "vale is not installed, so the doc checks cannot run; see README.md"
+    fail "vale is not installed, so the doc checks cannot run; see docs/guides/toolchain.md"
 [ -d "$root/.vale/styles/MyRules" ] ||
     fail "no Vale styles in $root/.vale/styles; run npx vale-rules sync"
 

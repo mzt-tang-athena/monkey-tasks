@@ -95,3 +95,31 @@ loses it. No current browser takes that path.
 A gallery cell can show a real mark only while it holds focus. A
 browser holds focus on one control (ADR 20261112-component-gallery, the
 second amendment).
+
+## Amendment, 2026-12-21: a tap that is no control takes no focus
+
+Ticket 20261207-journal-header-focus-ring found the Journal header in
+a `Pressable` with `accessible={false}`. A tap on it ends the writing
+session. On Android the press is gesture handler's native button, which
+is always focusable and ignores `accessible`. When the phone leaves
+touch mode, Android gives it focus first and draws its default focus
+highlight around the header. On the web the same press was a tab stop
+before the page. The Journal spec's tab walk fails on the old build.
+
+A phone does reach keyboard focus. A hardware keyboard, an emulator
+driven by key events, or `input text` leaves touch mode. The line
+"a phone has no keyboard focus" above is wrong for those. A real
+control on Android keeps the platform's default highlight as its
+keyboard focus mark. The app draws no ring of its own there.
+
+We made `components/motion/tap-area` for a tap on something that is
+no control: a plain view under a tap gesture. It takes no focus
+and no role, so a keyboard skips it and TalkBack reads what it holds.
+A real control keeps `Pressable`.
+
+We rejected a patch to gesture handler's button so it honours
+`accessible` or `focusable`. That is native code in a dependency,
+and every upgrade must carry it.
+
+We rejected turning off Android's default focus highlight for the
+whole app. A keyboard user on a real control would then see nothing.

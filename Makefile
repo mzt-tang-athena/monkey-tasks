@@ -1,19 +1,23 @@
 include template.mk
 
-.PHONY: lint ci typecheck eslint vitest web-suite hooks check-docs \
+.PHONY: lint lint-docs ci typecheck eslint vitest web-suite hooks check-docs \
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
-	test-pc-gate check-modules test-check-modules test-android-port
+	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
+	check-sync-model
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
 lint: check-docs check-changelog check-changelog-entry
+
+lint-docs:
+	@scripts/check-docs.sh $(DOCS_MD)
 
 # What scripts/gate.sh runs for code: the ci job's steps. The web suite
 # rides CI, which runs e2e-web for free on this public repo, so a PR's
 # gate leaves it out. `scripts/gate.sh full --web` runs it here, and a
 # lane still needs it when CI is down.
 ci: check-modules typecheck eslint vitest lint test-pre-commit test-release test-heavy \
-	test-pc-gate test-check-modules test-android-port
+	test-pc-gate test-check-modules test-android-port test-android-apk
 
 check-modules:
 	@node scripts/check-modules.mjs app
@@ -64,3 +68,10 @@ test-heavy:
 
 test-android-port:
 	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-port.sh
+
+test-android-apk:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-apk.sh
+
+check-sync-model:
+	.claude/skills/check-sync-model/scripts/check.sh
+	cd app && npx vitest run --config ../.claude/skills/check-sync-model/replays/vitest.config.mts

@@ -1,0 +1,40 @@
+export type DocumentUri = {
+  root: string;
+  treeId: string | null;
+  documentId: string;
+};
+
+const DOCUMENT_URI =
+  /^([a-z][a-z0-9+.-]*:\/\/[^/]*)\/(?:tree\/(.+?)\/)?document\/(.+)$/i;
+
+
+export function parseDocumentUri(uri: string): DocumentUri | null {
+  const match = DOCUMENT_URI.exec(uri);
+  if (match == null) {
+    return null;
+  }
+  const [, root, treeId, documentId] = match;
+  return {
+    root,
+    treeId: treeId == null ? null : decodeURIComponent(treeId),
+    documentId: decodeURIComponent(documentId),
+  };
+}
+
+export function formatDocumentUri({
+  root,
+  treeId,
+  documentId,
+}: DocumentUri): string {
+  const tree = treeId == null ? "" : `/tree/${encodeURIComponent(treeId)}`;
+  return `${root}${tree}/document/${encodeURIComponent(documentId)}`;
+}
+
+export function canonicalDocumentUri(uri: string): string {
+  try {
+    const parsed = parseDocumentUri(uri);
+    return parsed == null ? uri : formatDocumentUri(parsed);
+  } catch {
+    return uri;
+  }
+}

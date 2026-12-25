@@ -21,7 +21,16 @@ import {
   touchSwipe,
   swipe,
 } from "../gestures";
-import { listTab, press, row, sectionHeader, useDueOrder, openMain } from "../locators";
+import {
+  expectPagerAtRest,
+  listTab,
+  livePage,
+  openMain,
+  press,
+  row,
+  sectionHeader,
+  useDueOrder,
+} from "../locators";
 import { putNote, returnToTab } from "../vault";
 
 /**
@@ -73,11 +82,34 @@ async function underline(page: Page) {
 
 /** The rule's box under a tab at rest: the tab less its 12 px inset. */
 async function tabRule(page: Page, name: string) {
-  const box = await listTab(page, name).boundingBox();
+  const box = await listTab(livePage(page), name).boundingBox();
   if (box == null) {
     throw new Error(`the ${name} tab has no box`);
   }
+  return ruleUnder(box);
+}
+
+function ruleUnder(box: { x: number; width: number }) {
   return { left: box.x + 12, width: box.width - 24 };
+}
+
+async function ruleAndTabsInOneRead(page: Page, from: string, to: string) {
+  const handles = await Promise.all(
+    [
+      livePage(page).getByTestId("tab-underline"),
+      listTab(livePage(page), from),
+      listTab(livePage(page), to),
+    ].map((locator) => locator.elementHandle()),
+  );
+  const [rule, start, end] = await page.evaluate(
+    (elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, width: box.width };
+      }),
+    handles,
+  );
+  return { rule, from: ruleUnder(start), to: ruleUnder(end) };
 }
 
 /**
@@ -254,7 +286,7 @@ async function expectSamePicture(
 async function seedErrand(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await putNote(
     page,
     "Tasks/Preview errand.md",
@@ -267,17 +299,17 @@ async function seedErrand(page: Page) {
 async function seedFinance(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await putNote(
     page,
     "Tasks/Finance page two.md",
     '---\nkind: "[[tasks]]"\ncreated: 2026-10-01T09:00\nlist: "[[Finance]]"\n---\n',
   );
   await returnToTab(page);
-  await listTab(page, finance).click();
-  await expect(row(page, "Finance page two")).toBeVisible();
-  await listTab(page, tabs.main).click();
-  await expect(row(page, undated.second)).toBeVisible();
+  await listTab(livePage(page), finance).click();
+  await expect(row(livePage(page), "Finance page two")).toBeVisible();
+  await listTab(livePage(page), tabs.main).click();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 }
 
 /** Pause the clock, let one frame paint, and read what stands. */
@@ -316,18 +348,18 @@ function commonScenarios(input: "mouse" | "touch") {
   test("a swipe turns the list page", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
-    await turn(page, sectionHeader(page, sections.today));
+    await turn(page, sectionHeader(livePage(page), sections.today));
 
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "false");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "false");
   });
 
   test("the tab rule follows a half swipe", async ({ page }, testInfo) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const width = (await pagerBox(page, "list-pager")).width;
     // The rule follows the pager on its own frame, so the rows can show
     // a frame or more before it stands under Main.
@@ -364,14 +396,14 @@ function commonScenarios(input: "mouse" | "touch") {
       }
     };
     if (input === "touch") {
-      await touchHold(page, sectionHeader(page, sections.today), -width / 2, half);
+      await touchHold(page, sectionHeader(livePage(page), sections.today), -width / 2, half);
     } else {
-      await mouseHold(page, sectionHeader(page, sections.today), -width / 2, half);
+      await mouseHold(page, sectionHeader(livePage(page), sections.today), -width / 2, half);
     }
     await frame(page, 600);
     await page.clock.resume();
 
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
     await expect
       .poll(async () => {
         const settled = await underline(page);
@@ -384,29 +416,27 @@ function commonScenarios(input: "mouse" | "touch") {
   test("a tab tap three pages away slides the rule across", async ({ page }, testInfo) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pauseClock(page);
     if (input === "touch") {
-      await listTab(page, focus).tap();
+      await listTab(livePage(page), focus).tap();
     } else {
-      await listTab(page, focus).click();
+      await listTab(livePage(page), focus).click();
     }
     await frame(page, 60);
     if (isMotion(testInfo)) {
-      const during = await underline(page);
+      const { rule: during, from, to } = await ruleAndTabsInOneRead(page, tabs.main, focus);
       // The page cuts; the rule crosses between the tabs on its own
       // clock. Both boxes read at the same instant, so the strip's
       // scroll does not matter.
-      const from = await tabRule(page, tabs.main);
-      const to = await tabRule(page, focus);
       expect(during.x, "the rule left its tab").toBeGreaterThan(from.left + 4);
       expect(during.x, "the rule is still crossing").toBeLessThan(to.left);
     }
     await frame(page, 600);
     await page.clock.resume();
 
-    await expect(listTab(page, focus)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), focus)).toHaveAttribute("aria-selected", "true");
     await expect
       .poll(async () => {
         const settled = await underline(page);
@@ -419,12 +449,12 @@ function commonScenarios(input: "mouse" | "touch") {
   test("a swipe that starts on a row opens no editor", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
-    await turn(page, row(page, supplements));
+    await turn(page, row(livePage(page), supplements));
 
     await expect(
-      listTab(page, tabs.next),
+      listTab(livePage(page), tabs.next),
       "the swipe turns the page, and the row's editor stays closed",
     ).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("dialog", { name: "Task" })).toHaveCount(0);
@@ -434,31 +464,52 @@ function commonScenarios(input: "mouse" | "touch") {
     test.skip(!isMotion(testInfo), "reduce motion never mounts a preview");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pauseClock(page);
     if (input === "touch") {
-      await touchHold(page, sectionHeader(page, sections.today), -dragPx.short, async () => {
+      await touchHold(page, sectionHeader(livePage(page), sections.today), -dragPx.short, async () => {
         await frame(page);
         // Pages count from the first tab, and Today leads it.
         await expect(page.getByTestId("preview:2")).toBeVisible();
       });
     } else {
-      await mouseHold(page, sectionHeader(page, sections.today), -dragPx.short, async () => {
+      await mouseHold(page, sectionHeader(livePage(page), sections.today), -dragPx.short, async () => {
         await frame(page);
         await expect(page.getByTestId("preview:2")).toBeVisible();
       });
     }
     await frame(page, 500);
     await expect(page.getByTestId("preview:2")).toHaveCount(0);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
+    await page.clock.resume();
+  });
+
+  test("a header query finds the live page while a preview is mounted", async ({ page }, testInfo) => {
+    test.skip(!isMotion(testInfo), "reduce motion never mounts a preview");
+    await page.goto("/");
+    await openMain(page);
+    await expect(row(livePage(page), undated.second)).toBeVisible();
+
+    await pauseClock(page);
+    const during = async () => {
+      await frame(page);
+      await expect(page.getByTestId("preview:0")).toBeVisible();
+      await expect(sectionHeader(livePage(page), sections.today)).toBeVisible();
+      await expect(page.getByRole("heading", { name: new RegExp(`^${sections.today}\\s`) })).toHaveCount(1);
+    };
+    if (input === "touch") {
+      await touchHold(page, sectionHeader(livePage(page), sections.today), dragPx.short, during);
+    } else {
+      await mouseHold(page, sectionHeader(livePage(page), sections.today), dragPx.short, during);
+    }
     await page.clock.resume();
   });
 
   test("two fast drags move two tabs", async ({ page }, testInfo) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const width = (await pagerBox(page, "list-pager")).width;
 
     await pauseClock(page);
@@ -478,7 +529,7 @@ function commonScenarios(input: "mouse" | "touch") {
     await frame(page, 600);
     await page.clock.resume();
 
-    await expect(listTab(page, finance)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), finance)).toHaveAttribute("aria-selected", "true");
   });
 
   test("a landed tab holds no page two away", async ({ page }, testInfo) => {
@@ -487,13 +538,13 @@ function commonScenarios(input: "mouse" | "touch") {
 
     await pauseClock(page);
     if (input === "touch") {
-      await touchHold(page, sectionHeader(page, sections.today), -dragPx.turn, async () => {
+      await touchHold(page, sectionHeader(livePage(page), sections.today), -dragPx.turn, async () => {
         await frame(page);
         await expect(page.getByTestId("preview:2")).toBeVisible();
         await expect(page.getByTestId("preview:3")).toHaveCount(0);
       });
     } else {
-      await mouseHold(page, sectionHeader(page, sections.today), -dragPx.turn, async () => {
+      await mouseHold(page, sectionHeader(livePage(page), sections.today), -dragPx.turn, async () => {
         await frame(page);
         await expect(page.getByTestId("preview:2")).toBeVisible();
         await expect(page.getByTestId("preview:3")).toHaveCount(0);
@@ -508,18 +559,18 @@ function commonScenarios(input: "mouse" | "touch") {
   test("a drag right at the first list stops at the rubber band", async ({ page }, testInfo) => {
     // Today leads the strip, so it is the first list now.
     await page.goto("/");
-    await expect(row(page, supplements)).toBeVisible();
+    await expect(row(livePage(page), supplements)).toBeVisible();
 
     await pauseClock(page);
     if (input === "touch") {
-      await touchHold(page, sectionHeader(page, sections.today), dragPx.rubber, async () => {
+      await touchHold(page, sectionHeader(livePage(page), sections.today), dragPx.rubber, async () => {
         await frame(page);
         const x = await trackX(page);
         expect(Math.abs(x)).toBeLessThanOrEqual(48);
         expect(Math.abs(x)).toBe(isMotion(testInfo) ? 48 : 0);
       });
     } else {
-      await mouseHold(page, sectionHeader(page, sections.today), dragPx.rubber, async () => {
+      await mouseHold(page, sectionHeader(livePage(page), sections.today), dragPx.rubber, async () => {
         await frame(page);
         const x = await trackX(page);
         expect(Math.abs(x)).toBeLessThanOrEqual(48);
@@ -528,7 +579,7 @@ function commonScenarios(input: "mouse" | "touch") {
     }
     await frame(page, 500);
     await expect.poll(() => trackX(page)).toBe(0);
-    await expect(listTab(page, "Today")).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), "Today")).toHaveAttribute("aria-selected", "true");
     await page.clock.resume();
   });
 
@@ -536,15 +587,15 @@ function commonScenarios(input: "mouse" | "touch") {
     test.skip(!isMotion(testInfo), "reduce motion jumps to the page");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const width = (await pagerBox(page, "list-pager")).width;
 
     await pauseClock(page);
     const from = await trackX(page);
     if (input === "touch") {
-      await listTab(page, tabs.next).tap();
+      await listTab(livePage(page), tabs.next).tap();
     } else {
-      await listTab(page, tabs.next).click();
+      await listTab(livePage(page), tabs.next).click();
     }
     await frame(page, 60);
 
@@ -555,26 +606,26 @@ function commonScenarios(input: "mouse" | "touch") {
     // The track rests in page space; the live page sits at the host's
     // origin, where its preview drew it.
     await expect.poll(async () => (await liveOffset(page, "list-pager")).x).toBe(0);
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
     await page.clock.resume();
   });
 
   test("a tab tap three pages away cuts", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pauseClock(page);
     if (input === "touch") {
-      await listTab(page, focus).tap();
+      await listTab(livePage(page), focus).tap();
     } else {
-      await listTab(page, focus).click();
+      await listTab(livePage(page), focus).click();
     }
     await frame(page);
 
     await expect.poll(async () => (await liveOffset(page, "list-pager")).x).toBe(0);
     await expect(page.getByTestId(/^preview:/)).toHaveCount(0);
-    await expect(listTab(page, focus)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), focus)).toHaveAttribute("aria-selected", "true");
     await page.clock.resume();
   });
 
@@ -670,7 +721,7 @@ async function dayScreenshots(page: Page, testInfo: TestInfo, hold: Hold) {
   await frame(page, 600);
   await page.clock.resume();
   await expect(page.getByTestId("day-heading")).toContainText(tomorrow.heading);
-  await expect(row(page, tomorrow.task)).toBeVisible();
+  await expect(row(livePage(page), tomorrow.task)).toBeVisible();
   await page.waitForTimeout(500);
   // A day starts at its top the first time it shows, as its preview
   // drew it.
@@ -714,7 +765,7 @@ async function dayScreenshots(page: Page, testInfo: TestInfo, hold: Hold) {
   await frame(page, 600);
   await page.clock.resume();
   await expect(page.getByTestId("day-heading")).toContainText("Monday 26");
-  await expect(row(page, supplements)).toBeVisible();
+  await expect(row(livePage(page), supplements)).toBeVisible();
   await page.waitForTimeout(500);
   // Today returns to the offset it had before the swipe.
   expect(await pagerScrollTop(page, "day-pager"), "today keeps its scroll").toBe(kept);
@@ -732,7 +783,7 @@ test.describe("with the mouse", () => {
   test("the four pager hosts take a vertical pan", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await expectTouchAction(page.getByTestId("list-pager"), "pan-y");
 
     await page.goto("/planner");
@@ -753,7 +804,7 @@ test.describe("with the mouse", () => {
   test("a swipe released over the bottom bar rests, and the next tap opens", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const bar = await page.getByRole("tab", { name: "Lists" }).boundingBox();
     if (bar == null) {
       throw new Error("the bottom bar has no box");
@@ -763,7 +814,7 @@ test.describe("with the mouse", () => {
     // downward and releases over the bar.
     const { at } = await dragHold(
       page,
-      sectionHeader(page, sections.today),
+      sectionHeader(livePage(page), sections.today),
       -dragPx.short,
     );
     await page.mouse.move(at.x, bar.y + bar.height / 2, { steps: 5 });
@@ -773,8 +824,8 @@ test.describe("with the mouse", () => {
     // stay armed.
     await page.waitForTimeout(500);
     await expect.poll(async () => (await liveOffset(page, "list-pager")).x).toBe(0);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
-    await press(page, row(page, undated.second).getByRole("button", { name: undated.second }));
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
+    await press(page, row(livePage(page), undated.second).getByRole("button", { name: undated.second }));
     await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
   });
 
@@ -816,8 +867,8 @@ test.describe("with the mouse", () => {
     );
     await frame(page, 600);
     await page.clock.resume();
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
-    await expect(row(page, "Preview errand")).toBeVisible();
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(row(livePage(page), "Preview errand")).toBeVisible();
     await page.waitForTimeout(500);
     // The landed list mounts at its top, as its preview drew it.
     expect(await pagerScrollTop(page, "list-pager")).toBe(0);
@@ -873,16 +924,16 @@ test.describe("with the mouse", () => {
     test.skip(isMotion(testInfo), "the motion project follows the finger");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pauseClock(page);
     const rest = await trackX(page);
-    await mouseHold(page, sectionHeader(page, sections.today), -dragPx.flick, async () => {
+    await mouseHold(page, sectionHeader(livePage(page), sections.today), -dragPx.flick, async () => {
       await frame(page);
       expect(await trackX(page)).toBe(rest);
     });
     await frame(page, 32);
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
     await expect.poll(async () => (await liveOffset(page, "list-pager")).x).toBe(0);
     await page.clock.resume();
   });
@@ -891,10 +942,10 @@ test.describe("with the mouse", () => {
     test.skip(isMotion(testInfo), "the motion project slides");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pauseClock(page);
-    await listTab(page, tabs.next).click();
+    await listTab(livePage(page), tabs.next).click();
     await frame(page);
     await expect.poll(async () => (await liveOffset(page, "list-pager")).x).toBe(0);
     await page.clock.resume();
@@ -904,7 +955,7 @@ test.describe("with the mouse", () => {
     test.skip(isMotion(testInfo), "the motion project slides the strip");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     const read = await page.evaluate(async () => {
       const list = document.querySelector('[role="tablist"]');
@@ -942,7 +993,7 @@ test.describe("with a touch screen", () => {
   test("the four pager hosts take a vertical pan", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await expectTouchAction(page.getByTestId("list-pager"), "pan-y");
 
     await page.goto("/planner");
@@ -963,29 +1014,29 @@ test.describe("with a touch screen", () => {
   test("a touch drag that ends in touchCancel keeps the tab", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
-    await touchCancel(page, sectionHeader(page, sections.today), "left");
+    await touchCancel(page, sectionHeader(livePage(page), sections.today), "left");
 
     await page.waitForTimeout(500);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "false");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "false");
   });
 
   test("a vertical touch drag with sideways drift scrolls and never pages", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await touchDrift(
       page,
-      sectionHeader(page, sections.today),
+      sectionHeader(livePage(page), sections.today),
       -dragPx.driftY,
       dragPx.driftX,
     );
 
     await expect.poll(() => scrollTop(page)).toBeGreaterThan(0);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId(/^preview:/)).toHaveCount(0);
   });
 
@@ -1026,8 +1077,8 @@ test.describe("with a touch screen", () => {
     );
     await frame(page, 600);
     await page.clock.resume();
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
-    await expect(row(page, "Preview errand")).toBeVisible();
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(row(livePage(page), "Preview errand")).toBeVisible();
     await page.waitForTimeout(500);
     await expectSamePicture(
       page,
@@ -1050,16 +1101,16 @@ test.describe("with a touch screen", () => {
     test.skip(isMotion(testInfo), "the motion project follows the finger");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pauseClock(page);
     const rest = await trackX(page);
-    await touchHold(page, sectionHeader(page, sections.today), -dragPx.flick, async () => {
+    await touchHold(page, sectionHeader(livePage(page), sections.today), -dragPx.flick, async () => {
       await frame(page);
       expect(await trackX(page)).toBe(rest);
     });
     await frame(page, 32);
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
     await expect.poll(async () => (await liveOffset(page, "list-pager")).x).toBe(0);
     await page.clock.resume();
   });
@@ -1191,7 +1242,7 @@ test("a page lays out at the pager's origin, so Android can read it", async ({ p
   // box lands off screen, so the track must stay over the host at rest.
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   const standing = async () => {
     const host = await pagerBox(page, "list-pager");
     const live = await pagerBox(page, "pager-live");
@@ -1203,17 +1254,14 @@ test("a page lays out at the pager's origin, so Android can read it", async ({ p
   };
   expect((await standing()).x).toBe(0);
 
-  await press(page, listTab(page, focus));
-  await expect(listTab(page, focus)).toHaveAttribute("aria-selected", "true");
+  await press(page, listTab(livePage(page), focus));
+  await expect(listTab(livePage(page), focus)).toHaveAttribute("aria-selected", "true");
   // The tab's commit sets the track's plain offset at once and the
   // animated transform lands a render later, so the live page is a page
   // over until it does, a cut included. This read is about where the
-  // page rests, so it waits for the two to agree.
-  await expect
-    .poll(async () => (await standing()).x, {
-      message: "the live page stands at the pager's origin",
-    })
-    .toBe(0);
+  // page rests, so it waits for the pager to rest.
+  await expectPagerAtRest(page, "list-pager");
   const after = await standing();
+  expect(after.x, "the live page stands at the pager's origin").toBe(0);
   expect(after.overlap, "the track stays over the host").toBeGreaterThan(0);
 });

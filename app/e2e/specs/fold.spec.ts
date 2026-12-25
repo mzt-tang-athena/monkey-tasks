@@ -5,10 +5,11 @@ import {
   closeCompleted,
   completedToggle,
   listTab,
+  livePage,
   openCompleted,
+  openMain,
   row,
   sectionHeader,
-  openMain,
 } from "../locators";
 import { setTheme } from "../theme";
 import { notePaths, noteText, putNote, returnToTab } from "../vault";
@@ -47,7 +48,7 @@ const REOPENED = [
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 });
 
 test("Completed starts folded with its count, and opens and closes", async ({
@@ -56,19 +57,19 @@ test("Completed starts folded with its count, and opens and closes", async ({
   const toggle = completedToggle(page);
   await expect(toggle).toHaveAccessibleName("Completed 3 tasks");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(sectionHeader(page, sections.completed)).toBeVisible();
+  await expect(sectionHeader(livePage(page), sections.completed)).toBeVisible();
   for (const name of doneNotes) {
-    await expect(row(page, name)).toHaveCount(0);
+    await expect(row(livePage(page), name)).toHaveCount(0);
   }
 
   await openCompleted(page);
   for (const name of doneNotes) {
-    await expect(row(page, name)).toBeVisible();
+    await expect(row(livePage(page), name)).toBeVisible();
   }
 
   await closeCompleted(page);
   for (const name of doneNotes) {
-    await expect(row(page, name)).toHaveCount(0);
+    await expect(row(livePage(page), name)).toHaveCount(0);
   }
 });
 
@@ -80,7 +81,7 @@ test("the opened group holds axe at 360 in a light and a dark palette", async ({
     await setTheme(page, palette);
     await openCompleted(page);
     for (const name of doneNotes) {
-      await expect(row(page, name)).toBeVisible();
+      await expect(row(livePage(page), name)).toBeVisible();
     }
 
     const result = await new AxeBuilder({ page }).analyze();
@@ -100,16 +101,16 @@ test("the opened group holds axe at 360 in a light and a dark palette", async ({
 test("the fold is per tab and folded again on a fresh page", async ({ page }) => {
   await openCompleted(page);
 
-  await listTab(page, tabs.next).click();
-  await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+  await listTab(livePage(page), tabs.next).click();
+  await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
   await expect(completedToggle(page)).toHaveCount(0);
 
-  await listTab(page, tabs.main).click();
+  await listTab(livePage(page), tabs.main).click();
   await expect(completedToggle(page)).toHaveAttribute("aria-expanded", "true");
 
   await page.reload();
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await expect(completedToggle(page)).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -154,7 +155,7 @@ test("keeps a note another app reopened while the confirmation is up", async ({
   await expect.poll(() => noteText(page, "Tasks/Buy stamps.md")).toBe(REOPENED);
   await expect.poll(() => noteText(page, "Tasks/Fix bike light.md")).toBeNull();
   await expect.poll(() => noteText(page, "Tasks/Water the fern.md")).toBeNull();
-  await expect(row(page, "Buy stamps")).toBeVisible();
+  await expect(row(livePage(page), "Buy stamps")).toBeVisible();
   await expect(completedToggle(page)).toHaveCount(0);
   await expect(page.getByText(/1 of 3 completed tasks stayed/)).toBeVisible();
 });
@@ -164,7 +165,7 @@ test("the confirm removes exactly the completed notes of its tab", async ({
 }) => {
   await putNote(page, ERRANDS_DONE, ERRANDS_DONE_TEXT);
   await returnToTab(page);
-  await listTab(page, tabs.next).click();
+  await listTab(livePage(page), tabs.next).click();
   await expect(completedToggle(page)).toHaveAccessibleName("Completed 1 task");
 
   await page.getByRole("button", { name: "list menu" }).click();
@@ -179,10 +180,10 @@ test("the confirm removes exactly the completed notes of its tab", async ({
   await expect.poll(() => noteText(page, ERRANDS_DONE)).toBeNull();
   await expect(completedToggle(page)).toHaveCount(0);
 
-  await listTab(page, tabs.main).click();
+  await listTab(livePage(page), tabs.main).click();
   await expect(completedToggle(page)).toHaveAccessibleName("Completed 3 tasks");
   for (const name of doneNotes) {
     await expect.poll(() => noteText(page, `Tasks/${name}.md`)).not.toBeNull();
   }
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
 });

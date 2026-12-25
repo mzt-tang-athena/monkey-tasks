@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryVault, MEMORY_ROOT } from "@/lib/vault/adapters/memory";
+import { outsideWriterBeforeMakeFolder } from "@/lib/vault/adapters/outside-writer";
+import { resetLane, runInLane } from "@/lib/vault/lane";
 import { NoteChangedError } from "@/lib/vault/notes";
 import {
   createInboxNote,
@@ -112,6 +114,26 @@ describe("createInboxNote", () => {
     expect(second.note.fileName).toBe("202611041210 (1).md");
     expect(vault.hooks.read("Inbox/202611041210 (1).md")).toBe("two");
   });
+
+  describe("when another app makes Inbox first", () => {
+    beforeEach(resetLane);
+
+    it("writes into the Inbox folder that won, in the lane", async () => {
+      const vault = createMemoryVault({});
+      const racing = outsideWriterBeforeMakeFolder(vault, () =>
+        vault.hooks.write("Inbox/202611030900.md", "earlier"),
+      );
+
+      await runInLane("inbox create", racing, (writer) =>
+        createInboxNote(writer, MEMORY_ROOT, { title: "", body: "new" }, at),
+      );
+
+      expect(vault.hooks.files()).toEqual({
+        "Inbox/202611030900.md": "earlier",
+        "Inbox/202611041210.md": "new",
+      });
+    });
+  });
 });
 
 describe("saveInboxNote", () => {
@@ -128,6 +150,20 @@ describe("saveInboxNote", () => {
     });
     expect(next).toBe("---\r\nkind: resource\r\n---\r\nnew body\n");
     expect(vault.hooks.read("Inbox/202610011200.md")).toBe(next);
+  });
+
+  it("starts the body on its own line under a fence that ends the file", async () => {
+    const path = "Inbox/202610011200.md";
+    const text = "---\r\ntitle: Day\r\n---";
+    const vault = createMemoryVault({ [path]: text });
+    const parts = splitNote(text);
+    const next = await saveInboxNote(vault, {
+      uri: `${MEMORY_ROOT}/${path}`,
+      head: parts.head,
+      body: "new",
+      expected: text,
+    });
+    expect(next).toBe("---\r\ntitle: Day\r\n---\r\nnew");
   });
 
   it("refuses a file another writer changed", async () => {

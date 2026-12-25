@@ -3,7 +3,7 @@ import { expect, test } from "../fixtures";
 import { undated } from "../data";
 import { pane, search, swipeDownPx, swipeOpen } from "../commands";
 import { pullDown, touchDrag, touchHold } from "../gestures";
-import { addButton, listTab, row, openMain } from "../locators";
+import { addButton, listTab, livePage, openMain, row } from "../locators";
 
 /**
  * The operator's 2026-11-24 design: the bar's action is one wide Add
@@ -28,14 +28,14 @@ async function expectTab(
   url: string,
 ) {
   await expect(page).toHaveURL(url);
-  await expect(listTab(page, name)).toHaveAttribute("aria-selected", "true");
+  await expect(listTab(livePage(page), name)).toHaveAttribute("aria-selected", "true");
 }
 
 test.describe("a tap", () => {
   test("opens the tab's own Add", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await addButton(page).click();
 
@@ -45,7 +45,7 @@ test.describe("a tap", () => {
   test("that moves a little still adds", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const box = await addButton(page).boundingBox();
     if (box == null) {
       throw new Error("the Add button has no box");
@@ -72,7 +72,7 @@ test.describe("a swipe down", () => {
   test("opens the command pane with the search focused", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await swipeOpen(page);
 
@@ -83,7 +83,7 @@ test.describe("a swipe down", () => {
   test("opens it with the mouse too", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await pullDown(page, "mouse", addButton(page), swipeDownPx);
 
@@ -95,7 +95,7 @@ test.describe("a sideways swipe", () => {
   test("right goes to the tab on the right", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await touchDrag(page, addButton(page), 40);
 
@@ -116,7 +116,7 @@ test.describe("a sideways swipe", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await touchDrag(page, addButton(page), -40);
     await expectTab(page, "Lists", "/");
@@ -135,7 +135,7 @@ test.describe("a swipe up", () => {
   test("opens nothing and adds nothing", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await touchDrag(page, addButton(page), 0, { dy: -40 });
 
@@ -152,7 +152,7 @@ test.describe("the hint of motion", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const rest = await addButton(page).boundingBox();
 
     // A cancel runs no action, so the button's own return is the only
@@ -183,11 +183,11 @@ test.describe("the bar's layout", () => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     const targets = ["Lists", "Planner", "Inbox Notes", "Journal"];
     for (const name of targets) {
-      const box = await listTab(page, name).boundingBox();
+      const box = await listTab(livePage(page), name).boundingBox();
       expect(box, name).not.toBeNull();
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(43.5);
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
@@ -210,7 +210,7 @@ test.describe("the bar's layout", () => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     for (const name of ["list", "calendar", "journal", "inbox", "plus"]) {
       const box = await page

@@ -37,3 +37,10 @@ back to "w".
 
 The write is still not atomic. A crash between the truncate and the
 write leaves a short note. The old "w" write had the same gap.
+
+## Amendment, 2026-12-24: a torn note heals
+
+The write is still not atomic. Each write now keeps its planned text
+in the app's folder before the cut. The next start rewrites a note
+that a kill left short. The amendment to ADR
+`20261210-how-the-app-writes-the-vault` says why.

@@ -25,7 +25,7 @@ if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$packages" ] && have_styles; then
     exit 0
 fi
 
-command -v vale >/dev/null || { echo "vale is not installed; see README.md" >&2; exit 1; }
+command -v vale >/dev/null || { echo "vale is not installed; see docs/guides/toolchain.md" >&2; exit 1; }
 
 vale sync
 mkdir -p "$(dirname "$stamp")"

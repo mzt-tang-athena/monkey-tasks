@@ -20,8 +20,8 @@ know if a task with no screen could still read and write it.
 
 ## Decision
 
-We run each press in one background task. The app uses the same code when it
-is open.
+We run each press in one background task. The app uses the same code while
+open.
 
 - The buttons stay in the background. They do not open the app.
 - The Done and Reschedule writes are plain functions of a vault adapter. The

@@ -9,24 +9,25 @@ import {
 import {
   completedToggle,
   expectInSection,
+  livePage,
   openCompleted,
+  openMain,
   press,
   row,
   sectionHeader,
   useDueOrder,
-  openMain,
 } from "../locators";
 import { noteText } from "../vault";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await useDueOrder(page);
 });
 
 test("a note with a bare kind reads as a task and keeps that kind", async ({ page }) => {
-  const target = row(page, bareKindNote.name);
+  const target = row(livePage(page), bareKindNote.name);
   await expect(target).toBeVisible();
 
   await press(page, target.getByRole("checkbox"));
@@ -37,15 +38,15 @@ test("a note with a bare kind reads as a task and keeps that kind", async ({ pag
   expect(await noteText(page, bareKindNote.path)).toContain("kind: tasks");
 
   // The ticked row joins the folded group, and still reads as done.
-  await expect(row(page, bareKindNote.name)).toHaveCount(0);
+  await expect(row(livePage(page), bareKindNote.name)).toHaveCount(0);
   await openCompleted(page);
   await expect(
-    row(page, bareKindNote.name).getByRole("checkbox"),
+    row(livePage(page), bareKindNote.name).getByRole("checkbox"),
   ).toHaveAttribute("aria-checked", "true");
 });
 
 test("a tick writes the minute it landed", async ({ page }) => {
-  const target = row(page, undated.second);
+  const target = row(livePage(page), undated.second);
 
   await press(page, target.getByRole("checkbox"));
 
@@ -60,14 +61,14 @@ test("a completion with a time and one with a date alone both read as done", asy
   await openCompleted(page);
   for (const name of [completedNotes.timed, completedNotes.dated]) {
     await expectInSection(
-      row(page, name),
-      sectionHeader(page, sections.completed),
+      row(livePage(page), name),
+      sectionHeader(livePage(page), sections.completed),
     );
   }
 });
 
 test("a tick folds the task away into Completed", async ({ page }) => {
-  const target = row(page, undated.second);
+  const target = row(livePage(page), undated.second);
 
   await press(page, target.getByRole("checkbox"));
 
@@ -81,16 +82,16 @@ test("a tick folds the task away into Completed", async ({ page }) => {
 
   await openCompleted(page);
   await expectInSection(
-    row(page, undated.second),
-    sectionHeader(page, sections.completed),
+    row(livePage(page), undated.second),
+    sectionHeader(livePage(page), sections.completed),
   );
 });
 
 test("an untick puts the task back under No date", async ({ page }) => {
   await openCompleted(page);
-  const target = row(page, undated.second);
+  const target = row(livePage(page), undated.second);
   await press(page, target.getByRole("checkbox"));
-  await expectInSection(target, sectionHeader(page, sections.completed));
+  await expectInSection(target, sectionHeader(livePage(page), sections.completed));
 
   await press(page, target.getByRole("checkbox"));
 
@@ -100,15 +101,15 @@ test("an untick puts the task back under No date", async ({ page }) => {
   );
   await expectInSection(
     target,
-    sectionHeader(page, sections.undated),
-    sectionHeader(page, sections.completed),
+    sectionHeader(livePage(page), sections.undated),
+    sectionHeader(livePage(page), sections.completed),
   );
 });
 
 test("a single-line row has equal space above and below its name", async ({ page }) => {
   // ADR 0012: a row pads its text the same on both sides. The row once
   // drew an empty meta row under the name, which added 2 px below it.
-  const target = row(page, undated.second);
+  const target = row(livePage(page), undated.second);
 
   // Every sample task is new, so each row lands on load and moves for
   // 220 ms. Two separate reads can catch the row in two places. One
@@ -130,7 +131,7 @@ test("a single-line row has equal space above and below its name", async ({ page
 });
 
 test("the editor writes a new name when the sheet closes", async ({ page }) => {
-  await press(page, row(page, rename.from).getByRole("button", { name: rename.from }));
+  await press(page, row(livePage(page), rename.from).getByRole("button", { name: rename.from }));
   const name = page.getByRole("textbox", { name: "Task name" });
   await expect(name).toHaveValue(rename.from);
 
@@ -139,8 +140,8 @@ test("the editor writes a new name when the sheet closes", async ({ page }) => {
   await page.getByRole("button", { name: "close the task" }).click();
 
   await expect(page).toHaveURL("/");
-  await expect(row(page, rename.to)).toBeVisible();
-  await expect(row(page, rename.from)).toHaveCount(0);
+  await expect(row(livePage(page), rename.to)).toBeVisible();
+  await expect(row(livePage(page), rename.from)).toHaveCount(0);
   // The rename writes a new file named for the title, so the note
   // carries no separate title key.
   await expect
