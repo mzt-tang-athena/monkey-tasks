@@ -37,6 +37,7 @@ lap() { echo "[$((SECONDS - t0))s] $*"; }
 
 [[ -z "$apk" || -f "$apk" ]] || { echo "no APK at $apk" >&2; exit 1; }
 "$SKILL_DIR/scripts/android-doctor.sh" --host || exit 1
+wait_for_host_room || exit 1
 
 if ! avdmanager list avd -c 2>/dev/null | grep -qx "$AVD"; then
   lap "creating AVD $AVD"
@@ -218,6 +219,9 @@ else
 fi
 
 "$drive" wait "~task-row:" 90 >/dev/null
+wait_for_host_room || exit 1
+[[ "$(adb get-state 2>/dev/null)" == device ]] && booted \
+  || { echo "$SERIAL is not online and booted at the end of the launch. Its log: $LOGFILE" >&2; exit 1; }
 "$drive" shot launch >/dev/null
 "$drive" dump launch >/dev/null
 lap "ready: a task row shows"

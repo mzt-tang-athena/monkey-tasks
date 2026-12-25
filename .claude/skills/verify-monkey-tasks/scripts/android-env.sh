@@ -83,6 +83,23 @@ if [[ -n "$(state_get pid)" ]]; then
   touch "$IDLE_STAMP" 2>/dev/null || true
 fi
 
+wait_for_host_room() {
+  local limit load waited=0 secs=${ANDROID_VERIFY_LOAD_WAIT:-600}
+  local deadline=$((SECONDS + secs))
+  limit=${ANDROID_VERIFY_MAX_LOAD:-$(($(host_cpus) * 3 / 2))}
+  until load=$(host_load) && awk -v l="$load" -v m="$limit" 'BEGIN { exit !(l < m) }'; do
+    if ((SECONDS >= deadline)); then
+      echo "host load $load stayed at or above $limit for $secs s, so the emulator would starve." \
+        "Stop something, or set ANDROID_VERIFY_MAX_LOAD."
+      return 1
+    fi
+    ((waited)) || echo "host load $load is at or above $limit, 1.5 per core; waiting for room"
+    waited=1
+    sleep 2
+  done
+  ((waited == 0)) || echo "host load $load is below $limit; going on"
+}
+
 new_run() {
   local run="$EVIDENCE_ROOT/android-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$run"
