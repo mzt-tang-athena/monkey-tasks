@@ -29,7 +29,7 @@ export function keepPlannedWrite(uri: string, text: string): void {
 
 export function dropPlannedWrite(uri: string): void {
   try {
-    for (const target of [plannedFile(uri), planFile(uri)]) {
+    for (const target of [planFile(uri), plannedFile(uri)]) {
       if (target.exists) {
         target.delete();
       }
