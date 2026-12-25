@@ -534,9 +534,11 @@ re-saved in NFD reads the same.
 
 A stale save writes nothing. The open line keeps the typed text and
 the toast offers a retry. The page reads the note again. A line closed
-with nothing typed writes nothing and raises no toast. Only a tap on
-retry saves a line whose block is still lost, as a new block at its
-time. The block's old lines then show twice.
+with nothing typed writes nothing and raises no toast. A food tag the
+save added does not count as typed. Only a tap on retry saves a line
+whose block is still lost, as a new block at its time. The block's old
+lines then show twice. A retry saves only the lines whose save failed,
+never the line that happens to be open.
 
 **Why one edit.** Two outside edits can make the same note as one
 different edit. Another app can delete the block and add one that
