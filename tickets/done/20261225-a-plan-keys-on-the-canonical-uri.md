@@ -41,4 +41,6 @@ line came undone at the next start. A kill during a later
 save let the older plan replace its new line.
 
 The heal first moves each plan to the note's key and keeps the
-newest by modification time.
+newest by modification time. Plans that tie are all healed, longest
+first. One old-code case stays open in ticket
+`20261225-a-save-drops-every-plan-for-its-note`.
