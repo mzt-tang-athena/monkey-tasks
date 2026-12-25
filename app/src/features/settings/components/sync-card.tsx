@@ -12,6 +12,7 @@ import {
   describeLastSync,
   describeParkedItem,
   describeParkedReason,
+  describeParkedSettle,
   describeUnsent,
 } from "@/lib/sync/format";
 import { readProbeTitle, syncProbeOn, writeProbeTitle } from "@/lib/sync/probe";
@@ -118,6 +119,9 @@ export function SyncCard() {
                 <View key={change.id} style={styles.parked}>
                   <Text style={styles.infoValue}>{item}</Text>
                   <Text style={styles.fieldHint}>{describeParkedReason(change)}</Text>
+                  <Text style={styles.fieldHint} testID={`sync-parked-${change.id}-settle`}>
+                    {describeParkedSettle(change)}
+                  </Text>
                   <View style={styles.actions}>
                     <Button
                       variant="text"
@@ -138,10 +142,6 @@ export function SyncCard() {
                 </View>
               );
             })}
-            <Text style={styles.fieldHint}>
-              Retry tries the change again. Drop gives it up, and the item
-              takes the server&apos;s value.
-            </Text>
           </View>
           <View style={styles.divider} />
         </>

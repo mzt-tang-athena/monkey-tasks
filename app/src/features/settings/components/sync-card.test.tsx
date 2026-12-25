@@ -213,6 +213,24 @@ describe("SyncCard", () => {
     fireEvent.click(screen.getByLabelText("Drop colour of Call Mum"));
     await vi.waitFor(() => expect(fake.settle).toHaveBeenCalledWith(7, "drop"));
   });
+
+  it("says what Drop does for a pulled change and for a pushed one", () => {
+    mount();
+    setStatus({
+      configured: true,
+      parked: [
+        { id: 7, source: "pull", reason: "schema", message: "m", field: "due", item: "Call Mum" },
+        { id: 8, source: "push", reason: "rule", message: "m", field: "kind", item: "Pay rent" },
+      ],
+    });
+    const hint = (id: string) => screen.getByTestId(id).textContent;
+    expect(hint("sync-parked-7-settle")).toBe(
+      "Retry reads it again. Drop ignores the server's change, and this phone keeps its value.",
+    );
+    expect(hint("sync-parked-8-settle")).toBe(
+      "Retry sends it again. Drop gives up this phone's change, and the next sync takes the server's value.",
+    );
+  });
 });
 
 describe("SyncCard on the real sync client", () => {

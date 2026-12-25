@@ -51,6 +51,15 @@ export function describeParkedItem(change: ParkedChange): string {
   return change.item === null ? field : `${field} of ${change.item}`;
 }
 
+const settleHints: Record<ParkedChange["source"], string> = {
+  pull: "Retry reads it again. Drop ignores the server's change, and this phone keeps its value.",
+  push: "Retry sends it again. Drop gives up this phone's change, and the next sync takes the server's value.",
+};
+
+export function describeParkedSettle(change: ParkedChange): string {
+  return settleHints[change.source];
+}
+
 export function describeParkedReason(change: ParkedChange): string {
   const reason = parkReasons[change.reason]?.[change.source] ?? otherReason[change.source];
   return `${reason}: ${change.message}`;
