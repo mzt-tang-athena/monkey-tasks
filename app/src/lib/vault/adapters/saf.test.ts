@@ -404,6 +404,81 @@ describe("a note write that a kill cuts short", () => {
     },
   );
 
+  describe("two old plans written in one clock tick", () => {
+    const OLDER = `${BEFORE}- 10:00 walk\n`;
+    const NEWER = `${OLDER}- 11:00 post the parcel\n`;
+    const DIVERGED = `${BEFORE}- 11:00 post the parcel\n`;
+
+    function twoPlans(
+      first: ["plain" | "lowercase" | "raw slashes", string],
+      second: ["plain" | "lowercase" | "raw slashes", string],
+    ): void {
+      saf.appStorage.holdClock();
+      for (const [spelling, text] of [first, second]) {
+        keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, spelling), text);
+      }
+    }
+
+    it.each([
+      ["plain", "lowercase"],
+      ["lowercase", "plain"],
+      ["lowercase", "raw slashes"],
+    ] as const)(
+      "finishes the longer plan, older under %s and newer under %s",
+      async (older, newer) => {
+        twoPlans([older, OLDER], [newer, NEWER]);
+        saf.put(PATH, NEWER.slice(0, BEFORE.length + 6));
+
+        await healTornNotes(safAdapter);
+
+        expect(saf.text(PATH)).toBe(NEWER);
+        expect(plannedFiles()).toEqual([]);
+      },
+    );
+
+    it.each([
+      ["plain", "lowercase"],
+      ["lowercase", "plain"],
+    ] as const)(
+      "finishes the plan the note is a torn copy of, under %s not %s",
+      async (torn, other) => {
+        twoPlans([torn, OLDER], [other, DIVERGED]);
+        saf.put(PATH, OLDER.slice(0, BEFORE.length + 4));
+
+        await healTornNotes(safAdapter);
+
+        expect(saf.text(PATH)).toBe(OLDER);
+        expect(plannedFiles()).toEqual([]);
+      },
+    );
+
+    it("keeps the longer plan when a kill cuts the heal's write", async () => {
+      twoPlans(["lowercase", NEWER], ["plain", OLDER]);
+      saf.put(PATH, BEFORE);
+      saf.killNextWrite();
+
+      await healTornNotes(safAdapter);
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(NEWER);
+    });
+  });
+
+  it("never applies the older plan when the newer one will not move", async () => {
+    const newer = `${PLANNED}- 11:00 post the parcel\n`;
+    const torn = newer.slice(0, BEFORE.length + 6);
+    saf.put(PATH, torn);
+    keepPlanUnderSpelledKey(saf.uriOf(PATH), PLANNED);
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), newer);
+    saf.appStorage.killDuringMove();
+
+    await healTornNotes(safAdapter);
+    expect(saf.text(PATH)).toBe(torn);
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(newer);
+  });
+
   it("drops an old plan on the next save after a heal that could not read", async () => {
     const spelled = saf.spelledUriOf(PATH, "lowercase");
     saf.put(PATH, "");

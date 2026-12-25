@@ -12,6 +12,7 @@ export function createFakeAppFiles() {
   const files = new Map<string, string>();
   const modified = new Map<string, number>();
   let clock = 0;
+  let clockStep = 1;
   const writes: string[] = [];
   const moves: string[] = [];
   let writeFailure = false;
@@ -63,7 +64,7 @@ export function createFakeAppFiles() {
         throw new Error("disk full");
       }
       writes.push(this.uri);
-      clock += 1;
+      clock += clockStep;
       modified.set(this.uri, clock);
       const previous = options?.append ? (files.get(this.uri) ?? "") : "";
       if (tearWrite) {
@@ -166,9 +167,14 @@ export function createFakeAppFiles() {
     failNextRead(): void {
       readFailure = true;
     },
+    holdClock(): void {
+      clock += 1;
+      clockStep = 0;
+    },
     reset(): void {
       files.clear();
       modified.clear();
+      clockStep = 1;
       writes.length = 0;
       moves.length = 0;
       writeFailure = false;
