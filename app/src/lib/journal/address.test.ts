@@ -173,6 +173,13 @@ describe("a block address", () => {
     expect(findBlock(two, addressOf(page, 0)!)).toBeNull();
   });
 
+  it("follows the copy another app gave a line, not its twin", () => {
+    const page = [walk, walk];
+    const note = [walk, { time: "9:00", raw: "9:00\n- walk\n- dog" }];
+    expect(findBlock(note, addressOf(page, 1)!)).toBe(1);
+    expect(findBlock(note, addressOf(page, 0)!)).toBe(0);
+  });
+
   it("stops when one outside move could have taken either copy", () => {
     const page = [walk, tea, dog, walk];
     expect(findBlock([tea, dog, walk, walk], addressOf(page, 0)!)).toBeNull();

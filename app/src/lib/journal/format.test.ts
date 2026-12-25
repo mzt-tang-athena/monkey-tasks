@@ -416,7 +416,7 @@ describe("planEdit", () => {
       expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
     });
 
-    it("edits the copy left when another app removed one of two copies", () => {
+    it("stops when another app removed one of two copies", () => {
       const twins = "9:00\n- walk\n\n9:00\n- walk\n";
       const second: JournalEdit = {
         kind: "block",
@@ -424,7 +424,7 @@ describe("planEdit", () => {
         lines: ["long walk"],
         from: ["walk"],
       };
-      expect(planOn("9:00\n- walk\n", second)).toEqual({ text: "9:00\n- long walk\n", outcome: "written" });
+      expect(planOn("9:00\n- walk\n", second)).toEqual({ text: "9:00\n- walk\n", outcome: "stale" });
     });
   });
 

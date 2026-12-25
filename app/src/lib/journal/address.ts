@@ -131,11 +131,13 @@ export function findBlock(
   blocks: readonly BlockKey[],
   at: BlockAddress,
 ): number | null {
+  const seen = [...at.above, at.block, ...at.below];
   const own = blocks.flatMap((block, index) => (block.raw === at.block.raw ? [index] : []));
-  if (own.length === 1) {
+  const onPage = seen.filter((block) => block.raw === at.block.raw).length;
+  if (own.length === 1 && onPage === 1) {
     return own[0];
   }
-  const page = readAsNfc([...at.above, at.block, ...at.below]);
+  const page = readAsNfc(seen);
   const ordinal = at.above.length;
   const answers = new Set(
     oneOutsideOp(page, readAsNfc(blocks)).map((reading) => reading(ordinal)),
