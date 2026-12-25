@@ -11,9 +11,12 @@ type StoredPlan = { file: File; planned: PlannedWrite };
 const PREFIX = "monkey-tasks-planned-write-";
 const TEMP = ".tmp";
 
+function planFile(key: string): File {
+  return new File(Paths.document, `${PREFIX}${fingerprint(key)}.json`);
+}
+
 function plannedFile(uri: string): File {
-  const note = canonicalDocumentUri(uri);
-  return new File(Paths.document, `${PREFIX}${fingerprint(note)}.json`);
+  return planFile(canonicalDocumentUri(uri));
 }
 
 export function keepPlannedWrite(uri: string, text: string): void {
@@ -26,9 +29,10 @@ export function keepPlannedWrite(uri: string, text: string): void {
 
 export function dropPlannedWrite(uri: string): void {
   try {
-    const target = plannedFile(uri);
-    if (target.exists) {
-      target.delete();
+    for (const target of [plannedFile(uri), planFile(uri)]) {
+      if (target.exists) {
+        target.delete();
+      }
     }
   } catch {
     recordBreadcrumb("write", `planned text stays ${fileNameOf(uri)}`);
@@ -123,22 +127,43 @@ async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
   await writeNoteIfUnchanged(writer, planned.uri, current, planned.text);
 }
 
+async function tornSource(
+  writer: VaultWriter,
+  tied: StoredPlan[],
+): Promise<StoredPlan> {
+  const [longest] = tied;
+  const { uri } = longest.planned;
+  let current: string;
+  try {
+    current = await writer.read(uri);
+  } catch (error) {
+    if (await noteIsGone(writer, uri)) {
+      return longest;
+    }
+    throw error;
+  }
+  return (
+    tied.find(({ planned }) => isTornCopyOf(current, planned.text)) ?? longest
+  );
+}
+
 async function healNote(
   writer: VaultWriter,
   key: string,
   plans: StoredPlan[],
 ): Promise<void> {
   const newest = newestLongestFirst(plans);
-  if (newest.length === 1 && newest[0].file.name !== key) {
-    const target = new File(Paths.document, key);
-    newest[0].file.moveSync(target, { overwrite: true });
-  }
-  for (const { file, planned } of newest) {
-    await heal(writer, planned);
-    if (file.name !== key && file.exists) {
-      file.delete();
+  const chosen =
+    newest.length === 1 ? newest[0] : await tornSource(writer, newest);
+  for (const plan of newest) {
+    if (plan !== chosen) {
+      plan.file.delete();
     }
   }
+  if (chosen.file.name !== key) {
+    chosen.file.moveSync(new File(Paths.document, key), { overwrite: true });
+  }
+  await heal(writer, chosen.planned);
 }
 
 export async function healTornNotes(writer: VaultWriter): Promise<void> {
