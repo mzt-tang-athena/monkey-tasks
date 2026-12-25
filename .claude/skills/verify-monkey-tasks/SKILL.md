@@ -215,19 +215,22 @@ Set up once:
 - `mise install java@temurin-17`
 - `ln -s ~/.local/share/mise/installs/java/temurin-17 ~/Android/jdk`
 
-The operator accepts the licenses:
+The cask's `sdkmanager` now wraps the Android CLI, `android`. Its
+`--licenses` flag does nothing, and `android sdk install` writes the
+license files itself. The operator agrees to the licenses before this
+step:
 
 ```sh
-JAVA_HOME=~/Android/jdk sdkmanager --sdk_root=$HOME/Android/Sdk --licenses
+android --sdk=$HOME/Android/Sdk sdk install cmdline-tools/latest \
+  platform-tools emulator platforms/android-37.0 platforms/android-35 \
+  build-tools/37.0.0 ndk/27.1.12297006 cmake/3.22.1 \
+  system-images/android-35/google_apis/arm64-v8a
 ```
 
-Then install the SDK pieces:
-
-```sh
-sdkmanager --sdk_root=$HOME/Android/Sdk 'cmdline-tools;latest' \
-  platform-tools emulator 'platforms;android-37' 'build-tools;37.0.0' \
-  'system-images;android-35;google_apis;arm64-v8a'
-```
+A network that re-signs TLS breaks the Gradle download with
+`PKIX path building failed`. Import its CA into a copy of the JDK's
+`cacerts`, and point `JAVA_TOOL_OPTIONS` at that copy with
+`-Djavax.net.ssl.trustStore`.
 
 ### The release pass
 

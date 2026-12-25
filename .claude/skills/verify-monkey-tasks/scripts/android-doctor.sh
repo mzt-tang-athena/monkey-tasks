@@ -16,7 +16,7 @@ for tool in adb emulator avdmanager node $HOST_TOOLS; do
 done
 [[ -d "$ANDROID_HOME/${SYSTEM_IMAGE//;//}" ]] \
   && say ok "system image $SYSTEM_IMAGE" \
-  || say FAIL "no $SYSTEM_IMAGE. Run: sdkmanager '$SYSTEM_IMAGE'"
+  || say FAIL "no $SYSTEM_IMAGE. Run: $(host_sdk_install "$SYSTEM_IMAGE")"
 if host_accel_usable; then
   say ok "$HOST_ACCEL usable"
 else
