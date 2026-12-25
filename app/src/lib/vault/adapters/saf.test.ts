@@ -91,6 +91,12 @@ describe("parentUri", () => {
     ).toBe(`${treeUri}/document/primary%3ADocuments%2Fvault%2Fdocument`);
   });
 
+  it("throws on a malformed escape in the document id", () => {
+    expect(() =>
+      parentUri(`${treeUri}/document/primary%3ADocuments%2Fvault%2F100%.md`),
+    ).toThrow(URIError);
+  });
+
   it("has no parent for a bare file name", () => {
     expect(parentUri("Call.md")).toBe("");
   });
