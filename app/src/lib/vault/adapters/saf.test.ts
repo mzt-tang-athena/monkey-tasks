@@ -10,6 +10,7 @@ vi.mock("expo-file-system", async () => {
 });
 
 import { sharedFakeSaf as saf } from "@/testing/fake-saf";
+import { fingerprint } from "@/utils/fingerprint";
 import { healTornNotes } from "../planned-writes";
 import { displayName, parentUri, safAdapter } from "./saf";
 
@@ -299,6 +300,81 @@ describe("a note write that a kill cuts short", () => {
       expect(saf.text(PATH)).toBe(PLANNED);
     },
   );
+
+  function keepPlanUnderSpelledKey(uri: string, text: string): void {
+    saf.appStorage.files.set(
+      `${saf.appStorage.document.uri}/monkey-tasks-planned-write-${fingerprint(uri)}.json`,
+      JSON.stringify({ uri, text }),
+    );
+  }
+
+  it("keeps a removed line removed when a failed save used another spelling", async () => {
+    saf.put(PATH, PLANNED);
+    saf.failNextWrite();
+    await expect(
+      safAdapter.write(
+        saf.spelledUriOf(PATH, "lowercase"),
+        `${PLANNED}- 10:00 walk\n`,
+      ),
+    ).rejects.toThrow("disk full");
+
+    await safAdapter.write(saf.uriOf(PATH), BEFORE);
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(BEFORE);
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("finishes the newer save when a failed one used another spelling", async () => {
+    const newer = "- 09:00 coffee\n- 11:00 post the parcel\n";
+    saf.put(PATH, BEFORE);
+    saf.failNextWrite();
+    await expect(
+      safAdapter.write(saf.spelledUriOf(PATH, "lowercase"), PLANNED),
+    ).rejects.toThrow("disk full");
+    saf.killNextWrite(BEFORE.length);
+    await expect(safAdapter.write(saf.uriOf(PATH), newer)).rejects.toThrow(
+      "killed",
+    );
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(newer);
+  });
+
+  it("heals a plan left under the key of its spelled uri, then forgets it", async () => {
+    saf.put(PATH, "");
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), PLANNED);
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(PLANNED);
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("forgets a whole note's plan left under the key of its spelled uri", async () => {
+    saf.put(PATH, "- 10:00 written on the desktop\n");
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), PLANNED);
+
+    await healTornNotes(safAdapter);
+
+    expect(plannedFiles()).toEqual([]);
+  });
+
+  it("prefers the newer plan over one left under a spelled key", async () => {
+    const newer = "- 09:00 coffee\n- 11:00 post the parcel\n";
+    saf.put(PATH, BEFORE);
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), PLANNED);
+    saf.killNextWrite(BEFORE.length);
+    await expect(safAdapter.write(saf.uriOf(PATH), newer)).rejects.toThrow(
+      "killed",
+    );
+
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(newer);
+    expect(plannedFiles()).toEqual([]);
+  });
 
   it("leaves a whole note alone at the next start", async () => {
     saf.put(PATH, BEFORE);
