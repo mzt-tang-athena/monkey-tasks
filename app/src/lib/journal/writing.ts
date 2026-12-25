@@ -223,6 +223,26 @@ function copies(
   );
 }
 
+export function lostBlock(state: EditorState, blocks: JournalBlock[]): boolean {
+  return state.target.kind === "block" && findBlock(blocks, state.target.at) == null;
+}
+
+export function untouched(state: EditorState): boolean {
+  return sameLines(bulletsOf(state.text.split("\n")), bulletsOf(state.base));
+}
+
+export function asNewBlock(state: EditorState): EditorState {
+  if (state.target.kind !== "block") {
+    return state;
+  }
+  return {
+    ...state,
+    target: { kind: "new", time: state.target.at.block.time },
+    base: [],
+    baseLines: [],
+  };
+}
+
 /**
  * The session placed on the note as it is now, before a save plans. A
  * new line whose earlier save failed takes the block that save made, if
@@ -236,10 +256,10 @@ export function locate(
     const { at } = state.target;
     const found = findBlock(blocks, at);
     const target = found == null ? null : blockTarget(blocks, found);
-    if (target?.kind === "block" && sameAddress(target.at, at)) {
+    if (target == null || (target.kind === "block" && sameAddress(target.at, at))) {
       return state;
     }
-    return { ...state, target: target ?? { kind: "new", time: at.block.time } };
+    return { ...state, target };
   }
   const { attempt } = state;
   if (attempt == null) {

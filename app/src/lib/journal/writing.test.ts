@@ -214,10 +214,9 @@ describe("locate", () => {
     expect(locate(state, after).target).toEqual({ kind: "new", time: "09:12" });
   });
 
-  it("waits on a new line when its block was deleted", () => {
+  it("keeps its address when its block was deleted", () => {
     const state = openBlock(blocks, 0);
-    const after = parseDailyNote("12:40\n- ate\n");
-    expect(locate(state, after).target).toEqual({ kind: "new", time: "8:05" });
+    expect(locate(state, parseDailyNote("12:40\n- ate\n"))).toBe(state);
   });
 
   it("follows the block when another one joins above", () => {
@@ -239,10 +238,9 @@ describe("locate", () => {
     expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 1));
   });
 
-  it("waits on a new line when one read brings an edit to its block and a block above", () => {
+  it("keeps its address when one read brings an edit to its block and a block above", () => {
     const state = openBlock(parseDailyNote("9:00\n- a\n"), 0);
-    const text = "9:00\n- fresh\n\n9:00\n- a\n- c\n";
-    expect(locate(state, parseDailyNote(text)).target).toEqual({ kind: "new", time: "9:00" });
+    expect(locate(state, parseDailyNote("9:00\n- fresh\n\n9:00\n- a\n- c\n"))).toBe(state);
   });
 
   it("keeps the same session when the page reads its block the same", () => {

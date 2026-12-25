@@ -325,17 +325,15 @@ describe("another app writes while a line is open", () => {
     );
   });
 
-  it("never writes into another block when one read brings two outside edits", async () => {
+  it("writes nothing and keeps the text when one read brings two outside edits", async () => {
     const { field, outside } = openOn("9:00\n- a\n", "a");
     await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n", "fresh");
     type(field, "\nb");
     type(field, "\n");
     await landed();
 
-    const { next } = spy.save.mock.calls.at(-1)![0] as { next: string };
-
-    expect(next.startsWith("9:00\n- fresh\n\n9:00\n- a\n- c\n")).toBe(true);
-    expect(next.slice("9:00\n- fresh\n\n9:00\n- a\n- c\n".length)).toContain("- b");
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("journal line")).toHaveProperty("value", "a\nb\n");
   });
 
   it("keeps an open old line where it is when a block joins above", async () => {

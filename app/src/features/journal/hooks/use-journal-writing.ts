@@ -8,15 +8,18 @@ import {
 import {
   blockText,
   caretAtLine,
+  asNewBlock,
   editOf,
   failed,
   landing,
   locate,
+  lostBlock,
   openBlock,
   openNew,
   pruned,
   settled,
   typed,
+  untouched,
   type EditorState,
   type FoodCheck,
 } from "@/lib/journal/writing";
@@ -154,10 +157,15 @@ export function useJournalWriting(
   };
 
   const write = React.useCallback(
-    (state: EditorState): Promise<boolean> | null => {
+    (state: EditorState, retrying = false): Promise<boolean> | null => {
       const base = cachedNote(client, root, day) ?? "";
       const blocks = parseDailyNote(base);
-      const fixed = locate(state, blocks);
+      const placed = locate(state, blocks);
+      const lost = lostBlock(placed, blocks);
+      if (lost && !retrying && untouched(placed)) {
+        return null;
+      }
+      const fixed = lost && retrying ? asNewBlock(placed) : placed;
       const kept = fixed.base;
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
@@ -208,7 +216,7 @@ export function useJournalWriting(
           track(saving.current, fixed.id, -1);
           setToast(null);
           land(fixed.id);
-          resave.current();
+          resave.current(false);
           return true;
         },
         async (error: unknown) => {
@@ -239,11 +247,11 @@ export function useJournalWriting(
   React.useEffect(() => {
     latest.current = write;
   });
-  const resave = React.useRef(() => {
+  const resave = React.useRef((retrying: boolean) => {
     const waiting = [...stranded.current.values()];
     stranded.current.clear();
     for (const state of waiting) {
-      latest.current(state);
+      latest.current(state, retrying);
     }
   });
   const retryRef = React.useRef(() => {
@@ -251,9 +259,9 @@ export function useJournalWriting(
       return;
     }
     setToast(null);
-    resave.current();
+    resave.current(true);
     if (current.current != null) {
-      latest.current(current.current);
+      latest.current(current.current, true);
     }
   });
 
@@ -361,9 +369,7 @@ export function useJournalWriting(
       ) {
         return;
       }
-      const placed = locate(open, blocks);
-      const anchored = placed.target.kind === "block" ? placed : open;
-      const next = pruned(anchored, blocks);
+      const next = pruned(locate(open, blocks), blocks);
       if (next !== open) {
         commit(next);
       }
