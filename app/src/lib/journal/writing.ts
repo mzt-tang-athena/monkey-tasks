@@ -230,7 +230,11 @@ function savedForm(state: EditorState, isFood: FoodCheck): string[] {
 }
 
 export function untouched(state: EditorState, isFood: FoodCheck = NEVER_FOOD): boolean {
-  return sameLines(bulletsOf(savedForm(state, isFood)), bulletsOf(state.base));
+  const held = bulletsOf(state.base);
+  return (
+    sameLines(bulletsOf(state.text.split("\n")), held) ||
+    sameLines(bulletsOf(savedForm(state, isFood)), held)
+  );
 }
 
 export function asNewBlock(state: EditorState): EditorState {

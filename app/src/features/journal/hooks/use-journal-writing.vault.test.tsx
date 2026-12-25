@@ -164,6 +164,22 @@ describe("an open line whose block another app changed past finding", () => {
   });
 });
 
+describe("an untouched food-link block another app changed past finding", () => {
+  it("writes nothing and raises no toast when it closes", async () => {
+    const note = "9:00\n- had [[Egg]]\n- two\n- three\n";
+    const { result, outside, disk } = setup(note, () => true);
+    act(() => result.current.edit(parseDailyNote(note), 0, 0));
+    const changed = "9:00\n- had [[Egg]]\n- 2\n- 3\n";
+    outside(changed);
+    await act(async () => {
+      result.current.close();
+    });
+
+    expect(disk()).toBe(changed);
+    expect(result.current.toast).toBeNull();
+  });
+});
+
 describe("a retry for one line beside another open line", () => {
   const two = "9:00\n- a\n- b\n- c\n\n10:00\n- d\n- e\n- f\n";
 
