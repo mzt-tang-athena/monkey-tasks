@@ -11,7 +11,8 @@ const PREFIX = "monkey-tasks-planned-write-";
 const TEMP = ".tmp";
 
 function plannedFile(uri: string): File {
-  return new File(Paths.document, `${PREFIX}${fingerprint(uri)}.json`);
+  const note = canonicalDocumentUri(uri);
+  return new File(Paths.document, `${PREFIX}${fingerprint(note)}.json`);
 }
 
 export function keepPlannedWrite(uri: string, text: string): void {
@@ -22,15 +23,23 @@ export function keepPlannedWrite(uri: string, text: string): void {
   temp.moveSync(target, { overwrite: true });
 }
 
-export function dropPlannedWrite(uri: string): void {
+function deletePlan(file: File, uri: string): void {
   try {
-    const target = plannedFile(uri);
-    if (target.exists) {
-      target.delete();
+    if (file.exists) {
+      file.delete();
     }
   } catch {
     recordBreadcrumb("write", `planned text stays ${fileNameOf(uri)}`);
   }
+}
+
+export function dropPlannedWrite(uri: string): void {
+  deletePlan(plannedFile(uri), uri);
+}
+
+function isSuperseded(file: File, uri: string): boolean {
+  const current = plannedFile(uri);
+  return file.name !== current.name && current.exists;
 }
 
 function readPlannedWrite(file: File): PlannedWrite | null {
@@ -70,23 +79,32 @@ async function noteIsGone(writer: VaultWriter, uri: string): Promise<boolean> {
   }
 }
 
-async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
+async function heal(
+  writer: VaultWriter,
+  file: File,
+  planned: PlannedWrite,
+): Promise<void> {
+  if (isSuperseded(file, planned.uri)) {
+    deletePlan(file, planned.uri);
+    return;
+  }
   let current: string;
   try {
     current = await writer.read(planned.uri);
   } catch (error) {
     if (await noteIsGone(writer, planned.uri)) {
-      dropPlannedWrite(planned.uri);
+      deletePlan(file, planned.uri);
       return;
     }
     throw error;
   }
   if (!isTornCopyOf(current, planned.text)) {
-    dropPlannedWrite(planned.uri);
+    deletePlan(file, planned.uri);
     return;
   }
   recordBreadcrumb("write", `heal ${fileNameOf(planned.uri)}`);
   await writeNoteIfUnchanged(writer, planned.uri, current, planned.text);
+  deletePlan(file, planned.uri);
 }
 
 export async function healTornNotes(writer: VaultWriter): Promise<void> {
@@ -103,7 +121,7 @@ export async function healTornNotes(writer: VaultWriter): Promise<void> {
       if (planned == null) {
         file.delete();
       } else {
-        await heal(writer, planned);
+        await heal(writer, file, planned);
       }
     } catch {
       recordBreadcrumb("write", `heal failed ${file.name}`);
