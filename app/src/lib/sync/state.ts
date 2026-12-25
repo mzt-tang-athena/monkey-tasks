@@ -1,4 +1,17 @@
-import type { Db } from "@mzt-tang-athena/schemas";
+import {
+  rejectedChanges,
+  type Db,
+  type RejectedSource,
+} from "@mzt-tang-athena/schemas";
+
+export type ParkedChange = {
+  id: number;
+  source: RejectedSource;
+  reason: string;
+  message: string;
+  field: string | null;
+  item: string | null;
+};
 
 export type SyncStatus = {
   configured: boolean;
@@ -6,6 +19,7 @@ export type SyncStatus = {
   unsent: number;
   error: string | null;
   retryAt: number | null;
+  parked: ParkedChange[];
 };
 
 const BACKOFF_START_MS = 5_000;
@@ -31,6 +45,44 @@ export function unsentCount(db: Db): number {
   return db.get<{ n: number }>("SELECT COUNT(*) AS n FROM log WHERE pushed=0")?.n ?? 0;
 }
 
+function textOf(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function itemName(db: Db, table: string | null, row: string | null): string | null {
+  if (row === null) {
+    return null;
+  }
+  if (table === "tasks") {
+    const task = db.get<{ title: string | null; name: string | null }>(
+      "SELECT title, name FROM tasks WHERE id=?",
+      row,
+    );
+    return task?.title ?? task?.name ?? null;
+  }
+  if (table === "lists") {
+    return db.get<{ name: string | null }>("SELECT name FROM lists WHERE id=?", row)?.name ?? null;
+  }
+  return null;
+}
+
+export function parkedChanges(db: Db): ParkedChange[] {
+  return rejectedChanges(db).map((entry) => {
+    const cell =
+      typeof entry.change === "object" && entry.change !== null
+        ? (entry.change as Record<string, unknown>)
+        : {};
+    return {
+      id: entry.id,
+      source: entry.source,
+      reason: entry.reason,
+      message: entry.message,
+      field: textOf(cell.column),
+      item: itemName(db, textOf(cell.table), textOf(cell.row)),
+    };
+  });
+}
+
 export function readSyncStatus(db: Db, configured: boolean): SyncStatus {
   const ok = readMeta(db, "sync_ok");
   const error = readMeta(db, "sync_error");
@@ -41,6 +93,7 @@ export function readSyncStatus(db: Db, configured: boolean): SyncStatus {
     unsent: unsentCount(db),
     error: error === undefined || error === "" ? null : error,
     retryAt: retry === undefined || retry === "" ? null : Number(retry),
+    parked: parkedChanges(db),
   };
 }
 

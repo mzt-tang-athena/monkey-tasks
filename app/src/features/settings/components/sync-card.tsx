@@ -8,8 +8,14 @@ import {
   saveSyncConfig,
   suggestedServerUrl,
 } from "@/lib/sync/config";
-import { describeLastSync, describeUnsent } from "@/lib/sync/format";
+import {
+  describeLastSync,
+  describeParkedItem,
+  describeParkedReason,
+  describeUnsent,
+} from "@/lib/sync/format";
 import { readProbeTitle, syncProbeOn, writeProbeTitle } from "@/lib/sync/probe";
+import type { Settlement } from "@/lib/sync/service";
 import { readyTaskSync } from "@/lib/sync/task-sync";
 import { useSyncStatus } from "@/lib/sync/use-sync-status";
 import { spacing, touchTarget, type, type Palette } from "@/theme/tokens";
@@ -38,6 +44,16 @@ export function SyncCard() {
     setBusy(true);
     try {
       await (await readyTaskSync()).sync();
+    } catch {
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const settle = React.useCallback(async (id: number, way: Settlement) => {
+    setBusy(true);
+    try {
+      await (await readyTaskSync()).settle(id, way);
     } catch {
     } finally {
       setBusy(false);
@@ -92,6 +108,44 @@ export function SyncCard() {
         </Text>
       </View>
       <View style={styles.divider} />
+      {status !== null && status.parked.length > 0 ? (
+        <>
+          <View style={styles.field} testID="sync-parked">
+            <Text style={styles.fieldLabel}>Held back</Text>
+            {status.parked.map((change) => {
+              const item = describeParkedItem(change);
+              return (
+                <View key={change.id} style={styles.parked}>
+                  <Text style={styles.infoValue}>{item}</Text>
+                  <Text style={styles.fieldHint}>{describeParkedReason(change)}</Text>
+                  <View style={styles.actions}>
+                    <Button
+                      variant="text"
+                      label="Retry"
+                      accessibilityLabel={`Retry ${item}`}
+                      disabled={busy}
+                      onPress={() => void settle(change.id, "retry")}
+                    />
+                    <Button
+                      variant="text"
+                      tone="muted"
+                      label="Drop"
+                      accessibilityLabel={`Drop ${item}`}
+                      disabled={busy}
+                      onPress={() => void settle(change.id, "drop")}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+            <Text style={styles.fieldHint}>
+              Retry tries the change again. Drop gives it up, and the item
+              takes the server&apos;s value.
+            </Text>
+          </View>
+          <View style={styles.divider} />
+        </>
+      ) : null}
       <View style={styles.field}>
         <TextField
           label="Server"
@@ -195,6 +249,9 @@ const makeStyles = (colors: Palette) => ({
     actions: {
       flexDirection: "row",
       gap: spacing.s,
+    },
+    parked: {
+      gap: 2,
     },
   }),
 });

@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { Clock, type RowId, writeCells } from "@mzt-tang-athena/schemas";
+import {
+  Clock,
+  type RowId,
+  UnsentRejectionError,
+  writeCells,
+} from "@mzt-tang-athena/schemas";
 import { openSqlite } from "@mzt-tang-athena/schemas/sqlite";
 import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
 import {
   describeSyncError,
+  HELD_BACK_BY_THE_SERVER,
   pullChanges,
   pushPending,
   ServerUnreachable,
@@ -111,12 +117,29 @@ describe("a call", () => {
     expect(athena!.requests).toEqual(["POST /push"]);
   });
 
-  it("reads a stamp-ahead refusal as a clock problem", async () => {
+  it("reads a 0.11 server's stamp-ahead refusal as a clock problem", async () => {
     const { deps } = client();
+    athena!.legacy = true;
     athena!.now = () => 1_000;
     await expect(pushPending(deps)).rejects.toThrow(
       "A change is stamped too far ahead. Check the phone's clock",
     );
+  });
+
+  it("keeps the batch and says why when a reply rejects a change it never sent", async () => {
+    const { deps } = client();
+    const sent = deps.db.get("SELECT COUNT(*) AS n FROM log WHERE pushed=0");
+    athena!.strangers = [
+      {
+        change: { stamp: "1800000000000-0000-desk-bbbbbbbb", table: "tasks", row: "c3".repeat(10), column: "title" },
+        reason: "rule",
+        message: "refused",
+      },
+    ];
+    const error = await pushPending(deps).then(() => null, (thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(UnsentRejectionError);
+    expect(describeSyncError(error)).toBe(HELD_BACK_BY_THE_SERVER);
+    expect(deps.db.get("SELECT COUNT(*) AS n FROM log WHERE pushed=0")).toEqual(sent);
   });
 
   it("rejects a reply that is not the wire shape", async () => {

@@ -1,11 +1,14 @@
 import {
   centralChangesSince,
+  change,
+  checkStampAhead,
   migrateCentral,
   pullRequest,
   pushRequest,
   recordPush,
   StampAheadError,
   type Db,
+  type Rejection,
 } from "@mzt-tang-athena/schemas";
 import { openSqlite, type SqliteDb } from "@mzt-tang-athena/schemas/sqlite";
 import type { FetchLike } from "@/lib/sync/engine";
@@ -19,12 +22,34 @@ export type FakeAthena = {
   status: number | null;
   hang: boolean;
   gate: Promise<void> | null;
+  legacy: boolean;
+  strangers: Rejection[];
+  unreadable: unknown[];
   now: () => number;
   close(): void;
 };
 
 function reply(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+function legacyPush(db: Db, raw: unknown[], now: () => number) {
+  const parsed = change.array().safeParse(raw);
+  if (!parsed.success) {
+    return reply(400, { error: "bad-push" });
+  }
+  try {
+    for (const record of parsed.data) {
+      checkStampAhead(record.stamp, now());
+    }
+  } catch (error) {
+    if (error instanceof StampAheadError) {
+      return reply(422, { error: "stamp-ahead" });
+    }
+    throw error;
+  }
+  const { accepted, seq } = recordPush(db, parsed.data, { now });
+  return reply(200, { accepted, seq, now: now() });
 }
 
 export function createFakeAthena(
@@ -41,6 +66,9 @@ export function createFakeAthena(
     status: null,
     hang: false,
     gate: null,
+    legacy: false,
+    strangers: [],
+    unreadable: [],
     now: options.now ?? Date.now,
     close: () => db.close(),
     fetch: async (input, init) => {
@@ -70,20 +98,26 @@ export function createFakeAthena(
       }
       if (init.method === "POST" && url.pathname === "/push") {
         const parsed = pushRequest.parse(JSON.parse(init.body ?? "null"));
-        try {
-          const result = recordPush(db, parsed.changes, { now: athena.now });
-          return reply(200, { ...result, now: athena.now() });
-        } catch (error) {
-          if (error instanceof StampAheadError) {
-            return reply(422, { error: "stamp-ahead" });
-          }
-          throw error;
+        if (athena.legacy) {
+          return legacyPush(db, parsed.changes, athena.now);
         }
+        const result = recordPush(db, parsed.changes, { now: athena.now });
+        const rejected = [...(result.rejected ?? []), ...athena.strangers];
+        return reply(200, {
+          accepted: result.accepted,
+          seq: result.seq,
+          now: athena.now(),
+          ...(rejected.length === 0 ? {} : { rejected }),
+        });
       }
       if (init.method === "GET" && url.pathname === "/pull") {
         const parsed = pullRequest.parse(Object.fromEntries(url.searchParams));
         const { changes, seq } = centralChangesSince(db, parsed.since, parsed.node);
-        return reply(200, { changes, seq, now: athena.now() });
+        return reply(200, {
+          changes: [...changes, ...athena.unreadable],
+          seq,
+          now: athena.now(),
+        });
       }
       return reply(404, { error: "not-found" });
     },

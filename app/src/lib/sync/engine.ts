@@ -1,5 +1,5 @@
 import {
-  StampAheadError,
+  UnsentRejectionError,
   applyPull,
   applyPushResponse,
   pendingChanges,
@@ -36,6 +36,9 @@ export type SyncDeps = {
 
 export const PUSH_BATCH = 500;
 export const DEFAULT_TIMEOUT_MS = 15_000;
+
+export const HELD_BACK_BY_THE_SERVER =
+  "The server named a change this phone never sent. Your edits wait here until the tasks server on athena is fixed. Then tap Sync now";
 
 export class SyncError extends Error {}
 
@@ -115,8 +118,8 @@ export function describeSyncError(error: unknown): string {
   if (error instanceof SyncError) {
     return error.message;
   }
-  if (error instanceof StampAheadError) {
-    return "A change is stamped too far ahead. Check the phone's clock";
+  if (error instanceof UnsentRejectionError) {
+    return HELD_BACK_BY_THE_SERVER;
   }
   if (error instanceof Error && error.name === "ZodError") {
     return "The server's reply was not understood";

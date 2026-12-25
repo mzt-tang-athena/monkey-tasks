@@ -1,4 +1,9 @@
-import type { Clock, Db } from "@mzt-tang-athena/schemas";
+import {
+  dropRejected,
+  retryRejected,
+  type Clock,
+  type Db,
+} from "@mzt-tang-athena/schemas";
 import {
   DEFAULT_TIMEOUT_MS,
   describeSyncError,
@@ -38,12 +43,20 @@ export type SyncService = {
   noteWrite(): void;
   sync(): Promise<SyncOutcome>;
   pushOnce(): Promise<SyncOutcome>;
+  settle(id: number, way: Settlement): Promise<SyncOutcome>;
   status(): SyncStatus;
   subscribe(listener: () => void): () => void;
   stop(): void;
 };
 
-type Run = { pull: boolean; timeoutMs: number; budgetMs?: number };
+export type Settlement = "retry" | "drop";
+
+type Run = {
+  pull: boolean;
+  timeoutMs: number;
+  budgetMs?: number;
+  first?: () => void;
+};
 
 async function pushThenPull(
   transport: SyncDeps,
@@ -96,6 +109,12 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
   };
 
   const execute = async (run: Run): Promise<SyncOutcome> => {
+    try {
+      run.first?.();
+    } catch (error) {
+      announce();
+      return { kind: "failed", error: describeSyncError(error) };
+    }
     const config = deps.config();
     if (config === null) {
       announce();
@@ -142,7 +161,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
   };
 
   const enqueue = (run: Run): Promise<SyncOutcome> => {
-    if (flight !== null && (flight.pull || !run.pull)) {
+    if (run.first === undefined && flight !== null && (flight.pull || !run.pull)) {
       return flight.promise;
     }
     const promise = tail.then(() => execute(run));
@@ -174,6 +193,18 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         pull: false,
         timeoutMs: HEADLESS_TIMEOUT_MS,
         budgetMs: HEADLESS_TIMEOUT_MS,
+      }),
+    settle: (id, way) =>
+      enqueue({
+        pull: true,
+        timeoutMs: DEFAULT_TIMEOUT_MS,
+        first: () => {
+          if (way === "retry") {
+            retryRejected(db, deps.clock, id);
+          } else {
+            dropRejected(db, id);
+          }
+        },
       }),
     status: () => readSyncStatus(db, deps.config() !== null),
     subscribe(listener) {

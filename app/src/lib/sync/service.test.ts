@@ -8,12 +8,38 @@ import {
   type FakePhone,
   type FakeTime,
 } from "@/testing/fake-phone";
-import { PUSH_BATCH } from "./engine";
+import { HELD_BACK_BY_THE_SERVER, PUSH_BATCH } from "./engine";
 import { DEBOUNCE_MS, HEADLESS_TIMEOUT_MS } from "./service";
 import { backoffMs } from "./state";
 
 const TASK = "a1".repeat(10) as RowId;
 const OTHER = "b2".repeat(10) as RowId;
+const DAY = 24 * 60 * 60_000;
+
+const stranger = {
+  stamp: "1800000000000-0000-desk-bbbbbbbb",
+  table: "tasks",
+  row: "c3".repeat(10),
+  column: "status",
+  value: null,
+  node: "desk-bbbbbbbb",
+};
+
+function serverTitle(id: RowId): string | undefined {
+  const row = athena.db.get<{ title: string | null }>("SELECT title FROM tasks WHERE id=?", id);
+  return row === undefined ? undefined : (row.title ?? undefined);
+}
+
+function newerColumn(id: RowId) {
+  return {
+    stamp: `${String(time.now() + 1).padStart(13, "0")}-0000-desk-bbbbbbbb`,
+    table: "tasks",
+    row: id,
+    column: "colour",
+    value: "red",
+    node: "desk-bbbbbbbb",
+  };
+}
 
 const base: TaskRowPatch = {
   kind: "tasks",
@@ -325,16 +351,113 @@ describe("the server's answers", () => {
   });
 
   it("still pulls other phones' edits after a refused push", async () => {
+    athena.legacy = true;
     const desk = phone("desk-bbbbbbbb");
     desk.write(TASK, { ...base, title: "from the desk" });
     expect(await desk.service.sync()).toMatchObject({ kind: "ok" });
 
-    const ahead = phone("phone-aaaaaaaa", 2 * 24 * 60 * 60_000);
+    const ahead = phone("phone-aaaaaaaa", 2 * DAY);
     ahead.write(OTHER, { ...base, title: "stamped two days ahead" });
     const refused = "A change is stamped too far ahead. Check the phone's clock";
     expect(await ahead.service.sync()).toEqual({ kind: "failed", error: refused });
     expect(ahead.title(TASK)).toBe("from the desk");
     expect(ahead.service.status()).toMatchObject({ unsent: 4, error: refused });
+  });
+
+  it("restamps an ahead edit at the pull, so a server on 0.11 takes it next", async () => {
+    athena.legacy = true;
+    const ahead = phone("phone-aaaaaaaa", 2 * DAY);
+    ahead.write(OTHER, { ...base, title: "stamped two days ahead" });
+    expect(await ahead.service.sync()).toMatchObject({ kind: "failed" });
+
+    expect(await ahead.service.sync()).toMatchObject({ kind: "ok", sent: 4 });
+    expect(ahead.service.status()).toMatchObject({ unsent: 0, error: null });
+    const desk = phone("desk-bbbbbbbb");
+    await desk.service.sync();
+    expect(desk.title(OTHER)).toBe("stamped two days ahead");
+  });
+
+  it("lands the good changes of a push and restamps the ahead one", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, { ...base, title: "good edit" });
+    a.clock.observeServerTime(time.now() + 2 * DAY);
+    a.write(OTHER, { ...base, title: "stamped two days ahead" });
+
+    expect(await a.service.sync()).toMatchObject({ kind: "ok" });
+    expect(serverTitle(TASK)).toBe("good edit");
+    expect(serverTitle(OTHER)).toBeUndefined();
+    expect(a.service.status()).toMatchObject({ unsent: 4, parked: [] });
+
+    expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 4 });
+    expect(serverTitle(OTHER)).toBe("stamped two days ahead");
+    expect(a.service.status().unsent).toBe(0);
+  });
+
+  it("holds back the push when the server names a change it never sent", async () => {
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, title: "from the desk" });
+    await desk.service.sync();
+    const a = phone("phone-aaaaaaaa");
+    a.write(OTHER, { ...base, title: "waits on the phone" });
+    athena.strangers = [{ change: stranger, reason: "rule", message: "a deed needs a status" }];
+
+    expect(await a.service.sync()).toEqual({
+      kind: "failed",
+      error: HELD_BACK_BY_THE_SERVER,
+    });
+    expect(a.service.status()).toMatchObject({ unsent: 4, error: HELD_BACK_BY_THE_SERVER });
+    expect(a.title(TASK)).toBe("from the desk");
+    expect(athena.requests.slice(-2)).toEqual(["POST /push", "GET /pull"]);
+
+    athena.strangers = [];
+    expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 4 });
+    expect(a.service.status()).toMatchObject({ unsent: 0, error: null });
+    expect(serverTitle(OTHER)).toBe("waits on the phone");
+  });
+
+  it("parks a pulled change it cannot read and lands the rest", async () => {
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, title: "from the desk" });
+    await desk.service.sync();
+    athena.unreadable = [newerColumn(TASK)];
+
+    const a = phone("phone-aaaaaaaa");
+    expect(await a.service.sync()).toMatchObject({ kind: "ok" });
+    expect(a.title(TASK)).toBe("from the desk");
+    const [parked] = a.service.status().parked;
+    expect(parked).toMatchObject({
+      source: "pull",
+      reason: "schema",
+      field: "colour",
+      item: "from the desk",
+    });
+
+    expect(await a.service.settle(parked!.id, "retry")).toMatchObject({ kind: "ok" });
+    expect(a.service.status().parked).toHaveLength(1);
+    expect(await a.service.settle(parked!.id, "drop")).toMatchObject({ kind: "ok" });
+    expect(a.service.status().parked).toEqual([]);
+    a.db.run("DELETE FROM meta WHERE k='cursor'");
+    await a.service.sync();
+    expect(a.service.status().parked).toEqual([]);
+  });
+
+  it("parks a pushed change the server refuses, and a drop takes the server's value", async () => {
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, kind: "deeds", status: "active", title: "a deed" });
+    await desk.service.sync();
+    time.advance(1000);
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, { ...base, title: "a task with the same id" });
+
+    expect(await a.service.sync()).toMatchObject({ kind: "ok" });
+    expect(a.service.status().unsent).toBe(0);
+    const pushed = a.service.status().parked.find((entry) => entry.source === "push");
+    expect(pushed).toMatchObject({ reason: "rule", field: "kind" });
+    expect(serverTitle(TASK)).toBe("a task with the same id");
+
+    expect(await a.service.settle(pushed!.id, "drop")).toMatchObject({ kind: "ok" });
+    expect(a.service.status().parked.filter((entry) => entry.source === "push")).toEqual([]);
+    expect(a.db.get("SELECT kind FROM tasks WHERE id=?", TASK)).toEqual({ kind: "deeds" });
   });
 
   it("still pulls after a push the server failed", async () => {
