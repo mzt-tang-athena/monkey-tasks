@@ -18,6 +18,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/uname" <<'EOF'
+#!/bin/sh
+case "$1" in
+    -m) echo x86_64 ;;
+    *) echo Linux ;;
+esac
+EOF
+chmod +x "$tmp/bin/uname"
+export PATH="$tmp/bin:$PATH"
+
 fail() {
     printf 'test-android-port: %s\n' "$*" >&2
     exit 1
