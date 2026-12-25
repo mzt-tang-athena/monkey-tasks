@@ -453,7 +453,7 @@ describe("a note write that a kill cuts short", () => {
     );
 
     it("keeps the longer plan when a kill cuts the heal's write", async () => {
-      twoPlans(["lowercase", NEWER], ["plain", OLDER]);
+      twoPlans(["lowercase", OLDER], ["plain", NEWER]);
       saf.put(PATH, BEFORE);
       saf.killNextWrite();
 
