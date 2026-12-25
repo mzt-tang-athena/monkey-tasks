@@ -24,11 +24,8 @@ A seeded scheduler decides which writer moves next.
   call. A step is one released gate, or one outside writer's move.
 - A kill drops the held gate and resets the lane. The abandoned job
   never runs another line, as on a phone.
-- No sleeps. After a step the scheduler waits for the app to reach
-  its next gate or end its turn. Either one wakes it at once.
-- A turn of the event loop settles every promise the app can reach.
-  When one passes with no wake, the scheduler waits another. After 64
-  it fails: the app is waiting on something outside the sim.
+- No sleeps. After a step the scheduler waits one turn of the event
+  loop. That settles every promise the app can reach.
 
 ## Run it
 
