@@ -82,6 +82,25 @@ done
 
 heavy_unit=heavy-$heavy_slug-$(date +%Y%m%d-%H%M%S)-$(printf '%04x' "$RANDOM")
 
+if [ "$(uname -s)" = Darwin ]; then
+    printf 'lock: %s (no memory cap on macOS)\n' "$heavy_lock"
+    if [ "$heavy_background" = 1 ]; then
+        heavy_log=${MONKEY_LOG_DIR:-/tmp/monkey-tasks}/$heavy_unit.log
+        mkdir -p "$(dirname "$heavy_log")"
+        nohup env MONKEY_HEAVY_LOCK=1 flock -o "$heavy_lock" "$heavy_self" "${heavy_args[@]}" \
+            >"$heavy_log" 2>&1 </dev/null &
+        printf 'follow: tail -f %s\n' "$heavy_log"
+        exit 0
+    fi
+    if env MONKEY_HEAVY_LOCK=1 flock -o "$heavy_lock" "$heavy_self" "${heavy_args[@]}"; then
+        heavy_rc=0
+    else
+        heavy_rc=$?
+    fi
+    printf 'unit %s exit %s\n' "$heavy_unit" "$heavy_rc"
+    exit "$heavy_rc"
+fi
+
 # The name carries the unit, so a leftover names the run that made it.
 # mktemp's O_EXCL stops another process planting that name as a symlink.
 heavy_env_dir=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}
