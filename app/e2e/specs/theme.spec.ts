@@ -2,7 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { tomorrow, undated } from "../data";
-import { press, row, openMain } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 import { rgb, setTheme } from "../theme";
 import { THEMES, type ThemeName } from "../../src/theme/palettes";
 
@@ -53,7 +53,7 @@ test.describe("runtime theme switch", () => {
   test("repaints Lists without a reload", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await expectColor(page, "lists-screen", THEMES.budget.paper, "before");
 
     // A reload would clear this marker.
@@ -71,13 +71,13 @@ test.describe("runtime theme switch", () => {
   test("keeps the choice across a restart", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await setTheme(page, "clay");
     await expectColor(page, "lists-screen", THEMES.clay.paper, "before reload");
 
     await page.reload();
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     expect(
       await page.evaluate(() => localStorage.getItem("monkey-tasks.theme")),
@@ -126,7 +126,7 @@ test.describe("every palette", () => {
       await page.goto("/");
       await openMain(page);
       await setTheme(page, name);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await scan(page, `${name} lists`);
 
       await page.goto("/planner");
@@ -149,10 +149,10 @@ test.describe("every palette", () => {
 
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await press(
         page,
-        row(page, undated.second).getByRole("button", { name: undated.second }),
+        row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
       );
       const editor = page.getByRole("dialog", { name: "Task" });
       await expect(editor).toBeVisible();
@@ -162,7 +162,7 @@ test.describe("every palette", () => {
 
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await press(page, page.getByRole("button", { name: "add task" }));
       const sheet = page.getByRole("dialog", { name: "Add a task" });
       await expect(sheet).toBeVisible();

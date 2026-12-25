@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import { undated } from "../data";
 import { pullDown, sheetPx, type Input } from "../gestures";
-import { press, row, openMain } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 import type { Locator, Page } from "@playwright/test";
 
 const editor = (page: Page) => page.getByRole("dialog", { name: "Task" });
@@ -15,7 +15,7 @@ async function opened(dialog: Locator) {
 async function openEditor(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await press(page, row(page, undated.second).getByRole("button", { name: undated.second }));
+  await press(page, row(livePage(page), undated.second).getByRole("button", { name: undated.second }));
   await opened(editor(page));
 }
 

@@ -100,7 +100,7 @@ export async function writeNoteIfUnchanged(
  * folder path with its slashes written as `%2F`, so the URI's own last
  * slash is not the one before the name.
  */
-function fileNameOf(uri: string): string {
+export function fileNameOf(uri: string): string {
   let path = uri;
   try {
     path = decodeURIComponent(uri);

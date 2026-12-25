@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { dragWith, pointOn, press as pressAt, type Input } from "../gestures";
-import { listTab, openMain, press, row } from "../locators";
+import { listTab, livePage, openMain, press, row } from "../locators";
 import {
   notePaths,
   noteText,
@@ -57,20 +57,20 @@ test.describe("the strip", () => {
     page,
   }) => {
     await page.goto(`/?vault=${SEED}`);
-    await expect(row(page, "Plan weekend hike")).toBeVisible();
-    await expect(row(page, "Read a novel")).toHaveCount(0);
+    await expect(row(livePage(page), "Plan weekend hike")).toBeVisible();
+    await expect(row(livePage(page), "Read a novel")).toHaveCount(0);
 
     await openMain(page);
-    await expect(row(page, "Call Mum")).toBeVisible();
-    await expect(row(page, "Read a novel")).toHaveCount(0);
+    await expect(row(livePage(page), "Call Mum")).toBeVisible();
+    await expect(row(livePage(page), "Read a novel")).toHaveCount(0);
 
-    await press(page, listTab(page, "Focus"));
-    await expect(row(page, "Read a novel")).toHaveCount(0);
+    await press(page, listTab(livePage(page), "Focus"));
+    await expect(row(livePage(page), "Read a novel")).toHaveCount(0);
 
     await page.goto(planner("mode=week"));
     await expect(chip(page, "Read a novel")).toBeVisible();
     await expect(page.getByTestId("week-task:Read a novel")).toHaveCount(0);
-    await expect(row(page, "Read a novel")).toHaveCount(0);
+    await expect(row(livePage(page), "Read a novel")).toHaveCount(0);
   });
 
   test("opens an evergreen in the task editor on a tap", async ({ page }) => {
@@ -219,7 +219,7 @@ test.describe("a drag that is only a tap", () => {
 test.describe("the Evergreens switch", () => {
   test("hides the strip, and stays off over a reload", async ({ page }) => {
     await page.goto(`/?vault=${SEED}`);
-    await expect(row(page, "Plan weekend hike")).toBeVisible();
+    await expect(row(livePage(page), "Plan weekend hike")).toBeVisible();
     await press(page, page.getByRole("button", { name: "list menu" }));
     await press(page, page.getByRole("menuitem", { name: "Settings" }));
     const toggle = page.getByTestId("planner-switch:evergreens");
@@ -296,11 +296,11 @@ test.describe("the Kind chip", () => {
     await expect(chip(page, "Read a novel")).toBeVisible();
     await putNote(page, "Dock/Stretch.md", stretch);
     await returnToTab(page);
-    await expect(row(page, "Stretch")).toBeVisible();
+    await expect(row(livePage(page), "Stretch")).toBeVisible();
 
     await press(
       page,
-      row(page, "Stretch").getByRole("button", { name: /^Stretch/ }),
+      row(livePage(page), "Stretch").getByRole("button", { name: /^Stretch/ }),
     );
     await press(page, page.getByRole("button", { name: /^change kind/ }));
     await press(
@@ -320,7 +320,7 @@ test.describe("the Kind chip", () => {
 
     await press(page, page.getByRole("button", { name: "close the task" }));
     await expect(chip(page, "Stretch")).toBeVisible();
-    await expect(row(page, "Stretch")).toHaveCount(0);
+    await expect(row(livePage(page), "Stretch")).toHaveCount(0);
   });
 
   test("turns an evergreen back into a task that needs no makes", async ({

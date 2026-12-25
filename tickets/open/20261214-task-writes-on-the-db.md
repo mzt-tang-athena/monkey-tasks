@@ -18,7 +18,7 @@ editor save and clear done.
   the rows on screen and the failure list.
 - A drop writes all its moved rows in one transaction.
 - A rename sets `title`. File names no longer matter.
-- Update `docs/write-paths.md`.
+- Update `docs/reference/write-paths.md`.
 
 ## Acceptance
 - [ ] Each write has a test that kills the process mid-write

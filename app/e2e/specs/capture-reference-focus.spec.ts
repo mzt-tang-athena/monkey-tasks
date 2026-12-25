@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { capture, references, undated } from "../data";
-import { openMain, press, row } from "../locators";
+import { livePage, openMain, press, row } from "../locators";
 
 // The capture sheet's reference picker gives the caret back to the task
 // input when it closes (ticket 20261126-reference-keeps-the-keyboard).
@@ -12,7 +12,7 @@ import { openMain, press, row } from "../locators";
 async function openCaptureOnList(page: Page) {
   await page.goto("/");
   await openMain(page);
-  await expect(row(page, undated.second)).toBeVisible();
+  await expect(row(livePage(page), undated.second)).toBeVisible();
   await page.getByRole("button", { name: "add task" }).click();
   await expect(page.getByRole("dialog", { name: "Add a task" })).toBeVisible();
 

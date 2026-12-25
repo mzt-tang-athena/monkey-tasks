@@ -479,3 +479,23 @@ note's bullets after each save. A typed `- x` then took the place of a
 Two field lines with the same text stay one case the save cannot split.
 A delete of either one leaves the same text, so it may take either
 bullet. The field holds only its text.
+
+## Amendment, 2026-12-24: a changed bullet keeps its frame
+
+Ticket `20261221-note-round-trip-keeps-bytes` adds property tests
+that generate notes and edits. They found three ways a save changed
+bytes it should have kept.
+
+- A line added under a last line with no break joined that line.
+- A kept line took the ending of the line after it when that line went.
+- A changed bullet lost its indent and trailing spaces.
+
+A save now writes whole lines. A kept line keeps its own ending, and a
+new line takes the note's. A note with no final break keeps none. A
+changed line takes the indent, marker and trailing spaces of the line
+it replaces. A nested line stays nested. In a run of deleted and
+typed lines, the first typed line replaces the first deleted one.
+
+A merge also finds a base line that another app saved in the other
+Unicode form, NFC or NFD. Before, it missed that line, so a delete of
+it never landed and a change of it kept both lines.

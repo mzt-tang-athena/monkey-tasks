@@ -151,6 +151,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "colors, sizes and axe on every primitive at rest",
   },
+  "hang-report.spec.ts": {
+    runsIn: "once",
+    why: "the hang report reads threads, timers and frames; reduce changes none",
+  },
   "inbox-title.spec.ts": {
     runsIn: "both",
     why: "the title is absent once the tab settles, with and without reduce",

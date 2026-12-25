@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { months, overdue, supplements, tomorrow, undated } from "../data";
 import { holdDrag, holdDragTo } from "../gestures";
-import { expectAbove, press, row, sectionHeader } from "../locators";
+import { expectAbove, livePage, press, row, sectionHeader } from "../locators";
 import { putNote, returnToTab } from "../vault";
 
 /**
@@ -46,11 +46,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("day-heading")).toBeVisible();
 });
 
-/** The live source toggle, whatever it reads. While a page slides,
-    the pager also renders the still preview's toggle; the live one is
-    the last in the pager. */
+/** The live source toggle, whatever it reads. A preview's copy is
+    hidden from the accessibility tree, so a role query finds one. */
 function sourceToggle(page: Page) {
-  return page.getByRole("button", { name: /^task source:/ }).last();
+  return page.getByRole("button", { name: /^task source:/ });
 }
 
 /** Wait until the source toggle sits above the bottom bar. On a small
@@ -121,7 +120,7 @@ test.describe("the drag ghost", () => {
       if (bar == null) {
         throw new Error("the bottom bar has no box");
       }
-      await holdDragTo(page, row(page, groceries), {
+      await holdDragTo(page, row(livePage(page), groceries), {
         x: bar.x + bar.width / 2,
         y: bar.y + bar.height / 2 + 20,
       });
@@ -177,8 +176,8 @@ test.describe("a day's order", () => {
     await expect(page.getByTestId("day-heading")).toContainText(tomorrow.heading);
     await addEarlyTask(page);
 
-    await expectAbove(row(page, early.name), row(page, tomorrow.task));
-    await expectAbove(row(page, tomorrow.task), row(page, supplements));
+    await expectAbove(row(livePage(page), early.name), row(livePage(page), tomorrow.task));
+    await expectAbove(row(livePage(page), tomorrow.task), row(livePage(page), supplements));
   });
 
   test("the month's picked day sorts the same way", async ({ page }) => {
@@ -186,8 +185,8 @@ test.describe("a day's order", () => {
     await addEarlyTask(page);
     await pickDay(page, tomorrow.heading);
 
-    await expectAbove(row(page, early.name), row(page, tomorrow.task));
-    await expectAbove(row(page, tomorrow.task), row(page, supplements));
+    await expectAbove(row(livePage(page), early.name), row(livePage(page), tomorrow.task));
+    await expectAbove(row(livePage(page), tomorrow.task), row(livePage(page), supplements));
   });
 
   test("the swipe preview sorts the same way", async ({ page }, testInfo) => {
@@ -198,7 +197,7 @@ test.describe("a day's order", () => {
     await addEarlyTask(page);
     // Today's day page does not list it, so wait for the read in Week.
     await page.getByRole("tab", { name: "Week", exact: true }).click();
-    await expect(row(page, early.name)).toBeVisible();
+    await expect(row(livePage(page), early.name)).toBeVisible();
     await page.getByRole("tab", { name: "Day", exact: true }).click();
     await expect(page.getByTestId("day-heading")).toBeVisible();
     // The pager sizes itself from its own layout, one frame after the
@@ -294,7 +293,7 @@ test.describe("a drop writes the day", () => {
     await page.getByRole("tab", { name: "Week", exact: true }).click();
     const column = page.getByRole("button", { name: tomorrow.short });
 
-    await holdDrag(page, row(page, undated.second), column);
+    await holdDrag(page, row(livePage(page), undated.second), column);
 
     await expect(column.getByText(undated.second)).toBeVisible();
   });
@@ -303,12 +302,12 @@ test.describe("a drop writes the day", () => {
     await page.getByRole("tab", { name: "Month", exact: true }).click();
     const cell = page.getByRole("gridcell", { name: "Wednesday 28" });
 
-    await holdDrag(page, row(page, "Groceries: milk, eggs, oats"), cell);
+    await holdDrag(page, row(livePage(page), "Groceries: milk, eggs, oats"), cell);
     // The drop does not pick the cell. A press does, and lists the day.
     await cell.click();
 
-    await expect(row(page, "Groceries: milk, eggs, oats")).toBeVisible();
-    await expect(sectionHeader(page, "Wednesday 28")).toBeVisible();
+    await expect(row(livePage(page), "Groceries: milk, eggs, oats")).toBeVisible();
+    await expect(sectionHeader(livePage(page), "Wednesday 28")).toBeVisible();
   });
 });
 
@@ -343,13 +342,13 @@ test("the month grid first paints where it settles", async ({ page }) => {
 test("the month keeps its picked day after a visit to Day", async ({ page }) => {
   await page.getByRole("tab", { name: "Month", exact: true }).click();
   await pickDay(page, "Wednesday 28");
-  await expect(sectionHeader(page, "Wednesday 28")).toBeVisible();
+  await expect(sectionHeader(livePage(page), "Wednesday 28")).toBeVisible();
 
   await press(page, page.getByRole("button", { name: "open this day" }));
   await expect(page.getByTestId("day-heading")).toBeVisible();
   await page.getByRole("tab", { name: "Month", exact: true }).click();
 
-  await expect(sectionHeader(page, "Wednesday 28")).toBeVisible();
+  await expect(sectionHeader(livePage(page), "Wednesday 28")).toBeVisible();
   await expect(page.getByRole("button", { name: "open this day" })).toBeVisible();
 });
 

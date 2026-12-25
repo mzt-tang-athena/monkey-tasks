@@ -32,7 +32,7 @@ if [ -z "$docs" ]; then
 fi
 
 command -v vale >/dev/null || {
-    echo "docs prose: vale is not installed; see README.md" >&2
+    echo "docs prose: vale is not installed; see docs/guides/toolchain.md" >&2
     exit 1
 }
 

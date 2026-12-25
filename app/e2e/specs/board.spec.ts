@@ -8,6 +8,7 @@ import {
   expectBefore,
   expectInSection,
   listTab,
+  livePage,
   press,
   row,
   sectionHeader,
@@ -44,7 +45,7 @@ async function enableBoard(page: Page) {
   await openSettings(page);
   await press(page, page.getByRole("switch", { name: "Board" }));
   await page.goBack();
-  await expect(listTab(page, board.tab)).toBeVisible();
+  await expect(listTab(livePage(page), board.tab)).toBeVisible();
 }
 
 /** Load the board seed and open the Board through the user's own path. */
@@ -52,9 +53,9 @@ async function openBoard(page: Page) {
   await page.goto(`/?${query}`);
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
   await enableBoard(page);
-  await press(page, listTab(page, board.tab));
+  await press(page, listTab(livePage(page), board.tab));
   await expect(header(page, "active")).toBeVisible();
-  await expect(row(page, board.active.first)).toBeVisible();
+  await expect(row(livePage(page), board.active.first)).toBeVisible();
 }
 
 test("a deed the 1.4 app rewrote shows on the Board, and a tick writes the deed kind back", async ({
@@ -63,12 +64,12 @@ test("a deed the 1.4 app rewrote shows on the Board, and a tick writes the deed 
   await page.goto(`/?vault=${legacyDeed.seed}`);
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
   await enableBoard(page);
-  await press(page, listTab(page, board.tab));
+  await press(page, listTab(livePage(page), board.tab));
 
-  await expect(row(page, legacyDeed.name)).toBeVisible();
+  await expect(row(livePage(page), legacyDeed.name)).toBeVisible();
   await press(
     page,
-    row(page, legacyDeed.name).getByRole("checkbox", {
+    row(livePage(page), legacyDeed.name).getByRole("checkbox", {
       name: legacyDeed.name,
     }),
   );
@@ -86,14 +87,14 @@ test("Settings adds the Board after Main, and the choice survives a reload", asy
 }) => {
   await page.goto(`/?${query}`);
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
-  await expect(listTab(page, board.tab)).toHaveCount(0);
+  await expect(listTab(livePage(page), board.tab)).toHaveCount(0);
 
   await enableBoard(page);
-  await expectBefore(listTab(page, "Main"), listTab(page, board.tab));
+  await expectBefore(listTab(livePage(page), "Main"), listTab(livePage(page), board.tab));
 
   await page.reload();
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
-  await expect(listTab(page, board.tab)).toBeVisible();
+  await expect(listTab(livePage(page), board.tab)).toBeVisible();
 
   await openSettings(page);
   await expect(page.getByRole("switch", { name: "Board" })).toHaveAttribute(
@@ -102,7 +103,7 @@ test("Settings adds the Board after Main, and the choice survives a reload", asy
   );
   await press(page, page.getByRole("switch", { name: "Board" }));
   await page.goBack();
-  await expect(listTab(page, board.tab)).toHaveCount(0);
+  await expect(listTab(livePage(page), board.tab)).toHaveCount(0);
 });
 
 test("the board stacks Active, Backlog and Someday, and folds the end", async ({
@@ -117,21 +118,21 @@ test("the board stacks Active, Backlog and Someday, and folds the end", async ({
 
   // The three open groups hold their cards, in manual order.
   await expectAbove(
-    row(page, board.active.first),
-    row(page, board.active.second),
+    row(livePage(page), board.active.first),
+    row(livePage(page), board.active.second),
   );
-  await expect(row(page, board.filed)).toBeVisible();
-  await expect(sectionHeader(page, board.groups.active)).toBeVisible();
+  await expect(row(livePage(page), board.filed)).toBeVisible();
+  await expect(sectionHeader(livePage(page), board.groups.active)).toBeVisible();
 
   // Done and Dropped start folded, and one press opens only its group.
   const doneToggle = header(page, "done").getByRole("button");
   await expect(doneToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(row(page, board.done)).toHaveCount(0);
+  await expect(row(livePage(page), board.done)).toHaveCount(0);
 
   await press(page, doneToggle);
   await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(row(page, board.done)).toBeVisible();
-  await expect(row(page, board.dropped)).toHaveCount(0);
+  await expect(row(livePage(page), board.done)).toBeVisible();
+  await expect(row(livePage(page), board.dropped)).toHaveCount(0);
 });
 
 test("a drag inside a group writes order, and it survives a reload", async ({
@@ -139,7 +140,7 @@ test("a drag inside a group writes order, and it survives a reload", async ({
 }) => {
   await openBoard(page);
 
-  await holdDrag(page, grip(page, board.active.second), row(page, board.active.first), {
+  await holdDrag(page, grip(page, board.active.second), row(livePage(page), board.active.first), {
     at: "upper",
     holdMs: 0,
   });
@@ -148,15 +149,15 @@ test("a drag inside a group writes order, and it survives a reload", async ({
     .poll(async () => noteText(page, board.notes.ship))
     .toContain("order: 1");
   await expectAbove(
-    row(page, board.active.second),
-    row(page, board.active.first),
+    row(livePage(page), board.active.second),
+    row(livePage(page), board.active.first),
   );
 
   await returnToTab(page);
-  await expect(row(page, board.active.second)).toBeVisible();
+  await expect(row(livePage(page), board.active.second)).toBeVisible();
   await expectAbove(
-    row(page, board.active.second),
-    row(page, board.active.first),
+    row(livePage(page), board.active.second),
+    row(livePage(page), board.active.first),
   );
 });
 
@@ -164,7 +165,7 @@ test("a card drop never draws the old order again", async ({ page }) => {
   // Ticket 20261126-drop-flickers-the-old-order: the Board shares the
   // reorder surface, so its drop had the same flash.
   await openBoard(page);
-  const point = await pointOn(page, row(page, board.active.first), "upper");
+  const point = await pointOn(page, row(livePage(page), board.active.first), "upper");
   const read = await sampleCommits(page, "board-card:");
   const pointer = await pointerPress(
     page,
@@ -178,8 +179,8 @@ test("a card drop never draws the old order again", async ({ page }) => {
   await expect(page.getByTestId("drag-ghost")).toHaveCount(0);
   await page.clock.resume();
   await expectAbove(
-    row(page, board.active.second),
-    row(page, board.active.first),
+    row(livePage(page), board.active.second),
+    row(livePage(page), board.active.first),
   );
   await pauseClock(page);
   const commits = await read();
@@ -230,10 +231,10 @@ test("a drag released outside the groups writes nothing", async ({ page }) => {
   // A fresh vault read settles any write. The rows and both notes stay
   // exactly as they were.
   await returnToTab(page);
-  await expect(row(page, board.active.first)).toBeVisible();
+  await expect(row(livePage(page), board.active.first)).toBeVisible();
   await expectAbove(
-    row(page, board.active.first),
-    row(page, board.active.second),
+    row(livePage(page), board.active.first),
+    row(livePage(page), board.active.second),
   );
   expect(await noteText(page, board.notes.water)).toBe(before.water);
   expect(await noteText(page, board.notes.ship)).toBe(before.ship);
@@ -256,7 +257,7 @@ test("a drop on another group's header moves the status in one write", async ({
   expect(await noteText(page, board.notes.lathe)).toContain("order: 0");
 
   // The card lands first in Backlog, so the drop's order reads.
-  await expectAbove(row(page, board.someday), row(page, board.backlog.blocker));
+  await expectAbove(row(livePage(page), board.someday), row(livePage(page), board.backlog.blocker));
 });
 
 test("a drop on Done writes completed", async ({ page }) => {
@@ -272,20 +273,20 @@ test("a drop on Done writes completed", async ({ page }) => {
   expect(await noteText(page, board.notes.water)).toMatch(
     /^completed: 2026-10-26T/m,
   );
-  await expect(row(page, board.active.first)).toHaveCount(0);
+  await expect(row(livePage(page), board.active.first)).toHaveCount(0);
 });
 
 test("un-ticking a someday deed returns it to Active", async ({ page }) => {
   await openBoard(page);
   const tick = (name: string) =>
-    row(page, name).getByRole("checkbox", { name });
+    row(livePage(page), name).getByRole("checkbox", { name });
 
   await press(page, tick(board.someday));
   await expect
     .poll(async () => noteText(page, board.notes.lathe))
     .toContain('status: "[[done]]"');
   expect(await noteText(page, board.notes.lathe)).toMatch(/^completed: /m);
-  await expect(row(page, board.someday)).toHaveCount(0);
+  await expect(row(livePage(page), board.someday)).toHaveCount(0);
 
   await press(page, header(page, "done").getByRole("button"));
   await expect(tick(board.someday)).toHaveAttribute("aria-checked", "true");
@@ -300,7 +301,7 @@ test("un-ticking a someday deed returns it to Active", async ({ page }) => {
   expect(reopened).not.toMatch(/^completed:/m);
 
   await expectInSection(
-    row(page, board.someday),
+    row(livePage(page), board.someday),
     header(page, "active"),
     header(page, "backlog"),
   );
@@ -310,7 +311,7 @@ test("un-ticking a someday deed returns it to Active", async ({ page }) => {
 test("a blocked deed shows its blocker and still drags", async ({ page }) => {
   await openBoard(page);
 
-  const blocked = row(page, board.active.second);
+  const blocked = row(livePage(page), board.active.second);
   await expect(page.getByTestId(`blocked-rail:${board.active.second}`)).toBeVisible();
   await expect(blocked.getByText(board.backlog.blocker)).toBeVisible();
   await expect(
@@ -341,7 +342,7 @@ test("the editor's Status field moves a deed", async ({ page }) => {
 
   await press(
     page,
-    row(page, board.active.first).getByRole("button", {
+    row(livePage(page), board.active.first).getByRole("button", {
       name: board.active.first,
     }),
   );
@@ -370,5 +371,5 @@ test("a capture on Board writes a backlog deed", async ({ page }) => {
     .toContain('status: "[[backlog]]"');
   const written = (await noteText(page, board.capturePath)) as string;
   expect(written).not.toContain("list:");
-  await expect(row(page, board.capture)).toBeVisible();
+  await expect(row(livePage(page), board.capture)).toBeVisible();
 });

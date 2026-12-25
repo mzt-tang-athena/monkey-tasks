@@ -4,7 +4,7 @@ import { expect, pauseClock, test } from "../fixtures";
 import { tabs, undated } from "../data";
 import { command, pane, search, swipeOpen } from "../commands";
 import { holdDrag, swipe, touchFlick } from "../gestures";
-import { addButton, expectAbove, listTab, row, openMain } from "../locators";
+import { addButton, expectAbove, listTab, livePage, openMain, row } from "../locators";
 import { putNote } from "../vault";
 
 /**
@@ -68,7 +68,7 @@ test.describe("opening", () => {
     test.skip(reducedMotion === "reduce", "the reduced project has no rise to catch");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const height = page.viewportSize()?.height ?? 915;
 
     // The button's own "Open commands" key, so the search no longer
@@ -102,7 +102,7 @@ test.describe("opening", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     // The first row is the one nearest the search, so the ones after it
@@ -116,7 +116,7 @@ test.describe("opening", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     const opener = addButton(page);
     await opener.focus();
@@ -132,7 +132,7 @@ test.describe("opening", () => {
   test("a drag down on the title row closes it", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     await pull(page, page.getByTestId("command-grab"), 140);
@@ -143,7 +143,7 @@ test.describe("opening", () => {
   test("a short drag down springs back", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     await pull(page, page.getByTestId("command-grab"), 30);
@@ -159,7 +159,7 @@ test.describe("opening", () => {
     test.skip(reducedMotion !== "reduce", "the motion project plays the rise");
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await swipeOpen(page);
     const panel = pane(page);
@@ -176,18 +176,18 @@ test.describe("the bar's own controls keep their gestures", () => {
   test("a swipe up on a tab opens nothing and keeps its tab", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
-    await touchFlick(page, listTab(page, tabs.main), -120);
+    await touchFlick(page, listTab(livePage(page), tabs.main), -120);
 
     await expectShut(page);
-    await expect(listTab(page, tabs.main)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.main)).toHaveAttribute("aria-selected", "true");
   });
 
   test("a tap on the Add button opens the sheet, not the pane", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await addButton(page).click();
 
@@ -200,13 +200,13 @@ test.describe("no page starts the pane", () => {
   test("a pull on a list body opens no pane and keeps the row", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     await touchFlick(page, page.getByTestId("lists-screen"), 160);
     await touchFlick(page, page.getByTestId("lists-screen"), -160);
 
     await expectShut(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
   });
 
   test("a pull on the Planner body opens no pane", async ({ page }) => {
@@ -226,13 +226,13 @@ test.describe("no page starts the pane", () => {
 
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await page.getByRole("button", { name: "sort list" }).click();
     await page.getByRole("radio", { name: "My order Drag rows to sort" }).click();
     await holdDrag(
       page,
       page.getByTestId(`reorder-grip:${undated.second}`),
-      row(page, undated.first),
+      row(livePage(page), undated.first),
       { at: "upper", holdMs: 0 },
     );
     await expectShut(page);
@@ -260,7 +260,7 @@ test.describe("the headers", () => {
   }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     const band = page.getByTestId("lists-toolbar");
 
     await expect(band.getByRole("button", { name: "open commands" })).toHaveCount(0);
@@ -273,7 +273,7 @@ test.describe("searching and choosing", () => {
   test("filters the rows and runs the chosen command", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     await search(page).fill("plan");
@@ -288,14 +288,14 @@ test.describe("searching and choosing", () => {
   test("the recent command moves to the front, nearest the search", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
     await command(page, "planner").click();
     await expect(page).toHaveURL("/planner");
     await expectShut(page);
 
     await page.goBack();
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     // The rows read up from the search, so the front of the list is its
@@ -308,7 +308,7 @@ test.describe("every command", () => {
   test("Add task opens the capture sheet", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     await command(page, "capture").click();
@@ -329,7 +329,7 @@ test.describe("every command", () => {
   test("Reload vault rereads the folder", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     // Another app writes a note while the screen holds its read.
     await putNote(
@@ -337,19 +337,19 @@ test.describe("every command", () => {
       "Tasks/Written elsewhere.md",
       "---\nkind: \"[[tasks]]\"\ncreated: 2026-10-26T09:00\n---\n\nA note from another app.\n",
     );
-    await expect(row(page, "Written elsewhere")).toHaveCount(0);
+    await expect(row(livePage(page), "Written elsewhere")).toHaveCount(0);
 
     await openPane(page);
     await command(page, "reload").click();
 
     await expect(page).toHaveURL("/");
-    await expect(row(page, "Written elsewhere")).toBeVisible();
+    await expect(row(livePage(page), "Written elsewhere")).toBeVisible();
   });
 
   test("the four Go to commands change the screen", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
 
     const stops = [
       { id: "journal", url: "/journal", testId: "journal-screen" },
@@ -370,7 +370,7 @@ test.describe("every command", () => {
   test("Switch list goes to Lists on the next list", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     await expect(command(page, "switch")).toHaveAttribute(
@@ -380,14 +380,14 @@ test.describe("every command", () => {
     await command(page, "switch").click();
     await expect(page).toHaveURL("/");
     await expectShut(page);
-    await expect(listTab(page, tabs.next)).toHaveAttribute("aria-selected", "true");
+    await expect(listTab(livePage(page), tabs.next)).toHaveAttribute("aria-selected", "true");
   });
 
   test("Sort mode, Theme and Settings open the Settings screen", async ({ page }) => {
     for (const id of ["sort", "theme", "settings"]) {
       await page.goto("/");
       await openMain(page);
-      await expect(row(page, undated.second)).toBeVisible();
+      await expect(row(livePage(page), undated.second)).toBeVisible();
       await openPane(page);
       await command(page, id).click();
       await expect(page).toHaveURL("/settings");
@@ -399,7 +399,7 @@ test.describe("every command", () => {
   test("Diagnostics opens the dev screen", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
     await command(page, "diagnostics").click();
     await expect(page).toHaveURL("/dev");
@@ -411,7 +411,7 @@ test.describe("access", () => {
   test("every row is a 44pt target the keyboard reaches", async ({ page }) => {
     await page.goto("/");
     await openMain(page);
-    await expect(row(page, undated.second)).toBeVisible();
+    await expect(row(livePage(page), undated.second)).toBeVisible();
     await openPane(page);
 
     const rows = page.getByTestId(/^command:/);

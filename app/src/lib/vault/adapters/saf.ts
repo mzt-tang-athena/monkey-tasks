@@ -1,6 +1,8 @@
 import { File, FileMode } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
+import { formatDocumentUri, parseDocumentUri } from "@/lib/vault/document-uri";
 import type { VaultEntry, VaultWriter } from "../adapter";
+import { dropPlannedWrite, keepPlannedWrite } from "../planned-writes";
 
 const { StorageAccessFramework } = FileSystem;
 
@@ -40,15 +42,13 @@ export function displayName(uri: string): string {
  * tree's document id instead of the folder's.
  */
 export function parentUri(uri: string): string {
-  const marker = "/document/";
-  const at = uri.lastIndexOf(marker);
-  if (at !== -1) {
-    const head = uri.slice(0, at + marker.length);
-    const documentId = decodeURIComponent(uri.slice(head.length));
-    const cut = documentId.lastIndexOf("/");
-    if (cut !== -1) {
-      return `${head}${encodeURIComponent(documentId.slice(0, cut))}`;
-    }
+  const parsed = parseDocumentUri(uri);
+  const folderEnd = parsed?.documentId.lastIndexOf("/") ?? -1;
+  if (parsed != null && folderEnd !== -1) {
+    return formatDocumentUri({
+      ...parsed,
+      documentId: parsed.documentId.slice(0, folderEnd),
+    });
   }
   const cut = uri.lastIndexOf("/");
   return cut === -1 ? "" : uri.slice(0, cut);
@@ -88,16 +88,19 @@ async function list(folderUri: string): Promise<VaultEntry[]> {
  * truncates.
  */
 async function write(uri: string, text: string): Promise<void> {
+  keepPlannedWrite(uri, text);
   const handle = new File(uri).open(FileMode.Truncate);
   try {
     await handle.writeBytes(new TextEncoder().encode(text));
   } finally {
     handle.close();
   }
+  dropPlannedWrite(uri);
 }
 
 async function remove(uri: string): Promise<void> {
   await FileSystem.deleteAsync(uri, { idempotent: true });
+  dropPlannedWrite(uri);
 }
 
 export const safAdapter: VaultWriter = {
@@ -142,8 +145,12 @@ export const safAdapter: VaultWriter = {
     return null;
   },
 
-  makeFolder(parentUri, name) {
-    return StorageAccessFramework.makeDirectoryAsync(parentUri, name);
+  async makeFolder(parentUri, name) {
+    const uri = await StorageAccessFramework.makeDirectoryAsync(
+      parentUri,
+      name,
+    );
+    return { uri, name: displayName(uri) };
   },
 
   async read(uri) {

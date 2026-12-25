@@ -19,3 +19,15 @@ test("a page whose script spins names the spinning function", async ({ page }) =
   await page.close();
   expect(await spinning).toBe("closed");
 });
+
+test("a page that spins when the test ends still tears down", async ({ page }) => {
+  await page.goto("/");
+  void page
+    .evaluate(function spinsForever() {
+      for (;;) {
+        Math.random();
+      }
+    })
+    .catch(() => "closed");
+  await new Promise((resolve) => setTimeout(resolve, 500));
+});
