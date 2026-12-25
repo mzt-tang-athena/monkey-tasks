@@ -34,21 +34,23 @@ its tab gives a negative gap and passes. Make the check two-sided.
 - [x] Each of the 20 tests fits 5 s with margin under 6 busy loops
 - [x] The simulation sweeps keep their seed count, or the mutants
       they catch still fail
+- [x] The sim still runs app work deferred by a turn of the loop
 - [x] A rule that stops short fails the pager settle polls
 - [x] `scripts/gate.sh full` passes in the Linux VM
 
 ## Outcome
 
-None of the 20 tests needed more than 5 s. The slowest was a sweep:
-3.2 s at worst over 20 runs under 6 busy loops. The scheduler waited
-a full turn of the event loop after every step, about 12,000 turns
-per sweep test.
+None of the 20 tests needed more than 5 s. With main's scheduler,
+20 runs under 6 busy loops took 760 ms at worst. An earlier 3.2 s
+reading came from a box that other jobs also loaded, past load 20.
 
-The gate and the end of the app's turn now wake the scheduler at
-once. Every trace, violation, text and file list stays byte-identical
-over 300 seeds of 15 configs. The sweeps keep 300 seeds. Under 6 busy
-loops, the worst of the 20 now takes 0.3 s alone. In the full suite it
-takes 0.7 s.
+A first try woke the scheduler when the app parked. The laptop review
+found it ran a whole sim run in one turn of the event loop. App work
+deferred by `setImmediate` or a timer then landed after the final
+check. This PR reverts that try. New tests hold the reach. A write
+that lands again a turn later loses a line on all 300 seeds. Late app
+work runs before the next outside step. A third test covers the
+64-turn guard. The sweeps keep 300 seeds.
 
 The editor's failed-write row shows within a few renders. Its tests
 now use the default waits, and pass 20 of 20 runs under load.
