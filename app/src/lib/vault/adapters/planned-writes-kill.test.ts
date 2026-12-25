@@ -11,7 +11,7 @@ vi.mock("expo-file-system", async () => {
 
 import { sharedFakeSaf as saf } from "@/testing/fake-saf";
 import { fingerprint } from "@/utils/fingerprint";
-import { healTornNotes } from "../planned-writes";
+import { healTornNotes } from "@/lib/vault/planned-writes";
 import { safAdapter } from "./saf";
 
 type Spelling = "plain" | "lowercase" | "raw slashes";
@@ -144,7 +144,7 @@ function plant(plans: [Spelling, string][], note: string, held: boolean): void {
     ).writeSync(JSON.stringify({ uri, text }));
   }
   if (!held) {
-    (saf.appStorage as unknown as { releaseClock(): void }).releaseClock();
+    saf.appStorage.releaseClock();
   }
 }
 
@@ -263,5 +263,62 @@ describe.each([true, false])("clock held through the heal: %s", (held) => {
       const other = bad.filter((b) => !insideRekeep.includes(b));
       expect({ unkilledPlans, other }).toEqual({ unkilledPlans: 0, other: [] });
     });
+  });
+});
+
+describe.each([
+  { save: "deletes lines", next: BEFORE },
+  { save: "appends", next: NEWER },
+])("a save that $save beside an unread old plan", ({ next }) => {
+  const spelled = saf.spelledUriOf(PATH, "lowercase");
+
+  async function leaveOldPlan(): Promise<void> {
+    saf.reset();
+    ops = 0;
+    dead = false;
+    trace = [];
+    killAt = Number.POSITIVE_INFINITY;
+    plant([["lowercase", OLDER]], torn(OLDER, 3), false);
+    saf.appStorage.failNextRead();
+    await start();
+    saf.put(PATH, OLDER);
+    dead = false;
+    ops = 0;
+    trace = [];
+  }
+
+  async function save(): Promise<void> {
+    try {
+      await safAdapter.write(spelled, next);
+    } catch {
+      dead = true;
+    }
+  }
+
+  it("a kill at any step never brings the old plan back over it", async () => {
+    await leaveOldPlan();
+    await save();
+    const steps = trace.slice();
+    const bad: string[] = [];
+    for (const killMode of ["before", "during"] as const) {
+      for (let n = 1; n <= steps.length; n += 1) {
+        await leaveOldPlan();
+        killAt = n;
+        mode = killMode;
+        await save();
+        const atKill = saf.text(PATH);
+        dead = false;
+        killAt = Number.POSITIVE_INFINITY;
+        await start();
+        dead = false;
+        await start();
+        const note = saf.text(PATH);
+        const kept = atKill === OLDER && note === OLDER;
+        if (!kept && note !== next) {
+          bad.push(`${killMode} #${n} (${steps[n - 1]}): ${JSON.stringify(note)}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
