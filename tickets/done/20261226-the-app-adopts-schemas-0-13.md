@@ -3,7 +3,7 @@ title: The app adopts schemas 0.13
 created: 2026-12-26
 priority: high
 assignee: work-laptop
-pr:
+pr: 382
 depends: []
 ---
 
@@ -54,21 +54,43 @@ The PR names what athena must change.
 
 ## Acceptance
 
-- [ ] `app/package.json` pins `^0.13.0` and the lockfile resolves
+- [x] `app/package.json` pins `^0.13.0` and the lockfile resolves
   0.13.0.
-- [ ] Every caller of a changed API takes the 0.13.0 shape.
-- [ ] tsc, ESLint and vitest pass.
-- [ ] A pull with one change of an unknown shape lands the rest.
-- [ ] A local change stamped ahead no longer blocks other pushes.
-- [ ] A server rejection of one change lands the rest. The real
+- [x] Every caller of a changed API takes the 0.13.0 shape.
+- [x] tsc, ESLint and vitest pass.
+- [x] A pull with one change of an unknown shape lands the rest.
+- [x] A local change stamped ahead no longer blocks other pushes.
+- [x] A server rejection of one change lands the rest. The real
   sync client and a fake 0.13.0 server show it.
-- [ ] Settings names an `UnsentRejectionError` and its way out,
+- [x] Settings names an `UnsentRejectionError` and its way out,
   tested through the real sync client.
-- [ ] Settings lists each parked change with its reason, and Retry
+- [x] Settings lists each parked change with its reason, and Retry
   and Drop settle it.
-- [ ] The sync model matches the 0.13.0 core. `check.sh --deep` and
+- [x] The sync model matches the 0.13.0 core. `check.sh --deep` and
   the replays pass.
-- [ ] The restored phone, refused push and torn note tests from
+- [x] The restored phone, refused push and torn note tests from
   #367, #369 and #376 still pass.
 
 ## Outcome
+
+PR 382 moves the app to schemas 0.13.0.
+
+- The pin is `^0.13.0`. `engine.ts` drops the `StampAheadError`
+  branch, and `fake-athena.ts` serves the 0.13.0 push. Its `legacy`
+  switch answers as athena's 0.11.0 server does.
+- `applyPushResponse`'s `UnsentRejectionError` becomes the sync
+  error. Settings shows it with its way out: fix the server, then
+  Sync now. The pull still runs.
+- `SyncStatus` carries the parked changes. Settings lists each
+  with its reason, and `settle` runs Retry or Drop in the sync
+  queue, then syncs.
+- The sync model gains `oldServer`, `Heals` and the parked pull.
+  Two findings now pass. `finding-old-server-holds-back-the-batch`
+  stays open until athena moves.
+- ADR `20261215-app-sync-client` gains an amendment. The app moves
+  before athena, and either order keeps the wire working.
+
+athena's tasks server lives in athena-infra at
+`compose/tasks-server`, on schemas 0.11.0 and Node 24. Its move
+needs Node 26, raw changes into `recordPush`, and no empty
+`rejected` in the push reply.

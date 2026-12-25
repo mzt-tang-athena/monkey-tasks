@@ -2,8 +2,8 @@
 title: The sync client survives a bad change
 created: 2026-12-21
 priority: high
-assignee:
-pr:
+assignee: work-laptop
+pr: 382
 depends: []
 ---
 
@@ -32,9 +32,18 @@ The sync model reproduces both cases. Its checks
 
 ## Acceptance
 
-- [ ] A pull with one change of an unknown shape lands the rest.
-- [ ] An ahead local change no longer blocks other pushes.
-- [ ] Settings names a stuck change and its reason.
-- [ ] Tests cover both cases with the real client and a fake server.
+- [x] A pull with one change of an unknown shape lands the rest.
+- [x] An ahead local change no longer blocks other pushes.
+- [x] Settings names a stuck change and its reason.
+- [x] Tests cover both cases with the real client and a fake server.
 
 ## Outcome
+
+Done by `20261226-the-app-adopts-schemas-0-13` in PR 382. Schemas
+0.13.0 parks a change the app cannot read and lands the rest. It
+gives an ahead edit a fresh stamp at the next reply. Settings lists
+each parked change with its reason, and Retry and Drop settle it.
+The two model checks now pass.
+
+A rule refusal still blocks a batch while athena's server runs
+0.11.0. Check `finding-old-server-holds-back-the-batch` tracks it.
