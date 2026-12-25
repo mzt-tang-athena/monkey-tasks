@@ -1,5 +1,5 @@
 import * as React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -303,19 +303,19 @@ describe("another app writes while a line is open", () => {
     );
     fireEvent.click(screen.getByText(line, { exact: true }));
     const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
-    const outside = async (text: string) => {
+    const outside = async (text: string, shown: string) => {
       act(() => {
         client.setQueryData(journalKey(spy.root, day), text);
       });
-      await landed();
+      await waitFor(() => expect(screen.getByText(shown, { exact: true })).toBeTruthy());
     };
     return { field, outside };
   }
 
   it("follows its block through one outside edit per read", async () => {
     const { field, outside } = openOn("9:00\n- a\n", "a");
-    await outside("9:00\n- a\n- c\n");
-    await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n");
+    await outside("9:00\n- a\n- c\n", "c");
+    await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n", "fresh");
     type(field, "\nb");
     type(field, "\n");
     await landed();
@@ -327,7 +327,7 @@ describe("another app writes while a line is open", () => {
 
   it("never writes into another block when one read brings two outside edits", async () => {
     const { field, outside } = openOn("9:00\n- a\n", "a");
-    await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n");
+    await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n", "fresh");
     type(field, "\nb");
     type(field, "\n");
     await landed();
