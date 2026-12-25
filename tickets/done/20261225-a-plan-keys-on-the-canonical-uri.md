@@ -2,8 +2,8 @@
 title: A plan keys on the canonical uri
 created: 2026-12-25
 priority: low
-assignee:
-pr:
+assignee: work-laptop
+pr: 380
 depends: []
 ---
 
@@ -25,9 +25,22 @@ Found in the review of PR #377.
 
 ## Acceptance
 
-- [ ] A save under a second spelling of a note replaces the plan
+- [x] A save under a second spelling of a note replaces the plan
   kept under the first. A test on the fake SAF provider fails
   before the change.
-- [ ] A plan file left under the old key still heals its note.
+- [x] A plan file left under the old key still heals its note.
 
 ## Outcome
+
+`plannedFile` keys on the canonical uri.
+
+The failure on `main` needed a failed save under one spelling and a
+later save under another. The torn-copy check reads any note that
+starts the older plan as torn. A later save that removed the last
+line came undone at the next start. A kill during a later
+save let the older plan replace its new line.
+
+The heal first moves each plan to the note's key and keeps the
+newest by modification time. A tie keeps the longest plan the note is
+a torn copy of. One old-code case stays open in ticket
+`20261225-a-save-drops-every-plan-for-its-note`.

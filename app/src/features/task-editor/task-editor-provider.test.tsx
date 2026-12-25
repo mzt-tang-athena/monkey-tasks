@@ -271,7 +271,7 @@ describe("the task editor sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "add due date" }));
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
 
-    expect(await screen.findByText("Not saved.", undefined, { timeout: 4000 })).toBeTruthy();
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
     expect(
       screen.getByText("The file did not change. Retry writes it again."),
     ).toBeTruthy();
@@ -280,7 +280,7 @@ describe("the task editor sheet", () => {
     // The new value stays on screen.
     expect(screen.getByRole("button", { name: "change due date" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "retry save" })).toBeTruthy();
-  }, 15000);
+  });
 
   it("says so when the note changed on disk before the write", async () => {
     store.edit.mockRejectedValueOnce(new NoteChangedError("content://vault/Tasks/Call.md"));
@@ -293,11 +293,9 @@ describe("the task editor sheet", () => {
     expect(
       await screen.findByText(
         "The note changed on disk. Retry writes this change onto it.",
-        undefined,
-        { timeout: 4000 },
       ),
     ).toBeTruthy();
-  }, 15000);
+  });
 
   it("sends the same draft again on Retry, against the latest text", async () => {
     store.edit.mockRejectedValueOnce(new Error("disk full"));
@@ -306,19 +304,13 @@ describe("the task editor sheet", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "add due date" }));
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
-    const retry = await screen.findByRole(
-      "button",
-      { name: "retry save" },
-      { timeout: 4000 },
-    );
+    const retry = await screen.findByRole("button", { name: "retry save" });
 
     fireEvent.click(retry);
-    await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2), {
-      timeout: 4000,
-    });
+    await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
     expect(written(1)).toEqual(written(0));
     expect(store.edit.mock.calls[1][2]).toBe(TEXT);
-  }, 15000);
+  });
 
   it("writes a note from the note editor", async () => {
     mount();

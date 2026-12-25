@@ -38,6 +38,13 @@ const { expo } = JSON.parse(fs.readFileSync(path.join(process.argv[2], "app.json
 fs.writeFileSync(path.join(process.argv[3], "app.config"), JSON.stringify(expo));
 EOF
 
+cat >"$tmp/bin/uname" <<'EOF'
+#!/bin/sh
+case "$1" in
+    -m) echo x86_64 ;;
+    *) echo Linux ;;
+esac
+EOF
 cat >"$tmp/bin/flock" <<'EOF'
 #!/usr/bin/env bash
 while [[ "${1:-}" == -* ]]; do shift; done

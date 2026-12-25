@@ -12,7 +12,7 @@
 set -u
 source "$(dirname "$0")/android-env.sh"
 
-note() { printf '%s %s\n' "$(date -Is)" "$*" >>"$LOGFILE"; }
+note() { printf '%s %s\n' "$(host_now)" "$*" >>"$LOGFILE"; }
 
 # A script of ours that is still running is a journey in flight. It
 # stamped once at start and may then run for minutes, so the stamp alone
@@ -27,7 +27,7 @@ note "idle watcher: watching pid ${pid:-none} on port $EMU_PORT, limit ${IDLE_SE
 while ours "$pid"; do
   sleep 15
   now=$(date +%s)
-  used=$(stat -c %Y "$IDLE_STAMP" 2>/dev/null || echo "$now")
+  used=$(host_mtime "$IDLE_STAMP" 2>/dev/null || echo "$now")
   age=$((now - used))
   if ((age >= IDLE_SECS)); then
     if script_running; then

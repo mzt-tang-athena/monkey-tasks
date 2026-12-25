@@ -6,12 +6,17 @@ import type { VaultWriter } from "./adapter";
 import { fileNameOf, writeNoteIfUnchanged } from "./notes";
 
 type PlannedWrite = { uri: string; text: string };
+type StoredPlan = { file: File; planned: PlannedWrite };
 
 const PREFIX = "monkey-tasks-planned-write-";
 const TEMP = ".tmp";
 
+function planFile(key: string): File {
+  return new File(Paths.document, `${PREFIX}${fingerprint(key)}.json`);
+}
+
 function plannedFile(uri: string): File {
-  return new File(Paths.document, `${PREFIX}${fingerprint(uri)}.json`);
+  return planFile(canonicalDocumentUri(uri));
 }
 
 export function keepPlannedWrite(uri: string, text: string): void {
@@ -24,9 +29,10 @@ export function keepPlannedWrite(uri: string, text: string): void {
 
 export function dropPlannedWrite(uri: string): void {
   try {
-    const target = plannedFile(uri);
-    if (target.exists) {
-      target.delete();
+    for (const target of [planFile(uri), plannedFile(uri)]) {
+      if (target.exists) {
+        target.delete();
+      }
     }
   } catch {
     recordBreadcrumb("write", `planned text stays ${fileNameOf(uri)}`);
@@ -52,6 +58,38 @@ function plannedFiles(): File[] {
       (entry): entry is File =>
         entry instanceof File && entry.name.startsWith(PREFIX),
     );
+}
+
+function plansByNote(files: File[]): Map<string, StoredPlan[]> {
+  const notes = new Map<string, StoredPlan[]>();
+  for (const file of files) {
+    try {
+      const planned = file.name.endsWith(TEMP) ? null : readPlannedWrite(file);
+      if (planned == null) {
+        file.delete();
+        continue;
+      }
+      const key = plannedFile(planned.uri).name;
+      notes.set(key, [...(notes.get(key) ?? []), { file, planned }]);
+    } catch {
+      recordBreadcrumb("write", `heal failed ${file.name}`);
+    }
+  }
+  return notes;
+}
+
+function modifiedAt({ file }: StoredPlan): number {
+  return file.lastModified ?? 0;
+}
+
+function newestLongestFirst(plans: StoredPlan[]): StoredPlan[] {
+  const newest = Math.max(...plans.map(modifiedAt));
+  for (const older of plans.filter((plan) => modifiedAt(plan) < newest)) {
+    older.file.delete();
+  }
+  return plans
+    .filter((plan) => modifiedAt(plan) === newest)
+    .sort((a, b) => b.planned.text.length - a.planned.text.length);
 }
 
 function isTornCopyOf(current: string, planned: string): boolean {
@@ -89,6 +127,45 @@ async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
   await writeNoteIfUnchanged(writer, planned.uri, current, planned.text);
 }
 
+async function tornSource(
+  writer: VaultWriter,
+  tied: StoredPlan[],
+): Promise<StoredPlan> {
+  const [longest] = tied;
+  const { uri } = longest.planned;
+  let current: string;
+  try {
+    current = await writer.read(uri);
+  } catch (error) {
+    if (await noteIsGone(writer, uri)) {
+      return longest;
+    }
+    throw error;
+  }
+  return (
+    tied.find(({ planned }) => isTornCopyOf(current, planned.text)) ?? longest
+  );
+}
+
+async function healNote(
+  writer: VaultWriter,
+  key: string,
+  plans: StoredPlan[],
+): Promise<void> {
+  const newest = newestLongestFirst(plans);
+  const chosen =
+    newest.length === 1 ? newest[0] : await tornSource(writer, newest);
+  for (const plan of newest) {
+    if (plan !== chosen) {
+      plan.file.delete();
+    }
+  }
+  if (chosen.file.name !== key) {
+    chosen.file.moveSync(new File(Paths.document, key), { overwrite: true });
+  }
+  await heal(writer, chosen.planned);
+}
+
 export async function healTornNotes(writer: VaultWriter): Promise<void> {
   let files: File[];
   try {
@@ -97,16 +174,11 @@ export async function healTornNotes(writer: VaultWriter): Promise<void> {
     recordBreadcrumb("write", "planned texts would not list");
     return;
   }
-  for (const file of files) {
+  for (const [key, plans] of plansByNote(files)) {
     try {
-      const planned = file.name.endsWith(TEMP) ? null : readPlannedWrite(file);
-      if (planned == null) {
-        file.delete();
-      } else {
-        await heal(writer, planned);
-      }
+      await healNote(writer, key, plans);
     } catch {
-      recordBreadcrumb("write", `heal failed ${file.name}`);
+      recordBreadcrumb("write", `heal failed ${key}`);
     }
   }
 }
