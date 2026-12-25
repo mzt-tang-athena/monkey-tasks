@@ -237,12 +237,7 @@ export function asNewBlock(state: EditorState): EditorState {
   if (state.target.kind !== "block") {
     return state;
   }
-  return {
-    ...state,
-    target: { kind: "new", time: state.target.at.block.time },
-    base: [],
-    baseLines: [],
-  };
+  return { ...state, target: { kind: "new", time: state.target.at.block.time } };
 }
 
 /**
