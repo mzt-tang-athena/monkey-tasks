@@ -49,6 +49,10 @@ fails a bullet that wraps or runs past 64 characters.
 - The web build keeps a task database and syncs it to athena.
 - A headless push now ends inside one 10 second deadline.
 - A refused push no longer stops other devices' edits arriving.
+- One bad change no longer blocks the rest of a sync.
+- An edit stamped while the clock ran ahead gets a fresh stamp.
+- Settings lists each held back change: Retry or Drop it.
+- Settings says when the server names a change never sent.
 - A screen reader skips the page peeking in as you swipe.
 
 ### Notes
