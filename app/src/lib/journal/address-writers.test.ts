@@ -297,4 +297,37 @@ describe("a block address under outside writers in any order", () => {
       );
     });
   }
+
+  it("names its own block, one an equally short outside history leaves it on, or none, after another app removes or rewrites it and adds a look-alike", async () => {
+    const strangerArb = fc.record({
+      removal: fc.constantFrom<"delete" | "rewrite">("delete", "rewrite"),
+      word: fc.constantFrom(...words),
+      at: fc.nat(),
+      keep: fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }),
+      extra: fc.option(fc.constantFrom(...words), { nil: null }),
+    });
+    await fc.assert(
+      fc.property(pageArb, fc.nat(), strangerArb, form, (lines, pick, stranger, shape) => {
+        const page = lines.map((block, id) => ({ ...block, id, lineage: new Set([id]) }));
+        const ordinal = pick % page.length;
+        const target = page[ordinal];
+        const kept = target.bullets.filter((_line, index) => stranger.keep[index]);
+        const first: Op =
+          stranger.removal === "delete"
+            ? { k: "delete", at: ordinal }
+            : { k: "edit", at: ordinal, how: 2, word: stranger.word };
+        const ops: Op[] = [
+          first,
+          {
+            k: "insert",
+            at: stranger.at,
+            time: target.time,
+            bullets: stranger.extra == null ? kept : [...kept, stranger.extra],
+          },
+        ];
+        expect(wrongBlock(page, ordinal, ops, shape)).toBeNull();
+      }),
+      propertyRuns,
+    );
+  });
 });
