@@ -171,6 +171,9 @@ export function createFakeAppFiles() {
       clock += 1;
       clockStep = 0;
     },
+    releaseClock(): void {
+      clockStep = 1;
+    },
     reset(): void {
       files.clear();
       modified.clear();

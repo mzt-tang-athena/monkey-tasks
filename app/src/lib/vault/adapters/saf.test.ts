@@ -464,19 +464,55 @@ describe("a note write that a kill cuts short", () => {
     });
   });
 
-  it("never applies the older plan when the newer one will not move", async () => {
-    const newer = `${PLANNED}- 11:00 post the parcel\n`;
-    const torn = newer.slice(0, BEFORE.length + 6);
-    saf.put(PATH, torn);
+  it.each(["killBeforeMove", "killDuringMove"] as const)(
+    "never applies the older plan after %s on the newer one",
+    async (kill) => {
+      const newer = `${PLANNED}- 11:00 post the parcel\n`;
+      const torn = newer.slice(0, BEFORE.length + 6);
+      saf.put(PATH, torn);
+      keepPlanUnderSpelledKey(saf.uriOf(PATH), PLANNED);
+      keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), newer);
+      saf.appStorage[kill]();
+
+      await healTornNotes(safAdapter);
+      expect(saf.text(PATH)).toBe(torn);
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(newer);
+      expect(plannedFiles()).toEqual([]);
+    },
+  );
+
+  it.each(["failNextRead", "killDuringMove"] as const)(
+    "drops an old plan on a save under its own spelling after %s at start",
+    async (failure) => {
+      const spelled = saf.spelledUriOf(PATH, "lowercase");
+      keepPlanUnderSpelledKey(spelled, PLANNED);
+      saf.put(PATH, PLANNED.slice(0, BEFORE.length + 3));
+      if (failure === "failNextRead") {
+        saf.appStorage.failNextRead();
+      } else {
+        saf.appStorage.killDuringMove();
+      }
+      await healTornNotes(safAdapter);
+
+      await safAdapter.write(spelled, BEFORE);
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(BEFORE);
+      expect(plannedFiles()).toEqual([]);
+    },
+  );
+
+  it("forgets two tied plans of a deleted note", async () => {
+    saf.appStorage.holdClock();
     keepPlanUnderSpelledKey(saf.uriOf(PATH), PLANNED);
-    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), newer);
-    saf.appStorage.killDuringMove();
+    keepPlanUnderSpelledKey(saf.spelledUriOf(PATH, "lowercase"), BEFORE);
+    saf.put("Journal/other.md", "");
 
     await healTornNotes(safAdapter);
-    expect(saf.text(PATH)).toBe(torn);
-    await healTornNotes(safAdapter);
 
-    expect(saf.text(PATH)).toBe(newer);
+    expect(plannedFiles()).toEqual([]);
   });
 
   it("drops an old plan on the next save after a heal that could not read", async () => {
