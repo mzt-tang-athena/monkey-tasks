@@ -27,53 +27,121 @@ export function addressOf(
   };
 }
 
-function placesOf(blocks: readonly BlockKey[], raw: string): number[] {
-  return blocks.flatMap((block, index) => (block.raw === raw ? [index] : []));
+type Reading = (ordinal: number) => number | null;
+
+function readAsNfc(blocks: readonly BlockKey[]): string[] {
+  return blocks.map((block) => block.raw.normalize("NFC"));
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((raw, index) => raw === b[index]);
+}
+
+function without<T>(list: readonly T[], at: number): T[] {
+  return [...list.slice(0, at), ...list.slice(at + 1)];
+}
+
+function oneLineApart(before: string, after: string): boolean {
+  const [timeBefore, ...was] = before.split("\n");
+  const [timeAfter, ...now] = after.split("\n");
+  if (timeBefore !== timeAfter) {
+    return sameList(was, now);
+  }
+  if (was.length === now.length + 1) {
+    return was.some((_line, at) => sameList(without(was, at), now));
+  }
+  if (now.length === was.length + 1) {
+    return now.some((_line, at) => sameList(without(now, at), was));
+  }
+  if (was.length !== now.length) {
+    return false;
+  }
+  if (was.filter((line, at) => line !== now[at]).length === 1) {
+    return true;
+  }
+  return was.some((line, from) =>
+    now.some((_other, to) => {
+      const rest = without(was, from);
+      return to !== from && sameList([...rest.slice(0, to), line, ...rest.slice(to)], now);
+    }),
+  );
+}
+
+function changeReadings(page: readonly string[], note: readonly string[]): Reading[] {
+  const changed = page.flatMap((raw, index) => (raw === note[index] ? [] : [index]));
+  if (changed.length !== 1) {
+    return [];
+  }
+  const [at] = changed;
+  const followed = oneLineApart(page[at], note[at]);
+  return [(ordinal) => (ordinal !== at || followed ? ordinal : null)];
+}
+
+function moveReadings(page: readonly string[], note: readonly string[]): Reading[] {
+  const readings: Reading[] = [];
+  for (let from = 0; from < page.length; from += 1) {
+    const rest = without(page, from);
+    for (let to = 0; to < page.length; to += 1) {
+      const moved = [...rest.slice(0, to), page[from], ...rest.slice(to)];
+      if (to !== from && sameList(moved, note)) {
+        readings.push((ordinal) => {
+          if (ordinal === from) {
+            return to;
+          }
+          const left = ordinal > from ? ordinal - 1 : ordinal;
+          return left >= to ? left + 1 : left;
+        });
+      }
+    }
+  }
+  return readings;
+}
+
+function insertReadings(page: readonly string[], note: readonly string[]): Reading[] {
+  return note.flatMap((_raw, at): Reading[] =>
+    sameList(without(note, at), page) ? [(ordinal) => (ordinal < at ? ordinal : ordinal + 1)] : [],
+  );
+}
+
+function deleteReadings(page: readonly string[], note: readonly string[]): Reading[] {
+  return page.flatMap((_raw, at): Reading[] =>
+    sameList(without(page, at), note)
+      ? [(ordinal) => (ordinal === at ? null : ordinal < at ? ordinal : ordinal - 1)]
+      : [],
+  );
+}
+
+function oneOutsideOp(page: readonly string[], note: readonly string[]): Reading[] {
+  if (sameList(page, note)) {
+    return [(ordinal) => ordinal];
+  }
+  if (note.length === page.length) {
+    return [...changeReadings(page, note), ...moveReadings(page, note)];
+  }
+  if (note.length === page.length + 1) {
+    return insertReadings(page, note);
+  }
+  if (note.length === page.length - 1) {
+    return deleteReadings(page, note);
+  }
+  return [];
 }
 
 export function findBlock(
   blocks: readonly BlockKey[],
   at: BlockAddress,
 ): number | null {
-  const seen = [...at.above, at.block, ...at.below];
-  const twins = placesOf(blocks, at.block.raw);
-  if (twins.length === 1 && placesOf(seen, at.block.raw).length === 1) {
-    return twins[0];
+  const own = blocks.flatMap((block, index) => (block.raw === at.block.raw ? [index] : []));
+  if (own.length === 1) {
+    return own[0];
   }
+  const page = readAsNfc([...at.above, at.block, ...at.below]);
   const ordinal = at.above.length;
-  const { moved, exact } = match(seen, blocks);
-  const found = moved.get(ordinal);
-  if (found == null || (twins.length > 0 && !twins.includes(found))) {
-    return null;
-  }
-  if (exact.get(ordinal) === found) {
-    return found;
-  }
-  if (sharedLines(at.block.raw, blocks[found].raw) === 0) {
-    return null;
-  }
-  const gap = distance(at.block, blocks[found]);
-  const heldNow = new Set(exact.values());
-  const rivalNow = blocks.some(
-    (block, index) =>
-      index !== found && !heldNow.has(index) && distance(at.block, block) <= gap,
+  const answers = new Set(
+    oneOutsideOp(page, readAsNfc(blocks)).map((reading) => reading(ordinal)),
   );
-  const rivalSeen = seen.some(
-    (block, index) =>
-      index !== ordinal &&
-      !exact.has(index) &&
-      distance(block, blocks[found]) <= gap,
-  );
-  return rivalNow || rivalSeen ? null : found;
+  return answers.size === 1 ? [...answers][0] : null;
 }
-
-function distance(seen: BlockKey, now: BlockKey): number {
-  const lines = bulletsOfRaw(seen.raw).length + bulletsOfRaw(now.raw).length;
-  const changed = lines - 2 * sharedLines(seen.raw, now.raw);
-  return changed + (seen.time === now.time ? 0 : 1);
-}
-
-type Match = { moved: Map<number, number>; exact: Map<number, number> };
 
 /**
  * Where each block the layout held sits now. A block is the one with
@@ -85,27 +153,22 @@ export function remap(
   before: readonly BlockKey[],
   after: readonly BlockKey[],
 ): Map<number, number> {
-  return match(before, after).moved;
-}
-
-function match(before: readonly BlockKey[], after: readonly BlockKey[]): Match {
   const raws = before.map((block) => block.raw);
   const now = after.map((block) => block.raw);
-  const found: Match = { moved: new Map(), exact: new Map() };
+  const moved = new Map<number, number>();
   let start: [number, number] = [0, 0];
   const bounds: [number, number][] = [
     ...commonRun(raws, now),
     [raws.length, now.length],
   ];
   for (const [oldAt, newAt] of bounds) {
-    pairByTimeThenSharedLines(before, after, start, [oldAt, newAt], found);
+    pairByTimeThenSharedLines(before, after, start, [oldAt, newAt], moved);
     if (oldAt < raws.length) {
-      found.moved.set(oldAt, newAt);
-      found.exact.set(oldAt, newAt);
+      moved.set(oldAt, newAt);
     }
     start = [oldAt + 1, newAt + 1];
   }
-  return found;
+  return moved;
 }
 
 function bulletsOfRaw(raw: string): string[] {
@@ -136,7 +199,7 @@ function pairByTimeThenSharedLines(
   after: readonly BlockKey[],
   start: [number, number],
   end: [number, number],
-  { moved }: Match,
+  moved: Map<number, number>,
 ): void {
   const pairs: { old: number; now: number; shared: number }[] = [];
   for (let old = start[0]; old < end[0]; old += 1) {

@@ -71,6 +71,12 @@ function blockTarget(blocks: JournalBlock[], ordinal: number): EditTarget | null
   return at == null ? null : { kind: "block", at };
 }
 
+function sameAddress(a: BlockAddress, b: BlockAddress): boolean {
+  const raws = (at: BlockAddress) => [...at.above, at.block, ...at.below].map((block) => block.raw);
+  const [left, right] = [raws(a), raws(b)];
+  return a.above.length === b.above.length && left.length === right.length && left.every((raw, index) => raw === right[index]);
+}
+
 function ordinalOf(at: BlockAddress): number {
   return at.above.length;
 }
@@ -229,12 +235,11 @@ export function locate(
   if (state.target.kind === "block") {
     const { at } = state.target;
     const found = findBlock(blocks, at);
-    return {
-      ...state,
-      target:
-        (found == null ? null : blockTarget(blocks, found)) ??
-        { kind: "new", time: at.block.time },
-    };
+    const target = found == null ? null : blockTarget(blocks, found);
+    if (target?.kind === "block" && sameAddress(target.at, at)) {
+      return state;
+    }
+    return { ...state, target: target ?? { kind: "new", time: at.block.time } };
   }
   const { attempt } = state;
   if (attempt == null) {

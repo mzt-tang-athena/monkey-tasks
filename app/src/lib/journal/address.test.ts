@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { addressOf, findBlock, remap } from "@/lib/journal/address";
-import { readsAs } from "@/lib/journal/bullet";
+
 import { parseDailyNote, type JournalBlock } from "@/lib/journal/format";
 import {
   blockOrdinalOf,
@@ -92,28 +92,16 @@ describe("a block address", () => {
     );
   });
 
-  it("follows a block another app edited while it keeps a line no other block holds", async () => {
+  it("follows a block another app changed by one line only when nothing else changed", async () => {
     const change = fc.constantFrom<"add" | "drop" | "swap">("add", "drop", "swap");
-    const lines = (block: JournalBlock) => block.entries.map((entry) => readsAs(entry.text));
-    const inPlace = fc.array(
-      outsideEditArb.filter((edit) => edit.kind !== "move"),
-      { maxLength: 6 },
-    );
+    const others = (blocks: JournalBlock[], ordinal: number) =>
+      blocks.filter((_block, index) => index !== ordinal).map((block) => block.raw.normalize("NFC"));
     await fc.assert(
-      fc.property(withBlocks, fc.nat(), inPlace, change, (note, pick, edits, how) => {
+      fc.property(withBlocks, fc.nat(), outsideEdits, change, (note, pick, edits, how) => {
         const blocks = parseDailyNote(note.text);
         const ordinal = pick % blocks.length;
-        const time = blocks[ordinal].time;
         fc.pre(new Set(blocks.map((block) => block.raw)).size === blocks.length);
-        fc.pre(blocks.filter((block) => block.time === time).length === 1);
-        const own = new Set(lines(blocks[ordinal]));
-        fc.pre(
-          blocks.every(
-            (block, index) => index === ordinal || lines(block).every((line) => !own.has(line)),
-          ),
-        );
         const now = outside(note, ordinal, ownLines(edits));
-        fc.pre(now.blocks.filter((block) => block.time === time).length === 1);
         const section = now.shape.sections[now.target] as Extract<Section, { kind: "block" }>;
         const drift = { indent: "", marker: "- ", text: "drift", trailing: "" };
         const bullets =
@@ -127,8 +115,11 @@ describe("a block address", () => {
           index === now.target ? { ...section, bullets } : each,
         );
         const edited = parseDailyNote(renderNote({ ...now.shape, sections }).text);
-        const kept = lines(edited[now.ordinal]).some((line) => own.has(line));
-        expect(findBlock(edited, addressOf(blocks, ordinal)!)).toBe(kept ? now.ordinal : null);
+        fc.pre(edited[now.ordinal].raw !== blocks[ordinal].raw);
+        const oneLine = how !== "swap" || section.bullets.length <= 1;
+        const restKept =
+          now.ordinal === ordinal && JSON.stringify(others(edited, now.ordinal)) === JSON.stringify(others(blocks, ordinal));
+        expect(findBlock(edited, addressOf(blocks, ordinal)!)).toBe(oneLine && restKept ? now.ordinal : null);
       }),
       propertyRuns,
     );
@@ -163,6 +154,27 @@ describe("a block address", () => {
     const before = [key("9:00", "walk", "tea")];
     const after = [key("9:00", "x", "y", "z"), key("9:00", "walk", "dog")];
     expect(remap(before, after)).toEqual(new Map([[0, 1]]));
-    expect(findBlock(after, addressOf(before, 0)!)).toBe(1);
+  });
+
+  const walk = { time: "9:00", raw: "9:00\n- walk" };
+  const tea = { time: "9:00", raw: "9:00\n- tea" };
+  const dog = { time: "10:00", raw: "10:00\n- dog" };
+
+  it("follows one of two copies when one outside move explains the note", () => {
+    const page = [walk, tea, dog, walk];
+    expect(findBlock([tea, walk, dog, walk], addressOf(page, 0)!)).toBe(1);
+  });
+
+  it("follows a block whose one line another app rewrote, and stops at two", () => {
+    const page = [{ time: "9:00", raw: "9:00\n- walk\n- tea" }, dog];
+    const one = [{ time: "9:00", raw: "9:00\n- walk\n- cake" }, dog];
+    const two = [{ time: "9:00", raw: "9:00\n- run\n- cake" }, dog];
+    expect(findBlock(one, addressOf(page, 0)!)).toBe(0);
+    expect(findBlock(two, addressOf(page, 0)!)).toBeNull();
+  });
+
+  it("stops when one outside move could have taken either copy", () => {
+    const page = [walk, tea, dog, walk];
+    expect(findBlock([tea, dog, walk, walk], addressOf(page, 0)!)).toBeNull();
   });
 });

@@ -361,7 +361,9 @@ export function useJournalWriting(
       ) {
         return;
       }
-      const next = pruned(open, blocks);
+      const placed = locate(open, blocks);
+      const anchored = placed.target.kind === "block" ? placed : open;
+      const next = pruned(anchored, blocks);
       if (next !== open) {
         commit(next);
       }

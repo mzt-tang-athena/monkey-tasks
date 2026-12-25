@@ -128,7 +128,7 @@ describe("JournalPaper", () => {
     const outside = "8:05\n- Woke up early\n- Bought stamps\n- Coffee\n";
     const editor = {
       id: 1,
-      target: targetIn(note, 0),
+      target: targetIn("8:05\n- Woke up early\n- Coffee\n", 0),
       text: "Woke up early\nCoffee",
       base: ["Woke up early", "Coffee"],
       attempt: null,
@@ -155,7 +155,7 @@ describe("JournalPaper", () => {
     const outside = "8:05\n- Coffee\n- Woke up early\n";
     const editor = {
       id: 1,
-      target: targetIn(note, 0),
+      target: targetIn("8:05\n- Woke up early\n- Coffee\n", 0),
       text: "Woke up early\nCoffee",
       base: ["Woke up early", "Coffee"],
       attempt: null,

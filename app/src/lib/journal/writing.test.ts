@@ -233,10 +233,21 @@ describe("locate", () => {
     expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 2));
   });
 
-  it("follows its block when another app edits it and adds one at its minute above", () => {
-    const state = openBlock(parseDailyNote("9:00\n- a\n"), 0);
+  it("follows its block when another app gives it one more line", () => {
+    const state = openBlock(parseDailyNote("9:00\n- fresh\n\n9:00\n- a\n"), 1);
     const text = "9:00\n- fresh\n\n9:00\n- a\n- c\n";
     expect(locate(state, parseDailyNote(text)).target).toEqual(targetIn(text, 1));
+  });
+
+  it("waits on a new line when one read brings an edit to its block and a block above", () => {
+    const state = openBlock(parseDailyNote("9:00\n- a\n"), 0);
+    const text = "9:00\n- fresh\n\n9:00\n- a\n- c\n";
+    expect(locate(state, parseDailyNote(text)).target).toEqual({ kind: "new", time: "9:00" });
+  });
+
+  it("keeps the same session when the page reads its block the same", () => {
+    const state = openBlock(blocks, 1);
+    expect(locate(state, parseDailyNote(note))).toBe(state);
   });
 
   it("keeps a live clock live until the first keystroke", () => {

@@ -312,11 +312,21 @@ describe("planEdit", () => {
       );
     });
 
-    it("edits a block another app changed, beside a new block at its time", () => {
-      const outside = "9:00\n- coffee\n\n9:00\n- obsidian\n\n9:00\n- walk\n- dog\n";
+    it("edits a block another app gave one more line", () => {
+      const outside = "9:00\n- coffee\n\n9:00\n- walk\n- dog\n";
       expect(planOn(outside, walk(["long walk"])).text).toBe(
-        "9:00\n- coffee\n\n9:00\n- obsidian\n\n9:00\n- long walk\n- dog\n",
+        "9:00\n- coffee\n\n9:00\n- long walk\n- dog\n",
       );
+    });
+
+    it("stops when another app changed the block and added one at its time", () => {
+      const outside = "9:00\n- coffee\n\n9:00\n- obsidian\n\n9:00\n- walk\n- dog\n";
+      expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
+    });
+
+    it("stops when another app changed more than one line of the block", () => {
+      const outside = "9:00\n- coffee\n\n9:00\n- walk\n- dog\n- cat\n";
+      expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
     });
 
     describe("another app re-saved the block in NFD", () => {
@@ -383,14 +393,14 @@ describe("planEdit", () => {
 
     it("edits its block beside an unchanged block that reads near it", () => {
       const page = "9:00\n- a\n- b\n\n9:00\n- a\n";
-      const outside = "9:00\n- a\n- b\n- d\n- e\n\n9:00\n- a\n";
+      const outside = "9:00\n- a\n- b\n- d\n\n9:00\n- a\n";
       const edit: JournalEdit = {
         kind: "block",
         at: addressIn(page, 0),
         lines: ["a", "b", "new"],
         from: ["a", "b"],
       };
-      expect(planOn(outside, edit).text).toBe("9:00\n- a\n- b\n- new\n- d\n- e\n\n9:00\n- a\n");
+      expect(planOn(outside, edit).text).toBe("9:00\n- a\n- b\n- new\n- d\n\n9:00\n- a\n");
     });
 
     it("stops when another app deleted the block", () => {
@@ -401,17 +411,12 @@ describe("planEdit", () => {
       });
     });
 
-    it("edits one copy when another app copied the block", () => {
+    it("stops when another app copied the block and dropped another", () => {
       const outside = "9:00\n- walk\n\n10:00\n- tea\n\n9:00\n- walk\n";
-      const plan = planOn(outside, walk(["long walk"]));
-      expect(plan.outcome).toBe("written");
-      expect([
-        "9:00\n- long walk\n\n10:00\n- tea\n\n9:00\n- walk\n",
-        "9:00\n- walk\n\n10:00\n- tea\n\n9:00\n- long walk\n",
-      ]).toContain(plan.text);
+      expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
     });
 
-    it("stops when another app removed one of two copies", () => {
+    it("edits the copy left when another app removed one of two copies", () => {
       const twins = "9:00\n- walk\n\n9:00\n- walk\n";
       const second: JournalEdit = {
         kind: "block",
@@ -419,8 +424,7 @@ describe("planEdit", () => {
         lines: ["long walk"],
         from: ["walk"],
       };
-      const outside = "9:00\n- walk\n";
-      expect(planOn(outside, second)).toEqual({ text: outside, outcome: "stale" });
+      expect(planOn("9:00\n- walk\n", second)).toEqual({ text: "9:00\n- long walk\n", outcome: "written" });
     });
   });
 
