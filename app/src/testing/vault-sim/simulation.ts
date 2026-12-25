@@ -59,10 +59,6 @@ const OPEN_STEPS: Record<GateStep, string> = {
 
 const SETTLE_TURNS = 64;
 
-function turnOfTheLoop(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
-}
-
 function resolveConfig(config: SimConfig) {
   const surface: Surface = surfaces[config.surface ?? "journal"];
   return {
@@ -135,6 +131,23 @@ async function run(
     pending: null as { step: GateStep; release: () => void } | null,
   };
 
+  let parked: (() => void) | null = null;
+  function wakeTheScheduler(): void {
+    parked?.();
+  }
+
+  function parkUntilWokenOrTurnEnds(): Promise<void> {
+    return new Promise((resolve) => {
+      const turnEnds = setImmediate(wake);
+      function wake(): void {
+        clearImmediate(turnEnds);
+        parked = null;
+        resolve();
+      }
+      parked = wake;
+    });
+  }
+
   const atomicApp = c.atomic.has("app");
   sim.setGate(async (step) => {
     if (atomicApp) {
@@ -142,17 +155,20 @@ async function run(
     }
     await new Promise<void>((release) => {
       app.pending = { step, release };
+      wakeTheScheduler();
     });
   });
 
   async function settle(turn: Turn): Promise<void> {
-    for (let spins = 0; spins < SETTLE_TURNS; spins += 1) {
-      await turnOfTheLoop();
+    for (let spins = 0; ; spins += 1) {
       if (turn.done || app.pending != null) {
         return;
       }
+      if (spins === SETTLE_TURNS) {
+        throw new Error("the app neither reached a gate nor finished");
+      }
+      await parkUntilWokenOrTurnEnds();
     }
-    throw new Error("the app neither reached a gate nor finished");
   }
 
   function begin(kind: Turn["kind"], work: () => Promise<void>): Promise<void> {
@@ -165,6 +181,7 @@ async function run(
         if (app.turn === turn) {
           app.turn = null;
         }
+        wakeTheScheduler();
       });
     return settle(turn);
   }
