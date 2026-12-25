@@ -218,7 +218,7 @@ export function useJournalWriting(
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
           fail(fixed.id, after, (now) =>
-            failed(now, now.target, base, edit, kept),
+            failed(now, fixed.target, base, edit, kept),
           );
           track(saving.current, fixed.id, -1);
           setToast({

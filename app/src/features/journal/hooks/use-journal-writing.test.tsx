@@ -253,6 +253,25 @@ describe("useJournalWriting", () => {
     expect(read()).toBe(`${note}\n${now()}\n- one\n`);
   });
 
+  it("retries into its block after Obsidian added a line to it", async () => {
+    const outside = "8:05\n- Woke up early\n- Wrote this in Obsidian\n- Coffee\n";
+    spy.save.mockRejectedValueOnce(new NoteChangedError(day));
+    const { result, read, client, key } = setup();
+    act(() => result.current.edit(parseDailyNote(note), 0, 1));
+    act(() => result.current.setText("Woke up early\nCoffee today"));
+    await act(async () => {
+      result.current.save("Woke up early\nCoffee today");
+    });
+    await waitFor(() => expect(result.current.toast).not.toBeNull());
+
+    client.setQueryData(key, outside);
+    await act(async () => {
+      result.current.toast?.retry();
+    });
+
+    expect(read()).toBe("8:05\n- Woke up early\n- Wrote this in Obsidian\n- Coffee today\n");
+  });
+
   it("writes one copy when a retry finds its line under another block", async () => {
     spy.save.mockRejectedValueOnce(new Error("timed out"));
     const { result, read, client, key } = setup();
