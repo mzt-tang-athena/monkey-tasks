@@ -16,12 +16,13 @@
 # clear the app data, then grant the folder and the notification
 # permission again.
 set -euo pipefail
+. "$(dirname "$0")/emulator-lock.sh"
 # A wrapper such as `flock` hands its lock to this script as an open
 # fd, on no fixed number. The emulator and the adb server outlive this
 # script, so a copy they inherit would hold the lock for their whole
 # life. Close every inherited fd above 2 before anything starts. Bash
 # reads this script through fd 255, so that one stays.
-for fd in "/proc/$$/fd/"*; do
+for fd in "/dev/fd/"*; do
   fd=${fd##*/}
   if ((fd > 2 && fd != 255)); then
     eval "exec $fd>&-"
@@ -36,11 +37,21 @@ lap() { echo "[$((SECONDS - t0))s] $*"; }
 
 [[ -z "$apk" || -f "$apk" ]] || { echo "no APK at $apk" >&2; exit 1; }
 "$SKILL_DIR/scripts/android-doctor.sh" --host || exit 1
+wait_for_host_room || exit 1
 
 if ! avdmanager list avd -c 2>/dev/null | grep -qx "$AVD"; then
   lap "creating AVD $AVD"
   echo no | avdmanager create avd -n "$AVD" -k "$SYSTEM_IMAGE" -d "$DEVICE_PROFILE" >/dev/null
 fi
+avd_config="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}/$AVD.avd/config.ini"
+for prop in $HOST_AVD_PROPS; do
+  if ! grep -qxF "$prop" "$avd_config"; then
+    grep -v "^${prop%%=*}=" "$avd_config" >"$avd_config.tmp" || true
+    echo "$prop" >>"$avd_config.tmp"
+    mv "$avd_config.tmp" "$avd_config"
+    lap "set $prop in $AVD"
+  fi
+done
 
 pid=$(state_get pid)
 if ours "$pid"; then
@@ -53,7 +64,7 @@ else
   lap "booting $AVD on port $EMU_PORT"
   : >"$LOGFILE"
   # -no-window runs the headless qemu, which needs no audio or Qt libs.
-  setsid emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
+  host_detach emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-2048}" -cores 2 \
     >>"$LOGFILE" 2>&1 </dev/null &
   pid=$!
@@ -91,7 +102,7 @@ start_idle_watch() {
     lap "idle watcher $watcher is up"
     return 0
   fi
-  setsid "$SKILL_DIR/scripts/android-idle-watch.sh" >>"$LOGFILE" 2>&1 </dev/null &
+  host_detach "$SKILL_DIR/scripts/android-idle-watch.sh" >>"$LOGFILE" 2>&1 </dev/null &
   state_set watcher "$!"
   lap "idle watcher $! stops the emulator after ${IDLE_SECS}s of no use"
 }
@@ -208,6 +219,8 @@ else
 fi
 
 "$drive" wait "~task-row:" 90 >/dev/null
+[[ "$(adb get-state 2>/dev/null)" == device ]] && booted \
+  || { echo "$SERIAL is not online and booted at the end of the launch. Its log: $LOGFILE" >&2; exit 1; }
 "$drive" shot launch >/dev/null
 "$drive" dump launch >/dev/null
 lap "ready: a task row shows"

@@ -7,7 +7,8 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
-SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
+source "$(dirname "${BASH_SOURCE[0]}")/android-host.sh" || exit 1
+SYSTEM_IMAGE="system-images;android-35;google_apis;$HOST_ABI"
 DEVICE_PROFILE="pixel_7"
 # pixel_7 is 1080 by 2400 px at 420 dpi. Swipes and scrolls assume it.
 SCREEN_W=1080
@@ -45,8 +46,7 @@ state_set() {
 
 # True when $1 is alive and is the emulator this skill started on our port.
 ours() {
-  [[ -n "${1:-}" && -r /proc/$1/cmdline ]] && tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null \
-    | grep -q -- "-avd $AVD -port $EMU_PORT "
+  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -q -- "-avd $AVD -port $EMU_PORT "
 }
 
 booted() {
@@ -82,6 +82,25 @@ stop_emulator() {
 if [[ -n "$(state_get pid)" ]]; then
   touch "$IDLE_STAMP" 2>/dev/null || true
 fi
+
+wait_for_host_room() {
+  local limit load waited=0 secs=${ANDROID_VERIFY_LOAD_WAIT:-600}
+  local deadline=$((SECONDS + secs))
+  limit=$(host_load_bar)
+  [[ -n "$limit" ]] || return 0
+  limit=${ANDROID_VERIFY_MAX_LOAD:-$limit}
+  until load=$(host_load) && awk -v l="$load" -v m="$limit" 'BEGIN { exit !(l < m) }'; do
+    if ((SECONDS >= deadline)); then
+      echo "host load $load stayed at or above $limit for $secs s, so the emulator would starve." \
+        "Stop something, or set ANDROID_VERIFY_MAX_LOAD."
+      return 1
+    fi
+    ((waited)) || echo "host load $load is at or above $limit, 1.5 per core; waiting for room"
+    waited=1
+    sleep 2
+  done
+  ((waited == 0)) || echo "host load $load is below $limit; going on"
+}
 
 new_run() {
   local run="$EVIDENCE_ROOT/android-$(date +%Y%m%d-%H%M%S)"
