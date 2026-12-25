@@ -3,7 +3,7 @@ title: A plan keys on the canonical uri
 created: 2026-12-25
 priority: low
 assignee: work-laptop
-pr:
+pr: 380
 depends: []
 ---
 
