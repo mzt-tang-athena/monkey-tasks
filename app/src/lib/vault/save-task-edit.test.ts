@@ -34,9 +34,9 @@ vi.mock("expo-file-system/legacy", () => ({
   EncodingType: { UTF8: "utf8" },
 }));
 
-vi.mock("expo-file-system", () => ({
-  FileMode: { Truncate: "wt" },
-  File: class {
+vi.mock("expo-file-system", async () => {
+  const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
+  class DocumentFile {
     constructor(private readonly uri: string) {}
     text = async () => state.fileText;
     open() {
@@ -52,8 +52,21 @@ vi.mock("expo-file-system", () => ({
         close: () => undefined,
       };
     }
-  },
-}));
+  }
+  function File(...parts: (string | { uri: string })[]) {
+    const [first] = parts;
+    return typeof first === "string" && first.startsWith("content://")
+      ? new DocumentFile(first)
+      : new sharedFakeAppFiles.File(...parts);
+  }
+  File.prototype = sharedFakeAppFiles.File.prototype;
+  return {
+    FileMode: { Truncate: "wt" },
+    Paths: { document: sharedFakeAppFiles.document },
+    Directory: sharedFakeAppFiles.Directory,
+    File,
+  };
+});
 
 import {
   validateNote,

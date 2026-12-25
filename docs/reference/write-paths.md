@@ -55,6 +55,81 @@ waiting or landed.
 - A press writes nothing when its note no longer rings at the pressed
   minute. A later edit is never undone.
 
+## A note write keeps its planned text
+
+SAF has no atomic write. `write` in
+`app/src/lib/vault/adapters/saf.ts` truncates the note, then writes
+the bytes. A kill between the two leaves a short note. LiveSync would
+save it as the newest version and spread it to every device.
+
+- `keepPlannedWrite` in `planned-writes.ts` puts the note's new text
+  in a file in the app's folder first. It writes a temporary file,
+  then moves it into place.
+- The write cuts the note only once that file is in place. When the
+  app cannot keep the plan, the write fails and leaves the note alone.
+- The plan goes once the bytes land, and when the app removes the
+  note.
+- `heal-start.ts` runs `healTornNotes` in the lane at each JavaScript
+  start, before any press runs.
+- A note that holds only the start of its plan, or nothing, is a torn
+  note. The heal writes the whole plan with `writeNoteIfUnchanged`,
+  so it writes only over the text it read.
+- A note that changes between the heal's read and its write keeps the
+  change. The plan waits for the next start, which reads the note
+  again.
+- A note that holds other text changed after the kill. The heal keeps
+  that text and drops the plan.
+- A plan file that will not read stays for the next start. Only a
+  plan that reads and is not a whole plan goes.
+- The heal looks for a note in its folder by a normal form of its
+  uri. `canonicalDocumentUri` in `document-uri.ts` decodes the tree
+  id and the document id, then encodes both again. `parentUri` cuts
+  the folder from the same parse. A provider that spells the uri
+  another way still finds the note.
+- The tree id ends at the first `/document/`, so a raw document id
+  may hold a folder named `document`.
+
+The plan's move is not atomic. With `overwrite`, `moveSync` deletes
+the old plan, then renames the temporary file onto it. A kill between
+the two loses the plan, never the note. The write cuts the note only
+after the move returns. The heal deletes a temporary file it finds.
+Most often the note it planned for is still whole.
+
+The old plan the move deletes can belong to a torn note. A heal that
+fails keeps that plan, and the note stays torn. A save to that note
+in the same session then replaces the plan. A kill inside that move
+loses both, since the move deletes the old plan before the new one
+lands. The next start deletes the temporary file and leaves the note
+torn. That takes two failures in a row. A save that lands replaces
+the old plan too, so its lines go either way. The kill adds only the
+new save, as any kill before the cut does.
+
+What the heal leaves open:
+
+- Obsidian can start before the app. LiveSync then saves the torn
+  note first. The healed note becomes the next version, and the torn
+  one stays in LiveSync's history.
+- An edit elsewhere that leaves only the start of the plan reads as
+  torn. The heal writes the plan over it.
+- The heal's check and its write are two steps, as for every write.
+  An edit between them goes. The window runs from the check's read
+  to the cut, and holds the plan's own write and move.
+- A write that fails with an error keeps its plan too. When the note
+  still holds the start of it, the next start writes it. A Journal
+  line the page showed as failed can then appear after a restart.
+- A write that fails after the cut leaves a short note until the next
+  start. A save on that short note in the same session replaces the
+  plan. The lost lines then stay lost.
+- The plan goes once `writeBytes` and `close` return. The write does
+  not read the note back: a provider that returns has the bytes.
+- A note the heal cannot read keeps its plan for the next start. Only
+  a note missing from its folder drops it.
+- A create can die after SAF makes the empty file and before the app
+  keeps the plan. It leaves an empty note.
+- LiveSync can read the note between the cut and the bytes with no
+  kill. The desktop then shows the short note until LiveSync saves the
+  whole one.
+
 ## Reader and writer
 
 `app/src/lib/vault/adapter.ts` splits the port in two:
@@ -124,6 +199,7 @@ Each path reads and writes inside the lane.
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
 | Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
 | Daily note create | `editNote` | the folder | drops its own `(1)` copy | page keeps text |
+| Folder create | `ensureFolder` | the folder | name checked, drops its own `(1)` copy | the write fails |
 
 Notes on the table:
 
@@ -143,6 +219,15 @@ Notes on the table:
 - The journal merges a block edit into the note's current bullets with
   the `from` lines. A changed note stops the save, and the page reads
   it again (ADR `20261127-journal-tap-to-write`).
+- `ensureFolder` in `app/src/lib/vault/folders.ts` makes every
+  folder the app makes: Tasks, Journal, Daily and Inbox. It reuses a
+  folder that exists. After `makeFolder` it compares the name the
+  provider gave with the name asked. On a rename it removes its own
+  empty copy and uses the folder with the asked name. With no such
+  folder, or with files in the copy, it throws `FolderNameError`. Then
+  nothing writes into the renamed folder. It also refuses a name a
+  provider may rewrite. Those are a slash, a trailing dot or space, a
+  reserved Windows name and a name not in NFC.
 - Each lane job leaves a numbered breadcrumb. The app log carries the
   same line, so one crash log holds one sequence for presses and taps.
 
@@ -159,7 +244,7 @@ Notes on the table:
 
 - Direct file access: `0002-direct-vault-file-access`.
 - The vault queue: `0037-writes-are-mutations-behind-a-vault-adapter`.
-- Truncating writes: `0045-saf-write-truncates`.
+- Truncating writes and the heal: `0045-saf-write-truncates`.
 - Repeating notes: `0027-recurring-occurrences-are-notes`.
 - The one lane and the kept press:
   `20261210-how-the-app-writes-the-vault`.

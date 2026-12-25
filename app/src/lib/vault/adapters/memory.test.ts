@@ -14,7 +14,7 @@ afterEach(() => {
 describe("createMemoryVault", () => {
   it("gives two creates of one name in the same tick two names", async () => {
     const vault = createMemoryVault({}, { latencyMs: 20 });
-    const tasks = await vault.makeFolder(MEMORY_ROOT, "Tasks");
+    const tasks = (await vault.makeFolder(MEMORY_ROOT, "Tasks")).uri;
 
     const [first, second] = await Promise.all([
       vault.create(tasks, "Milk.md", "one"),

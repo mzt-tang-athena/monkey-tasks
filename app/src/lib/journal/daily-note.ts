@@ -1,4 +1,5 @@
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
+import { ensureFolder } from "@/lib/vault/folders";
 import {
   NoteChangedError,
   createNote,
@@ -61,12 +62,8 @@ export async function editNote(
   root: string,
   { day, base, edit }: { day: string; base: string; edit: JournalEdit },
 ): Promise<{ text: string; outcome: "written" | "unchanged" | "stale" }> {
-  const journal =
-    (await adapter.findFolder(root, JOURNAL_DIR)) ??
-    (await adapter.makeFolder(root, JOURNAL_DIR));
-  const folder =
-    (await adapter.findFolder(journal, DAILY_DIR)) ??
-    (await adapter.makeFolder(journal, DAILY_DIR));
+  const journal = await ensureFolder(adapter, root, JOURNAL_DIR);
+  const folder = await ensureFolder(adapter, journal, DAILY_DIR);
   const fileName = `${day}.md`;
 
   // The second pass runs only when another writer made the note between

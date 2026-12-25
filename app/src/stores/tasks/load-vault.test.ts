@@ -13,7 +13,9 @@ vi.mock("expo-file-system", async () => {
 
 import { sharedFakeSaf as saf } from "@/testing/fake-saf";
 import type { VaultWriter } from "@/lib/vault/adapter";
-import { createMemoryVault } from "@/lib/vault/adapters/memory";
+import { createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
+import { outsideWriterBeforeMakeFolder } from "@/lib/vault/adapters/outside-writer";
+import { runInLane } from "@/lib/vault/lane";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { SAMPLE_DAY, sampleSeed } from "@/lib/vault/sample/seed";
 import { showsOn } from "@/lib/work-rules";
@@ -211,6 +213,28 @@ describe.each(subjects)("loadVault on the $name adapter", (subject) => {
 
     expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Tasks"));
     expect(await vault.adapter.findFolder(vault.root, "Dock")).toBeNull();
+  });
+
+  it("writes a capture into the Tasks folder an outside writer made first", async () => {
+    const vault = await subject.open({ "Inbox/Note.md": "a note" });
+    const racing = outsideWriterBeforeMakeFolder(vault.adapter, () => {
+      if (subject.name === "SAF") {
+        saf.put("Tasks/Call.md", task);
+      } else {
+        (vault.adapter as MemoryVault).hooks.write("Tasks/Call.md", task);
+      }
+    });
+
+    const folder = await runInLane("capture", racing, (writer) =>
+      captureFolder(writer, vault.root),
+    );
+
+    expect(folder).toBe(await vault.adapter.findFolder(vault.root, "Tasks"));
+    expect(await vault.adapter.findFolder(vault.root, "Tasks (1)")).toBeNull();
+    expect(Object.keys(await snapshot(vault)).sort()).toEqual([
+      "Inbox/Note.md",
+      "Tasks/Call.md",
+    ]);
   });
 
   it("reads deeds beside tasks and drops a deed with no status", async () => {

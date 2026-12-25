@@ -86,7 +86,30 @@ async function tabRule(page: Page, name: string) {
   if (box == null) {
     throw new Error(`the ${name} tab has no box`);
   }
+  return ruleUnder(box);
+}
+
+function ruleUnder(box: { x: number; width: number }) {
   return { left: box.x + 12, width: box.width - 24 };
+}
+
+async function ruleAndTabsInOneRead(page: Page, from: string, to: string) {
+  const handles = await Promise.all(
+    [
+      livePage(page).getByTestId("tab-underline"),
+      listTab(livePage(page), from),
+      listTab(livePage(page), to),
+    ].map((locator) => locator.elementHandle()),
+  );
+  const [rule, start, end] = await page.evaluate(
+    (elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, width: box.width };
+      }),
+    handles,
+  );
+  return { rule, from: ruleUnder(start), to: ruleUnder(end) };
 }
 
 /**
@@ -403,12 +426,10 @@ function commonScenarios(input: "mouse" | "touch") {
     }
     await frame(page, 60);
     if (isMotion(testInfo)) {
-      const during = await underline(page);
+      const { rule: during, from, to } = await ruleAndTabsInOneRead(page, tabs.main, focus);
       // The page cuts; the rule crosses between the tabs on its own
       // clock. Both boxes read at the same instant, so the strip's
       // scroll does not matter.
-      const from = await tabRule(page, tabs.main);
-      const to = await tabRule(page, focus);
       expect(during.x, "the rule left its tab").toBeGreaterThan(from.left + 4);
       expect(during.x, "the rule is still crossing").toBeLessThan(to.left);
     }
@@ -475,6 +496,7 @@ function commonScenarios(input: "mouse" | "touch") {
       await frame(page);
       await expect(page.getByTestId("preview:0")).toBeVisible();
       await expect(sectionHeader(livePage(page), sections.today)).toBeVisible();
+      await expect(page.getByRole("heading", { name: new RegExp(`^${sections.today}\\s`) })).toHaveCount(1);
     };
     if (input === "touch") {
       await touchHold(page, sectionHeader(livePage(page), sections.today), dragPx.short, during);
