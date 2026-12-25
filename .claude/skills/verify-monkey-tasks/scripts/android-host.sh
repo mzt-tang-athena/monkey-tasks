@@ -37,7 +37,7 @@ case "$(uname -s)/$(uname -m)" in
       local qemu="$ANDROID_HOME/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless"
       [[ -x "$qemu" ]] || printf '%s ' "$qemu"
     }
-    host_mtime() { stat -f %m "$1"; }
+    host_mtime() { date -r "$1" +%s; }
     host_now() {
       local stamp
       stamp=$(date +%Y-%m-%dT%H:%M:%S%z)
