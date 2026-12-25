@@ -55,5 +55,11 @@ open line now holds the address it
 opened on. It follows its block with `findBlock`. This removes
 `nextTarget`, which wrote into a new block at its minute above.
 
+The third review showed that two outside edits can fake one. The save
+now takes its block only when the note holds it byte for byte. One
+outside edit that explains the note also counts. Any other save stops
+and keeps the typed text. `address-writers.test.ts` checks each found block against
+an equally short outside history, ported from the reviewer's search.
+
 `editNote` still refuses a changed note. Ticket
 `20261221-one-note-edit-primitive` lifts that.

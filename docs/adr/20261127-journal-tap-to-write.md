@@ -515,52 +515,48 @@ the place would then edit the wrong block.
 block, the blocks above it and the blocks below it. Each holds its
 time and its lines. The note gains no text.
 
-**Finding the block.** The save reads the current note, then finds
-the block in two steps.
+**The contract.** A save edits its block when the note holds it byte
+for byte. It also does when one outside edit explains the note.
+Otherwise the save is stale.
 
-- A block whose lines no other block shares, on the page and in the
-  note, matches by its lines. No edit elsewhere moves it, not even a
-  move of another block past it.
-- Otherwise the page's blocks map onto the note's, as the kept page
-  order does (2026-12-08). Blocks with the same lines pair in order. A
-  block left over pairs with one at its time between the same two
-  found blocks. It takes the one that shares the most lines. Lines
-  compare as the merge reads them, so a line another app re-saved in
-  NFD still counts.
+**Finding the block.** The save reads the current note and compares
+its blocks with the page's. Blocks compare in NFC. A line another app
+re-saved in NFD reads the same.
 
-A save takes a block another app changed only if a reader of the page
-and the note would. The distance of two
-blocks counts the lines one has and the other lacks, plus one when
-their times differ.
+- A block whose exact text the note holds once is the block. No edit
+  elsewhere moves it.
+- Otherwise the save looks for one outside edit that turns the page
+  into the note. That edit changes, adds, deletes or moves one block.
+- A changed block counts only when one line or its time differs. The
+  other app added, dropped, rewrote or moved one line.
+- Every such reading must put the block in the same place. Readings
+  that disagree, or none at all, make the save stale.
 
-- The match must share at least one line with the block. Time alone
-  cannot tell two blocks apart.
-- No other block in the note that the page does not explain may be as
-  near the block. Another app may have changed the block's time, so
-  a block at any time counts.
-- No other page block missing from the note may be as near the match.
-  Either one may have become it.
+A stale save writes nothing. The open line keeps the typed text and
+the toast offers a retry. The page reads the note again. A retry that
+still finds no block saves the line as a new block at its time.
 
-A match that fails any of these counts as no match. A match that reads
-differently while a block that reads the same still stands counts as
-none too. No match is stale. The save writes nothing, and the page
-reads the note again. The page order still takes the match that shares
-the most lines, first on a tie. A row there moves and writes nothing.
+**Why one edit.** Two outside edits can make the same note as one
+different edit. Another app can delete the block and add one that
+shares a line. That note reads the same as an edit of the block. No
+rule that sees only the page and the note can tell them apart. The
+round-3 review found 35 wrong-block writes at head `60d701c6`, all
+from histories of two or more edits. Its attack found none from a
+single edit. One edit is where the page and the note still name one
+answer.
 
-The page order and the save share one matcher, `lib/journal/address.ts`.
-The block the page shows is the block a save edits. An open line holds
-the address of the block it opened on and follows it with the same
-matcher. Each save moves that address onto the text it wrote. Before,
-the line followed its block by time and bullets. It could then write
-into a new block at its minute above.
+The page order (2026-12-08) keeps its own pairing by time and shared
+lines. It places rows and writes nothing. An open line holds the
+address of the block it opened on. Each page read moves that address
+onto the block the read finds. A line then follows a run of outside
+edits one read at a time. Each save moves the address onto the text
+it wrote.
 
-**What it costs.** Two blocks with the same time and lines read the
-same. Only the blocks around them tell them apart. When another app
-removes one of two such copies, the save stops. When it adds a copy,
-the save may edit either one. The trimmed lines then match both ways.
-Indent, marker and trailing spaces stay with each block, so the bytes
-can differ. A block another app both edited and moved past another
-block is not found, so the save stops.
+**What it costs.** More saves stop. A block another app rewrote by
+two lines stops the save. One outside read that brings two edits
+stops it too, even when a reader could tell. When another app adds a copy of
+the block, the save stops if either copy fits. When it removes one of
+two copies, the save edits the one left, which reads the same.
 
 We rejected these options:
 
@@ -573,3 +569,6 @@ We rejected these options:
   merge of its lines never runs.
 - The page's whole text and a line diff. That finds lines, not blocks,
   and a time line can move from one block to another.
+- The nearest rewrite, at head `60d701c6`. A save followed a changed
+  block when no other block read as near. Two outside edits could make
+  a stranger nearer, and the save wrote into it.

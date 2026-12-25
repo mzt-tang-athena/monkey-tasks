@@ -221,7 +221,9 @@ Notes on the table:
   it again (ADR `20261127-journal-tap-to-write`).
 - A block edit names its block by an address, the page's blocks
   around it. `findBlock` in `app/src/lib/journal/address.ts` finds it
-  in the note the lane reads. A block it cannot find is stale.
+  in the note the lane reads. It takes the block the note holds byte
+  for byte, or one that one outside edit explains. Otherwise the save
+  is stale.
 - `ensureFolder` in `app/src/lib/vault/folders.ts` makes every
   folder the app makes: Tasks, Journal, Daily and Inbox. It reuses a
   folder that exists. After `makeFolder` it compares the name the
