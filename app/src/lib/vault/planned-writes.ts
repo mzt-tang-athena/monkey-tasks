@@ -23,23 +23,15 @@ export function keepPlannedWrite(uri: string, text: string): void {
   temp.moveSync(target, { overwrite: true });
 }
 
-function deletePlan(file: File, uri: string): void {
+export function dropPlannedWrite(uri: string): void {
   try {
-    if (file.exists) {
-      file.delete();
+    const target = plannedFile(uri);
+    if (target.exists) {
+      target.delete();
     }
   } catch {
     recordBreadcrumb("write", `planned text stays ${fileNameOf(uri)}`);
   }
-}
-
-export function dropPlannedWrite(uri: string): void {
-  deletePlan(plannedFile(uri), uri);
-}
-
-function isSuperseded(file: File, uri: string): boolean {
-  const current = plannedFile(uri);
-  return file.name !== current.name && current.exists;
 }
 
 function readPlannedWrite(file: File): PlannedWrite | null {
@@ -63,6 +55,38 @@ function plannedFiles(): File[] {
     );
 }
 
+function keepNewestUnderNoteKey(file: File, target: File): boolean {
+  if (file.name === target.name) {
+    return true;
+  }
+  if (target.exists && (target.lastModified ?? 0) >= (file.lastModified ?? 0)) {
+    file.delete();
+    return false;
+  }
+  file.moveSync(target, { overwrite: true });
+  return true;
+}
+
+function onePlanPerNote(files: File[]): Map<string, PlannedWrite> {
+  const plans = new Map<string, PlannedWrite>();
+  for (const file of files) {
+    try {
+      const planned = file.name.endsWith(TEMP) ? null : readPlannedWrite(file);
+      if (planned == null) {
+        file.delete();
+        continue;
+      }
+      const target = plannedFile(planned.uri);
+      if (keepNewestUnderNoteKey(file, target)) {
+        plans.set(target.name, planned);
+      }
+    } catch {
+      recordBreadcrumb("write", `heal failed ${file.name}`);
+    }
+  }
+  return plans;
+}
+
 function isTornCopyOf(current: string, planned: string): boolean {
   return (
     current !== planned && planned.startsWith(current.replace(/\uFFFD+$/, ""))
@@ -79,32 +103,23 @@ async function noteIsGone(writer: VaultWriter, uri: string): Promise<boolean> {
   }
 }
 
-async function heal(
-  writer: VaultWriter,
-  file: File,
-  planned: PlannedWrite,
-): Promise<void> {
-  if (isSuperseded(file, planned.uri)) {
-    deletePlan(file, planned.uri);
-    return;
-  }
+async function heal(writer: VaultWriter, planned: PlannedWrite): Promise<void> {
   let current: string;
   try {
     current = await writer.read(planned.uri);
   } catch (error) {
     if (await noteIsGone(writer, planned.uri)) {
-      deletePlan(file, planned.uri);
+      dropPlannedWrite(planned.uri);
       return;
     }
     throw error;
   }
   if (!isTornCopyOf(current, planned.text)) {
-    deletePlan(file, planned.uri);
+    dropPlannedWrite(planned.uri);
     return;
   }
   recordBreadcrumb("write", `heal ${fileNameOf(planned.uri)}`);
   await writeNoteIfUnchanged(writer, planned.uri, current, planned.text);
-  deletePlan(file, planned.uri);
 }
 
 export async function healTornNotes(writer: VaultWriter): Promise<void> {
@@ -115,16 +130,11 @@ export async function healTornNotes(writer: VaultWriter): Promise<void> {
     recordBreadcrumb("write", "planned texts would not list");
     return;
   }
-  for (const file of files) {
+  for (const [name, planned] of onePlanPerNote(files)) {
     try {
-      const planned = file.name.endsWith(TEMP) ? null : readPlannedWrite(file);
-      if (planned == null) {
-        file.delete();
-      } else {
-        await heal(writer, file, planned);
-      }
+      await heal(writer, planned);
     } catch {
-      recordBreadcrumb("write", `heal failed ${file.name}`);
+      recordBreadcrumb("write", `heal failed ${name}`);
     }
   }
 }
