@@ -131,9 +131,10 @@ All in `scripts/`, all run from anywhere in the checkout.
 ## Android
 
 The emulator runs a release APK on the `monkey-tasks-verify-<port>`
-AVD (API 35, x86_64, Pixel 7 at 1080 by 2400). It reads a real vault
-through the system folder grant (SAF), and Reanimated runs on the UI
-thread. One instance runs per console port. The default is 5580. Set
+AVD. The AVD is API 35 on a Pixel 7 at 1080 by 2400. Its ABI is x86_64
+on Linux and arm64-v8a on a Mac. It reads a real vault through the
+system folder grant (SAF), and Reanimated runs on the UI thread. One
+instance runs per console port. The default is 5580. Set
 `ANDROID_VERIFY_PORT` to run a second one. Each port boots its own AVD,
 so two lanes run emulators at once. The emulator refuses to run one AVD
 twice. `ANDROID_VERIFY_AVD` names another AVD when a check needs a
@@ -195,7 +196,38 @@ script that is still running keeps the emulator up too, so a journey
 never loses it. A leftover emulator cost 2911 MB for 90 minutes on
 2026-11-26.
 
+A Mac has no systemd. The job runs under a plain `flock` on the same
+lock file, with no memory cap. `--background` writes a log under
+`$MONKEY_LOG_DIR` and prints a `tail -f` line.
+
 Logs land in `$MONKEY_LOG_DIR`, default `/tmp/monkey-tasks`.
+
+### On a Mac
+
+An Apple silicon Mac runs a native arm64 emulator with
+Hypervisor.framework. `android-host.sh` holds the host table, and
+`android-doctor.sh --host` checks the machine.
+
+Set up once:
+
+- `brew install --cask android-commandlinetools`
+- `brew install coreutils flock` for `timeout` and `flock`
+- `mise install java@temurin-17`
+- `ln -s ~/.local/share/mise/installs/java/temurin-17 ~/Android/jdk`
+
+The operator accepts the licenses:
+
+```sh
+JAVA_HOME=~/Android/jdk sdkmanager --sdk_root=$HOME/Android/Sdk --licenses
+```
+
+Then install the SDK pieces:
+
+```sh
+sdkmanager --sdk_root=$HOME/Android/Sdk 'cmdline-tools;latest' \
+  platform-tools emulator 'platforms;android-37' 'build-tools;37.0.0' \
+  'system-images;android-35;google_apis;arm64-v8a'
+```
 
 ### The release pass
 
@@ -302,9 +334,10 @@ back with `aapt2`. A version bump misses the cache and builds a new
 base, so the APK installs over the last release. The script stops
 when the APK's code differs from the app config.
 
-Every build targets only the emulator's x86_64, so it does not install
-on the phone. `CLEAN=1` included: the flag changes where the build runs,
-not which CPU types it compiles. Set `ARCHS` to build more.
+Every build targets only the host's emulator ABI, so it does not install
+on the phone. That ABI is x86_64 on Linux and arm64-v8a on a Mac.
+`CLEAN=1` included: the flag changes where the build runs, not which CPU
+types it compiles. Set `ARCHS` to build more.
 
 Never ship a swapped APK. `scripts/release.sh` runs the build with
 `CLEAN=1` and `ARCHS=armeabi-v7a,arm64-v8a,x86,x86_64`, the only place
