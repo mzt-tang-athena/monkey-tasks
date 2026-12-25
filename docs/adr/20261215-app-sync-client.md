@@ -72,3 +72,47 @@ phone's clock does not clear it yet. The clock keeps its largest
 stamp, so each later edit carries a stamp ahead too. Contracts ticket
 `20261221-sync-survives-a-bad-change` lets the good changes in a batch
 through. It does not change the clock.
+
+## Amendment, 2026-12-26: the app takes schemas 0.13.0
+
+Schemas 0.13.0 judges each change on its own. Contracts ADR
+`20261224-one-bad-change-never-blocks-sync` holds the core's rules.
+The app now takes that core.
+
+- **Pull.** A pull lands every change the app can read. It parks
+  the rest in the local `rejected` table and moves the cursor on.
+- **Clock.** Each reply teaches the clock the server's time. An
+  unsent edit stamped over a day ahead gets a fresh stamp. Fixing
+  the phone's clock is no longer needed.
+- **Parked changes.** Settings lists each one with its reason.
+  Retry sends it again, and Drop gives it up. The app never
+  settles one on its own, because a refused change fails the same
+  way each time.
+- **A stranger rejection.** A push reply that names a change the
+  phone never sent throws `UnsentRejectionError`. The batch stays
+  unsent, so every later push waits. The pull still runs. Settings
+  shows the error with its way out: fix athena's tasks server, then
+  tap Sync now.
+- **Order.** The app moves before athena. The contracts ADR
+  expected athena first, but either order keeps the wire working.
+  A 0.11.0 server answers in the old shape, which 0.13.0 reads. It
+  still refuses a whole batch for one bad change. The pull after
+  it then restamps an ahead edit, so the next push lands.
+
+We rejected three options.
+
+- Wait for athena to move first. One change the phone cannot read
+  would keep stopping every pull until then.
+- Retry a parked change on each sync. It fails again, and the user
+  never learns why.
+- Show a count of parked changes. The user cannot act on a count.
+
+Consequences:
+
+- A refused rule change still blocks a batch until athena runs
+  0.13.0. Check `finding-old-server-holds-back-the-batch` in the
+  sync model tracks it.
+- athena's server must leave out an empty `rejected`. An app on
+  0.10.0 refuses a push reply that carries the field.
+- The local database moves to schema version 3, with a `makes`
+  column and the `rejected` and `dropped` tables.
