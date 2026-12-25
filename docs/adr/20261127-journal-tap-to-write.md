@@ -523,8 +523,8 @@ Otherwise the save is stale.
 its blocks with the page's. Blocks compare in NFC. A line another app
 re-saved in NFD reads the same.
 
-- A block whose exact text the note holds once is the block. No edit
-  elsewhere moves it.
+- A block whose exact text the page and the note each hold once is the
+  block. No edit elsewhere moves it.
 - Otherwise the save looks for one outside edit that turns the page
   into the note. That edit changes, adds, deletes or moves one block.
 - A changed block counts only when one line or its time differs. The
@@ -533,8 +533,10 @@ re-saved in NFD reads the same.
   that disagree, or none at all, make the save stale.
 
 A stale save writes nothing. The open line keeps the typed text and
-the toast offers a retry. The page reads the note again. A retry that
-still finds no block saves the line as a new block at its time.
+the toast offers a retry. The page reads the note again. A line closed
+with nothing typed writes nothing and raises no toast. Only a tap on
+retry saves a line whose block is still lost, as a new block at its
+time. The block's old lines then show twice.
 
 **Why one edit.** Two outside edits can make the same note as one
 different edit. Another app can delete the block and add one that
@@ -556,7 +558,7 @@ it wrote.
 two lines stops the save. One outside read that brings two edits
 stops it too, even when a reader could tell. When another app adds a copy of
 the block, the save stops if either copy fits. When it removes one of
-two copies, the save edits the one left, which reads the same.
+two copies, the save stops too.
 
 We rejected these options:
 
