@@ -107,12 +107,33 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     time.advance(1000);
     phone.write(OTHER, { ...base, title: "edit with a clock two days ahead" });
 
+    expect(await phone.service.sync()).toMatchObject({ kind: "ok", sent: 8 });
+    expect(centralCount()).toBe(4);
+    expect(phone.service.status()).toMatchObject({ unsent: 4, parked: [] });
+
+    expect(await phone.service.sync()).toMatchObject({ kind: "ok", sent: 4 });
+    expect(centralCount()).toBe(8);
+    const desk = device("desk-bbbbbbbb");
+    await desk.service.sync();
+    expect(readTaskRow(desk.db, OTHER)?.title).toBe("edit with a clock two days ahead");
+  });
+
+  it("finding-old-server-holds-back-the-batch", async () => {
+    athena.legacy = true;
+    const phone = device("phone-aaaaaaaa");
+    phone.write(TASK, { ...base, title: "good edit" });
+    phone.skew.ms = 2 * DAY;
+    time.advance(1000);
+    phone.write(OTHER, { ...base, title: "edit with a clock two days ahead" });
+
     expect(await phone.service.sync()).toMatchObject({ kind: "failed" });
     expect(centralCount()).toBe(0);
-    expect(phone.service.status().unsent).toBe(8);
+    expect(await phone.service.sync()).toMatchObject({ kind: "ok", sent: 8 });
+    expect(centralCount()).toBe(8);
   });
 
   it("finding-ahead-stamp-stops-the-pull", async () => {
+    athena.legacy = true;
     const desk = device("desk-bbbbbbbb");
     desk.write(TASK, { ...base, title: "from the desk" });
     expect(await desk.service.sync()).toMatchObject({ kind: "ok" });
@@ -131,7 +152,7 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     const newest = phone.db.get<{ stamp: string }>(
       "SELECT stamp FROM log WHERE col='title' ORDER BY stamp DESC LIMIT 1",
     )!;
-    expect(parseStamp(newest.stamp).ms).toBeGreaterThan(time.now() + DAY);
+    expect(parseStamp(newest.stamp).ms).toBeLessThanOrEqual(time.now() + DAY);
   });
 
   it("finding-newer-field-stops-the-pull", async () => {
@@ -159,12 +180,12 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     };
 
     const phone = device("phone-aaaaaaaa");
-    expect(await phone.service.sync()).toEqual({
-      kind: "failed",
-      error: "The server's reply was not understood",
-    });
-    expect(readTaskRow(phone.db, TASK)).toBeNull();
-    expect(cursor(phone.db)).toBeUndefined();
+    expect(await phone.service.sync()).toMatchObject({ kind: "ok" });
+    expect(readTaskRow(phone.db, TASK)?.title).toBe("from the desk");
+    expect(cursor(phone.db)).toBe(String(centralCount()));
+    expect(phone.service.status().parked).toMatchObject([
+      { source: "pull", reason: "schema", field: "colour" },
+    ]);
   });
 
   it("finding-restored-phone-never-catches-up", async () => {

@@ -12,6 +12,7 @@ vi.mock("expo-file-system", async () => {
 import { editNote } from "@/lib/journal/daily-note";
 import { resetLane } from "@/lib/vault/lane";
 import { safAdapter } from "@/lib/vault/adapters/saf";
+import { addressIn } from "@/testing/block-address";
 import { createSimSaf, sharedSimSaf } from "./sim-saf";
 import { DAY } from "./surfaces";
 import {
@@ -446,7 +447,7 @@ describe("a write shorter than the file", () => {
     const result = await editNote(safAdapter, root!, {
       day: DAY,
       base: longer,
-      edit: { kind: "block", ordinal: 0, time: "9:00", lines: ["first"] },
+      edit: { kind: "block", at: addressIn(longer, 0), lines: ["first"] },
     });
     expect(result.outcome).toBe("written");
     return sharedSimSaf.saf.text(`Journal/Daily/${DAY}.md`);

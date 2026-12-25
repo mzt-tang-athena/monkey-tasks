@@ -38,6 +38,8 @@ Newest(c, S) ==
 
 Max(a, b) == IF a > b THEN a ELSE b
 
+OldServer == Variant \in {"oldServer", "refusalSkipsThePull"}
+
 Idle == [ph |-> "idle", batch |-> {}]
 
 NoBackup == [rep |-> "none"]
@@ -175,11 +177,11 @@ ServerTakesAPush(m, keep) ==
          stored == {e.ch : e \in feed}
          good == batch \ refused
          new == IF Variant = "noDedupe" THEN good ELSE good \ stored
-     IN IF refused # {}
+     IN IF refused # {} /\ OldServer
           THEN /\ Taken(m, keep, Msg("pushNo", m.nd, {}, 0, {}, 0))
                /\ collateral' = [collateral EXCEPT !.push = @ \cup good]
                /\ UNCHANGED <<srv, feed, seqHigh>>
-          ELSE /\ Taken(m, keep, Msg("pushOk", m.nd, good, 0, {}, 0))
+          ELSE /\ Taken(m, keep, Msg("pushOk", m.nd, good, 0, refused, 0))
                /\ feed' = IF new = {} THEN feed
                           ELSE feed \cup {[seq |-> seqHigh + 1, ch |-> ch] : ch \in new}
                /\ seqHigh' = IF new = {} THEN seqHigh ELSE seqHigh + 1
@@ -198,20 +200,38 @@ ServerAnswersAPull(m, keep) ==
                  seqHigh, made, collateral, dropped, writes, spent, backup,
                  srvBackup, gen>>
 
+AheadOf(U) == IF Variant = "noRestamp" THEN {} ELSE {ch \in U : ch.bad = "ahead"}
+
+Restamp(n, U, ch) ==
+  IF ch \in AheadOf(U)
+    THEN [ch EXCEPT !.st = hlc[n] + Cardinality({d \in AheadOf(U) : d.st <= ch.st}),
+                    !.bad = "none"]
+    ELSE ch
+
+HealedHlc(n, U) == hlc[n] + Cardinality(AheadOf(U))
+
+HealedRep(n, U) == [c \in Cells |-> Restamp(n, U, rep[n][c])]
+
+Heals(n, U) ==
+  /\ ahead' = IF Variant = "noRestamp" THEN ahead ELSE [ahead EXCEPT ![n] = FALSE]
+  /\ unpushed' = [unpushed EXCEPT ![n] = {Restamp(n, U, ch) : ch \in U}]
+  /\ made' = (made \ AheadOf(U)) \cup {Restamp(n, U, ch) : ch \in AheadOf(U)}
+
 PushAccepted(n, m) ==
   /\ m.k = "pushOk"
   /\ m.nd = n
   /\ m.cur
   /\ run[n].ph = "push"
   /\ IF Variant = "markOnSend"
-       THEN UNCHANGED <<pushed, unpushed>>
+       THEN /\ UNCHANGED <<pushed, unpushed, ahead, hlc, rep, made>>
        ELSE /\ pushed' = [pushed EXCEPT ![n] = @ \cup m.batch]
-            /\ unpushed' = [unpushed EXCEPT ![n] = @ \ m.batch]
+            /\ Heals(n, unpushed[n] \ m.batch)
+            /\ hlc' = [hlc EXCEPT ![n] = HealedHlc(n, unpushed[n] \ m.batch)]
+            /\ rep' = [rep EXCEPT ![n] = HealedRep(n, unpushed[n] \ m.batch)]
   /\ run' = [run EXCEPT ![n] = [ph |-> "pull", batch |-> {}]]
   /\ net' = (net \ {m}) \cup {PullMsg(n)}
-  /\ UNCHANGED <<rep, hlc, ahead, cursor, srv, feed, seqHigh, made,
-                 collateral, dropped, writes, faults, spent, backup, srvBackup,
-                 gen>>
+  /\ UNCHANGED <<cursor, srv, feed, seqHigh, collateral, dropped, writes,
+                 faults, spent, backup, srvBackup, gen>>
 
 PushRefused(n, m) ==
   /\ m.k = "pushNo"
@@ -233,29 +253,34 @@ PullArrives(n, m) ==
   /\ m.nd = n
   /\ m.cur
   /\ run[n].ph = "pull"
-  /\ LET incoming == {e.ch : e \in m.chs}
+  /\ LET U == unpushed[n]
+         base == HealedRep(n, U)
+         incoming == {e.ch : e \in m.chs}
          unreadable == IF n = OldClient THEN {ch \in incoming : ch.bad = "newer"} ELSE {}
          usable == incoming \ unreadable
          Unguarded(c) ==
            LET T == {e \in m.chs : e.ch.c = c /\ e.ch \in usable}
-           IN IF T = {} THEN rep[n][c]
+           IN IF T = {} THEN base[c]
               ELSE (CHOOSE e \in T : \A f \in T :
                       e.seq > f.seq \/ (e.seq = f.seq /\ AtLeast(e.ch, f.ch))).ch
          Guarded(c) ==
-           IF Later(Newest(c, usable), rep[n][c]) THEN Newest(c, usable) ELSE rep[n][c]
-         top == IF usable = {} THEN 0 ELSE MaxIn(usable).st
-     IN IF unreadable # {}
+           IF Later(Newest(c, usable), base[c]) THEN Newest(c, usable) ELSE base[c]
+         top == IF incoming = {} THEN 0 ELSE MaxIn(incoming).st
+     IN IF unreadable # {} /\ Variant = "wholePull"
           THEN /\ collateral' = [collateral EXCEPT !.read = @ \cup {ch \in incoming : ch.bad = "none"}]
-               /\ UNCHANGED <<rep, hlc, cursor>>
-          ELSE /\ rep' = [rep EXCEPT ![n] = [c \in Cells |->
+               /\ UNCHANGED <<rep, hlc, cursor, unpushed, ahead, made>>
+          ELSE /\ Heals(n, U)
+               /\ rep' = [rep EXCEPT ![n] = [c \in Cells |->
                             IF Variant = "noStampGuard" THEN Unguarded(c) ELSE Guarded(c)]]
-               /\ hlc' = IF Variant = "noSeen" THEN hlc ELSE [hlc EXCEPT ![n] = Max(@, top)]
+               /\ hlc' = [hlc EXCEPT ![n] =
+                            IF Variant = "noSeen" THEN HealedHlc(n, U)
+                            ELSE Max(HealedHlc(n, U), top)]
                /\ cursor' = [cursor EXCEPT ![n] = m.seq]
                /\ UNCHANGED collateral
   /\ run' = [run EXCEPT ![n] = Idle]
   /\ net' = Stale(n, net \ {m})
-  /\ UNCHANGED <<unpushed, pushed, ahead, srv, feed, seqHigh, made, dropped,
-                 writes, faults, spent, backup, srvBackup, gen>>
+  /\ UNCHANGED <<pushed, srv, feed, seqHigh, dropped, writes, faults, spent,
+                 backup, srvBackup, gen>>
 
 PhaseKinds == [push |-> {"push", "pushOk", "pushNo"}, pull |-> {"pull", "pullOk"}]
 

@@ -3,6 +3,7 @@ import { createMemoryVault, MEMORY_ROOT } from "@/lib/vault/adapters/memory";
 import { outsideWriterBeforeMakeFolder } from "@/lib/vault/adapters/outside-writer";
 import { resetLane, runInLane } from "@/lib/vault/lane";
 import { NoteChangedError } from "@/lib/vault/notes";
+import { addressIn } from "@/testing/block-address";
 import { editNote, readDailyNote } from "./daily-note";
 import { readReference } from "./reference";
 
@@ -100,7 +101,11 @@ describe("editNote", () => {
     const result = await editNote(vault, MEMORY_ROOT, {
       day,
       base: "12:40\n- ate\n",
-      edit: { kind: "block", ordinal: 0, time: "8:05", lines: ["up"] },
+      edit: {
+        kind: "block",
+        at: addressIn("8:05\n- woke\n\n12:40\n- ate\n", 0),
+        lines: ["up"],
+      },
     });
     expect(result.outcome).toBe("stale");
     expect(vault.hooks.read(path)).toBe("12:40\n- ate\n");
@@ -113,8 +118,7 @@ describe("editNote", () => {
       base: note,
       edit: {
         kind: "block",
-        ordinal: 2,
-        time: "19:52",
+        at: addressIn(note, 2),
         lines: ["Went out for dessert with friends", "Plan the weekend hike"],
       },
     });
@@ -136,7 +140,7 @@ describe("editNote", () => {
     await editNote(vault, MEMORY_ROOT, {
       day,
       base: note,
-      edit: { kind: "block", ordinal: 0, time: "8:05", lines: ["Woke up early"] },
+      edit: { kind: "block", at: addressIn(note, 0), lines: ["Woke up early"] },
     });
     expect(vault.hooks.read(path)).toBe(note.replace("- Coffee\n", ""));
   });
@@ -146,7 +150,7 @@ describe("editNote", () => {
     await editNote(vault, MEMORY_ROOT, {
       day,
       base: note,
-      edit: { kind: "block", ordinal: 1, time: "12:40", lines: [] },
+      edit: { kind: "block", at: addressIn(note, 1), lines: [] },
     });
     expect(vault.hooks.read(path)).toBe(
       note.replace("12:40\n- Ate: [[oatmeal]] with milk #food\n\n", ""),
@@ -160,8 +164,7 @@ describe("editNote", () => {
       base: note,
       edit: {
         kind: "block",
-        ordinal: 0,
-        time: "8:05",
+        at: addressIn(note, 0),
         lines: ["Woke up early", "Coffee", "Read the news"],
       },
     });

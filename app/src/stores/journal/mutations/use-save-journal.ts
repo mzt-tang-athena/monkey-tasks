@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { editNote } from "@/lib/journal/daily-note";
+import { dailyPath, editNote } from "@/lib/journal/daily-note";
 import type { JournalEdit } from "@/lib/journal/format";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { VAULT_SCOPE, runDeferredReads } from "@/lib/vault/read-gate";
@@ -55,9 +55,13 @@ export function useSaveJournal(
       if (root == null) {
         throw new Error("connect a vault folder first");
       }
-      return runInLane("journal edit", adapter, (vault) =>
+      const result = await runInLane("journal edit", adapter, (vault) =>
         editNote(vault, root, { day, base, edit }),
       );
+      if (result.outcome === "stale") {
+        throw new NoteChangedError(dailyPath(day));
+      }
+      return result;
     },
     onSuccess: (result) => {
       // While another vault write waits behind this one the cache may

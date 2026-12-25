@@ -1,6 +1,7 @@
 task-sync TaskSync pass
 task-sync-deep-faults TaskSync pass deep
 task-sync-deep-writes TaskSync pass deep
+task-sync-ahead-heals TaskSync pass
 mutant-mark-on-send TaskSync AckedEditsAreStored
 mutant-mark-on-send-loses-the-edit TaskSync EveryEditReachesTheServer
 mutant-no-stamp-guard TaskSync CellsNeverGoBack
@@ -9,9 +10,12 @@ mutant-no-seen TaskSync EveryLocalEditLands
 mutant-compaction-keeps-first TaskSync ReplicasConverge
 mutant-node-kept-on-open TaskSync ReplicasConverge
 mutant-refusal-skips-the-pull TaskSync NoRefusedPushStopsThePull
-finding-ahead-stamp-holds-back-the-batch TaskSync NoRefusedPushHoldsBackOthers
+mutant-unreadable-stops-the-pull TaskSync NoUnreadableChangeHoldsBackOthers
+mutant-no-restamp TaskSync EveryEditReachesTheServer
+finding-ahead-stamp-holds-back-the-batch TaskSync pass
+finding-old-server-holds-back-the-batch TaskSync NoRefusedPushHoldsBackOthers
 finding-ahead-stamp-stops-the-pull TaskSync pass
-finding-newer-field-stops-the-pull TaskSync NoUnreadableChangeHoldsBackOthers
+finding-newer-field-stops-the-pull TaskSync pass
 finding-restored-phone-never-catches-up TaskSync pass
 finding-server-restore-loses-pushed-edits TaskSync AckedEditsAreStored
 note-sync-atomic-writes NoteSync pass

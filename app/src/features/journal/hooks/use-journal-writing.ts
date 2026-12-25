@@ -8,15 +8,18 @@ import {
 import {
   blockText,
   caretAtLine,
+  asNewBlock,
   editOf,
   failed,
   landing,
   locate,
+  lostBlock,
   openBlock,
   openNew,
   pruned,
   settled,
   typed,
+  untouched,
   type EditorState,
   type FoodCheck,
 } from "@/lib/journal/writing";
@@ -66,7 +69,7 @@ export type JournalWriting = {
   /** Add on this tab: a new session with `@` typed, so the list shows. */
   startMention: () => void;
   /** A tap on an old line: its block opens in place. */
-  edit: (block: JournalBlock, ordinal: number, line: number) => void;
+  edit: (blocks: JournalBlock[], ordinal: number, line: number) => void;
   setText: (text: string) => void;
   /** Return: save the line. */
   save: (text: string) => void;
@@ -154,10 +157,15 @@ export function useJournalWriting(
   };
 
   const write = React.useCallback(
-    (state: EditorState): Promise<boolean> | null => {
+    (state: EditorState, retrying = false): Promise<boolean> | null => {
       const base = cachedNote(client, root, day) ?? "";
       const blocks = parseDailyNote(base);
-      const fixed = locate(state, blocks);
+      const placed = locate(state, blocks);
+      const lost = lostBlock(placed, blocks);
+      if (lost && !retrying && untouched(placed, isFood)) {
+        return null;
+      }
+      const fixed = lost && retrying ? asNewBlock(placed) : placed;
       const kept = fixed.base;
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
@@ -208,7 +216,7 @@ export function useJournalWriting(
           track(saving.current, fixed.id, -1);
           setToast(null);
           land(fixed.id);
-          resave.current();
+          resave.current(false);
           return true;
         },
         async (error: unknown) => {
@@ -218,7 +226,7 @@ export function useJournalWriting(
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
           fail(fixed.id, after, (now) =>
-            failed(now, now.target, base, edit, kept),
+            failed(now, fixed.target, base, edit, kept),
           );
           track(saving.current, fixed.id, -1);
           setToast({
@@ -239,21 +247,23 @@ export function useJournalWriting(
   React.useEffect(() => {
     latest.current = write;
   });
-  const resave = React.useRef(() => {
+  const resave = React.useRef((retrying: boolean) => {
     const waiting = [...stranded.current.values()];
     stranded.current.clear();
     for (const state of waiting) {
-      latest.current(state);
+      latest.current(state, retrying);
     }
   });
   const retryRef = React.useRef(() => {
-    if (stranded.current.size === 0 && current.current == null) {
+    const open = current.current;
+    const openFailed = open != null && failing.current.has(open.id);
+    if (stranded.current.size === 0 && !openFailed) {
       return;
     }
     setToast(null);
-    resave.current();
-    if (current.current != null) {
-      latest.current(current.current);
+    resave.current(true);
+    if (openFailed) {
+      latest.current(open, true);
     }
   });
 
@@ -286,7 +296,7 @@ export function useJournalWriting(
   }, [commit]);
 
   const edit = React.useCallback(
-    (block: JournalBlock, ordinal: number, line: number) => {
+    (blocks: JournalBlock[], ordinal: number, line: number) => {
       setToast(null);
       closing.current = null;
       // The session that was open saves before another line takes its
@@ -294,8 +304,8 @@ export function useJournalWriting(
       if (current.current != null) {
         latest.current(current.current);
       }
-      commit(openBlock(block, ordinal, nextId()));
-      setCaret(caretAtLine(blockText(block), line));
+      commit(openBlock(blocks, ordinal, nextId()));
+      setCaret(caretAtLine(blockText(blocks[ordinal]), line));
       setSession((count) => count + 1);
     },
     [commit],
@@ -361,7 +371,7 @@ export function useJournalWriting(
       ) {
         return;
       }
-      const next = pruned(open, blocks);
+      const next = pruned(locate(open, blocks), blocks);
       if (next !== open) {
         commit(next);
       }

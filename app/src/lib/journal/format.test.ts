@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { bulletText } from "@/lib/journal/bullet";
+import { addressIn } from "@/testing/block-address";
 import {
-  bulletText,
   bulletsOf,
   entrySegments,
   foodLabel,
@@ -8,7 +9,7 @@ import {
   journalPage,
   parseDailyNote,
   planAppend,
-  planEdit,
+  planEdit as planOn,
   segmentsOf,
   timeLine,
   type JournalEdit,
@@ -37,6 +38,23 @@ const live = [
   "![[daily.base]]",
   "",
 ].join("\n");
+
+type PageEdit =
+  | Extract<JournalEdit, { kind: "append" }>
+  | (Omit<Extract<JournalEdit, { kind: "block" }>, "at"> & {
+      ordinal: number;
+      time: string;
+    });
+
+function planEdit(text: string, edit: PageEdit) {
+  if (edit.kind === "append") {
+    return planOn(text, edit);
+  }
+  const { ordinal, time, ...rest } = edit;
+  const at = addressIn(text, ordinal);
+  expect(at.block.time).toBe(time);
+  return planOn(text, { ...rest, at });
+}
 
 const at = (hours: number, minutes: number) =>
   new Date(2026, 9, 26, hours, minutes);
@@ -134,7 +152,7 @@ describe("segmentsOf", () => {
 });
 
 describe("planEdit", () => {
-  const append = (time: string, lines: string[]): JournalEdit => ({
+  const append = (time: string, lines: string[]): PageEdit => ({
     kind: "append",
     time,
     lines,
@@ -143,7 +161,7 @@ describe("planEdit", () => {
     ordinal: number,
     time: string,
     lines: string[],
-  ): JournalEdit => ({ kind: "block", ordinal, time, lines });
+  ): PageEdit => ({ kind: "block", ordinal, time, lines });
 
   it("appends a new block before the embed", () => {
     const plan = planEdit(live, append("20:15", ["new line"]));
@@ -262,14 +280,151 @@ describe("planEdit", () => {
     });
   });
 
-  it("stops when the block is not where the session left it", () => {
-    expect(planEdit(live, block(0, "12:40", ["x"]))).toEqual({
-      text: live,
-      outcome: "stale",
+  describe("finds its block in the note as it is now", () => {
+    const page = "9:00\n- coffee\n\n9:00\n- walk\n";
+    const walk = (lines: string[]): JournalEdit => ({
+      kind: "block",
+      at: addressIn(page, 1),
+      lines,
+      from: ["walk"],
     });
-    expect(planEdit(live, block(9, "12:40", ["x"]))).toEqual({
-      text: live,
-      outcome: "stale",
+
+    it("edits the right block when another app added one above", () => {
+      const outside = "8:00\n- woke\n\n9:00\n- obsidian\n\n" + page;
+      expect(planOn(outside, walk(["long walk"]))).toEqual({
+        text: "8:00\n- woke\n\n9:00\n- obsidian\n\n9:00\n- coffee\n\n9:00\n- long walk\n",
+        outcome: "written",
+      });
+    });
+
+    it("edits the right one of two blocks at one time", () => {
+      expect(planOn(page, walk(["long walk"])).text).toBe(
+        "9:00\n- coffee\n\n9:00\n- long walk\n",
+      );
+      const first: JournalEdit = {
+        kind: "block",
+        at: addressIn(page, 0),
+        lines: ["black coffee"],
+        from: ["coffee"],
+      };
+      expect(planOn(page, first).text).toBe(
+        "9:00\n- black coffee\n\n9:00\n- walk\n",
+      );
+    });
+
+    it("edits a block another app gave one more line", () => {
+      const outside = "9:00\n- coffee\n\n9:00\n- walk\n- dog\n";
+      expect(planOn(outside, walk(["long walk"])).text).toBe(
+        "9:00\n- coffee\n\n9:00\n- long walk\n- dog\n",
+      );
+    });
+
+    it("stops when another app changed the block and added one at its time", () => {
+      const outside = "9:00\n- coffee\n\n9:00\n- obsidian\n\n9:00\n- walk\n- dog\n";
+      expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
+    });
+
+    it("stops when another app changed more than one line of the block", () => {
+      const outside = "9:00\n- coffee\n\n9:00\n- walk\n- dog\n- cat\n";
+      expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
+    });
+
+    describe("another app re-saved the block in NFD", () => {
+      const nfc = "10:00\n- caf\u00e9\n";
+      const cafe: JournalEdit = {
+        kind: "block",
+        at: addressIn(nfc, 0),
+        lines: ["caf\u00e9 latte"],
+        from: ["caf\u00e9"],
+      };
+
+      it("edits it, not a new block at its time above", () => {
+        const outside = "10:00\n- fresh\n\n10:00\n- cafe\u0301\n";
+        expect(planOn(outside, cafe).text).toBe(
+          "10:00\n- fresh\n\n10:00\n- caf\u00e9 latte\n",
+        );
+      });
+
+      it("edits it, not an empty block at its time above", () => {
+        const outside = "10:00\n\n10:00\n- cafe\u0301\n";
+        expect(planOn(outside, cafe).text).toBe("10:00\n\n10:00\n- caf\u00e9 latte\n");
+      });
+    });
+
+    it("stops when two blocks at its time share its lines alike", () => {
+      const ab = "9:00\n- a\n- b\n";
+      const edit: JournalEdit = {
+        kind: "block",
+        at: addressIn(ab, 0),
+        lines: ["a", "b", "new"],
+        from: ["a", "b"],
+      };
+      const outside = "9:00\n- a\n- q\n\n9:00\n- a\n- z\n";
+      expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
+    });
+
+    it("stops for every block of a tie, not only the first", () => {
+      const page = "9:00\n- a\n- x\n\n9:00\n- a\n- y\n";
+      const outside = "9:00\n- a\n- q\n\n9:00\n- a\n- r\n";
+      for (const ordinal of [0, 1]) {
+        const edit: JournalEdit = {
+          kind: "block",
+          at: addressIn(page, ordinal),
+          lines: ["a", "new"],
+          from: ["a"],
+        };
+        expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
+      }
+    });
+
+    it("stops when another page block is as near the note's block", () => {
+      const page = "9:00\n- a\n- x\n\n9:00\n- a\n- y\n";
+      const outside = "9:00\n- a\n";
+      for (const ordinal of [0, 1]) {
+        const edit: JournalEdit = {
+          kind: "block",
+          at: addressIn(page, ordinal),
+          lines: ["a", "new"],
+          from: ["a"],
+        };
+        expect(planOn(outside, edit)).toEqual({ text: outside, outcome: "stale" });
+      }
+    });
+
+    it("edits its block beside an unchanged block that reads near it", () => {
+      const page = "9:00\n- a\n- b\n\n9:00\n- a\n";
+      const outside = "9:00\n- a\n- b\n- d\n\n9:00\n- a\n";
+      const edit: JournalEdit = {
+        kind: "block",
+        at: addressIn(page, 0),
+        lines: ["a", "b", "new"],
+        from: ["a", "b"],
+      };
+      expect(planOn(outside, edit).text).toBe("9:00\n- a\n- b\n- new\n- d\n\n9:00\n- a\n");
+    });
+
+    it("stops when another app deleted the block", () => {
+      const outside = "8:00\n- woke\n\n9:00\n- coffee\n";
+      expect(planOn(outside, walk(["long walk"]))).toEqual({
+        text: outside,
+        outcome: "stale",
+      });
+    });
+
+    it("stops when another app copied the block and dropped another", () => {
+      const outside = "9:00\n- walk\n\n10:00\n- tea\n\n9:00\n- walk\n";
+      expect(planOn(outside, walk(["long walk"]))).toEqual({ text: outside, outcome: "stale" });
+    });
+
+    it("stops when another app removed one of two copies", () => {
+      const twins = "9:00\n- walk\n\n9:00\n- walk\n";
+      const second: JournalEdit = {
+        kind: "block",
+        at: addressIn(twins, 1),
+        lines: ["long walk"],
+        from: ["walk"],
+      };
+      expect(planOn("9:00\n- walk\n", second)).toEqual({ text: "9:00\n- walk\n", outcome: "stale" });
     });
   });
 

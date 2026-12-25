@@ -112,9 +112,10 @@ the code:
 
 | Repo | Commit | Note |
 | --- | --- | --- |
-| monkey-tasks | `dfbd8d1b` | `app/src` as of this commit |
-| contracts | `2f1b42d` | Sync core, schemas 0.12.0 |
-| app's schemas | 0.10.0 | Same push, pull and clock code |
+| monkey-tasks | `1c3f3c48` | `app/src` as of this commit |
+| contracts | `013b58e` | Sync core, schemas 0.13.0 |
+| app's schemas | 0.13.0 | Same push, pull and clock code |
+| athena tasks server | schemas 0.11.0 | `oldServer` in the model |
 | LiveSync | 1.0.54 | commonlib 0.9.1, per `livesync.md` |
 
 ### TaskSync: the task client and the athena server
@@ -128,11 +129,11 @@ task cell through the server. The phone runs the older app.
 | `AClockJumpsAhead` | `Clock.tick` keeps the larger ms |
 | `NewerAppWritesANewField` | A change the old phone cannot read |
 | `SyncStarts` | `execute`, `pushPending` in `lib/sync` |
-| `ServerTakesAPush` | `recordPush`, `checkStampAhead` |
+| `ServerTakesAPush` | `recordPush` judges each change |
 | `ServerAnswersAPull` | `centralChangesSince` |
-| `PushAccepted` | `applyPushResponse`, `markPushedIn` |
+| `PushAccepted` | `applyPushResponse`, `markPushedIn`, `restampPastGuard` |
 | `PushRefused` | `pushThenPull` still pulls after a refusal |
-| `PullArrives` | `pullChanges`, `applyPull`, `Clock.seen` |
+| `PullArrives` | `pullChanges`, `applyPull`, `takeRemote`, `Clock.seen`, `restampPastGuard` |
 | `TimesOut...` | `call`'s timeout and abort signal |
 | `AppIsKilled` | The JS runtime dies, SQLite keeps its data. The next open's `clockOf` takes a new node id |
 | `NetworkLosesAMessage` | A request or reply that never lands |
@@ -140,13 +141,24 @@ task cell through the server. The phone runs the older app.
 | `PhoneBacksUp`, `...Restores...` | Android restores `tasks.db`, and `clockOf` takes a new node id |
 | `ServerBacksUp`, `...Restores...` | athena restores its database |
 
-A change marked `ahead` stands for any change the server refuses.
-That is a stamp over a day ahead, or a broken cell rule in
-`applyCell`. Either throws and refuses the whole batch. A `newer`
-change is one the old phone cannot apply. Its column is unknown to
-`change.parse`, or it breaks a cell rule in that phone's `applyCell`.
-Schemas 0.10.0 checks fewer cell rules than 0.12.0, so the two
-versions refuse different changes.
+A change marked `ahead` carries a stamp from a clock that ran
+ahead. The server refuses it. Schemas 0.13.0 judges each change.
+The server stores the rest of the batch and names the refused one.
+The phone
+keeps it unsent. The next reply teaches the phone the offset.
+`Heals` then gives each such change a fresh stamp, in its old
+order, and clears the lead. The code rewinds to the newest stamp
+it knows within the guard. The fresh stamp is then lower than the
+old one. The model gives it the next Lamport count instead. Both order
+it after every stamp the phone knows, but the model does not check
+the code's floor. Under `oldServer`, athena's schemas
+0.11.0 refuses the whole batch instead.
+
+A `newer` change is one the old phone cannot read, such as a column
+its schema does not know. Schemas 0.13.0 parks it in the `rejected`
+table and lands the rest of the pull. The model then leaves it out,
+since the phone never applies it. `wholePull` keeps the old path,
+where one such change stops the whole pull.
 
 The model takes each server request and each SQLite transaction
 as one step, as the code runs them. A stamp is a Lamport counter
@@ -217,6 +229,8 @@ faults.
 - One task cell, two clients, one compaction. `task-sync`
   allows two edits and one fault. `--deep` allows two
   faults, or three edits.
+- `task-sync-ahead-heals` checks every rule with one clock
+  jump ahead and no compaction.
 - Cells merge on their own in the code, so one cell covers
   every cell's order.
 - Each fault draws from one budget: a lost message, a
@@ -228,7 +242,9 @@ faults.
 - Also out: a clock less than a day ahead. The server takes
   it, and it beats later edits until real time catches up.
 - A batch holds every unsent change. The code sends 500 at
-  a time, so a refused change holds back its own batch.
+  a time. A refused change costs only itself.
+- Also out: a change the server parks for a broken rule,
+  and the user's Retry or Drop in Settings.
 - A pass covers these bounds only, not every number of
   edits.
 
@@ -236,9 +252,10 @@ faults.
 
 | Check | Ticket |
 | --- | --- |
-| `finding-ahead-stamp-holds-back-the-batch` | `20261221-sync-client-survives-a-bad-change`, contracts `20261221-sync-survives-a-bad-change` |
-| `finding-ahead-stamp-stops-the-pull` | Fixed by `20261224-a-refused-push-still-pulls`. `mutant-refusal-skips-the-pull` keeps the old path |
-| `finding-newer-field-stops-the-pull` | `20261221-sync-client-survives-a-bad-change` |
+| `finding-ahead-stamp-holds-back-the-batch` | Fixed by `20261226-the-app-adopts-schemas-0-13`. `mutant-no-restamp` keeps a lead that never heals |
+| `finding-old-server-holds-back-the-batch` | Open until athena's tasks server takes schemas 0.13.0 |
+| `finding-ahead-stamp-stops-the-pull` | Fixed by `20261224-a-refused-push-still-pulls`, checked on `oldServer`. `mutant-refusal-skips-the-pull` keeps the old path |
+| `finding-newer-field-stops-the-pull` | Fixed by `20261226-the-app-adopts-schemas-0-13`. `mutant-unreadable-stops-the-pull` keeps the old path |
 | `finding-torn-note-stays-torn` | Fixed by `20261224-a-torn-note-write-heals`, now a regression check. `mutant-blind-heal` keeps its heal with no check |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |

@@ -257,6 +257,90 @@ export function renderNote(shape: NoteShape): Note {
 
 export const noteArb: fc.Arbitrary<Note> = noteShapeArb.map(renderNote);
 
+export type OutsideEdit =
+  | { kind: "insert"; at: number; section: Section }
+  | { kind: "delete"; at: number }
+  | { kind: "replace"; at: number; section: Section }
+  | { kind: "move"; from: number; to: number }
+  | { kind: "frontmatter"; lines: string[] | null };
+
+export const outsideEditArb: fc.Arbitrary<OutsideEdit> = fc.oneof(
+  fc.record({ kind: fc.constant("insert" as const), at: fc.nat(), section: sectionArb }),
+  fc.record({ kind: fc.constant("delete" as const), at: fc.nat() }),
+  fc.record({ kind: fc.constant("replace" as const), at: fc.nat(), section: sectionArb }),
+  fc.record({ kind: fc.constant("move" as const), from: fc.nat(), to: fc.nat() }),
+  fc.record({ kind: fc.constant("frontmatter" as const), lines: fc.option(frontmatterArb) }),
+);
+
+export function ownLines(edits: readonly OutsideEdit[]): OutsideEdit[] {
+  return edits.map((edit, index) => {
+    if (!("section" in edit) || edit.section.kind !== "block") {
+      return edit;
+    }
+    const tag = `outside${index}`;
+    const bullets =
+      edit.section.bullets.length === 0
+        ? [{ indent: "", marker: "- ", text: tag, trailing: "" }]
+        : edit.section.bullets.map((bullet) => ({ ...bullet, text: `${bullet.text} ${tag}` }));
+    return { ...edit, section: { ...edit.section, bullets } };
+  });
+}
+
+export function blockSectionOf(shape: NoteShape, ordinal: number): number {
+  const sections = shape.sections.flatMap((section, index) => (section.kind === "block" ? [index] : []));
+  return sections[ordinal];
+}
+
+export function blockOrdinalOf(shape: NoteShape, section: number): number {
+  return shape.sections.slice(0, section).filter((each) => each.kind === "block").length;
+}
+
+export function editElsewhere(
+  shape: NoteShape,
+  target: number,
+  edits: readonly OutsideEdit[],
+): { shape: NoteShape; target: number } {
+  let sections = shape.sections;
+  let frontmatter = shape.frontmatter;
+  let at = target;
+  for (const edit of edits) {
+    if (edit.kind === "frontmatter") {
+      frontmatter = edit.lines;
+      continue;
+    }
+    if (edit.kind === "insert") {
+      const index = edit.at % (sections.length + 1);
+      sections = [...sections.slice(0, index), edit.section, ...sections.slice(index)];
+      at += index <= at ? 1 : 0;
+      continue;
+    }
+    if (edit.kind === "move") {
+      const from = edit.from % sections.length;
+      if (from === at) {
+        continue;
+      }
+      const moved = sections[from];
+      sections = sections.filter((_section, each) => each !== from);
+      at -= from < at ? 1 : 0;
+      const to = edit.to % (sections.length + 1);
+      sections = [...sections.slice(0, to), moved, ...sections.slice(to)];
+      at += to <= at ? 1 : 0;
+      continue;
+    }
+    const index = edit.at % sections.length;
+    if (index === at) {
+      continue;
+    }
+    if (edit.kind === "delete") {
+      sections = sections.filter((_section, each) => each !== index);
+      at -= index < at ? 1 : 0;
+    } else {
+      sections = sections.map((section, each) => (each === index ? edit.section : section));
+    }
+  }
+  return { shape: { ...shape, frontmatter, sections }, target: at };
+}
+
 export function linesWithEndings(text: string): { line: string; ending: string }[] {
   return [...text.matchAll(/([^\r\n]*)(\r\n|\n|\r)?/g)]
     .filter((match) => match[0] !== "")

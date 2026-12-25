@@ -1,5 +1,5 @@
 import * as React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -44,9 +44,14 @@ function Page({ text, done }: { text: string; done: DoneLog }) {
     queryFn: () => text,
     staleTime: Infinity,
   });
+  const page = React.useMemo(() => journalPage(day, read.data ?? text), [read.data, text]);
+  const follow = writing.follow;
+  React.useEffect(() => {
+    follow(page.blocks);
+  }, [follow, page.blocks]);
   return (
     <JournalPaper
-      page={journalPage(day, read.data ?? text)}
+      page={page}
       editor={writing.editor}
       session={writing.session}
       caret={writing.caret}
@@ -284,6 +289,51 @@ describe("another app writes while a line is open", () => {
     type(field, "\n");
     await landed();
     expect(beforeField(screen.getByLabelText("journal line"))).toEqual([]);
+  });
+
+  function openOn(note: string, line: string) {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.setQueryData(journalKey(spy.root, day), note);
+    render(
+      <QueryClientProvider client={client}>
+        <Page text={note} done={none} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText(line, { exact: true }));
+    const field = screen.getByLabelText("journal line") as HTMLTextAreaElement;
+    const outside = async (text: string, shown: string) => {
+      act(() => {
+        client.setQueryData(journalKey(spy.root, day), text);
+      });
+      await waitFor(() => expect(screen.getByText(shown, { exact: true })).toBeTruthy());
+    };
+    return { field, outside };
+  }
+
+  it("follows its block through one outside edit per read", async () => {
+    const { field, outside } = openOn("9:00\n- a\n", "a");
+    await outside("9:00\n- a\n- c\n", "c");
+    await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n", "fresh");
+    type(field, "\nb");
+    type(field, "\n");
+    await landed();
+
+    expect(spy.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ next: "9:00\n- fresh\n\n9:00\n- a\n- b\n- c\n" }),
+    );
+  });
+
+  it("writes nothing and keeps the text when one read brings two outside edits", async () => {
+    const { field, outside } = openOn("9:00\n- a\n", "a");
+    await outside("9:00\n- fresh\n\n9:00\n- a\n- c\n", "fresh");
+    type(field, "\nb");
+    type(field, "\n");
+    await landed();
+
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("journal line")).toHaveProperty("value", "a\nb\n");
   });
 
   it("keeps an open old line where it is when a block joins above", async () => {
