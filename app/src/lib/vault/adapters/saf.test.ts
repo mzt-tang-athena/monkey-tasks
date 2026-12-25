@@ -308,10 +308,10 @@ describe("a note write that a kill cuts short", () => {
   );
 
   function keepPlanUnderSpelledKey(uri: string, text: string): void {
-    saf.appStorage.files.set(
-      `${saf.appStorage.document.uri}/monkey-tasks-planned-write-${fingerprint(uri)}.json`,
-      JSON.stringify({ uri, text }),
-    );
+    new saf.appStorage.File(
+      saf.appStorage.document,
+      `monkey-tasks-planned-write-${fingerprint(uri)}.json`,
+    ).writeSync(JSON.stringify({ uri, text }));
   }
 
   it("keeps a removed line removed when a failed save used another spelling", async () => {
@@ -380,6 +380,41 @@ describe("a note write that a kill cuts short", () => {
 
     expect(saf.text(PATH)).toBe(newer);
     expect(plannedFiles()).toEqual([]);
+  });
+
+  it.each([
+    ["spelled", "plain"],
+    ["plain", "spelled"],
+  ] as const)(
+    "finishes the newest of two old plans, %s key then %s key",
+    async (...order) => {
+      const newer = "- 09:00 coffee\n- 11:00 post the parcel\n";
+      const uris = {
+        plain: saf.uriOf(PATH),
+        spelled: saf.spelledUriOf(PATH, "lowercase"),
+      };
+      saf.put(PATH, "");
+      keepPlanUnderSpelledKey(uris[order[0]], PLANNED);
+      keepPlanUnderSpelledKey(uris[order[1]], newer);
+
+      await healTornNotes(safAdapter);
+
+      expect(saf.text(PATH)).toBe(newer);
+      expect(plannedFiles()).toEqual([]);
+    },
+  );
+
+  it("drops an old plan on the next save after a heal that could not read", async () => {
+    const spelled = saf.spelledUriOf(PATH, "lowercase");
+    saf.put(PATH, "");
+    keepPlanUnderSpelledKey(spelled, PLANNED);
+    saf.failNextRead();
+    await healTornNotes(safAdapter);
+
+    await safAdapter.write(spelled, BEFORE);
+    await healTornNotes(safAdapter);
+
+    expect(saf.text(PATH)).toBe(BEFORE);
   });
 
   it("leaves a whole note alone at the next start", async () => {

@@ -10,6 +10,8 @@
  */
 export function createFakeAppFiles() {
   const files = new Map<string, string>();
+  const modified = new Map<string, number>();
+  let clock = 0;
   const writes: string[] = [];
   const moves: string[] = [];
   let writeFailure = false;
@@ -36,6 +38,10 @@ export function createFakeAppFiles() {
       return this.uri.split("/").pop() ?? "";
     }
 
+    get lastModified(): number | null {
+      return modified.get(this.uri) ?? null;
+    }
+
     get size(): number {
       return new TextEncoder().encode(files.get(this.uri) ?? "").length;
     }
@@ -57,6 +63,8 @@ export function createFakeAppFiles() {
         throw new Error("disk full");
       }
       writes.push(this.uri);
+      clock += 1;
+      modified.set(this.uri, clock);
       const previous = options?.append ? (files.get(this.uri) ?? "") : "";
       if (tearWrite) {
         tearWrite = false;
@@ -88,6 +96,8 @@ export function createFakeAppFiles() {
       moves.push(this.uri);
       files.set(destination.uri, text);
       files.delete(this.uri);
+      modified.set(destination.uri, modified.get(this.uri) ?? 0);
+      modified.delete(this.uri);
     }
 
     delete(): void {
@@ -158,6 +168,7 @@ export function createFakeAppFiles() {
     },
     reset(): void {
       files.clear();
+      modified.clear();
       writes.length = 0;
       moves.length = 0;
       writeFailure = false;
