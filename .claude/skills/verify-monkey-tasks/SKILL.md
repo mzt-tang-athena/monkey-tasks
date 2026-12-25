@@ -334,8 +334,8 @@ back with `aapt2`. A version bump misses the cache and builds a new
 base, so the APK installs over the last release. The script stops
 when the APK's code differs from the app config.
 
-Every build targets only the host's emulator ABI, so it does not install
-on the phone. That ABI is x86_64 on Linux and arm64-v8a on a Mac.
+Every build targets only the host's emulator ABI. That is x86_64 on
+Linux, which does not install on the phone, and arm64-v8a on a Mac.
 `CLEAN=1` included: the flag changes where the build runs, not which CPU
 types it compiles. Set `ARCHS` to build more.
 

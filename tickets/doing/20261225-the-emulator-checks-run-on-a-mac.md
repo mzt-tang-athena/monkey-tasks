@@ -3,7 +3,7 @@ title: The emulator checks run on a Mac
 created: 2026-12-25
 priority: normal
 assignee: work-laptop
-pr:
+pr: 379
 depends: []
 ---
 

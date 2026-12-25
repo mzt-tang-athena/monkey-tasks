@@ -17,7 +17,7 @@ done
 [[ -d "$ANDROID_HOME/${SYSTEM_IMAGE//;//}" ]] \
   && say ok "system image $SYSTEM_IMAGE" \
   || say FAIL "no $SYSTEM_IMAGE. Run: sdkmanager '$SYSTEM_IMAGE'"
-if emulator -accel-check 2>/dev/null | grep -q "is installed and usable"; then
+if host_accel_usable; then
   say ok "$HOST_ACCEL usable"
 else
   say FAIL "no $HOST_ACCEL. $HOST_ACCEL_FIX"

@@ -4,6 +4,7 @@ case "$(uname -s)/$(uname -m)" in
     HOST_ACCEL=KVM
     HOST_ACCEL_FIX='The user needs the kvm group: sudo usermod -aG kvm $USER, then log in again.'
     HOST_TOOLS=""
+    host_accel_usable() { emulator -accel-check 2>/dev/null | grep -q "is installed and usable"; }
     host_cmdline() { [[ -r /proc/$1/cmdline ]] && tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null; }
     host_mem_available_mb() { awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo; }
     host_qemu_missing() {
@@ -20,6 +21,7 @@ case "$(uname -s)/$(uname -m)" in
     HOST_ACCEL=Hypervisor.Framework
     HOST_ACCEL_FIX='The emulator needs Apple silicon and macOS 12 or later.'
     HOST_TOOLS="timeout flock perl"
+    host_accel_usable() { [[ "$(emulator -accel-check 2>/dev/null | sed -n 2p)" == 0 ]]; }
     host_cmdline() { ps -ww -o command= -p "$1" 2>/dev/null; }
     host_mem_available_mb() {
       vm_stat | awk '
