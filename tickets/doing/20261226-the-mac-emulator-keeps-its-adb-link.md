@@ -2,7 +2,7 @@
 title: The Mac emulator keeps its adb link
 created: 2026-12-26
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
