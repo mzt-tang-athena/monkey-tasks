@@ -30,3 +30,10 @@ finding-livesync-saves-a-half-written-note NoteSync NoSavedLineLeavesTheHead
 finding-note-check-write-gap NoteSync NoAcknowledgedLineLost
 finding-livesync-replay-gap NoteSync NoAcknowledgedLineLost
 finding-untick-removes-an-edited-next RepeatSync UntickKeepsAnEditedNextOccurrence
+kept-change-meets-other-devices KeptChange pass
+kept-change-meets-two-kills KeptChange pass deep
+finding-old-text-back-beside-a-rewritten-block KeptChange NoOtherTextGoesUnasked
+mutant-deletion-leaves-no-answer KeptChange NoOtherTextGoesUnasked
+mutant-start-trusts-the-old-block KeptChange NoOtherTextGoesUnasked
+mutant-start-forgets-it-asked KeptChange NoOtherTextGoesUnasked
+mutant-one-neighbour-is-enough KeptChange NoOtherTextGoesUnasked
