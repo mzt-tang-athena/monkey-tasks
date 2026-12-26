@@ -636,3 +636,22 @@ We rejected these options:
   takes that line for saved.
 - Putting the day in the block address. A new line has no address yet,
   and new lines are the ones that moved.
+
+## Amendment, 2026-12-27: a waiting line stays in sight
+
+An unsaved line now outlives the app. ADR
+`20261227-a-journal-line-is-kept-until-it-lands` holds that decision.
+Two more rules change here.
+
+**The page draws the lines that wait.** Before, a line you left while an
+earlier save ran vanished until its turn came. The page now draws each
+waiting line of its day on top of the note. The cached note still holds
+only what the file holds, so no save plans on a drawn line. A tap on a
+drawn line opens that same session.
+
+**The old block decides first.** Retry skipped a failed deletion when
+another app added a block that read like its result. A failed edit now
+counts as not landed while the note holds its old block byte for byte.
+The app also reads the note right after a save fails. The session keeps
+the answer, so a later change by another app cannot blur it. That read
+leaves the page alone.

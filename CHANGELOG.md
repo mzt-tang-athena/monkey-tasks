@@ -33,6 +33,9 @@ fails a bullet that wraps or runs past 64 characters.
 - A second Return on a failed line no longer drops a bullet.
 - Keys typed during a failing save stay when you move on.
 - A tap on a line that is still saving no longer doubles it.
+- An unsaved line survives a closed app and saves next start.
+- A line you leave stays on the page while it waits to save.
+- Retry deletes a line although another app wrote its twin.
 
 ### Notes
 

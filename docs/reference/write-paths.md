@@ -55,6 +55,23 @@ waiting or landed.
 - A press writes nothing when its note no longer rings at the pressed
   minute. A later edit is never undone.
 
+## An unsaved Journal line is a file
+
+`app/src/lib/journal/kept-lines.ts` keeps each unsaved Journal line in
+its own file, in the same JSON store as the presses.
+
+- Each key writes the file. A save writes it again just before it
+  writes the note, in the form a failed save leaves.
+- The file goes once the note holds the line.
+- The next start hands every kept line to the Journal's save queue.
+  The heal of a torn note runs first, because the queue waits for the
+  lane before it reads.
+- The queue looks for the line in the note before it writes. A line
+  that landed is not written twice.
+- A file names its vault root. A line of another root waits.
+
+ADR `20261227-a-journal-line-is-kept-until-it-lands` holds the reasons.
+
 ## A note write keeps its planned text
 
 SAF has no atomic write. `write` in
@@ -115,8 +132,8 @@ What the heal leaves open:
   An edit between them goes. The window runs from the check's read
   to the cut, and holds the plan's own write and move.
 - A write that fails with an error keeps its plan too. When the note
-  still holds the start of it, the next start writes it. A Journal
-  line the page showed as failed can then appear after a restart.
+  still holds the start of it, the next start writes it. The kept
+  Journal line then finds its text in the note and goes.
 - A write that fails after the cut leaves a short note until the next
   start. A save on that short note in the same session replaces the
   plan. The lost lines then stay lost.
@@ -195,7 +212,7 @@ Each path reads and writes inside the lane.
 | Button Done | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
 | Didn't do | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
 | Later, Tomorrow | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
-| Journal line | `editNote` | whole note | note must equal page | page keeps text |
+| Journal line | `editNote` | whole note | note must equal page | kept line file |
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
 | Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
 | Daily note create | `editNote` | the folder | drops its own `(1)` copy | page keeps text |
@@ -259,5 +276,5 @@ Notes on the table:
   `20261126-a-drop-and-its-write-share-a-commit`.
 - Reads and the first frame: `20261125-notes-read-on-the-io-pool` and
   `20261126-a-cached-first-frame`.
-- Journal: `20261112-journal-format` and
-  `20261127-journal-tap-to-write`.
+- Journal: `20261112-journal-format`, `20261127-journal-tap-to-write`
+  and `20261227-a-journal-line-is-kept-until-it-lands`.

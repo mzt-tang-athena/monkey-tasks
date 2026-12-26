@@ -20,7 +20,7 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
 | `components/done-row.tsx` | One task ticked today: muted, with a check. A tap opens the task editor. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
-| `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the retarget and the failure toast. |
+| `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure toast. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 
@@ -66,6 +66,32 @@ Every save goes through one queue in `use-journal-writing.ts`, one write
 at a time. A save that waits its turn, or whose line failed before,
 reads its note first. It then plans against what the file holds. A tap
 on a line that is not saved yet opens the same session again.
+
+A save that fails reads the note back at once. The session then holds
+whether that save landed. An edit whose old block still sits in the note
+byte for byte did not land.
+
+`drawWaiting` in `lib/journal/writing.ts` draws the waiting lines of the
+page's day on top of the note. Each drawn block names what a tap opens,
+a waiting line or a block of the note. The cached note never holds a
+drawn line.
+
+## A line outlives the app
+
+`lib/journal/kept-lines.ts` keeps each unsaved line in its own file in
+the app's folder (ADR `20261227-a-journal-line-is-kept-until-it-lands`).
+
+| Moment | The file |
+|---|---|
+| Each key | Holds the newest text, its day and its block. |
+| Just before a save writes the note | Holds the line as if that save had failed. |
+| A save fails | Holds the line with what the save tried to write. |
+| The note holds the text, or the line has nothing to save | Goes. |
+
+On the next start the hook hands every kept line to the save queue. The
+queue reads the note first, so a line that landed is not written twice.
+The tab bar mounts the Journal at once when a line waits. A line of
+another day lands in its own note, and a toast names that day.
 
 A food entry is `- Ate: ... #food` inside a block. The `#food` tag is the
 machine marker, and the `Ate:` prefix is for the eye. A fixed header
