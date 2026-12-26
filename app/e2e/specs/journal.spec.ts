@@ -980,3 +980,68 @@ test.describe("axe", () => {
     ).toEqual([]);
   });
 });
+
+test("a failed line under a dismissed toast saves on the next start, with the Journal unopened", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await failNextWrite(page, "2026-10-26.md");
+  const field = await tapPage(page);
+  await field.pressSequentially("kept over a restart");
+  await page.getByText("October 2026").click();
+  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+  await page.getByRole("button", { name: "dismiss the failure" }).click();
+  expect(await noteText(page, journalPath)).not.toContain("kept over a restart");
+
+  await page.goto("/");
+  await expectNote(page, "- kept over a restart");
+  await expect(page.getByRole("tab", { name: "Lists", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  await openJournal(page);
+  await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
+  expect(await noteText(page, journalPath)).not.toContain("kept over a restart");
+});
+
+test("keys typed before midnight and never saved land on their day, and a toast names it", async ({
+  page,
+}) => {
+  await openJournalAt(page, 23, 58);
+  const field = await tapPage(page);
+  await field.pressSequentially("late");
+  await page.clock.fastForward("03:00");
+  await page.goto("/");
+  await expectNote(page, "23:58\n- late");
+  expect(await noteText(page, nextJournalPath)).not.toContain("late");
+
+  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  await expect(page.getByText("Saved the line you wrote on Monday 26.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "retry the line" })).toHaveCount(0);
+  await page.getByRole("button", { name: "dismiss the message" }).click();
+  await expect(page.getByText("Saved the line you wrote on Monday 26.")).toHaveCount(0);
+});
+
+test("a line you leave after its save fails stays on the page and opens again", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await failNextWrite(page, "2026-10-26.md");
+  const field = await tapPage(page);
+  await field.pressSequentially("still here");
+  await page.getByText("October 2026").click();
+  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+
+  await failNextWrite(page, "2026-10-26.md");
+  await page.getByRole("button", { name: "add entry" }).click();
+  await expect(page.getByLabel("journal line")).toHaveValue("@");
+  await expect(page.getByText("still here")).toBeVisible();
+  await page.getByText("still here").click();
+  await expect(page.getByLabel("journal line")).toHaveValue("still here");
+  await leave(page);
+  await expectNote(page, "- still here");
+  await expect
+    .poll(async () => (await noteText(page, journalPath))?.match(/- still here/g)?.length)
+    .toBe(1);
+});
