@@ -312,7 +312,6 @@ function locateEdit(
     if (landed != null) {
       return landed;
     }
-
   }
   const target = found == null ? null : blockTarget(blocks, found);
   if (target == null || (target.kind === "block" && sameAddress(target.at, at))) {
@@ -325,7 +324,6 @@ function holdsLines(block: BlockKey, lines: string[]): boolean {
   const left = counts(block.raw.split("\n").slice(1).map((line) => line.slice(2)));
   return [...counts(lines)].every(([line, count]) => (left.get(line) ?? 0) >= count);
 }
-
 
 function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
   const { attempt, tried } = state;
