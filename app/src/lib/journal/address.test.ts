@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addressOf, findBlock, remap } from "@/lib/journal/address";
+import { addressOf, findBlock, linesLeftOf, remap } from "@/lib/journal/address";
 
 import { parseDailyNote, type JournalBlock } from "@/lib/journal/format";
 import {
@@ -183,5 +183,21 @@ describe("a block address", () => {
   it("stops when one outside move could have taken either copy", () => {
     const page = [walk, tea, dog, walk];
     expect(findBlock([tea, dog, walk, walk], addressOf(page, 0)!)).toBeNull();
+  });
+});
+
+describe("the lines a lost block left in the note", () => {
+  const milk = (time: string) => ({ time, raw: `${time}\n- milk` });
+  const dog = { time: "10:00", raw: "10:00\n- dog" };
+
+  it("does not take a twin's line for the block's own", () => {
+    const at = addressOf([milk("9:00"), milk("9:00"), dog], 0)!;
+    expect(linesLeftOf(["milk"], at, [milk("9:00"), dog])).toEqual([]);
+    expect(linesLeftOf(["milk"], at, [milk("9:00"), dog, milk("9:00")])).toEqual(["milk"]);
+  });
+
+  it("finds a line another app moved to a time that held none, though a copy elsewhere went", () => {
+    const at = addressOf([milk("9:00"), milk("10:00"), dog], 0)!;
+    expect(linesLeftOf(["milk"], at, [milk("9:30"), dog])).toEqual(["milk"]);
   });
 });

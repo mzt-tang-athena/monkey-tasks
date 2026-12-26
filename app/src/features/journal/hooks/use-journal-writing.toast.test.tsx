@@ -298,28 +298,82 @@ it("keeps text typed back over an edit when the app never learned that the edit 
   expect(appFiles.files.size).toBe(0);
 });
 
-it("puts back text typed over an edit that landed unseen and that another app reworded", async () => {
-  const app = await startApp({ [dailyPath(day)]: before });
+describe("an edit that landed unseen", () => {
+  async function landUnseen(note: string, text: string, outside: string) {
+    const app = await startApp({ [dailyPath(day)]: note });
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(text));
+    app.failSilentlyAfterLanding();
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().close());
+    await waitFor(() => expect(writes.waiting()).toBe(1));
+    const readsWork = app.failReads(99);
+    await writes.next("lands");
+    await writes.release();
+    await app.settle();
+    expect(app.note(day)).toBe(note.replace("milk", "oat milk"));
+    app.outside(day, outside);
+    return { app, readsWork };
+  }
+
+  async function typeThenRetry(app: JournalApp, readsWork: () => void, text: string) {
+    await app.step(() => app.writing().setText(text));
+    await app.step(() => app.writing().close());
+    expect(app.writing().toast?.waits).toBe(true);
+    readsWork();
+    await app.step(() => app.writing().toast?.retry());
+  }
+
+  it("gives way to the old text typed back, once another app reworded it", async () => {
+    const reworded = before.replace("milk", "oat milk, large");
+    const { app, readsWork } = await landUnseen(before, "oat milk", reworded);
+    await typeThenRetry(app, readsWork, "milk");
+
+    expect(app.note(day)).toBe(`${reworded}\n9:00\n- milk\n`);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("puts back only the line that went, not the one beside it", async () => {
+    const pair = before.replace("- milk", "- milk\n- bread");
+    const reworded = pair.replace("milk", "oat milk, large");
+    const { app, readsWork } = await landUnseen(pair, "oat milk\nbread", reworded);
+    await typeThenRetry(app, readsWork, "milk\nbread");
+
+    expect(app.note(day)).toBe(`${reworded}\n9:00\n- milk\n`);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("keeps other new text in the block that another app reworded", async () => {
+    const reworded = before.replace("milk", "oat milk, large");
+    const { app, readsWork } = await landUnseen(before, "oat milk", reworded);
+    await typeThenRetry(app, readsWork, "tea");
+
+    expect(app.note(day)).toBe(reworded.replace("- oat", "- tea\n- oat"));
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("is not written twice by a Retry after another app moved it to another time", async () => {
+    const moved = before.replace("9:00\n- milk", "9:30\n- oat milk") + theirs;
+    const { app, readsWork } = await landUnseen(before, "oat milk", moved);
+    readsWork();
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(moved);
+    expect(app.writing().toast).toBeNull();
+  });
+});
+
+it("writes nothing on Retry when another app made the same change and moved the block", async () => {
+  const outside = before.replace("9:00", "9:30") + theirs;
+  const app = await startApp({ [dailyPath(day)]: before.replace("- milk", "- milk\n- bread") });
   await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
-  await app.step(() => app.writing().setText("oat milk"));
-  app.failSilentlyAfterLanding();
-  const writes = app.holdWrites();
-  await app.act(() => app.writing().close());
-  await waitFor(() => expect(writes.waiting()).toBe(1));
-  const readsWork = app.failReads(99);
-  await writes.next("lands");
-  await writes.release();
-  await app.settle();
-  expect(app.note(day)).toBe(before.replace("milk", "oat milk"));
-  const reworded = before.replace("milk", "oat milk, large");
-  app.outside(day, reworded);
   await app.step(() => app.writing().setText("milk"));
+  app.outside(day, outside);
   await app.step(() => app.writing().close());
-  expect(app.writing().toast?.waits).toBe(true);
-  readsWork();
+  expect(message(app)).toBe(changed);
   await app.step(() => app.writing().toast?.retry());
 
-  expect(app.note(day)).toBe(`${reworded}\n9:00\n- milk\n`);
+  expect(app.note(day)).toBe(outside);
   expect(app.writing().toast).toBeNull();
 });
 
@@ -376,6 +430,27 @@ it("asks before it deletes a block that changed and then came back", async () =>
   await writes.release();
   await app.settle();
   app.outside(day, before);
+  await saveAnotherLine(app);
+
+  expect(app.note(day)).toBe(before + tea);
+  expect(message(app)).toBe(changed);
+});
+
+it("still asks after a Retry that could not read the note, once the changed block came back", async () => {
+  const app = await erase();
+  const first = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await waitFor(() => expect(first.waiting()).toBe(1));
+  app.outside(day, before.replace("milk", "soy milk"));
+  await first.next("fails");
+  await first.release();
+  await app.settle();
+  app.outside(day, before);
+  await app.refresh();
+  const readsWork = app.failReads(99);
+  await app.step(() => app.writing().toast?.retry());
+  readsWork();
+  expect(app.note(day)).toBe(before);
   await saveAnotherLine(app);
 
   expect(app.note(day)).toBe(before + tea);
