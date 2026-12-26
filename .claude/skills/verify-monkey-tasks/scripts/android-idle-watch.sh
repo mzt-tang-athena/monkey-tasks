@@ -2,7 +2,7 @@
 # Stop the emulator on $ANDROID_VERIFY_PORT once nothing has used it for
 # ANDROID_VERIFY_IDLE seconds (300 by default). android-launch.sh starts
 # it once per emulator. It outlives the launch unit with the emulator it
-# watches, so a lane that walks away frees the 3 GB it holds.
+# watches, so a lane that walks away frees the memory it holds.
 #
 # Every android script stamps use when it sources android-env.sh, so a
 # journey keeps the emulator alive and an idle one goes. A script that
