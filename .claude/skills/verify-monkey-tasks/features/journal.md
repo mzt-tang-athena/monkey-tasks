@@ -124,6 +124,14 @@ own line and checks the caret. Part three adds a block above the open
 line and checks that nothing above it moves. It needs an app built
 after the 2026-12-08 merge fix to pass.
 
+`journeys/android-journal-kill.sh` stops the app while a line waits. It
+opens a line, then writes the note as another app does, so the save
+stops. It dismisses the toast and force-stops the app. The next start
+must save that line once with the Journal tab unopened. It then types a
+line and force-stops the app with the keyboard up. Those keys must land
+once too, and one more start must add nothing. It puts the day's note
+back at the end. A build from before 2026-12-27 loses both lines.
+
 `journeys/android-journal-header-focus.sh` checks the header takes no
 focus. It reads the header node as neither focusable nor clickable.
 The food count reads before the day's title. It then presses Tab, which

@@ -2,6 +2,7 @@ import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { ensureFolder } from "@/lib/vault/folders";
 import {
   NoteChangedError,
+  NoteUnreadableError,
   createNote,
   writeNoteIfUnchanged,
 } from "@/lib/vault/notes";
@@ -88,7 +89,9 @@ export async function editNote(
       await adapter.remove(created.uri);
       continue;
     }
-    const text = await adapter.read(uri);
+    const text = await adapter.read(uri).catch((error: unknown) => {
+      throw new NoteUnreadableError(uri, error);
+    });
     if (text !== base && !(base === "" && edit.kind === "append")) {
       // The page this edit was planned on is not the page on disk. An
       // append planned on a missing note still lands on the one another
