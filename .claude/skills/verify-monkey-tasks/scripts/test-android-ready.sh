@@ -59,4 +59,13 @@ out=$(ANDROID_VERIFY_MAX_LOAD=50 wait_with_loads 40) || fail "ANDROID_VERIFY_MAX
 out=$(STUB_OS=Linux ANDROID_VERIFY_LOAD_WAIT=1 wait_with_loads 99) || fail "a busy Linux host was held: $out"
 [ -z "$out" ] || fail "a busy Linux host printed: $out"
 
+guest_memory() {
+    env -u ANDROID_VERIFY_MEMORY STUB_OS="$1" bash -c \
+        'source "$1/android-env.sh" || exit 9; echo "${HOST_MEMORY_MB:-unset}"' _ "$scripts" 2>&1
+}
+out=$(guest_memory Linux) || fail "no guest memory on Linux: $out"
+[ "$out" = 2048 ] || fail "a Linux guest gets $out MB, not 2048"
+out=$(guest_memory Darwin) || fail "no guest memory on a Mac: $out"
+[ "$out" = 4096 ] || fail "a Mac guest gets $out MB, not 4096"
+
 echo "test-android-ready: ok"

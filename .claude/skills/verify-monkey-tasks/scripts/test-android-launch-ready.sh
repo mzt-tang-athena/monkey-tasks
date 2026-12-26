@@ -65,7 +65,7 @@ EOF
 cat >"$tmp/bin/vm_stat" <<'EOF'
 #!/bin/sh
 echo "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
-echo "Pages free:                               500000."
+echo "Pages free:                               ${FREE_PAGES:-500000}."
 EOF
 cat >"$tmp/bin/emulator" <<'EOF'
 #!/bin/sh
@@ -73,6 +73,7 @@ if [ "$1" = -accel-check ]; then
     printf 'accel:\n0\nHypervisor.Framework\naccel\n'
     exit 0
 fi
+echo "$*" >"$STUB_DIR/emulator-args"
 touch "$STUB_DIR/emulator-up"
 exec perl -e 'sleep 120' -- "$@"
 EOF
@@ -111,12 +112,12 @@ chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" STUB_DIR=$tmp ANDROID_HOME=$tmp/sdk JAVA_HOME=$tmp/jdk
 export ANDROID_AVD_HOME=$tmp/avd ANDROID_VERIFY_PORT=5584 ANDROID_VERIFY_LOAD_WAIT=3
 export MONKEY_EMULATOR_LOCK_FILE=$tmp/emulator.lock
-unset ANDROID_VERIFY_AVD ANDROID_VERIFY_MAX_LOAD MONKEY_HEAVY_LOCK
+unset ANDROID_VERIFY_AVD ANDROID_VERIFY_MAX_LOAD ANDROID_VERIFY_MEMORY MONKEY_HEAVY_LOCK
 launch=$skill/scripts/android-launch.sh
 
 fresh() {
     stop_lane
-    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/avd-calls"
+    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls"
     : >"$tmp/avd-calls"
     echo "${1:-device}" >"$tmp/state"
     export LOAD_BEFORE_BOOT=${2:-2} LOAD_AFTER_BOOT=${3:-2}
@@ -125,6 +126,19 @@ fresh() {
 fresh device 2 2
 out=$(timeout 60 "$launch" 2>&1) || fail "a launch on a quiet host failed: $out"
 grep -qF "ready: a task row shows" <<<"$out" || fail "a quiet launch did not say ready: $out"
+grep -qE -- '-memory 4096( |$)' "$tmp/emulator-args" ||
+    fail "a Mac guest did not boot with 4096 MB: $(cat "$tmp/emulator-args")"
+
+fresh device 2 2
+out=$(ANDROID_VERIFY_MEMORY=3072 timeout 60 "$launch" 2>&1) || fail "a launch with 3072 MB failed: $out"
+grep -qE -- '-memory 3072( |$)' "$tmp/emulator-args" ||
+    fail "ANDROID_VERIFY_MEMORY=3072 did not reach the emulator: $(cat "$tmp/emulator-args")"
+
+fresh device 2 2
+rc=0
+out=$(FREE_PAGES=200000 timeout 60 "$launch" 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "a Mac with 3125 MB free booted a 4096 MB guest, exit $rc: $out"
+grep -qF "the emulator needs about 4608 MB" <<<"$out" || fail "a full Mac gave no reason: $out"
 
 fresh device 40 40
 rc=0
