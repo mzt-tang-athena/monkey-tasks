@@ -23,6 +23,7 @@ import { cachedNote, journalKey } from "../query";
  */
 
 export type SaveVars = {
+  day?: string;
   /** The note's text the edit was planned against. */
   base: string;
   /** The text the cache holds after the optimistic step. */
@@ -36,22 +37,21 @@ export type SaveVars = {
  * re-reads the note and never clobbers another app's edit.
  */
 export function useSaveJournal(
-  day: string,
+  today: string,
 ): (vars: SaveVars) => Promise<void> {
   const client = useQueryClient();
   const { adapter, root } = useVault();
-  const key = journalKey(root, day);
 
   const { mutateAsync } = useMutation<
     { text: string; outcome: "written" | "unchanged" | "stale" },
     Error,
-    SaveVars
+    Required<SaveVars>
   >({
     mutationKey: [VAULT_SCOPE, "journal edit"],
     scope: { id: VAULT_SCOPE },
     networkMode: "always",
     meta: { label: "journal edit", listed: false },
-    mutationFn: async ({ base, edit }) => {
+    mutationFn: async ({ day, base, edit }) => {
       if (root == null) {
         throw new Error("connect a vault folder first");
       }
@@ -63,16 +63,17 @@ export function useSaveJournal(
       }
       return result;
     },
-    onSuccess: (result) => {
+    onSuccess: (result, { day }) => {
       // While another vault write waits behind this one the cache may
       // hold a newer line: keep it. The last write settles the cache on
       // the file, which is then the truth.
       if (client.isMutating({ mutationKey: [VAULT_SCOPE] }) > 1) {
         return;
       }
-      client.setQueryData<string>(key, result.text);
+      client.setQueryData<string>(journalKey(root, day), result.text);
     },
-    onError: (error, { base, next }) => {
+    onError: (error, { day, base, next }) => {
+      const key = journalKey(root, day);
       // Undo only if the cache still holds this write's text. A newer
       // optimistic line keeps its own rollback.
       if (cachedNote(client, root, day) === next) {
@@ -93,8 +94,8 @@ export function useSaveJournal(
 
   return React.useCallback(
     async (vars: SaveVars) => {
-      await mutateAsync(vars);
+      await mutateAsync({ day: today, ...vars });
     },
-    [mutateAsync],
+    [mutateAsync, today],
   );
 }

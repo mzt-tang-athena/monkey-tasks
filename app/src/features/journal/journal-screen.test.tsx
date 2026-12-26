@@ -1,0 +1,90 @@
+import * as React from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dailyPath } from "@/lib/journal/daily-note";
+import { createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
+import { resetLane } from "@/lib/vault/lane";
+import JournalScreen from "./journal-screen";
+
+const held = vi.hoisted(() => ({ vault: null as MemoryVault | null }));
+
+vi.mock("@/lib/vault/vault-provider", async () => {
+  const { MEMORY_ROOT: root } = await import("@/lib/vault/adapters/memory");
+  return {
+    useVault: () => ({ adapter: held.vault, root, booted: true, grant: async () => null }),
+  };
+});
+vi.mock("expo-router", () => ({ useIsFocused: () => true }));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock("react-native-keyboard-controller", () => ({
+  useKeyboardState: (pick: (state: { height: number }) => number) => pick({ height: 0 }),
+}));
+vi.mock("@/components/motion/scroll-view", () => ({
+  MotionScrollView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/bottom-bar/bottom-bar", () => ({
+  BottomBar: ({ action }: { action: React.ReactNode }) => <div>{action}</div>,
+}));
+vi.mock("@/components/bottom-bar/add-button", () => ({
+  AddButton: ({ onPress }: { onPress: () => void }) => <button onClick={onPress}>Add a line</button>,
+}));
+vi.mock("@/components/motion/tap-area", () => ({
+  TapArea: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/motion/less-motion", () => ({ useLessMotion: () => true }));
+vi.mock("@/hooks/use-task-editor", () => ({ useTaskEditor: () => ({ open: () => undefined }) }));
+vi.mock("@/stores/references/use-references", () => ({ useReferenceNotes: () => ({ notes: [] }) }));
+vi.mock("@/stores/tasks/task-state", () => {
+  const none: never[] = [];
+  return { useTaskList: () => none };
+});
+vi.mock("./components/reference-sheet", () => ({ ReferenceSheet: () => null }));
+
+beforeEach(() => {
+  resetLane();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-25T23:58:20"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("Add on a page that a line holds past midnight", () => {
+  it("keeps the field on the page as it moves to the new day", async () => {
+    const vault = createMemoryVault({ [dailyPath("2026-12-25")]: "9:00\n- breakfast\n" });
+    held.vault = vault;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <JournalScreen />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tap to write" }));
+    const field = screen.getByLabelText("journal line");
+    fireEvent.change(field, { target: { value: "late" } });
+    await act(async () => {
+      vi.setSystemTime(new Date("2026-12-26T00:01:00"));
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByText("breakfast")).toBeTruthy();
+
+    vault.hooks.setLatency(20);
+    fireEvent.click(screen.getByText("Add a line"));
+
+    expect(screen.getByLabelText("journal line")).toBe(field);
+    expect(field).toHaveProperty("value", "@");
+    expect(screen.queryByText("breakfast")).toBeNull();
+    await waitFor(() =>
+      expect(vault.hooks.files()).toEqual({
+        [dailyPath("2026-12-25")]: "9:00\n- breakfast\n\n23:58\n- late\n",
+      }),
+    );
+  });
+});

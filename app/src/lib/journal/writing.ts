@@ -29,6 +29,7 @@ const NEVER_FOOD: FoodCheck = () => false;
 export type EditorState = {
   /** Names one session. A save updates only the session it started in. */
   id: number;
+  day?: string;
   target: EditTarget;
   /** The field's text: one bullet per line, no `- `. */
   text: string;
@@ -41,7 +42,10 @@ export type EditorState = {
   baseLines?: string[];
   /** A new line whose save failed, so a later save can find it landed. */
   attempt: Attempt | null;
+  tried?: BlockAfterFailedSave;
 };
+
+export type BlockAfterFailedSave = { at: BlockAddress; base: string[]; baseLines: string[] };
 
 /**
  * The block a failed append tried to write. `prior` counts the blocks
@@ -86,6 +90,7 @@ export function openBlock(
   blocks: JournalBlock[],
   ordinal: number,
   id = 0,
+  day?: string,
 ): EditorState {
   const target = blockTarget(blocks, ordinal);
   if (target == null) {
@@ -94,6 +99,7 @@ export function openBlock(
   const bullets = blocks[ordinal].entries.map((entry) => entry.text);
   return {
     id,
+    day,
     target,
     text: bullets.join("\n"),
     base: bullets,
@@ -110,6 +116,11 @@ export function caretAtLine(text: string, line: number): number {
     at += lines[index].length + 1;
   }
   return at + lines[wanted].length;
+}
+
+export function caretAtBullet(text: string, block: JournalBlock, bullet: number): number {
+  const at = text.split("\n").indexOf(block.entries[bullet]?.text ?? "");
+  return caretAtLine(text, at < 0 ? bullet : at);
 }
 
 /** The line a caret sits on, counted from 0. */
@@ -132,13 +143,14 @@ export function typed(
   state: EditorState,
   text: string,
   clock: string,
+  day?: string,
 ): EditorState {
   if (
     state.target.kind === "new" &&
     state.target.time == null &&
     hasTypedText(text)
   ) {
-    return { ...state, text, target: { kind: "new", time: clock } };
+    return { ...state, day, text, target: { kind: "new", time: clock } };
   }
   return { ...state, text };
 }
@@ -221,6 +233,18 @@ function copies(
   );
 }
 
+function locateTried(state: EditorState, blocks: JournalBlock[]): EditorState | null {
+  const { tried } = state;
+  const found = tried == null ? null : findBlock(blocks, tried.at);
+  if (tried == null || found == null || blocks[found].raw !== tried.at.block.raw) {
+    return null;
+  }
+  const target = blockTarget(blocks, found);
+  return target == null
+    ? null
+    : { ...state, target, base: tried.base, baseLines: tried.baseLines, tried: undefined };
+}
+
 export function lostBlock(state: EditorState, blocks: JournalBlock[]): boolean {
   return state.target.kind === "block" && findBlock(blocks, state.target.at) == null;
 }
@@ -229,12 +253,23 @@ function savedForm(state: EditorState, isFood: FoodCheck): string[] {
   return state.text.split("\n").map((line) => withFoodTag(line, isFood));
 }
 
+export function sameBullets(a: string, b: string): boolean {
+  return sameLines(bulletsOf(a.split("\n")), bulletsOf(b.split("\n")));
+}
+
 export function untouched(state: EditorState, isFood: FoodCheck = NEVER_FOOD): boolean {
   const held = bulletsOf(state.base);
   return (
     sameLines(bulletsOf(state.text.split("\n")), held) ||
     sameLines(bulletsOf(savedForm(state, isFood)), held)
   );
+}
+
+export function withoutDay(state: EditorState): EditorState {
+  if (state.target.kind !== "new" || hasTypedText(state.text) || state.attempt != null) {
+    return state;
+  }
+  return { ...state, day: undefined, target: { kind: "new", time: null } };
 }
 
 export function asNewBlock(state: EditorState): EditorState {
@@ -253,6 +288,10 @@ export function locate(
   state: EditorState,
   blocks: JournalBlock[],
 ): EditorState {
+  const landedAnyway = locateTried(state, blocks);
+  if (landedAnyway != null) {
+    return landedAnyway;
+  }
   if (state.target.kind === "block") {
     const { at } = state.target;
     const found = findBlock(blocks, at);
@@ -351,7 +390,7 @@ export function settled(
       ? parseDailyNote(text)[ordinalOf(target.at)]
       : undefined;
   if (block == null) {
-    return { ...state, target, attempt: null };
+    return { ...state, target, attempt: null, tried: undefined };
   }
   return {
     ...state,
@@ -359,6 +398,7 @@ export function settled(
     base: savedBullets(edit),
     baseLines: bulletLines(edit.lines),
     attempt: null,
+    tried: undefined,
   };
 }
 
@@ -574,6 +614,7 @@ export function failed(
   note: string,
   edit: JournalEdit,
   kept: string[] = state.base,
+  landed?: EditTarget,
 ): EditorState {
   const blocks = parseDailyNote(note);
   if (edit.kind === "append") {
@@ -593,5 +634,14 @@ export function failed(
   // The field kept its text, so its base is the one it had before the
   // failed save. A note that gained a line must not put that line in the
   // base, or the next save would read it as deleted.
-  return { ...state, target, base: kept, baseLines: edit.fromLines ?? kept };
+  return {
+    ...state,
+    target,
+    base: kept,
+    baseLines: edit.fromLines ?? kept,
+    tried:
+      landed?.kind === "block"
+        ? { at: landed.at, base: savedBullets(edit), baseLines: bulletLines(edit.lines) }
+        : undefined,
+  };
 }

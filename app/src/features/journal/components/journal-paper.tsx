@@ -83,7 +83,7 @@ export function JournalPaper({
   const [height, setHeight] = React.useState(0);
 
   const open = editor != null;
-  const log = useHeldWhile(done, open);
+  const log = useHeldWhile(done, open, page.day);
   const live = React.useMemo(
     () => timelineOf(page.blocks, log.timed),
     [page.blocks, log.timed],
@@ -92,15 +92,15 @@ export function JournalPaper({
   // page had when the line opened holds until it closes, so a save that
   // lands a block cannot send the line past a tick. The page settles
   // into the real order once no thumb is on a field.
-  const [layout, setLayout] = React.useState<Layout | null>(null);
-  if (open && layout == null) {
-    setLayout(layoutOf(live));
-  } else if (!open && layout != null) {
-    setLayout(null);
+  const [kept, setKept] = React.useState<{ day: string; layout: Layout } | null>(null);
+  if (open && kept?.day !== page.day) {
+    setKept({ day: page.day, layout: layoutOf(live) });
+  } else if (!open && kept != null) {
+    setKept(null);
   }
   const timeline = React.useMemo(
-    () => (layout == null ? live : keptTimeline(layout, page.blocks)),
-    [layout, live, page.blocks],
+    () => (kept == null ? live : keptTimeline(kept.layout, page.blocks)),
+    [kept, live, page.blocks],
   );
   const editing = React.useMemo(
     () => fieldPlace(editor, page.blocks),
@@ -251,12 +251,13 @@ export function JournalPaper({
  * joining the page would push the open field and its caret down under
  * the thumb. The page takes the new log when the session ends.
  */
-function useHeldWhile<T>(value: T, hold: boolean): T {
-  const [held, setHeld] = React.useState(value);
-  if (!hold && held !== value) {
-    setHeld(value);
+function useHeldWhile<T>(value: T, hold: boolean, day: string): T {
+  const [held, setHeld] = React.useState({ day, value });
+  const holds = hold && held.day === day;
+  if (!holds && (held.value !== value || held.day !== day)) {
+    setHeld({ day, value });
   }
-  return hold ? held : value;
+  return holds ? held.value : value;
 }
 
 /** Today's ticks that hold a date alone, under the day's title. */

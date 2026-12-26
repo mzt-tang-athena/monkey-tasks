@@ -12,7 +12,7 @@ logs today's ticked tasks, read live from the task store (ADR
 
 | Piece | Holds |
 |---|---|
-| `journal-screen.tsx` | The day's query, today's ticks from the task store, the page, the header, the Add button and the failure toast. |
+| `journal-screen.tsx` | The day's query, its ticks from the task store, the page, the header, the Add button and the failure toast. |
 | `components/block-editor.tsx` | The session's field: one multiline input on the ruled line, with its time. |
 | `components/journal-header.tsx` | The month and today's food count. The seat for later stats. |
 | `components/journal-heading.tsx` | The day's serif title and its accent rule, at the top of the page. |
@@ -20,7 +20,7 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
 | `components/done-row.tsx` | One task ticked today: muted, with a check. A tap opens the task editor. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
-| `hooks/use-journal-writing.ts` | The session, its saves, the retarget and the failure toast. |
+| `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the retarget and the failure toast. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 
@@ -49,6 +49,23 @@ clock until the first keystroke fixes it. Return saves a line, and the
 keyboard going down saves the rest. A tap on an old line edits its block
 in place. Emptying a line deletes it. A retry after a change in another
 app merges the session's own change into the note as it now reads.
+
+A line belongs to one day. The first keystroke fixes a new line's day
+with its time. An old line takes the day of the page you tapped it on.
+`EditorState` in `lib/journal/writing.ts` holds that day, and every save
+of the line reads and writes that day's note. That covers Return, a
+close, Retry and a save after the app returns.
+
+When the day turns, the page shows the new day. An open line with typing
+holds its page until it closes. A close can fail on a day that has
+passed. The line then waits beside the new page, and the toast names its
+day. The lines that wait try once more as the day turns, after each save
+that lands and on Retry.
+
+Every save goes through one queue in `use-journal-writing.ts`, one write
+at a time. A save that waits its turn, or whose line failed before,
+reads its note first. It then plans against what the file holds. A tap
+on a line that is not saved yet opens the same session again.
 
 A food entry is `- Ate: ... #food` inside a block. The `#food` tag is the
 machine marker, and the `Ate:` prefix is for the eye. A fixed header

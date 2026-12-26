@@ -50,10 +50,18 @@ export function foodName(count: number): string {
 }
 
 /** A failed save, as the toast reads it. */
-export function failureMessage(error: unknown, changed: boolean): string {
+export function failureMessage(
+  error: unknown,
+  changed: boolean,
+  day?: string,
+  otherDays: string[] = [],
+): string {
+  const forDay = day == null ? "" : ` for ${dayParts(day).date}`;
+  const others = otherDays.map((other) => dayParts(other).date).join(" and ");
+  const alsoWaiting = others === "" ? "" : ` A line for ${others} also waits.`;
   if (changed) {
-    return "Your note changed in another app. Retry saves this line to the new version.";
+    return `Your note${forDay} changed in another app. Retry saves this line to the new version.${alsoWaiting}`;
   }
   const message = error instanceof Error ? error.message : String(error);
-  return `Couldn't save the line. ${message}`;
+  return `Couldn't save the line${forDay}. ${message}${alsoWaiting}`;
 }

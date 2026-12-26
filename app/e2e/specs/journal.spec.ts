@@ -753,6 +753,72 @@ test("a failed write keeps the text and Retry lands it", async ({ page }) => {
     .toBe(1);
 });
 
+async function openJournalAt(page: Page, hour: number, minute: number) {
+  await openJournal(page);
+  await page.clock.fastForward(
+    await page.evaluate(
+      ([toHour, toMinute]) => new Date().setHours(toHour, toMinute, 0, 0) - Date.now(),
+      [hour, minute],
+    ),
+  );
+}
+
+const nextJournalPath = "Journal/Daily/2026-10-27.md";
+
+test("a line that failed before midnight waits beside the new day and keeps its own", async ({
+  page,
+}) => {
+  await openJournalAt(page, 23, 58);
+  const field = await tapPage(page);
+  await field.pressSequentially("late");
+  await failNextWrite(page, "2026-10-26.md");
+  await page.getByText("October 2026").click();
+  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+  await expect(field).toHaveValue("late");
+
+  await failNextWrite(page, "2026-10-26.md");
+  await page.clock.fastForward("03:00");
+  await expect(page.getByText("Tuesday 27")).toBeVisible();
+  await expect(page.getByLabel("journal line")).toHaveCount(0);
+  await expect(page.getByText(/Couldn't save the line for Monday 26\./)).toBeVisible();
+
+  await page.getByRole("button", { name: "retry the line" }).click();
+  await expectNote(page, "23:58\n- late");
+  expect(await noteText(page, nextJournalPath)).toBeNull();
+
+  const today = await tapPage(page);
+  await today.pressSequentially("early");
+  await leave(page);
+  await expect
+    .poll(() => noteText(page, nextJournalPath))
+    .toMatch(/^00:0\d\n- early\n$/);
+});
+
+test("a line typed over midnight stays on its page until Add starts the new day", async ({
+  page,
+}) => {
+  await openJournalAt(page, 23, 58);
+  const field = await tapPage(page);
+  await field.pressSequentially("late");
+  await page.clock.fastForward("03:00");
+  await expect(page.getByText("Monday 26")).toBeVisible();
+  await field.pressSequentially(" and later");
+  await expect(field).toHaveValue("late and later");
+
+  await page.getByRole("button", { name: "add entry" }).click();
+  await expect(page.getByText("Tuesday 27")).toBeVisible();
+  const today = page.getByLabel("journal line");
+  await expect(today).toHaveValue("@");
+  await expect(today).toBeFocused();
+  await today.pressSequentially("oat");
+  await leave(page);
+
+  await expectNote(page, "23:58\n- late and later");
+  await expect
+    .poll(() => noteText(page, nextJournalPath))
+    .toMatch(/^00:0\d\n- @oat\n$/);
+});
+
 test("a retry that landed writes one copy under another line", async ({
   page,
 }) => {
