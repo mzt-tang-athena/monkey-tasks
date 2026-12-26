@@ -3,7 +3,7 @@ title: The app survives a configuration change
 created: 2026-12-27
 priority: high
 assignee: work-laptop
-pr:
+pr: 387
 depends: []
 ---
 

@@ -253,6 +253,8 @@ checks:
 - Lists: the tabs, a tick, Completed and delete all done.
 - The task sheet's drag, a Journal line, a food line picked with @, and
   Inbox Notes.
+- Six font size changes, each of which recreates the activity. The
+  Journal tab opens after each one.
 - The planner split and the theme switch.
 - A swipe down on the bar's Add button opens the command pane. The
   button sits at the window's edge. The finger has about 30 dp of room
