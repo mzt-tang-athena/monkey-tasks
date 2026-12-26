@@ -23,10 +23,18 @@ draws the waiting lines on top of the note.
 
 ## Acceptance
 
-- [ ] With one save held, two more lines stay on the page. A test fails
+- [x] With one save held, two more lines stay on the page. A test fails
       before the change.
-- [ ] An edit of an old block stays on the page the same way.
-- [ ] A tap on a waiting line opens it again, and it lands once.
-- [ ] A tap on another block opens that block, whatever waits above it.
+- [x] An edit of an old block stays on the page the same way.
+- [x] A tap on a waiting line opens it again, and it lands once.
+- [x] A tap on another block opens that block, whatever waits above it.
 
 ## Outcome
+
+`drawWaiting` in `app/src/lib/journal/writing.ts` draws the lines that
+wait on top of the note. The hook returns them as `waiting`, and the
+screen passes the drawn page to the paper. The cached note still holds
+only what the file holds.
+
+Each drawn block names what a tap opens: a waiting line, or a block of
+the note. A web spec leaves a failed line, taps it and saves it once.

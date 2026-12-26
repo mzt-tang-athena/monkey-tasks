@@ -35,17 +35,17 @@ action until it lands, so a line uses the same JSON store.
 
 ## Acceptance
 
-- [ ] A line under a dismissed toast lands once, on its own day, after
+- [x] A line under a dismissed toast lands once, on its own day, after
       a kill and a new start.
-- [ ] Keys typed and never saved land the same way.
-- [ ] A kill at any step of a save neither loses nor doubles a line.
+- [x] Keys typed and never saved land the same way.
+- [x] A kill at any step of a save neither loses nor doubles a line.
       The test runs the real hook and save on the memory vault.
-- [ ] The next start never overwrites what another app wrote meanwhile.
-- [ ] The page shows a line of its day while the line waits. The toast
+- [x] The next start never overwrites what another app wrote meanwhile.
+- [x] The page shows a line of its day while the line waits. The toast
       names a line of another day.
-- [ ] A line kept for another vault folder stays out of this one. That
+- [x] A line kept for another vault folder stays out of this one. That
       holds when the folder changes while the app runs.
-- [ ] A failed read at the start, or a full disk, loses and doubles
+- [x] A failed read at the start, or a full disk, loses and doubles
       nothing.
 - [ ] The random runs with kills and restarts lose and double nothing.
 - [ ] A force-stop on the emulator, with a failed line waiting, keeps

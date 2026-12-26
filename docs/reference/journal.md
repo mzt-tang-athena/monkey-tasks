@@ -69,7 +69,8 @@ on a line that is not saved yet opens the same session again.
 
 A save that fails reads the note back at once. The session then holds
 whether that save landed. An edit whose old block still sits in the note
-byte for byte did not land.
+byte for byte did not land. A retry that wrote nothing keeps what the
+last try knew.
 
 `drawWaiting` in `lib/journal/writing.ts` draws the waiting lines of the
 page's day on top of the note. Each drawn block names what a tap opens,

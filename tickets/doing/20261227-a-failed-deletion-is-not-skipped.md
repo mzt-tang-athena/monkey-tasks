@@ -27,9 +27,21 @@ can blur the answer.
 
 ## Acceptance
 
-- [ ] The steps above remove `eggs` and leave the other app's block
+- [x] The steps above remove `eggs` and leave the other app's block
       alone. A test fails before the change.
-- [ ] An edit that landed and then reported an error writes nothing
+- [x] An edit that landed and then reported an error writes nothing
       twice. That holds when another app changes its block next.
 
 ## Outcome
+
+`locateEdit` in `app/src/lib/journal/writing.ts` looks for the old block
+first. While the note holds it byte for byte, the save did not land, so
+Retry applies the deletion. Main at 98932fa5 fails the new test.
+
+The hook reads the note right after a failed save and keeps the answer
+on the session, as `readBack`. Another app can then change the block
+without a second copy of the line.
+
+One case stays open, as on main. Another app changes the block and adds
+a second one before Retry. The app cannot tell which block to edit. It
+clears the toast, and the line stays in the note.

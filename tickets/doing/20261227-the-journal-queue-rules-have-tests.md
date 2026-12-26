@@ -19,6 +19,12 @@ The review of PR #385 broke each one, and all 363 tests passed.
 
 ## Acceptance
 
-- [ ] Each rule has a test that fails without the rule.
+- [x] Each rule has a test that fails without the rule.
 
 ## Outcome
+
+`use-journal-writing.turns.test.tsx` holds one test per rule. Breaking
+each rule in turn fails its test.
+
+The first rule also had a gap. A save that threw left the queue running
+but dropped the line. The line now waits under a toast.
