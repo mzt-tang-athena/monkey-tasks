@@ -2,7 +2,7 @@
 title: A Journal retry keeps its day
 created: 2026-12-26
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
