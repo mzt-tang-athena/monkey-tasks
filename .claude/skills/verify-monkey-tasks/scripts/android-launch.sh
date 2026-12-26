@@ -10,11 +10,6 @@
 # vault, so each launch starts from the same notes. The folder grant
 # lives in the AVD's data, so it survives a cold boot and a reinstall.
 # Launch walks the system picker only when the app asks for a folder.
-# Env: ANDROID_VERIFY_PORT (5580), ANDROID_VERIFY_AVD
-# (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
-# ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
-# clear the app data, then grant the folder and the notification
-# permission again.
 set -euo pipefail
 . "$(dirname "$0")/emulator-lock.sh"
 # A wrapper such as `flock` hands its lock to this script as an open
@@ -30,6 +25,15 @@ for fd in "/dev/fd/"*; do
 done
 source "$(dirname "$0")/android-env.sh"
 trap 'echo "android-launch: stopped at line $LINENO. See $UIXML for the last screen." >&2' ERR
+run=""
+save_failed_launch() {
+  local rc=$?
+  trap - ERR
+  set +e
+  if ((rc != 0)); then save_adb_log "$run" launch; fi
+  exit "$rc"
+}
+trap save_failed_launch EXIT
 drive="$SKILL_DIR/scripts/android-drive.sh"
 apk=${1:-}
 t0=$SECONDS
@@ -65,7 +69,7 @@ else
   : >"$LOGFILE"
   # -no-window runs the headless qemu, which needs no audio or Qt libs.
   host_detach emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-2048}" -cores 2 \
+    -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-$HOST_MEMORY_MB}" -cores 2 \
     >>"$LOGFILE" 2>&1 </dev/null &
   pid=$!
   state_set pid "$pid"
@@ -111,6 +115,7 @@ start_idle_watch
 adb root >/dev/null
 wait_device "${ANDROID_VERIFY_WAIT:-180}"
 until booted; do sleep 1; done
+trace_failed_allocations
 adb shell setprop persist.sys.timezone "$DEVICE_TZ"
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
