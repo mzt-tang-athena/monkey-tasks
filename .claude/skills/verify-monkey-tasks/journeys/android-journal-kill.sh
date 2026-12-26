@@ -6,7 +6,11 @@ source "$here/../scripts/android-env.sh"
 
 fail=0
 package=dev.monkey.monkeytasks
-day=$(adb shell date +%F | tr -d '\r')
+if ! timeout 30 adb wait-for-device || ! day=$(adb shell date +%F); then
+  echo "fail: $SERIAL did not answer, so nothing was checked" >&2
+  exit 1
+fi
+day=${day%$'\r'}
 note="Journal/Daily/$day.md"
 stamp=$(date +%H%M%S)
 failed="Failed line $stamp"
