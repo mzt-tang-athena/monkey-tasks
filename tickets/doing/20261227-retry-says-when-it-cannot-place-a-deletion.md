@@ -2,7 +2,7 @@
 title: Retry says when it cannot place a deletion
 created: 2026-12-27
 priority: low
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
