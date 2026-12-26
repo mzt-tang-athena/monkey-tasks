@@ -251,6 +251,25 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     expect(readTaskRow(desk.db, TASK)).toBeNull();
   });
 
+  it("finding-stale-rule-change-splits-the-replicas", async () => {
+    const kind = (db: Db) => readTaskRow(db, TASK)?.kind;
+    const phone = device("phone-aaaaaaaa");
+    phone.write(TASK, base);
+    time.advance(1000);
+    const desk = device("desk-bbbbbbbb");
+    desk.write(TASK, { ...base, kind: "deeds", status: "active" });
+    await desk.service.sync();
+    await phone.service.sync();
+    for (const change of phone.service.status().parked) {
+      await phone.service.settle(change.id, "drop");
+    }
+    await phone.service.sync();
+    await desk.service.sync();
+
+    expect(phone.service.status().parked).toEqual([]);
+    expect([kind(phone.db), kind(desk.db), kind(athena.db)]).toEqual(["tasks", "deeds", "deeds"]);
+  });
+
   it("finding-untick-removes-an-edited-next", async () => {
     const phone = device("phone-aaaaaaaa");
     const desk = device("desk-bbbbbbbb");

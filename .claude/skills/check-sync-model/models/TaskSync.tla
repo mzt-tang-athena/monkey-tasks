@@ -206,7 +206,11 @@ Taken(m, keep, r) ==
 ServerTakesAPush(m, keep) ==
   /\ m.k = "push"
   /\ LET batch == m.batch
-         refused == {ch \in batch : ch.bad \in {"ahead", "rule"}}
+         refused == {ch \in batch :
+                       \/ ch.bad = "ahead"
+                       \/ /\ ch.bad = "rule"
+                          /\ \/ Variant # "staleRuleIsStored"
+                             \/ Later(ch, srv[ch.c])}
          stored == {e.ch : e \in feed}
          good == batch \ refused
          new == IF Variant = "noDedupe" THEN good ELSE good \ stored

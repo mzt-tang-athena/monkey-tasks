@@ -184,6 +184,12 @@ changes nothing, so the model has no step for it.
 The replicas then agree. `mutant-drop-clears-the-cell` keeps the Drop
 of schemas 0.13.0, which blanks the cell and lands no dropped pull.
 
+The core has one hole here. The server judges a change stale before it
+judges the rule. It then stores an old change that breaks a rule, and
+never names it. The phone keeps its value and refuses the server's.
+`staleRuleIsStored` models that, and the replicas never agree. The
+other checks refuse every `rule` change, so they can check the rest.
+
 The model takes each server request and each SQLite transaction
 as one step, as the code runs them. A stamp is a Lamport counter
 plus the node rank. A restore keeps the clock, because the wall
@@ -301,9 +307,9 @@ faults.
   faults, or three edits.
 - `task-sync-ahead-heals` checks every rule with one clock
   jump ahead and no compaction.
-- `task-sync-refused-edit` allows three edits, one of them
-  refused, one Retry and no fault. `--deep` adds a check with
-  two edits and one fault. Neither compacts.
+- `task-sync-refused-edit` allows three edits, two of them
+  refused, two Retries and no fault. `--deep` adds a check
+  with two edits, one refused, and one fault. Neither compacts.
 - Cells merge on their own in the code, so one cell covers
   every cell's order.
 - Each fault draws from one budget: a lost message, a
@@ -317,7 +323,9 @@ faults.
 - A batch holds every unsent change. The code sends 500 at
   a time. A refused change costs only itself.
 - A pull brings every change in one step. The code asks for
-  pages of 500, and each page moves the cursor.
+  pages of 500, and each page moves the cursor. A rule that
+  needs a cell from the next page parks a good change. Retry
+  lands it.
 - Also out: Retry or Drop of a change the phone cannot read,
   and the migration that fills `acked`.
 - A pass covers these bounds only, not every number of
@@ -337,6 +345,7 @@ faults.
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |
 | `finding-restored-phone-never-catches-up` | Fixed by `20261224-a-restored-phone-catches-up`. `mutant-node-kept-on-open` keeps the old node id |
 | `finding-server-restore-loses-pushed-edits` | `20261224-a-server-restore-resends-edits` |
+| `finding-stale-rule-change-splits-the-replicas` | Contracts `20261226-a-pull-takes-what-the-server-holds`, cause 2 |
 | `finding-note-check-write-gap` | ADR `20261210-how-the-app-writes-the-vault` accepts it |
 | `finding-livesync-replay-gap` | Inside LiveSync, see below |
 | `finding-old-text-back-beside-a-rewritten-block` | ADR `20261227-a-journal-line-is-kept-until-it-lands` accepts it. It takes three outside changes |

@@ -21,6 +21,7 @@ finding-ahead-stamp-stops-the-pull TaskSync pass
 finding-newer-field-stops-the-pull TaskSync pass
 finding-restored-phone-never-catches-up TaskSync pass
 finding-server-restore-loses-pushed-edits TaskSync AckedEditsAreStored
+finding-stale-rule-change-splits-the-replicas TaskSync ReplicasConverge
 note-sync-atomic-writes NoteSync pass
 note-sync-app-alone-heals NoteSync pass
 note-sync-heal-races-an-edit NoteSync pass
