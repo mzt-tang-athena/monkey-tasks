@@ -25,9 +25,10 @@ VARIABLES
   acked,
   typed,
   kills,
-  plan
+  plan,
+  kept
 
-vars == <<file, vers, nextId, lw, ls, app, acked, typed, kills, plan>>
+vars == <<file, vers, nextId, lw, ls, app, acked, typed, kills, plan, kept>>
 
 Ids == {v.id : v \in vers}
 
@@ -55,6 +56,7 @@ Init ==
   /\ typed = {}
   /\ kills = 0
   /\ plan = {}
+  /\ kept = {}
 
 AddVersion(parents, lines) ==
   /\ vers' = vers \cup {[id |-> nextId, par |-> parents, lines |-> lines]}
@@ -64,13 +66,13 @@ AppOpensThePage ==
   /\ app.ph = "idle"
   /\ plan = {}
   /\ app' = [ph |-> "open", page |-> file, line |-> "none"]
-  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan, kept>>
 
 YouLeaveThePage ==
   /\ app.ph = "open"
   /\ app.line = "none"
   /\ app' = AppIdle
-  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan, kept>>
 
 YouTypeALine(l) ==
   /\ app.ph = "open"
@@ -78,43 +80,68 @@ YouTypeALine(l) ==
   /\ l \notin typed
   /\ app' = [app EXCEPT !.line = l]
   /\ typed' = typed \cup {l}
+  /\ kept' = kept \cup {l}
   /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, kills, plan>>
+
+TheAppReadsAKeptLine(l) ==
+  /\ app.ph \in {"idle", "open"}
+  /\ app.line = "none"
+  /\ plan = {}
+  /\ l \in kept
+  /\ app' = [ph |-> "open", page |-> file, line |-> l]
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan, kept>>
+
+TheNoteAlreadyHoldsTheLine ==
+  /\ app.ph = "open"
+  /\ app.line \in app.page
+  /\ file = app.page
+  /\ Variant # "blindRestore"
+  /\ app' = [app EXCEPT !.ph = "landed"]
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan, kept>>
+
+TheKeptLineGoes ==
+  /\ app.ph = "landed"
+  /\ kept' = kept \ {app.line}
+  /\ app' = AppIdle
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
 
 TheLaneChecksTheNote ==
   /\ app.ph = "open"
   /\ app.line # "none"
+  /\ app.line \notin app.page \/ file # app.page \/ Variant = "blindRestore"
   /\ IF file = app.page
        THEN IF "app" \in AtomicWriters
               THEN /\ file' = app.page \cup {app.line}
                    /\ acked' = acked \cup {app.line}
-                   /\ app' = AppIdle
+                   /\ app' = [app EXCEPT !.ph = "landed"]
                    /\ UNCHANGED plan
               ELSE /\ app' = [app EXCEPT !.ph = "checked"]
                    /\ plan' = app.page \cup {app.line}
                    /\ UNCHANGED <<file, acked>>
        ELSE /\ app' = [app EXCEPT !.page = file]
             /\ UNCHANGED <<file, acked, plan>>
-  /\ UNCHANGED <<vers, nextId, lw, ls, typed, kills>>
+  /\ UNCHANGED <<vers, nextId, lw, ls, typed, kills, kept>>
 
 SafTruncatesTheNote ==
   /\ app.ph = "checked"
   /\ file' = {}
   /\ app' = [app EXCEPT !.ph = "truncated"]
-  /\ UNCHANGED <<vers, nextId, lw, ls, acked, typed, kills, plan>>
+  /\ UNCHANGED <<vers, nextId, lw, ls, acked, typed, kills, plan, kept>>
 
 SafWritesTheBytes ==
   /\ app.ph = "truncated"
   /\ file' = plan
   /\ acked' = acked \cup plan
-  /\ app' = AppIdle
+  /\ app' = IF app.line = "none" THEN AppIdle ELSE [app EXCEPT !.ph = "landed"]
   /\ plan' = {}
-  /\ UNCHANGED <<vers, nextId, lw, ls, typed, kills>>
+  /\ UNCHANGED <<vers, nextId, lw, ls, typed, kills, kept>>
 
 TheAppIsKilled ==
   /\ app.ph # "idle"
   /\ kills < MaxKills
   /\ kills' = kills + 1
   /\ app' = AppIdle
+  /\ kept' = IF Variant = "lineInMemory" THEN {} ELSE kept
   /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, plan>>
 
 TheAppHealsAtStart ==
@@ -125,35 +152,35 @@ TheAppHealsAtStart ==
             /\ UNCHANGED plan
        ELSE /\ plan' = {}
             /\ UNCHANGED app
-  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills>>
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, kept>>
 
 TheHealChecksTheNote ==
   /\ app.ph = "healing"
   /\ app' = IF file = app.page \/ Variant = "blindHeal"
               THEN [app EXCEPT !.ph = "checked"]
               ELSE AppIdle
-  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan>>
+  /\ UNCHANGED <<file, vers, nextId, lw, ls, acked, typed, kills, plan, kept>>
 
 YouEditInObsidian(l) ==
   /\ l \notin typed
   /\ file' = file \cup {l}
   /\ acked' = acked \cup {l}
   /\ typed' = typed \cup {l}
-  /\ UNCHANGED <<vers, nextId, lw, ls, app, kills, plan>>
+  /\ UNCHANGED <<vers, nextId, lw, ls, app, kills, plan, kept>>
 
 YouEditOnTheDesktop(l) ==
   /\ l \notin typed
   /\ \E v \in Leaves : AddVersion({v}, Content(v) \cup {l})
   /\ acked' = acked \cup {l}
   /\ typed' = typed \cup {l}
-  /\ UNCHANGED <<file, lw, ls, app, kills, plan>>
+  /\ UNCHANGED <<file, lw, ls, app, kills, plan, kept>>
 
 LiveSyncSavesTheFile ==
   /\ ls.ph = "idle"
   /\ file # Content(lw)
   /\ AddVersion({lw}, file)
   /\ lw' = nextId
-  /\ UNCHANGED <<file, ls, app, acked, typed, kills, plan>>
+  /\ UNCHANGED <<file, ls, app, acked, typed, kills, plan, kept>>
 
 LiveSyncChecksAnIncomingVersion ==
   /\ ls.ph = "idle"
@@ -170,14 +197,14 @@ LiveSyncChecksAnIncomingVersion ==
              ELSE /\ AddVersion({lw}, file)
                   /\ lw' = nextId
                   /\ UNCHANGED <<file, ls>>
-  /\ UNCHANGED <<app, acked, typed, kills, plan>>
+  /\ UNCHANGED <<app, acked, typed, kills, plan, kept>>
 
 LiveSyncWritesTheFile ==
   /\ ls.ph = "replay"
   /\ file' = Content(ls.to)
   /\ lw' = ls.to
   /\ ls' = [ph |-> "idle", to |-> 0]
-  /\ UNCHANGED <<vers, nextId, app, acked, typed, kills, plan>>
+  /\ UNCHANGED <<vers, nextId, app, acked, typed, kills, plan, kept>>
 
 Common(a, b) ==
   LET both == Anc(a) \cap Anc(b)
@@ -193,12 +220,13 @@ LiveSyncMergesAConflict ==
   /\ \E a, b \in Leaves :
        /\ a < b
        /\ AddVersion({a, b}, Merge(a, b))
-  /\ UNCHANGED <<file, lw, ls, app, acked, typed, kills, plan>>
+  /\ UNCHANGED <<file, lw, ls, app, acked, typed, kills, plan, kept>>
 
 EverythingIsSynced ==
   /\ ls.ph = "idle"
   /\ app.ph = "idle"
   /\ plan = {}
+  /\ kept = {}
   /\ Leaves = {lw}
   /\ file = Content(lw)
   /\ UNCHANGED vars
@@ -207,6 +235,9 @@ Next ==
   \/ AppOpensThePage
   \/ YouLeaveThePage
   \/ \E l \in AppLines : YouTypeALine(l)
+  \/ \E l \in AppLines : TheAppReadsAKeptLine(l)
+  \/ TheNoteAlreadyHoldsTheLine
+  \/ TheKeptLineGoes
   \/ TheLaneChecksTheNote
   \/ SafTruncatesTheNote
   \/ SafWritesTheBytes
@@ -222,6 +253,9 @@ Next ==
   \/ EverythingIsSynced
 
 Fairness ==
+  /\ WF_vars(\E l \in AppLines : TheAppReadsAKeptLine(l))
+  /\ WF_vars(TheNoteAlreadyHoldsTheLine)
+  /\ WF_vars(TheKeptLineGoes)
   /\ WF_vars(TheLaneChecksTheNote)
   /\ WF_vars(SafTruncatesTheNote)
   /\ WF_vars(SafWritesTheBytes)
@@ -248,7 +282,13 @@ NoAcknowledgedLineLost ==
 NoSavedLineLeavesTheHead ==
   \A l \in Saved : \E i \in Leaves : l \in Content(i)
 
+NoLineWrittenTwice ==
+  app.ph = "checked" => app.line \notin app.page
+
 FileAndDatabaseAgree ==
   <>[](Leaves = {lw} /\ file = Content(lw) /\ acked \subseteq file)
+
+EveryTypedLineLands ==
+  <>[](typed \subseteq file /\ kept = {})
 
 ====

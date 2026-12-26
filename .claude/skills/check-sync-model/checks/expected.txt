@@ -21,7 +21,10 @@ finding-server-restore-loses-pushed-edits TaskSync AckedEditsAreStored
 note-sync-atomic-writes NoteSync pass
 note-sync-app-alone-heals NoteSync pass
 note-sync-heal-races-an-edit NoteSync pass
+note-sync-kept-line-outlives-a-kill NoteSync pass
 mutant-blind-heal NoteSync FileAndDatabaseAgree
+mutant-line-in-memory NoteSync EveryTypedLineLands
+mutant-blind-restore NoteSync NoLineWrittenTwice
 finding-torn-note-stays-torn NoteSync pass
 finding-livesync-saves-a-half-written-note NoteSync NoSavedLineLeavesTheHead
 finding-note-check-write-gap NoteSync NoAcknowledgedLineLost

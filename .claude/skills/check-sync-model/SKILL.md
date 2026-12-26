@@ -56,14 +56,17 @@ stays as a regression test.
 | `NoUnreadableChangeHoldsBackOthers` | One unreadable change never stops a pull |
 | `NoAcknowledgedLineLost` | A line in the note or LiveSync stays there |
 | `NoSavedLineLeavesTheHead` | LiveSync's newest version keeps every saved line |
+| `NoLineWrittenTwice` | The app never writes a line the note holds |
+| `EveryTypedLineLands` | A typed line reaches the note, through any kill |
 | `FileAndDatabaseAgree` | The note and LiveSync agree once writes stop |
 | `UntickKeepsAnEditedNextOccurrence` | Untick keeps a next row edited since the tick |
 
 The user's four rules map onto them. "Keep every acknowledged
-edit" is the first three and the two line rules. "Replicas
+edit" is the first three, the two line rules and
+`EveryTypedLineLands`. "Replicas
 converge" is `ReplicasConverge` and `FileAndDatabaseAgree`.
-"Never applied twice" is `CellsNeverGoBack` and
-`NoChangeRecordedTwice`. "A bad change never poisons the
+"Never applied twice" is `CellsNeverGoBack`,
+`NoChangeRecordedTwice` and `NoLineWrittenTwice`. "A bad change never poisons the
 queue" is the three `No...HoldsBack` and `StopsThePull`
 rules.
 
@@ -112,7 +115,7 @@ the code:
 
 | Repo | Commit | Note |
 | --- | --- | --- |
-| monkey-tasks | `1c3f3c48` | `app/src` as of this commit |
+| monkey-tasks | `f57d55d0` | `app/src` as of this commit |
 | contracts | `013b58e` | Sync core, schemas 0.13.0 |
 | app's schemas | 0.13.0 | Same push, pull and clock code |
 | athena tasks server | schemas 0.11.0 | `oldServer` in the model |
@@ -179,6 +182,10 @@ same path until tasks move to SQLite.
 | Action | Code |
 | --- | --- |
 | `AppOpensThePage` | The page reads the note it shows |
+| `YouTypeALine` | `keepLine` in `kept-lines.ts` on each key |
+| `TheAppReadsAKeptLine` | `keptLines` when the Journal hook mounts |
+| `TheNoteAlreadyHoldsTheLine` | `locate` finds the line in the note |
+| `TheKeptLineGoes` | `dropLine` once the line lands |
 | `TheLaneChecksTheNote` | `writeNoteIfUnchanged` reads and compares |
 | `SafTruncatesTheNote` | `write` in `adapters/saf.ts` opens "wt" |
 | `SafWritesTheBytes` | `writeBytes` in the same function |
@@ -192,8 +199,9 @@ same path until tasks move to SQLite.
 | `LiveSyncMergesAConflict` | `tryAutoMergeSensibly`, a three-way merge |
 | `YouEditOnTheDesktop` | The desktop adds a version |
 
-A note is a set of lines, and each edit adds one. The model
-cannot see a duplicated line. A merge always succeeds,
+A note is a set of lines, and each edit adds one. A second copy
+of a line cannot show in the set, so `NoLineWrittenTwice` looks at
+the page a write plans on. A merge always succeeds,
 which is LiveSync's best case. `AtomicWriters` makes a writer's
 check and write one step. `note-sync-atomic-writes` passes with
 both atomic, so the line rules can hold. `note-sync-app-alone-heals`
@@ -216,6 +224,15 @@ write clobbers it, and `FileAndDatabaseAgree` fails. Its path needs
 a kill after the lane's check and before the cut. That leaves a
 whole note with a plan, which the heal reads as torn. A note the
 cut emptied takes no edit under this spec.
+
+`kept` holds the lines on disk. Typing puts a line in. It leaves
+one step after its bytes land, and a kill can fall between.
+`note-sync-kept-line-outlives-a-kill` allows two kills and an
+Obsidian edit. Every typed line still lands, and only once.
+`mutant-line-in-memory` drops the lines on a kill, as the
+app did before. `mutant-blind-restore` writes a kept line without
+a look at the note. No action deletes a line. The model cannot
+show a line that landed, went elsewhere and came back.
 
 ### RepeatSync: the untick rule across two devices
 
