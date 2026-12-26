@@ -86,9 +86,9 @@ function legacyPush(db: Db, raw: unknown[], now: () => number) {
 }
 
 export function createFakeAthena(
-  options: { token?: string; now?: () => number } = {},
+  options: { token?: string; now?: () => number; db?: SqliteDb } = {},
 ): FakeAthena {
-  const db: SqliteDb = openSqlite(":memory:");
+  const db: SqliteDb = options.db ?? openSqlite(":memory:");
   migrateCentral(db);
   const token = options.token ?? "t".repeat(40);
   const athena: FakeAthena = {

@@ -33,17 +33,17 @@ const parkReasons: Record<string, Record<ParkedChange["source"], string>> = {
   },
   rule: {
     pull: "The server sent it, and it breaks a task rule",
-    push: "The server refused it. It breaks a task rule",
+    push: "This phone's change breaks a task rule",
   },
   schema: {
     pull: "This app cannot read the server's change yet",
-    push: "The server cannot read it",
+    push: "Sync cannot read this phone's change",
   },
 };
 
 const otherReason: Record<ParkedChange["source"], string> = {
   pull: "This app refused the server's change",
-  push: "The server refused it",
+  push: "This phone's change was refused",
 };
 
 export function describeParkedItem(change: ParkedChange): string {
@@ -51,13 +51,21 @@ export function describeParkedItem(change: ParkedChange): string {
   return change.item === null ? field : `${field} of ${change.item}`;
 }
 
-const settleHints: Record<ParkedChange["source"], string> = {
-  pull: "Retry reads it again. Drop ignores the server's change, and this phone keeps its value.",
-  push: "Retry sends it again. Drop gives up this phone's change, and the next sync takes the server's value.",
+const settleHints = {
+  push: "Retry sends it again. Drop gives up this phone's change, and the item goes back to the server's value.",
+  pullTheItemRefuses:
+    "Retry reads it again. Drop stops asking. The server keeps its change, and this phone takes it once the item allows it, which can be right away.",
+  pullThisAppRefuses:
+    "Retry reads it again. Drop stops asking. The server keeps its change, and this phone goes without it.",
 };
 
 export function describeParkedSettle(change: ParkedChange): string {
-  return settleHints[change.source];
+  if (change.source === "push") {
+    return settleHints.push;
+  }
+  return change.reason === "rule"
+    ? settleHints.pullTheItemRefuses
+    : settleHints.pullThisAppRefuses;
 }
 
 export function describeParkedReason(change: ParkedChange): string {

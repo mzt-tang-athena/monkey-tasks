@@ -3,7 +3,7 @@ title: The app adopts schemas 0.13.1
 created: 2026-12-27
 priority: high
 assignee: work-laptop
-pr:
+pr: 388
 depends: []
 ---
 
@@ -30,6 +30,9 @@ Upgrade each one. Hold unsent, held back and dropped changes in it. Kill
 the upgrade at each step, reopen, and show that every change survives.
 athena still runs schemas 0.11.0, so the full pull must work against
 that server too.
+
+athena sends at most 500 changes in one reply. The app asks once per
+sync, so that full pull would stop short. Pull until a page is short.
 
 **The text.** Settings says what Drop does to a held back change. Both
 lines are wrong on 0.13.1:
@@ -63,6 +66,7 @@ This change leaves the journal alone. PR #386 owns those files.
   back and dropped change kept.
 - [ ] A kill at each step of the upgrade loses nothing on the reopen.
 - [ ] The full pull after the upgrade works on the 0.11.0 fake server.
+- [ ] A pull of more than 500 changes ends in one sync.
 - [ ] A Drop of a refused push puts the server's value back, offline
   too, through the real sync client.
 - [ ] The held back text matches what Retry and Drop do.
