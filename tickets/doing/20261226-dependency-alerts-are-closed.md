@@ -3,7 +3,7 @@ title: Close the open dependency alerts
 created: 2026-12-26
 priority: high
 assignee: work-laptop
-pr:
+pr: 384
 depends: []
 ---
 
