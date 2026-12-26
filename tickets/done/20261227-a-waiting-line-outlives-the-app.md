@@ -65,7 +65,7 @@ The random runs with failed reads found the gap.
 
 - `use-journal-writing.kept.test.tsx` kills the app at each step of a
   save. It also covers another folder, a failed read and a full disk.
-- 3,200 random runs with 12,506 kills lost and doubled nothing. The
+- 6,400 random runs with 12,506 kills lost and doubled nothing. The
   probes stay outside the repo.
 - `android-journal-kill.sh` force-stops the app on an emulator, with a
   failed line waiting and again with keys unsaved.
