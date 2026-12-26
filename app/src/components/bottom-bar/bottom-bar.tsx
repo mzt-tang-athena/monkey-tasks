@@ -73,6 +73,7 @@ export function BottomBar({ action }: { action: React.ReactNode }) {
   const space = useBarSpace();
   const [localHeight, setLocalHeight] = React.useState(0);
   const height = space?.height ?? localHeight;
+  const startStep = space?.startStep;
   const tab = TABS.findIndex((entry) => entry.path === pathname);
 
   // A swipe or a key moves one tab. The ends hold: a page that moved
@@ -83,9 +84,10 @@ export function BottomBar({ action }: { action: React.ReactNode }) {
       if (tab < 0 || next < 0 || next >= TABS.length) {
         return;
       }
+      startStep?.();
       router.navigate(TABS[next].path);
     },
-    [tab],
+    [tab, startStep],
   );
 
   const state = React.useMemo(

@@ -5,6 +5,8 @@ type BarSpace = {
   height: number;
   /** Reports the bar's layout height. */
   report: (height: number) => void;
+  startStep: () => void;
+  endStep: () => boolean;
 };
 
 const BarSpaceContext = React.createContext<BarSpace | null>(null);
@@ -22,7 +24,19 @@ export function BarSpaceProvider({ children }: { children: React.ReactNode }) {
       setHeight(next);
     }
   }, []);
-  const value = React.useMemo(() => ({ height, report }), [height, report]);
+  const stepping = React.useRef(false);
+  const startStep = React.useCallback(() => {
+    stepping.current = true;
+  }, []);
+  const endStep = React.useCallback(() => {
+    const stepped = stepping.current;
+    stepping.current = false;
+    return stepped;
+  }, []);
+  const value = React.useMemo(
+    () => ({ height, report, startStep, endStep }),
+    [height, report, startStep, endStep],
+  );
   return (
     <BarSpaceContext.Provider value={value}>
       {children}

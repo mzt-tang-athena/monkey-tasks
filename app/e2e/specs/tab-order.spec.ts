@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { swipeOpen } from "../commands";
+import { addButton } from "../locators";
 
 /**
  * The operator's 2026-11-24 feedback: the tabs run Lists, Planner,
@@ -64,6 +65,18 @@ test("only the tab on show is on the page", async ({ page }) => {
         await expect(screen).toBeHidden();
       }
     }
+  }
+});
+
+test("the right arrow on Add walks the tabs in order", async ({ page }) => {
+  await page.goto("/");
+  await addButton(page).focus();
+  for (const name of order.slice(1)) {
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   }
 });
 
