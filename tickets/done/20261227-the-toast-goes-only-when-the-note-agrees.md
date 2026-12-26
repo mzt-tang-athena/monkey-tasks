@@ -42,7 +42,7 @@ deletion that read finds done counts as saved" in
       did to the block. A test fails before the change.
 - [x] Text typed over a deletion lands or waits, with Return and with a
       kill. A test fails before the change.
-- [ ] The question shows in full at 360 px with emoji, wide capitals and
+- [x] The question shows in full at 360 px with emoji, wide capitals and
       Japanese. It still ends with the day and the count.
 - [x] A test fails for each of the five mutations of the review. Or the
       Outcome says why the case cannot happen.
