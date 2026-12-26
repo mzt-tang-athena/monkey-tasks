@@ -65,8 +65,11 @@ The random runs with failed reads found the gap.
 
 - `use-journal-writing.kept.test.tsx` kills the app at each step of a
   save. It also covers another folder, a failed read and a full disk.
-- 6,400 random runs with 12,506 kills lost and doubled nothing. The
+- 6,400 random runs with 12,508 kills lost and doubled nothing. The
   probes stay outside the repo.
+- 6,400 more runs let another device change the note between a kill and
+  the next start. One run removed that device's text without asking. The
+  ADR accepts that case and says why.
 - `android-journal-kill.sh` force-stops the app on an emulator, with a
   failed line waiting and again with keys unsaved.
 - The sync model checks a kept line against a kill in `NoteSync.tla`.
