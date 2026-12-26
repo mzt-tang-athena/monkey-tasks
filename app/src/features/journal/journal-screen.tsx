@@ -85,6 +85,7 @@ export default function JournalScreen() {
   );
   const writing = useJournalWriting(today, isFood);
   const { day } = writing;
+  useJournalNote(today);
   const read = useJournalNote(day);
   const refresh = useRefreshJournal(day);
   const grantFolder = useGrantFolder(day);
@@ -238,7 +239,6 @@ export default function JournalScreen() {
             />
           ) : (
             <JournalPaper
-              key={day}
               page={page}
               editor={writing.editor}
               session={writing.session}

@@ -59,9 +59,9 @@ close, Retry and a save after the app returns.
 When the day turns, the page shows the new day. An open line with typing
 holds its page until it closes. A close can fail on a day that has
 passed. The line then waits beside the new page, and the toast names its
-day. A line whose close failed before midnight tries once more as the
-day turns. The app keeps reading the note of a line that waits. A retry
-then plans against what the file holds.
+day. The lines that wait try once more as the day turns, after each save
+that lands and on Retry. They go one at a time. Each reads its note
+first, so it plans against what the file holds.
 
 A food entry is `- Ate: ... #food` inside a block. The `#food` tag is the
 machine marker, and the `Ate:` prefix is for the eye. A fixed header

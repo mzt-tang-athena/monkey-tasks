@@ -277,21 +277,18 @@ describe("a line whose close failed before midnight", () => {
     });
   });
 
-  it("says the note of its day changed when another app writes while the page shows the new day", async () => {
+  it("merges on the first Retry when another app writes while the page shows the new day", async () => {
     const app = await lateLineFailsToClose();
     app.failWrite(friday);
     await app.returnAt(`${saturday}T07:30:00`);
     const outside = `${breakfast}\n21:00\n- from the desktop\n`;
     app.vault.hooks.write(dailyPath(friday), outside);
     await app.retry();
-    expect(app.screen().writing.toast?.message).toBe(
-      "Your note for Friday 25 changed in another app. Retry saves this line to the new version.",
-    );
 
-    await app.retry();
     expect(app.vault.hooks.files()).toEqual({
       [dailyPath(friday)]: `${outside}\n23:58\n- late\n`,
     });
+    expect(app.screen().writing.toast).toBeNull();
   });
 
   it("writes one copy when the failed write had landed", async () => {
@@ -315,6 +312,118 @@ describe("a line whose close failed before midnight", () => {
     await app.retry();
 
     expect(app.vault.hooks.files()).toEqual({ [dailyPath(friday)]: "23:58\n- late\n" });
+  });
+});
+
+describe("the toast of a line that waits", () => {
+  const fridayWaits = `Couldn't save the line for Friday 25. write failed: ${friday}.md`;
+
+  async function fridayLineWaits() {
+    const app = await lateLineFailsToClose();
+    app.failWrite(friday);
+    await app.returnAt(`${saturday}T07:30:00`);
+    expect(app.screen().writing.toast?.message).toBe(fridayWaits);
+    return app;
+  }
+
+  it("stays while the new day's page opens a line and closes it untyped", async () => {
+    const app = await fridayLineWaits();
+    await app.open();
+    expect(app.screen().writing.toast?.message).toBe(fridayWaits);
+    await app.close();
+    expect(app.screen().writing.toast?.message).toBe(fridayWaits);
+
+    await app.step(() => app.screen().writing.startMention());
+    await app.close();
+    expect(app.screen().writing.toast?.message).toBe(fridayWaits);
+  });
+
+  it("stays when a line of the new day saves and the waiting one fails again", async () => {
+    const app = await fridayLineWaits();
+    await app.open();
+    await app.type("woke");
+    app.failWrite(friday);
+    await app.close();
+
+    expect(app.daily(saturday)).toBe("07:30\n- woke\n");
+    await waitFor(() => expect(app.screen().writing.toast?.message).toBe(fridayWaits));
+  });
+
+  it("comes back the next day when a dismissed line still fails", async () => {
+    const app = await fridayLineWaits();
+    await app.step(() => app.screen().writing.toast?.dismiss());
+    expect(app.screen().writing.toast).toBeNull();
+    app.failWrite(friday);
+    await app.returnAt("2026-12-27T07:30:00");
+    expect(app.screen().writing.toast?.message).toBe(fridayWaits);
+  });
+
+  it("names every earlier day that waits", async () => {
+    const app = await fridayLineWaits();
+    await app.open();
+    await app.type("woke");
+    app.vault.hooks.failNext("create", `${saturday}.md`);
+    await app.close();
+    expect(app.screen().writing.toast?.message).toBe(
+      `Couldn't save the line. create failed: ${saturday}.md A line for Friday 25 also waits.`,
+    );
+
+    await app.retry();
+    await waitFor(() => expect(app.daily(friday)).toBe(late));
+    await waitFor(() => expect(app.daily(saturday)).toBe("07:30\n- woke\n"));
+    expect(app.screen().writing.toast).toBeNull();
+  });
+});
+
+describe("several lines that wait", () => {
+  it("all land once when a new line saves during a Retry that partly fails", async () => {
+    const app = openScreen();
+    await app.settled();
+    await app.open();
+    await app.type("one");
+    app.failWrite(friday);
+    await app.step(() => app.screen().writing.startMention());
+    await app.type("two");
+    app.failWrite(friday);
+    app.failWrite(friday);
+    await app.close();
+    app.failWrite(friday);
+    app.failWrite(friday);
+    await app.returnAt(`${saturday}T07:30:00`);
+    expect(app.daily(friday)).toBe(breakfast);
+
+    app.vault.hooks.setLatency(10);
+    app.failWrite(friday);
+    act(() => app.screen().writing.toast?.retry());
+    act(() => app.screen().writing.start());
+    act(() => app.screen().writing.setText("woke"));
+    await app.enter("woke\n");
+
+    const lines = () => (app.daily(friday) ?? "").split("\n").filter((line) => line.startsWith("- ")).sort();
+    await waitFor(() => expect(lines()).toEqual(["- breakfast", "- one", "- two"]));
+    await waitFor(() => expect(app.screen().writing.toast).toBeNull());
+    await app.settled();
+    expect(lines()).toEqual(["- breakfast", "- one", "- two"]);
+    expect(app.daily(saturday)).toBe("07:30\n- woke\n");
+  });
+});
+
+describe("a new line typed and erased before midnight", () => {
+  it("belongs to the new day once it is typed again", async () => {
+    const app = openScreen();
+    await app.settled();
+    await app.open();
+    await app.type("l");
+    await app.type("");
+    await app.returnAt(`${saturday}T07:30:00`);
+    expect(app.screen().writing.day).toBe(saturday);
+    await app.type("woke");
+    await app.close();
+
+    expect(app.vault.hooks.files()).toEqual({
+      [dailyPath(friday)]: breakfast,
+      [dailyPath(saturday)]: "07:30\n- woke\n",
+    });
   });
 });
 
@@ -413,6 +522,49 @@ describe("a day with no note yet", () => {
   });
 });
 
+describe("a note that was made although its create reported an error", () => {
+  async function createReportsAnError() {
+    const app = openScreen(null);
+    await app.settled();
+    await app.open();
+    await app.type("late");
+    const create = app.vault.create;
+    app.vault.create = async (...args) => {
+      app.vault.create = create;
+      await create(...args);
+      throw new Error("the provider answered late");
+    };
+    await app.close();
+    expect(app.screen().writing.toast).not.toBeNull();
+    return app;
+  }
+
+  it("gets one copy of the line on Retry", async () => {
+    const app = await createReportsAnError();
+    await app.retry();
+    expect(app.vault.hooks.files()).toEqual({ [dailyPath(friday)]: "23:58\n- late\n" });
+    expect(app.screen().writing.toast).toBeNull();
+  });
+
+  it("loses the line when it is erased and closed after the day turns", async () => {
+    const app = await createReportsAnError();
+    await app.type("");
+    await app.returnAt(`${saturday}T07:30:00`);
+    expect(app.screen().writing.day).toBe(friday);
+    await app.close();
+    expect(app.daily(friday)).not.toContain("late");
+    expect(app.daily(saturday)).toBeNull();
+    expect(app.screen().writing.day).toBe(saturday);
+  });
+
+  it("gets one copy of the line when the day turns", async () => {
+    const app = await createReportsAnError();
+    await app.returnAt(`${saturday}T07:30:00`);
+    expect(app.vault.hooks.files()).toEqual({ [dailyPath(friday)]: "23:58\n- late\n" });
+    expect(app.screen().writing.toast).toBeNull();
+  });
+});
+
 describe("an old line whose block was lost before midnight", () => {
   const block = "9:00\n- One\n- Two\n- Three\n";
   const rewritten = "9:00\n- One\n- 2\n- 3\n";
@@ -439,7 +591,9 @@ describe("an old line whose block was lost before midnight", () => {
     const app = await lostLine("One\nTwo\nThree\nTyped");
     await app.close();
     expect(app.vault.hooks.files()).toEqual({ [dailyPath(friday)]: rewritten });
-    expect(app.screen().writing.toast?.message).toContain("Friday 25");
+    expect(app.screen().writing.toast?.message).toBe(
+      "Your note for Friday 25 changed in another app. Retry saves this line to the new version.",
+    );
 
     await app.open();
     await app.type("woke");

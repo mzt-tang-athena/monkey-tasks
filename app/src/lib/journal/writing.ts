@@ -241,6 +241,13 @@ export function untouched(state: EditorState, isFood: FoodCheck = NEVER_FOOD): b
   );
 }
 
+export function withoutDay(state: EditorState): EditorState {
+  if (state.target.kind !== "new" || hasTypedText(state.text) || state.attempt != null) {
+    return state;
+  }
+  return { ...state, day: undefined, target: { kind: "new", time: null } };
+}
+
 export function asNewBlock(state: EditorState): EditorState {
   if (state.target.kind !== "block") {
     return state;

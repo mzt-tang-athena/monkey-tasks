@@ -28,6 +28,8 @@ fails a bullet that wraps or runs past 64 characters.
 - A line keeps the day you typed it on, even after midnight.
 - A failed line from an earlier day names its day in the toast.
 - Keys typed as a closing line saves stay in the field.
+- The toast stays until every failed line lands.
+- A retry no longer writes a line twice after a late error.
 
 ### Notes
 

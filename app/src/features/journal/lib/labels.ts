@@ -53,14 +53,15 @@ export function foodName(count: number): string {
 export function failureMessage(
   error: unknown,
   changed: boolean,
-  earlierDay?: string,
+  day?: string,
+  otherDays: string[] = [],
 ): string {
-  const date = earlierDay == null ? null : dayParts(earlierDay).date;
+  const forDay = day == null ? "" : ` for ${dayParts(day).date}`;
+  const others = otherDays.map((other) => dayParts(other).date).join(" and ");
+  const alsoWaiting = others === "" ? "" : ` A line for ${others} also waits.`;
   if (changed) {
-    const note = date == null ? "Your note" : `Your note for ${date}`;
-    return `${note} changed in another app. Retry saves this line to the new version.`;
+    return `Your note${forDay} changed in another app. Retry saves this line to the new version.${alsoWaiting}`;
   }
   const message = error instanceof Error ? error.message : String(error);
-  const line = date == null ? "the line" : `the line for ${date}`;
-  return `Couldn't save ${line}. ${message}`;
+  return `Couldn't save the line${forDay}. ${message}${alsoWaiting}`;
 }

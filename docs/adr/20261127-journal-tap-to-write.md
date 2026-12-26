@@ -601,9 +601,15 @@ text, and the toast names its day. A line whose close failed before
 midnight closes once more as the day turns. A line typed on since then
 stays open.
 
-**A waiting line keeps its note read.** The page no longer shows that
-note, so nothing else would read it again. Without that read, a note
-another app changed would stop every retry.
+**A waiting line reads its note before each try.** The page no longer
+shows that note, and the cache can hold text that never reached the
+file. The tries run one at a time, each on a fresh read. A try then
+finds a line that landed after all, and writes one that did not.
+
+**The toast shows while a line waits.** It names the day of the last
+failure and every earlier day that waits. A tap elsewhere on the page
+hides it only when the failed line is the open one. Dismiss hides it
+until a write fails again.
 
 A close also keeps keys typed while its save runs. Before, the field
 closed over them when the save landed.
@@ -611,7 +617,8 @@ closed over them when the save landed.
 We rejected these options:
 
 - Closing the open line at midnight. The keys after it would go nowhere.
-- Reading the note only on a tap on Retry. The plan then waits on a
-  read, and a second path saves lines by other rules.
+- Keeping the note of a waiting line in step in the background. The
+  cached text can still hold a line that failed. A retry planned on it
+  takes that line for saved.
 - Putting the day in the block address. A new line has no address yet,
   and new lines are the ones that moved.
