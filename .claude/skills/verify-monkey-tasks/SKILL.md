@@ -241,14 +241,16 @@ A network that re-signs TLS breaks the Gradle download with
 `cacerts`, and point `JAVA_TOOL_OPTIONS` at that copy with
 `-Djavax.net.ssl.trustStore`.
 
-The guest gets 4096 MB here, not Linux's 2048 MB. adb rides a virtio
-socket. The guest kernel sends each 64 KB of it from one unbroken
-128 KB block of memory. On its first boot, the arm64 image fills
-2048 MB with Google's own setup. When no such block is free, the send
-fails with `ENOMEM`. adbd logs `connection terminated: write failed`,
-closes the link, and the command in flight fails with `adb: device
-offline`. Ticket `20261226-the-mac-emulator-keeps-its-adb-link` has the
-kernel trace and the drop rates.
+The guest gets 4096 MB here, and Linux asks for 2048 MB. The emulator
+raised 2048 to 2560 MB on the Mac, and that was too small. adb rides a
+virtio socket. The guest kernel sends each 64 KB of it from one
+unbroken 128 KB block of memory. A fresh guest runs low on those in its
+first minutes. When none is free, the send fails with `ENOMEM`. adbd
+logs `connection terminated: write failed` and closes the link. The
+command in flight fails with `adb: device offline`. A guest of 3072 MB
+still dropped under memory pressure, so do not go below 4096. Ticket
+`20261226-the-mac-emulator-keeps-its-adb-link` has the kernel trace and
+the drop rates.
 
 ### The release pass
 
@@ -389,7 +391,7 @@ hooks and slower JavaScript.
 ```
 
 It runs the host checks, creates the AVD when missing, and boots
-it cold (`-no-snapshot`, 2 cores, 2 GB). It stops after 180 s if no
+it cold (`-no-snapshot`, 2 cores). It stops after 180 s if no
 device appears. A launch that never sees an emulator then fails and
 frees the heavy lock. `ANDROID_VERIFY_WAIT` moves that bound. It sets
 the zone to Pacific/Auckland and hides ANR dialogs. It installs the APK when its
