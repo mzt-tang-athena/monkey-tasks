@@ -124,7 +124,7 @@ export function deleteJson(fileName: string, webKey: string): void {
       return;
     }
   }
-  for (const name of [fileName, fileName + TEMP]) {
+  for (const name of [fileName + TEMP, fileName]) {
     try {
       const file = documentFile(name);
       if (file.exists) {

@@ -49,6 +49,26 @@ export function foodName(count: number): string {
   return count === 0 ? "food today, no entries" : `food today, ${count} ${noun}`;
 }
 
+export function savedMessage(days: string[]): string {
+  const dates = days.map((day) => dayParts(day).date).join(" and ");
+  return `Saved the line you wrote on ${dates}.`;
+}
+
+const QUESTION_LENGTH_AT_360 = 68;
+const SHORTEST_NAME = 8;
+
+export function askMessage(line: string, others = 0, day?: string): string {
+  const onDay = day == null ? "" : ` for ${dayParts(day).date}`;
+  const more = others === 0 ? "" : ` and ${others} more`;
+  const question = (name: string) =>
+    `Note may have changed. Retry saves "${name}"${onDay}${more}.`;
+  const room = Math.max(SHORTEST_NAME, QUESTION_LENGTH_AT_360 - question("...").length);
+  const letters = [...line];
+  return question(
+    letters.length > room ? `${letters.slice(0, room).join("").trimEnd()}...` : line,
+  );
+}
+
 /** A failed save, as the toast reads it. */
 export function failureMessage(
   error: unknown,

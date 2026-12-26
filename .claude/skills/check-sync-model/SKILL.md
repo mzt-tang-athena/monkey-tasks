@@ -6,7 +6,7 @@ description: Model-check the monkey-tasks sync protocol with TLA+ and TLC. Cover
 # Check the sync model
 
 Tests check the orders someone wrote down. TLC checks every order of
-steps inside a stated bound. Three TLA+ models describe the sync code.
+steps inside a stated bound. Four TLA+ models describe the sync code.
 Each check runs TLC on one model with one config. It then compares the
 result with the one `checks/expected.txt` names.
 
@@ -57,14 +57,20 @@ stays as a regression test.
 | `NoUnreadableChangeHoldsBackOthers` | One unreadable change never stops a pull |
 | `NoAcknowledgedLineLost` | A line in the note or LiveSync stays there |
 | `NoSavedLineLeavesTheHead` | LiveSync's newest version keeps every saved line |
+| `NoLineWrittenTwice` | The app never writes a line the note holds |
+| `EveryTypedLineLands` | A typed line reaches the note, through any kill |
 | `FileAndDatabaseAgree` | The note and LiveSync agree once writes stop |
+| `NoOtherTextGoesUnasked` | A waiting change never takes out another device's text unasked |
+| `NoChangeIsForgotten` | A waiting change goes only once the note shows it |
 | `UntickKeepsAnEditedNextOccurrence` | Untick keeps a next row edited since the tick |
 
 The user's four rules map onto them. "Keep every acknowledged
-edit" is the first three and the two line rules. "Replicas
+edit" is the first three, the two line rules,
+`EveryTypedLineLands`, `NoOtherTextGoesUnasked` and
+`NoChangeIsForgotten`. "Replicas
 converge" is `ReplicasConverge` and `FileAndDatabaseAgree`.
-"Never applied twice" is `CellsNeverGoBack` and
-`NoChangeRecordedTwice`. "A bad change never poisons the
+"Never applied twice" is `CellsNeverGoBack`,
+`NoChangeRecordedTwice` and `NoLineWrittenTwice`. "A bad change never poisons the
 queue" is the three `No...HoldsBack` and `StopsThePull`
 rules.
 
@@ -197,6 +203,10 @@ same path until tasks move to SQLite.
 | Action | Code |
 | --- | --- |
 | `AppOpensThePage` | The page reads the note it shows |
+| `YouTypeALine` | `keepLine` in `kept-lines.ts` on each key |
+| `TheAppReadsAKeptLine` | `keptLines` when the Journal hook mounts |
+| `TheNoteAlreadyHoldsTheLine` | `locate` finds the line in the note |
+| `TheKeptLineGoes` | `dropLine` once the line lands |
 | `TheLaneChecksTheNote` | `writeNoteIfUnchanged` reads and compares |
 | `SafTruncatesTheNote` | `write` in `adapters/saf.ts` opens "wt" |
 | `SafWritesTheBytes` | `writeBytes` in the same function |
@@ -210,8 +220,9 @@ same path until tasks move to SQLite.
 | `LiveSyncMergesAConflict` | `tryAutoMergeSensibly`, a three-way merge |
 | `YouEditOnTheDesktop` | The desktop adds a version |
 
-A note is a set of lines, and each edit adds one. The model
-cannot see a duplicated line. A merge always succeeds,
+A note is a set of lines, and each edit adds one. A second copy
+of a line cannot show in the set, so `NoLineWrittenTwice` looks at
+the page a write plans on. A merge always succeeds,
 which is LiveSync's best case. `AtomicWriters` makes a writer's
 check and write one step. `note-sync-atomic-writes` passes with
 both atomic, so the line rules can hold. `note-sync-app-alone-heals`
@@ -234,6 +245,47 @@ write clobbers it, and `FileAndDatabaseAgree` fails. Its path needs
 a kill after the lane's check and before the cut. That leaves a
 whole note with a plan, which the heal reads as torn. A note the
 cut emptied takes no edit under this spec.
+
+`kept` holds the lines on disk. Typing puts a line in. It leaves
+one step after its bytes land, and a kill can fall between.
+`note-sync-kept-line-outlives-a-kill` allows two kills and an
+Obsidian edit. Every typed line still lands, and only once.
+`mutant-line-in-memory` drops the lines on a kill, as the
+app did before. `mutant-blind-restore` writes a kept line without
+a look at the note. No action deletes a line here, because a set
+holds no order and no copies. `KeptChange` covers those.
+
+### KeptChange: one waiting edit, and other devices
+
+`models/KeptChange.tla`. The note is a list of blocks in order. You
+edit the block `9:00 / milk`. The app saves, fails or dies, and other
+devices write before the next start. The app keeps no deletion.
+
+| Action | Code |
+| --- | --- |
+| `YouChangeABlock` | `keepLine` with the block's address |
+| `TheSaveStarts` | `store` keeps the line as if the save had failed |
+| `TheBytesLand` | The lane's write |
+| `TheSaveReportsAnError` | `afterReadingBack` stores `readBack` |
+| `TheAppStarts` | `locate` and `mayUndoAnotherWriter` |
+| `FoundAt` | `findUnchanged` in `address.ts` |
+| `YouAnswer` | Retry or Dismiss on the toast |
+| `AnotherDevice...` | LiveSync brings one change of another device |
+
+`by` says who wrote a block. The app cannot see it. A rule breaks when
+a start takes out a text that only other devices hold. Another device
+can change a block and then put it back. That counts as no change,
+unless the app has saved or asked since. `kept-change-meets-other-devices` allows two
+outside changes and two kills. `kept-change-meets-two-kills` allows
+four kills.
+
+`mutant-start-trusts-the-old-block` is a bug of the review of PR 386.
+It saves again after a kill hid the result.
+`mutant-start-forgets-it-asked` and
+`mutant-one-neighbour-is-enough` each drop one part of the rule.
+
+The same rule holds when the app sends a failed line again in one run.
+The model shows only the start.
 
 ### RepeatSync: the untick rule across two devices
 
@@ -287,6 +339,7 @@ faults.
 | `finding-server-restore-loses-pushed-edits` | `20261224-a-server-restore-resends-edits` |
 | `finding-note-check-write-gap` | ADR `20261210-how-the-app-writes-the-vault` accepts it |
 | `finding-livesync-replay-gap` | Inside LiveSync, see below |
+| `finding-old-text-back-beside-a-rewritten-block` | ADR `20261227-a-journal-line-is-kept-until-it-lands` accepts it. It takes three outside changes |
 
 LiveSync checks the file again just before it writes, so its gap
 is a few awaits long. The app cannot close it. The app can only

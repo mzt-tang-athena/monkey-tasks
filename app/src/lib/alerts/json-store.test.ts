@@ -203,6 +203,24 @@ describe("a store of one file per key", () => {
     expect(readJson(A, "web.a")).toBeUndefined();
   });
 
+  it("never brings back an older value when a kill stops a delete", () => {
+    writeJson(A, "web.a", { n: 2 });
+    sharedFakeAppFiles.files.set(`${uri(A)}.tmp`, '{"n":1}');
+    const kill = vi.spyOn(sharedFakeAppFiles.File.prototype, "delete");
+    let deletes = 0;
+    kill.mockImplementation(function (this: { uri: string }) {
+      deletes += 1;
+      if (deletes > 1) {
+        throw new Error("killed");
+      }
+      sharedFakeAppFiles.files.delete(this.uri);
+    });
+    deleteJson(A, "web.a");
+    kill.mockRestore();
+
+    expect(readJson(A, "web.a")).toEqual({ n: 2 });
+  });
+
   it("deletes nothing for a key that has no file", () => {
     expect(writeJson(A, "web.a", { n: 1 })).toBe(true);
 
