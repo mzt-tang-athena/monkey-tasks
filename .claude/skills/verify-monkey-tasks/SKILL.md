@@ -252,6 +252,11 @@ still dropped under memory pressure, so do not go below 4096. Ticket
 `20261226-the-mac-emulator-keeps-its-adb-link` has the kernel trace and
 the drop rates.
 
+The doctor asks for 5120 MB free: the guest's 4096 MB, and 1024 MB for
+qemu itself. On 2026-12-27 `footprint` showed qemu holding 3.9 GB.
+About 0.7 GB of that was qemu's own. `ps` showed 8.1 GB, because it
+counts the guest's whole 4096 MB once more.
+
 ### The release pass
 
 `android-release-smoke.sh <apk>` is the whole release pass on the

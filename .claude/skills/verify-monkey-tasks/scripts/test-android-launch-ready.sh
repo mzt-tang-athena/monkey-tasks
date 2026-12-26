@@ -138,7 +138,10 @@ fresh device 2 2
 rc=0
 out=$(FREE_PAGES=200000 timeout 60 "$launch" 2>&1) || rc=$?
 [ "$rc" = 1 ] || fail "a Mac with 3125 MB free booted a 4096 MB guest, exit $rc: $out"
-grep -qF "the emulator needs about 4608 MB" <<<"$out" || fail "a full Mac gave no reason: $out"
+grep -qF "the emulator needs about 5120 MB" <<<"$out" || fail "a full Mac gave no reason: $out"
+grep -qF "android-cleanup.sh in the worktree that started it" <<<"$out" || fail "a full Mac got no way to free memory: $out"
+grep -qF "Keep ANDROID_VERIFY_MEMORY at 4096 or more" <<<"$out" || fail "a full Mac was not told to keep 4096 MB: $out"
+if grep -qF "ANDROID_VERIFY_MEMORY lower" <<<"$out"; then fail "a full Mac was told to shrink the guest: $out"; fi
 
 fresh device 40 40
 rc=0

@@ -6,6 +6,8 @@ case "$(uname -s)/$(uname -m)" in
     HOST_TOOLS=""
     HOST_AVD_PROPS=""
     HOST_MEMORY_MB=2048
+    HOST_QEMU_OWN_MB=512
+    HOST_MEMORY_FIX='Stop something, or set ANDROID_VERIFY_MEMORY lower.'
     host_accel_usable() { emulator -accel-check 2>/dev/null | grep -q "is installed and usable"; }
     host_sdk_install() { printf "sdkmanager '%s'" "$1"; }
     host_cmdline() { [[ -r /proc/$1/cmdline ]] && tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null; }
@@ -27,6 +29,8 @@ case "$(uname -s)/$(uname -m)" in
     HOST_TOOLS="timeout flock perl"
     HOST_AVD_PROPS="hw.keyboard=yes"
     HOST_MEMORY_MB=4096
+    HOST_QEMU_OWN_MB=1024
+    HOST_MEMORY_FIX='Free some memory, or stop a leftover emulator: run android-cleanup.sh in the worktree that started it, on its ANDROID_VERIFY_PORT. Keep ANDROID_VERIFY_MEMORY at 4096 or more, because a smaller guest drops its adb link.'
     host_accel_usable() { [[ "$(emulator -accel-check 2>/dev/null | sed -n 2p)" == 0 ]]; }
     host_sdk_install() { printf 'android --sdk=%s sdk install %s' "$ANDROID_HOME" "${1//;//}"; }
     host_cmdline() { ps -ww -o command= -p "$1" 2>/dev/null; }
