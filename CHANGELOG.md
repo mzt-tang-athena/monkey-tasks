@@ -30,6 +30,9 @@ fails a bullet that wraps or runs past 64 characters.
 - Keys typed as a closing line saves stay in the field.
 - The toast stays until every failed line lands.
 - A retry no longer writes a line twice after a late error.
+- A second Return on a failed line no longer drops a bullet.
+- Keys typed during a failing save stay when you move on.
+- A tap on a line that is still saving no longer doubles it.
 
 ### Notes
 

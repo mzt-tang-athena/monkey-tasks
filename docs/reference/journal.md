@@ -60,8 +60,12 @@ When the day turns, the page shows the new day. An open line with typing
 holds its page until it closes. A close can fail on a day that has
 passed. The line then waits beside the new page, and the toast names its
 day. The lines that wait try once more as the day turns, after each save
-that lands and on Retry. They go one at a time. Each reads its note
-first, so it plans against what the file holds.
+that lands and on Retry.
+
+Every save goes through one queue in `use-journal-writing.ts`, one write
+at a time. A save that waits its turn, or whose line failed before,
+reads its note first. It then plans against what the file holds. A tap
+on a line that is not saved yet opens the same session again.
 
 A food entry is `- Ate: ... #food` inside a block. The `#food` tag is the
 machine marker, and the `Ate:` prefix is for the eye. A fixed header

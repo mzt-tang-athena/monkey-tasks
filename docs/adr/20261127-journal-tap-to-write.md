@@ -601,21 +601,35 @@ text, and the toast names its day. A line whose close failed before
 midnight closes once more as the day turns. A line typed on since then
 stays open.
 
-**A waiting line reads its note before each try.** The page no longer
-shows that note, and the cache can hold text that never reached the
-file. The tries run one at a time, each on a fresh read. A try then
-finds a line that landed after all, and writes one that did not.
+**Every save goes through one queue.** That covers Return, a close, Add,
+a tap on another line, Retry and the day turn. One write runs at a time.
+A save that waits its turn reads the note again first, and so does a
+line whose last save failed. The cache can hold text that never reached
+the file, and a plan on it takes that text for saved. A save on an idle
+queue plans on the page. The write reads the file again and stops if it
+changed.
+
+**An unsaved line has one session.** The queue writes the text as it
+stands when the turn comes, so it never drops newer keys. A tap on a
+line that is not saved yet opens that same session again. A second
+session for one line could write it twice.
+
+**A failed save remembers what it wrote.** A write can land and still
+report an error. The next save looks for that text in the note and adds
+only what is newer.
 
 **The toast shows while a line waits.** It names the day of the last
-failure and every earlier day that waits. A tap elsewhere on the page
-hides it only when the failed line is the open one. Dismiss hides it
-until a write fails again.
+failure and every other day that waits, except today. A tap elsewhere on
+the page hides it only when the failed line is the open one. Dismiss
+hides it until a write fails again.
 
 A close also keeps keys typed while its save runs. Before, the field
 closed over them when the save landed.
 
 We rejected these options:
 
+- A queue for failed lines only. A second Return still wrote outside it,
+  and the next save planned on text that had not reached the file.
 - Closing the open line at midnight. The keys after it would go nowhere.
 - Keeping the note of a waiting line in step in the background. The
   cached text can still hold a line that failed. A retry planned on it

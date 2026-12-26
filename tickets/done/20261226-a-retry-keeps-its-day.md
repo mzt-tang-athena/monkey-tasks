@@ -52,8 +52,14 @@ that fails on a day that has passed lets the page move on. The line
 waits, and the toast names its day.
 
 Waiting lines try again as the day turns, after each save that lands
-and on Retry. They go one at a time, each on a fresh read of its note.
+and on Retry.
 
+Every save now goes through one queue, one write at a time. Return used
+to skip it. A save that waits its turn, or whose line failed, reads its
+note first.
+
+- `use-journal-writing.queue.test.tsx` covers saves that overtake each
+  other, and a write that lands and still reports an error.
 - `use-journal-writing.midnight.test.tsx` runs the real hook, read and
   save on the memory vault. It covers Retry, a close, a return to the
   app and a write in flight. It also covers zones, clock changes and a
