@@ -17,6 +17,7 @@ ticked tasks show on the page too, read live from the task store.
 - `journal-edit` edits an old line where it sits.
 - `journal-empty` deletes a line, and a block that loses its last bullet.
 - `journal-changed` stops a write when another app changed the note.
+- `journal-midnight` saves a line to the day you typed it on.
 - `journal-reference` opens the `@` list, filters it and links a pick.
 - `journal-food` tags a line that links a food reference with `#food`.
 - `journal-done` shows today's ticks in the timeline and in "Done today".
@@ -54,6 +55,10 @@ Preconditions: a fresh page on `/`, then
 - **Changed.** `putNote` the note without `returnToTab`, then save. The
   write stops with `Your note changed in another app.`, and a retry
   merges the session's line into the note as it now reads.
+- **Midnight.** Move `page.clock` to 23:58, type a line and fail its
+  write on the close. `page.clock.fastForward("03:00")` turns the page
+  to the next day. A second failed write names the line's day in the
+  toast, and a retry saves to that day's note.
 - **Reference.** Click `add entry`. The field holds `@` and the list
   shows. Type `oat`, then click `insert reference oatmeal`. The field
   holds `[[oatmeal]]` and keeps focus. A save tags the line `#food`.

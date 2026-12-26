@@ -25,6 +25,14 @@ fails a bullet that wraps or runs past 64 characters.
 - A block Obsidian edits keeps its place beside one at its time.
 - An open line saves to its block as Obsidian adds one above it.
 - A save stops and keeps its text when its block is unclear.
+- A line keeps the day you typed it on, even after midnight.
+- A failed line from an earlier day names its day in the toast.
+- Keys typed as a closing line saves stay in the field.
+- The toast stays until every failed line lands.
+- A retry no longer writes a line twice after a late error.
+- A second Return on a failed line no longer drops a bullet.
+- Keys typed during a failing save stay when you move on.
+- A tap on a line that is still saving no longer doubles it.
 
 ### Notes
 

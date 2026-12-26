@@ -576,3 +576,63 @@ We rejected these options:
 - The nearest rewrite, at head `60d701c6`. A save followed a changed
   block when no other block read as near. Two outside edits could make
   a stranger nearer, and the save wrote into it.
+
+## Amendment, 2026-12-26: a line keeps its day
+
+Ticket `20261226-a-retry-keeps-its-day` makes the midnight rule above
+hold. A session that runs past midnight stays in the day it started.
+The code never stored that day. Each save took the day the page showed
+at that moment. A line that failed at 23:58 then landed in the next
+day's note, on Retry or on a close.
+
+**The day is part of the line.** The first keystroke of a new line
+fixes its day and its time, from one read of the clock. An old line
+takes the day of the page you tapped it on. Every later save reads and
+writes that day's note. A flight or a clock change moves nothing. A line
+opened before midnight and typed after it belongs to the new day.
+
+**The page follows the open line.** The page shows today, unless a line
+from another day is open. That page stays until the line closes, so
+midnight never takes a field from under a thumb.
+
+**A failed close never holds the new day back.** A close that fails on a
+day that has passed lets the page move on. The line waits with its
+text, and the toast names its day. A line whose close failed before
+midnight closes once more as the day turns. A line typed on since then
+stays open.
+
+**Every save goes through one queue.** That covers Return, a close, Add,
+a tap on another line, Retry and the day turn. One write runs at a time.
+A save that waits its turn reads the note again first, and so does a
+line whose last save failed. The cache can hold text that never reached
+the file, and a plan on it takes that text for saved. A save on an idle
+queue plans on the page. The write reads the file again and stops if it
+changed.
+
+**An unsaved line has one session.** The queue writes the text as it
+stands when the turn comes, so it never drops newer keys. A tap on a
+line that is not saved yet opens that same session again. A second
+session for one line could write it twice.
+
+**A failed save remembers what it wrote.** A write can land and still
+report an error. The next save looks for that text in the note and adds
+only what is newer.
+
+**The toast shows while a line waits.** It names the day of the last
+failure and every other day that waits, except today. A tap elsewhere on
+the page hides it only when the failed line is the open one. Dismiss
+hides it until a write fails again.
+
+A close also keeps keys typed while its save runs. Before, the field
+closed over them when the save landed.
+
+We rejected these options:
+
+- A queue for failed lines only. A second Return still wrote outside it,
+  and the next save planned on text that had not reached the file.
+- Closing the open line at midnight. The keys after it would go nowhere.
+- Keeping the note of a waiting line in step in the background. The
+  cached text can still hold a line that failed. A retry planned on it
+  takes that line for saved.
+- Putting the day in the block address. A new line has no address yet,
+  and new lines are the ones that moved.
