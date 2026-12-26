@@ -45,10 +45,8 @@ writes.
 
 Use a real disk for `OUT`. `/tmp` is RAM here, so it hides fsync.
 
-## Variant B: Evolu (`b-evolu/`)
+## Variant B: Evolu (removed)
 
-Run `npm install --legacy-peer-deps` inside that folder first.
-Then run `import.mjs`, `export.mjs`, `athena-reader.mjs`, `bench.mjs`,
-`merge-proof.mjs` and `relay-growth.mjs`. The harness vendors three
-files from `@evolu/react-native`, because `@evolu/nodejs` has no client.
-Treat that as a test harness. Results are in the spike report.
+The accepted ADR `20261214-tasks-live-in-sqlite` chose variant A, so
+this folder no longer carries the `b-evolu/` harness or its lockfile.
+Git history holds them. The spike report keeps the results.

@@ -2,7 +2,7 @@
 
 Ticket `20261214-tasks-in-sqlite-spike`. Proposed ADR
 `20261214-tasks-live-in-sqlite`. The prototypes are throwaway and live
-in `spike/`. Evidence logs sit in
+in `spike/`. Git history holds the variant B code, deleted on 2026-12-26. Evidence logs sit in
 `~/code/monkey-tasks/worktrees/evidence-tasks-in-sqlite/`.
 
 ## Result
