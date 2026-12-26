@@ -2,7 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "../fixtures";
 import type { Locator, Page } from "@playwright/test";
 import { completedNotes } from "../data";
-import { failNextWrite, noteText, putNote, returnToTab } from "../vault";
+import { failNextCreate, failNextWrite, noteText, putNote, returnToTab } from "../vault";
 
 /**
  * The Journal tab on the web build: today's note as a page you write
@@ -1003,6 +1003,33 @@ test("a failed line under a dismissed toast saves on the next start, with the Jo
   await openJournal(page);
   await expect(page.getByText("Woke up early, before the alarm")).toBeVisible();
   expect(await noteText(page, journalPath)).not.toContain("kept over a restart");
+});
+
+test("a question about a waiting line shows in full on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openJournalAt(page, 23, 58);
+  await putNote(page, journalPath, "8:00\n- early\n\n9:00\n- milk\n\n12:00\n- noon\n");
+  await returnToTab(page);
+  await page.getByText("milk", { exact: true }).click();
+  const field = page.getByLabel("journal line");
+  await failNextWrite(page, "2026-10-26.md");
+  await field.fill("Buy the long list of things for the trip");
+  await page.getByText("October 2026").click();
+  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+
+  const theirs = "8:00\n- early walk\n\n9:00\n- milk\n\n12:00\n- noon nap\n";
+  await putNote(page, journalPath, theirs);
+  await page.clock.fastForward("03:00");
+  await expect(page.getByText("Tuesday 27")).toBeVisible();
+  const today = await tapPage(page);
+  await today.pressSequentially("tea");
+  await failNextCreate(page, "2026-10-27.md");
+  await page.getByText("October 2026").click();
+
+  const question = page.getByText(/Retry saves "Buy.*for Monday 26 and 1 more\.$/);
+  await expect(question).toBeVisible();
+  expect(await question.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+  expect(await noteText(page, journalPath)).toBe(theirs);
 });
 
 test("keys typed before midnight and never saved land on their day, and a toast names it", async ({

@@ -54,19 +54,19 @@ export function savedMessage(days: string[]): string {
   return `Saved the line you wrote on ${dates}.`;
 }
 
-const NAMED_LINE_LENGTH = 20;
-
-function namedLine(line: string): string {
-  const letters = [...line];
-  return letters.length > NAMED_LINE_LENGTH
-    ? `${letters.slice(0, NAMED_LINE_LENGTH).join("").trimEnd()}...`
-    : line;
-}
+const QUESTION_LENGTH_AT_360 = 68;
+const SHORTEST_NAME = 8;
 
 export function askMessage(line: string, others = 0, day?: string): string {
   const onDay = day == null ? "" : ` for ${dayParts(day).date}`;
   const more = others === 0 ? "" : ` and ${others} more`;
-  return `Your note may have changed. Retry saves "${namedLine(line)}"${onDay}${more} anyway.`;
+  const question = (name: string) =>
+    `Note may have changed. Retry saves "${name}"${onDay}${more}.`;
+  const room = Math.max(SHORTEST_NAME, QUESTION_LENGTH_AT_360 - question("...").length);
+  const letters = [...line];
+  return question(
+    letters.length > room ? `${letters.slice(0, room).join("").trimEnd()}...` : line,
+  );
 }
 
 /** A failed save, as the toast reads it. */

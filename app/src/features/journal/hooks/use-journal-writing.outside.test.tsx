@@ -131,7 +131,7 @@ describe("an edit of a block", () => {
     const { next } = await startAfter(app, undoes);
 
     expect(next.writing().toast?.message).toBe(
-      'Your note may have changed. Retry saves "oat milk" anyway.',
+      'Note may have changed. Retry saves "oat milk".',
     );
     await next.step(() => next.writing().toast?.retry());
     expect(next.note(day)).toBe(landed);
