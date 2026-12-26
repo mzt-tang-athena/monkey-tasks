@@ -54,19 +54,27 @@ export function savedMessage(days: string[]): string {
   return `Saved the line you wrote on ${dates}.`;
 }
 
-const QUESTION_LENGTH_AT_360 = 68;
-const SHORTEST_NAME = 8;
+export type ToastText = { message: string; quote?: string };
 
-export function askMessage(line: string, others = 0, day?: string): string {
+export function askMessage(line: string, others = 0, day?: string): ToastText {
   const onDay = day == null ? "" : ` for ${dayParts(day).date}`;
   const more = others === 0 ? "" : ` and ${others} more`;
-  const question = (name: string) =>
-    `Note may have changed. Retry saves "${name}"${onDay}${more}.`;
-  const room = Math.max(SHORTEST_NAME, QUESTION_LENGTH_AT_360 - question("...").length);
-  const letters = [...line];
-  return question(
-    letters.length > room ? `${letters.slice(0, room).join("").trimEnd()}...` : line,
-  );
+  const named = `"${line}"`;
+  const ending = `${onDay}${more}.`;
+  return {
+    message: `Note may have changed. Retry saves ${named}${ending}`,
+    quote: ending === "." ? `${named}.` : named,
+  };
+}
+
+export function undeletedMessage(line: string, others = 0, day?: string): ToastText {
+  const forDay = day == null ? "" : ` for ${dayParts(day).date}`;
+  const more = others === 0 ? "" : ` ${others} more ${others === 1 ? "waits" : "wait"}.`;
+  const quote = `"${line}".`;
+  return {
+    message: `Your note${forDay} changed in another app. It still holds ${quote} Delete it by hand.${more}`,
+    quote,
+  };
 }
 
 /** A failed save, as the toast reads it. */

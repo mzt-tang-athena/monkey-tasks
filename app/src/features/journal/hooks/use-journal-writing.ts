@@ -9,11 +9,13 @@ import {
 } from "@/lib/journal/format";
 import {
   afterReadingBack,
+  againstTheNote,
   blockAt,
   blockText,
   caretAtBullet,
   caretAtLine,
   asNewBlock,
+  asNewLines,
   editOf,
   failed,
   followingOwnSave,
@@ -53,7 +55,13 @@ import { useVault } from "@/lib/vault/vault-provider";
 import { useSaveJournal } from "@/stores/journal/mutations/use-save-journal";
 import { cachedNote, journalKey } from "@/stores/journal/query";
 import { isoOf } from "@/utils/dates";
-import { askMessage, failureMessage, savedMessage } from "@/features/journal/lib/labels";
+import {
+  askMessage,
+  failureMessage,
+  savedMessage,
+  undeletedMessage,
+  type ToastText,
+} from "@/features/journal/lib/labels";
 import { useClock } from "./use-clock";
 
 /** A blur and the tap that caused it both close a session. The second
@@ -77,14 +85,16 @@ function typedNow(state: EditorState, text: string): EditorState {
   return typed(state, text, timeLine(now), isoOf(now));
 }
 
-class UnsureChangeError extends Error {
-  constructor(readonly line: string) {
-    super("The note may have changed since.");
+class NamedLineError extends Error {
+  constructor(
+    readonly line: string,
+    readonly toastText: typeof askMessage,
+  ) {
+    super("The app needs an answer about a line.");
   }
 }
 
 type WaitingLine = { day: string; error: unknown };
-
 
 let pageInCharge: object | null = null;
 
@@ -111,12 +121,16 @@ type Flight = {
   unlanded: (state: EditorState) => EditorState;
 };
 
-function toastMessage(waiting: WaitingLine[], today: string): string {
+function toastText(waiting: WaitingLine[], today: string): ToastText {
   for (const { day, error } of waiting) {
-    if (error instanceof UnsureChangeError) {
-      return askMessage(error.line, waiting.length - 1, day === today ? undefined : day);
+    if (error instanceof NamedLineError) {
+      return error.toastText(error.line, waiting.length - 1, day === today ? undefined : day);
     }
   }
+  return { message: failedMessage(waiting, today) };
+}
+
+function failedMessage(waiting: WaitingLine[], today: string): string {
   const last = waiting[waiting.length - 1];
   const others = waiting.map((line) => line.day).filter((day) => day !== last.day);
   return failureMessage(
@@ -127,8 +141,7 @@ function toastMessage(waiting: WaitingLine[], today: string): string {
   );
 }
 
-export type JournalToast = {
-  message: string;
+export type JournalToast = ToastText & {
   waits: boolean;
   retry: () => void;
   dismiss: () => void;
@@ -261,7 +274,7 @@ export function useJournalWriting(
       return false;
     }
     const { isFood: tagsFood } = vault.current;
-    if (line == null || !hasUnsavedText(line, tagsFood)) {
+    if (line == null || !hasUnsavedText(line, tagsFood, failing.current.has(id))) {
       dropLine(id);
       return true;
     }
@@ -337,29 +350,52 @@ export function useJournalWriting(
       const blocks = parseDailyNote(base);
       const placed = locate(state, blocks);
       const lost = lostBlock(placed, blocks);
-      if (lost && !retrying && untouched(placed, isFood)) {
+      const hasAsked =
+        hasFailedTry(placed) || (failing.current.has(state.id) && state.tried == null);
+      if (lost && !retrying && !hasAsked && untouched(placed, isFood)) {
         land(placed.id, noteDay);
         store.current(placed.id, undefined);
         return null;
       }
-      const ask = () => {
-        const error = isDeletion(state) ? new NoteChangedError(noteDay) : new UnsureChangeError(lineToName(state));
+      const waitForAnswer = (error: Error) => {
         fail(error, noteDay, state.id, (now) => ({ ...now, strayed: true }));
         keep.current(state.id);
         return null;
       };
+      const ask = () =>
+        waitForAnswer(
+          isDeletion(state)
+            ? new NoteChangedError(noteDay)
+            : new NamedLineError(lineToName(state), askMessage),
+        );
       if (!retrying && mayHaveLanded(state, placed, blocks)) {
         return ask();
       }
-      const fixed = lost && retrying ? asNewBlock(placed) : placed;
+      const { missing, undeleted } = againstTheNote(placed, blocks, isFood);
+      const holdsTheText = lost && missing.length === 0;
+      if (holdsTheText && undeleted.length > 0) {
+        return waitForAnswer(new NamedLineError(undeleted[0], undeletedMessage));
+      }
+      const isTextGone =
+        untouched(placed, isFood) && missing.length > 0 && mayHaveLanded(state, placed, blocks);
+      const fixed =
+        retrying && isTextGone
+          ? asNewLines(placed, missing)
+          : lost && retrying
+            ? asNewBlock(placed)
+            : placed;
+      if (retrying && isTextGone) {
+        change(state.id, () => fixed);
+      }
       const kept = fixed.base;
-      const edit = editOf(fixed, clock, blocks, isFood);
+      const edit = holdsTheText && retrying ? null : editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         land(fixed.id, noteDay);
         store.current(fixed.id, undefined);
         return null;
       }
       const plan = planEdit(base, edit);
+
       if (plan.outcome === "stale") {
         // The note moved under the page: read it again and keep the
         // text, so the next tap saves it where it now belongs.
@@ -440,7 +476,9 @@ export function useJournalWriting(
           }
           if (text != null) {
             const now = parseDailyNote(text);
-            if (landed.kind === "new" && lostBlock(fixed, now)) {
+            const isDeleted = landed.kind === "new" && lostBlock(fixed, now);
+            const isGone = isDeleted && againstTheNote(fixed, now).undeleted.length === 0;
+            if (!wroteNothing && isGone) {
               change(fixed.id, (line) => settled(line, landed, edit, plan.text));
               return lands();
             }
@@ -527,7 +565,8 @@ export function useJournalWriting(
         }
       } catch (error) {
         const page = client.getQueryData<string>(key);
-        if (page == null || (line != null && landedAfter(line, parseDailyNote(page)))) {
+        const isTypedBack = line != null && failing.current.has(id) && untouched(line, vault.current.isFood);
+        if (page == null || isTypedBack || (line != null && landedAfter(line, parseDailyNote(page)))) {
           throw error;
         }
       }
@@ -791,7 +830,7 @@ export function useJournalWriting(
   const toast = React.useMemo<JournalToast | null>(() => {
     const retry = () => retryRef.current();
     if (!toastHidden && waiting.length > 0) {
-      return { message: toastMessage(waiting, today), waits: true, retry, dismiss };
+      return { ...toastText(waiting, today), waits: true, retry, dismiss };
     }
     return savedDays.length === 0
       ? null

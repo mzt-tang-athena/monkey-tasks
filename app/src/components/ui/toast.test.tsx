@@ -26,6 +26,17 @@ describe("Toast", () => {
     expect(Number(getComputedStyle(layer!).zIndex)).toBe(layers.toast);
   });
 
+  it("shows the message around its quote whole, and cuts only the quote", () => {
+    render(
+      <OverlayHost>
+        <Toast message={'Retry saves "a long line" for Friday 25.'} quote={'"a long line"'} bottom={80} />
+      </OverlayHost>,
+    );
+    const isCut = (text: string) => getComputedStyle(screen.getByText(text)).textOverflow === "ellipsis";
+
+    expect(["Retry saves", '"a long line"', "for Friday 25."].map(isCut)).toEqual([false, true, false]);
+  });
+
   it("runs each of its two actions", () => {
     const retry = vi.fn();
     const dismiss = vi.fn();

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native";
 import { measure, radiusFloating, shadows, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { BannerAction } from "./banner";
@@ -16,26 +16,32 @@ import { Overlay } from "./overlay-host";
  */
 export function Toast({
   message,
+  quote,
   actions = [],
   bottom,
   tone = "danger",
 }: {
   message: string;
+  quote?: string;
   actions?: [BannerAction] | [BannerAction, BannerAction] | [];
   bottom: number;
   tone?: "danger" | "info";
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const textStyle = [styles.message, tone === "info" && styles.info];
   return (
     <Overlay layer="toast">
       <View pointerEvents="box-none" style={[styles.dock, { bottom }]}>
         <View role="alert" aria-live="polite" style={styles.toast}>
-          <Text
-            style={[styles.message, tone === "info" && styles.info]}
-            numberOfLines={3}
-          >
-            {message}
-          </Text>
+          <View style={styles.words}>
+            {quote == null ? (
+              <Text style={textStyle} numberOfLines={3}>
+                {message}
+              </Text>
+            ) : (
+              <CutAtQuote message={message} quote={quote} style={textStyle} />
+            )}
+          </View>
           {actions.map((action, index) => (
             <Button
               key={action.label}
@@ -49,6 +55,28 @@ export function Toast({
         </View>
       </View>
     </Overlay>
+  );
+}
+
+function CutAtQuote({
+  message,
+  quote,
+  style,
+}: {
+  message: string;
+  quote: string;
+  style: StyleProp<TextStyle>;
+}) {
+  const at = message.indexOf(quote);
+  const rest = message.slice(at + quote.length).trimStart();
+  return (
+    <>
+      <Text style={style}>{message.slice(0, at).trimEnd()}</Text>
+      <Text style={style} numberOfLines={1}>
+        {quote}
+      </Text>
+      {rest === "" ? null : <Text style={style}>{rest}</Text>}
+    </>
   );
 }
 
@@ -77,8 +105,10 @@ const makeStyles = (colors: Palette) => ({
       paddingVertical: spacing.s,
       ...shadows.floating,
     },
-    message: {
+    words: {
       flex: 1,
+    },
+    message: {
       ...type.meta,
       color: colors.danger,
     },

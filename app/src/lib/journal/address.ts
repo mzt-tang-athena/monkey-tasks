@@ -149,6 +149,22 @@ export function copiesOf(blocks: readonly BlockKey[], { raw }: BlockKey): number
   return readAsNfc(blocks).filter((held) => held === raw.normalize("NFC")).length;
 }
 
+export function linesLeftOf(
+  lines: readonly string[],
+  at: BlockAddress,
+  blocks: readonly BlockKey[],
+): string[] {
+  const copiesAt = (held: readonly BlockKey[], time: string, line: string) =>
+    held
+      .filter((block) => block.time === time)
+      .flatMap(({ raw }) => bulletsOfRaw(raw))
+      .filter((bullet) => bullet.normalize("NFC") === line.normalize("NFC")).length;
+  const others = [...at.above, ...at.below];
+  return lines.filter((line) =>
+    blocks.some(({ time }) => copiesAt(blocks, time, line) > copiesAt(others, time, line)),
+  );
+}
+
 type Neighbours = { above?: string; below?: string };
 
 function neighboursOf(raws: readonly string[], ordinal: number): Neighbours {
