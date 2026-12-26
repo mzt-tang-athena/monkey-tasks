@@ -72,6 +72,12 @@ whether that save landed. An edit whose old block still sits in the note
 byte for byte did not land. A retry that wrote nothing keeps what the
 last try knew.
 
+The toast goes only when the note holds what the operator last asked
+for. A save that finds no block compares the lines with the note in
+`againstTheNote`. A deleted line that may still be there keeps the toast, and
+`undeletedMessage` names it. Text typed back as the block first read
+counts as a change once a save of that line has failed.
+
 `drawWaiting` in `lib/journal/writing.ts` draws the waiting lines of the
 page's day on top of the note. Each drawn block names what a tap opens,
 a waiting line or a block of the note. The cached note never holds a

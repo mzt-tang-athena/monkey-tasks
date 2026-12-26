@@ -37,6 +37,9 @@ fails a bullet that wraps or runs past 64 characters.
 - A waiting edit asks first when your note may have changed.
 - A line you leave stays on the page while it waits to save.
 - Retry deletes a line although another app wrote its twin.
+- A line the app could not delete keeps its toast and its name.
+- A deleted line you type again no longer goes missing.
+- A question about a long line shows its day on a narrow phone.
 
 ### Notes
 

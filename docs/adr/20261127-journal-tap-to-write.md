@@ -654,5 +654,22 @@ another app added a block that read like its result. A failed edit now
 counts as not landed while the note holds its old block byte for byte.
 The app also reads the note right after a save fails. The session keeps
 the answer, so a later change by another app cannot blur it. A deletion
-that read finds done counts as saved. That read leaves the page alone.
-A resend waits when the app cannot read a page that shows the landing.
+counts as saved when that read finds the block and its lines gone. A
+save that refused to write never counts, whatever the read finds. That
+read leaves the page alone. A resend waits when the app cannot read a
+page that shows the landing.
+
+**A deletion the app cannot place waits.** Another app can change the
+block past finding. The app then counts the deleted lines, one time of
+day after another. The other blocks at that time held some copies when
+the app opened the block. One copy more means the note may still hold
+the line. The toast then names it and asks the operator to delete it by
+hand. With no such copy, the deletion is over. Text another app put in
+the block is that app's text, and it stays. A block that lost only some
+of its lines follows the same rule. Retry writes text typed back over an
+edit that landed, once another app has changed that edit.
+
+**The screen cuts only the quoted line.** The question names a line, and
+the toast gives that line one row. The screen cuts it at the width the
+letters take. The words around it show in full. A limit by characters
+hid the end of the question behind emoji, wide capitals and Japanese.
