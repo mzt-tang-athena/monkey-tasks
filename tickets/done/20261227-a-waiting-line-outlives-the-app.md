@@ -47,8 +47,31 @@ action until it lands, so a line uses the same JSON store.
       holds when the folder changes while the app runs.
 - [x] A failed read at the start, or a full disk, loses and doubles
       nothing.
-- [ ] The random runs with kills and restarts lose and double nothing.
-- [ ] A force-stop on the emulator, with a failed line waiting, keeps
+- [x] The random runs with kills and restarts lose and double nothing.
+- [x] A force-stop on the emulator, with a failed line waiting, keeps
       the line.
 
 ## Outcome
+
+`app/src/lib/journal/kept-lines.ts` keeps one file per unsaved line. The
+hook writes it on each key and just before each save. The file goes once
+the note holds the text. The next start hands every kept line to the
+save queue. The queue reads the note before it plans.
+
+A failed save now remembers what its last real try knew. A Retry can
+write nothing, because the note changed or did not read. It keeps that
+memory.
+The random runs with failed reads found the gap.
+
+- `use-journal-writing.kept.test.tsx` kills the app at each step of a
+  save. It also covers another folder, a failed read and a full disk.
+- 3,200 random runs with 12,506 kills lost and doubled nothing. The
+  probes stay outside the repo.
+- `android-journal-kill.sh` force-stops the app on an emulator, with a
+  failed line waiting and again with keys unsaved.
+- The sync model checks a kept line against a kill in `NoteSync.tla`.
+- ADR `20261227-a-journal-line-is-kept-until-it-lands` holds the choice
+  and the rejected options.
+
+One case can still bring a line back. The app dies before the file goes,
+and another app deletes that line before the next start.
