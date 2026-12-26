@@ -407,7 +407,6 @@ export function useJournalWriting(
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
       const lands = () => {
-        // The line landed, so the failure it was retried from is over.
         inFlight.current = null;
         land(fixed.id, noteDay);
         keep.current(fixed.id);

@@ -36,7 +36,6 @@ afterEach(() => {
   restoreDisk();
 });
 
-
 const saves: Record<string, (app: JournalApp) => Promise<void>> = {
   "landed and reported an error": async (app) => {
     app.failSilentlyAfterLanding();
@@ -289,6 +288,36 @@ it.each([
   expect(next.note(day)).toBe(theirs);
   expect(next.writing().toast).toBeNull();
   expect(appFiles.files.size).toBe(0);
+});
+
+it("asks nothing on a first save that waited its turn while the blocks around it changed", async () => {
+  const app = await startApp({ [dailyPath(day)]: before });
+  await app.step(() => app.writing().startMention());
+  await app.step(() => app.writing().setText("tea"));
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await app.act(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.act(() => app.writing().setText("oat milk"));
+  await app.act(() => app.writing().close());
+  const theirs = before.replace("early", "early walk").replace("noon", "noon nap");
+  app.outside(day, theirs);
+  await writes.next("fails");
+  await writes.release();
+  await app.settle();
+
+  expect(app.note(day)).toContain(theirs.replace("milk", "oat milk"));
+});
+
+it("names the day of a line it asks about on a later day", async () => {
+  const app = await changeMilk("oat milk");
+  const next = await restartApp(app, {
+    at: "2026-12-26T08:00:00",
+    change: (notes) => ({ ...notes, [dailyPath(day)]: before.replace("early", "walk").replace("noon", "nap") }),
+  });
+
+  expect(next.writing().toast?.message).toBe(
+    'Note may have changed. Retry saves "oat milk" for Friday 25.',
+  );
 });
 
 it("asks nothing about a line whose neighbour only this app changed", async () => {
