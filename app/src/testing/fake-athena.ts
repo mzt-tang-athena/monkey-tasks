@@ -11,7 +11,9 @@ import {
   type Rejection,
 } from "@mzt-tang-athena/schemas";
 import { openSqlite, type SqliteDb } from "@mzt-tang-athena/schemas/sqlite";
-import { PULL_PAGE, type FetchLike } from "@/lib/sync/engine";
+import type { FetchLike } from "@/lib/sync/engine";
+
+const ATHENA_PULL_PAGE = 500;
 
 export type FakeAthena = {
   db: Db;
@@ -35,11 +37,11 @@ function reply(status: number, body: unknown) {
 
 function pullPage(db: Db, since: number, node: string) {
   const { changes, seq } = centralChangesSince(db, since, node);
-  if (changes.length <= PULL_PAGE) {
+  if (changes.length <= ATHENA_PULL_PAGE) {
     return { changes, seq };
   }
-  const page = changes.slice(0, PULL_PAGE);
-  const last = page[PULL_PAGE - 1]!;
+  const page = changes.slice(0, ATHENA_PULL_PAGE);
+  const last = page[ATHENA_PULL_PAGE - 1]!;
   const { seq: endOfPage } = db.get<{ seq: number }>(
     "SELECT seq FROM changes WHERE stamp=? AND tbl=? AND row=? AND col=?",
     last.stamp,

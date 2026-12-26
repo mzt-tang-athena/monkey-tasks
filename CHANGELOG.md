@@ -70,7 +70,6 @@ fails a bullet that wraps or runs past 64 characters.
 - Settings lists each held back change: Retry or Drop it.
 - Drop puts back the server's value at once, even offline.
 - Settings says what Retry and Drop do to each held back change.
-- The first sync after an update brings a blanked value back.
 - One sync now fetches every waiting change, not only 500.
 - Settings says when the server names a change never sent.
 - A screen reader skips the page peeking in as you swipe.

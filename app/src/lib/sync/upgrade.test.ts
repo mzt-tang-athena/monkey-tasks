@@ -226,7 +226,22 @@ describe("a database 0.13.0 left with a blanked cell", () => {
 });
 
 describe("a change settled after the upgrade", () => {
-  it("goes back to the server's value offline, whoever wrote it", async () => {
+  it("goes back to this phone's own sent value before any sync", async () => {
+    const { db, athena, service } = upgraded("0.13.0");
+    const due = (side: Db) => side.get("SELECT due FROM tasks WHERE id=?", WATER_PLANTS);
+    expect(due(db)).toEqual({ due: null });
+    const refused = service
+      .status()
+      .parked.find((entry) => entry.source === "push" && entry.item === "Water plants")!;
+
+    athena.offline = true;
+    await service.settle(refused.id, "drop");
+
+    expect(due(db)).toEqual({ due: "2027-01-01" });
+    expect(due(db)).toEqual(due(athena.db));
+  });
+
+  it("goes back to the server's value offline, whoever wrote it, once synced", async () => {
     const { db, athena, service } = upgraded("0.13.0");
     await service.sync();
     athena.offline = true;

@@ -29,7 +29,7 @@ export function describeUnsent(unsent: number): string {
 const parkReasons: Record<string, Record<ParkedChange["source"], string>> = {
   ahead: {
     pull: "The server sent it stamped too far ahead",
-    push: "The server refused its stamp, too far ahead",
+    push: "This phone's change is stamped too far ahead",
   },
   rule: {
     pull: "The server sent it, and it breaks a task rule",

@@ -9,7 +9,8 @@ one phone and the athena server it synced with.
 | `*-0.10.0.sql` | The app at `fdcc0adb`, on schemas 0.10.0 | 1 |
 
 A script drove that app's own sync service and driver against its fake
-server. `sqlite3 .dump` then wrote the text. Never edit a dump by hand.
+server. `sqlite3 .dump` then wrote the text. The script runs only in a
+checkout of that app, so PR #388 holds it. Never edit a dump by hand.
 A real phone file is the point of the test.
 
 The 0.13.0 phone holds each kind of change an upgrade could lose:
