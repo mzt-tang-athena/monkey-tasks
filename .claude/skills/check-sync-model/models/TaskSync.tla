@@ -296,9 +296,8 @@ PullArrives(n, m) ==
   /\ m.nd = n
   /\ m.cur
   /\ run[n].ph = "pull"
-  /\ LET U == unpushed[n]
-         base == HealedRep(n, U)
-         incoming == {e.ch : e \in m.chs}
+  /\ \E base \in {HealedRep(n, unpushed[n])}, incoming \in {{e.ch : e \in m.chs}} :
+     LET U == unpushed[n]
          unreadable == IF n = OldClient THEN {ch \in incoming : ch.bad = "newer"} ELSE {}
          usable == incoming \ unreadable
          Unguarded(c) ==
@@ -307,22 +306,22 @@ PullArrives(n, m) ==
               ELSE (CHOOSE e \in T : \A f \in T :
                       e.seq > f.seq \/ (e.seq = f.seq /\ AtLeast(e.ch, f.ch))).ch
          Of(c, S) == {ch \in S : ch.c = c}
-         landed(c) == Lands(base[c], Of(c, usable))
-         late(c) == LandsLater(n, c, Shows(base[c], landed(c)))
-         Guarded(c) == Shows(base[c], landed(c) \cup late(c))
-         held_back == usable \ UNION {landed(c) : c \in Cells}
          top == IF incoming = {} THEN 0 ELSE MaxIn(incoming).st
-     IN IF unreadable # {} /\ Variant = "wholePull"
+     IN \E landed \in {[c \in Cells |-> Lands(base[c], Of(c, usable))]} :
+        \E late \in {[c \in Cells |-> LandsLater(n, c, Shows(base[c], landed[c]))]} :
+        IF unreadable # {} /\ Variant = "wholePull"
           THEN /\ collateral' = [collateral EXCEPT !.read = @ \cup {ch \in incoming : ch.bad = "none"}]
                /\ UNCHANGED <<rep, hlc, cursor, unpushed, ahead, made, held>>
           ELSE /\ Heals(n, U)
                /\ acked' = [acked EXCEPT ![n] = [c \in Cells |->
-                              Newest(c, landed(c) \cup late(c) \cup {acked[n][c]})]]
+                              Newest(c, landed[c] \cup late[c] \cup {acked[n][c]})]]
                /\ parked' = [parked EXCEPT
-                     ![n].pull = @ \cup (held_back \ parked[n].gone),
-                     ![n].gone = @ \ UNION {late(c) : c \in Cells}]
+                     ![n].pull = @ \cup ((usable \ UNION {landed[c] : c \in Cells})
+                                           \ parked[n].gone),
+                     ![n].gone = @ \ UNION {late[c] : c \in Cells}]
                /\ rep' = [rep EXCEPT ![n] = [c \in Cells |->
-                            IF Variant = "noStampGuard" THEN Unguarded(c) ELSE Guarded(c)]]
+                            IF Variant = "noStampGuard" THEN Unguarded(c)
+                            ELSE Shows(base[c], landed[c] \cup late[c])]]
                /\ hlc' = [hlc EXCEPT ![n] =
                             IF Variant = "noSeen" THEN HealedHlc(n, U)
                             ELSE Max(HealedHlc(n, U), top)]

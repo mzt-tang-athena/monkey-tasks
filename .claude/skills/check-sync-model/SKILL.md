@@ -23,6 +23,9 @@ make check-sync-model
 - The first line is what CI runs, in the `code` job.
 - `--deep` adds wider bounds. Run it on any change to a
   covered file. It takes a few minutes.
+- TLC works out a `LET` again at each use when it asks if a
+  fair step can run. `PullArrives` binds its values with
+  `\E x \in {value}` instead, so TLC works them out once.
 - `--keep DIR` keeps each TLC output. Name checks to run
   only those.
 - The script fetches `tla2tools.jar` 1.7.4 and checks its
