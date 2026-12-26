@@ -119,7 +119,7 @@ the code:
 
 | Repo | Commit | Note |
 | --- | --- | --- |
-| monkey-tasks | `a1300c12` | `app/src` as of this commit |
+| monkey-tasks | `6ceed067` | `app/src` as of this commit |
 | contracts | `3c3145e` | Sync core, schemas 0.13.1 |
 | app's schemas | 0.13.1 | Same push, pull, Retry, Drop and clock code |
 | athena tasks server | schemas 0.11.0 | `oldServer` in the model |
