@@ -132,7 +132,7 @@ task cell through the server. The phone runs the older app.
 
 | Action | Code |
 | --- | --- |
-| `YouEditATask` | `writeCells`, `Clock.tick` in contracts `sync.ts` |
+| `YouEditATask` | `writeCells`, `landPulls`, `Clock.tick` in contracts `sync.ts` |
 | `AClockJumpsAhead` | `Clock.tick` keeps the larger ms |
 | `NewerAppWritesANewField` | A change the old phone cannot read |
 | `YouBreakARuleTheServerKeeps` | `writeCells` takes an edit that only the server can see breaks a rule |

@@ -136,17 +136,25 @@ Spend(k) == spent' = [spent EXCEPT ![k] = @ + 1]
 Reopens(n) ==
   gen' = IF Variant = "nodeKeptOnOpen" THEN gen ELSE [gen EXCEPT ![n] = @ + 1]
 
+LandsLater(n, c, shown) ==
+  IF Variant = "dropClearsTheCell" THEN {}
+  ELSE Lands(shown, {ch \in parked[n].gone : ch.c = c})
+
 LocalWrite(n, c, bad) ==
   LET ch == [st |-> hlc[n] + 1, nd |-> n, gen |-> gen[n], c |-> c, bad |-> bad]
+      shown == Shows(rep[n][c], {ch})
+      late == LandsLater(n, c, shown)
   IN /\ writes < MaxWrites
      /\ writes' = writes + 1
-     /\ rep' = IF Later(ch, rep[n][c]) THEN [rep EXCEPT ![n][c] = ch] ELSE rep
+     /\ rep' = [rep EXCEPT ![n][c] = Shows(shown, late)]
+     /\ acked' = [acked EXCEPT ![n][c] = Newest(c, late \cup {@})]
+     /\ parked' = [parked EXCEPT ![n].gone = @ \ late]
      /\ dropped' = IF Later(ch, rep[n][c]) THEN dropped ELSE dropped \cup {ch}
      /\ unpushed' = [unpushed EXCEPT ![n] = @ \cup {ch}]
      /\ hlc' = [hlc EXCEPT ![n] = @ + 1]
      /\ made' = made \cup {ch}
      /\ UNCHANGED <<pushed, ahead, cursor, run, srv, feed, seqHigh, net,
-                    collateral, faults, backup, srvBackup, gen, held>>
+                    collateral, faults, backup, srvBackup, gen>>
 
 YouEditATask(n, c) ==
   /\ LocalWrite(n, c, IF ahead[n] THEN "ahead" ELSE "none")
@@ -296,8 +304,7 @@ PullArrives(n, m) ==
                       e.seq > f.seq \/ (e.seq = f.seq /\ AtLeast(e.ch, f.ch))).ch
          Of(c, S) == {ch \in S : ch.c = c}
          landed(c) == Lands(base[c], Of(c, usable))
-         late(c) == IF Variant = "dropClearsTheCell" THEN {}
-                    ELSE Lands(Shows(base[c], landed(c)), Of(c, parked[n].gone))
+         late(c) == LandsLater(n, c, Shows(base[c], landed(c)))
          Guarded(c) == Shows(base[c], landed(c) \cup late(c))
          held_back == usable \ UNION {landed(c) : c \in Cells}
          top == IF incoming = {} THEN 0 ELSE MaxIn(incoming).st
