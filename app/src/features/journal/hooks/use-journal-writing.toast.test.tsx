@@ -70,6 +70,7 @@ describe("a deletion the save refused", () => {
     ["put two other lines in its place", before, before.replace("- milk", "- rice\n- banana")],
     ["reworded the block and added a block", before, before.replace("- milk", "- rice") + theirs],
     ["deleted the block and changed two others", before, gone.replace("early", "early walk") + theirs],
+    ["deleted the block and reworded the two beside it", before, gone.replace("early", "early walk").replace("noon", "noon nap")],
   ];
 
   it.each([...holdsMilk, ...holdsNoMilk])("keeps its toast when another app %s", async (_how, note, outside) => {
@@ -200,8 +201,10 @@ it("does not take a failed deletion for done when the note changed before the ap
   expect(message(app)).toBe(stillHolds);
 });
 
-it("does not take a failed deletion for done when another app reworded the block meanwhile", async () => {
-  const outside = before.replace("- milk", "- milk 2L") + theirs;
+it.each([
+  ["reworded the block", before.replace("- milk", "- milk 2L") + theirs],
+  ["moved its line into the block above", gone.replace("- early", "- early\n- milk")],
+])("does not take a failed deletion for done when another app %s meanwhile", async (_how, outside) => {
   const app = await erase();
   const writes = app.holdWrites();
   await app.act(() => app.writing().close());
@@ -426,11 +429,11 @@ describe("an edit that landed unseen", () => {
     expect(app.writing().toast).toBeNull();
   });
 
-  it("puts back only the line that went, not the one beside it", async () => {
-    const pair = before.replace("- milk", "- milk\n- bread");
+  it.each(["bread", "milk"])("puts back only the line that went, not the %s beside it", async (beside) => {
+    const pair = before.replace("- milk", `- milk\n- ${beside}`);
     const reworded = pair.replace("milk", "oat milk, large");
-    const { app, readsWork } = await landUnseen(pair, "oat milk\nbread", reworded);
-    await typeThenRetry(app, readsWork, "milk\nbread");
+    const { app, readsWork } = await landUnseen(pair, `oat milk\n${beside}`, reworded);
+    await typeThenRetry(app, readsWork, `milk\n${beside}`);
 
     expect(app.note(day)).toBe(`${reworded}\n9:00\n- milk\n`);
     expect(app.writing().toast).toBeNull();
