@@ -6,7 +6,7 @@ import { HELD_BACK_BY_THE_SERVER } from "@/lib/sync/engine";
 import type { SyncService } from "@/lib/sync/service";
 import type { SyncStatus } from "@/lib/sync/state";
 import { createFakeAthena } from "@/testing/fake-athena";
-import { createFakePhone, createFakeTime, type FakePhone } from "@/testing/fake-phone";
+import { createFakePhone, createFakeTime, settle, type FakePhone } from "@/testing/fake-phone";
 
 const fake = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -79,6 +79,13 @@ function mount() {
   );
 }
 
+async function press(label: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText(label));
+    await settle();
+  });
+}
+
 function setStatus(next: Partial<SyncStatus>) {
   act(() => {
     fake.state.status = { ...fake.state.status, ...next };
@@ -138,9 +145,9 @@ describe("SyncCard", () => {
     fireEvent.change(screen.getByLabelText("Token"), {
       target: { value: " abc123 " },
     });
-    fireEvent.click(screen.getByLabelText("Save sync settings"));
+    await press("Save sync settings");
     expect(fake.saved).toEqual([{ url: "http://10.0.2.2:8791", token: "abc123" }]);
-    await vi.waitFor(() => expect(fake.sync).toHaveBeenCalledTimes(1));
+    expect(fake.sync).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a save with no token, and a bad address", () => {
@@ -203,15 +210,10 @@ describe("SyncCard", () => {
     expect(
       screen.getByText("This app cannot read the server's change yet: colour: unknown column"),
     ).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Retry colour of Call Mum"));
-    await vi.waitFor(() => expect(fake.settle).toHaveBeenCalledWith(7, "retry"));
-    await vi.waitFor(() =>
-      expect(
-        screen.getByLabelText("Drop colour of Call Mum").getAttribute("aria-disabled"),
-      ).not.toBe("true"),
-    );
-    fireEvent.click(screen.getByLabelText("Drop colour of Call Mum"));
-    await vi.waitFor(() => expect(fake.settle).toHaveBeenCalledWith(7, "drop"));
+    await press("Retry colour of Call Mum");
+    expect(fake.settle).toHaveBeenLastCalledWith(7, "retry");
+    await press("Drop colour of Call Mum");
+    expect(fake.settle).toHaveBeenLastCalledWith(7, "drop");
   });
 
   it("says what Drop does for a pulled change and for a pushed one", () => {
@@ -272,15 +274,13 @@ describe("SyncCard on the real sync client", () => {
       },
     ];
     mount();
-    fireEvent.click(screen.getByLabelText("Sync now"));
-    await vi.waitFor(() =>
-      expect(screen.getByTestId("sync-error").textContent).toBe(HELD_BACK_BY_THE_SERVER),
-    );
+    await press("Sync now");
+    expect(screen.getByTestId("sync-error").textContent).toBe(HELD_BACK_BY_THE_SERVER);
     expect(screen.getByTestId("sync-unsent").textContent).toBe("3 changes waiting");
 
     athena.strangers = [];
-    fireEvent.click(screen.getByLabelText("Sync now"));
-    await vi.waitFor(() => expect(screen.getByTestId("sync-error").textContent).toBe("None"));
+    await press("Sync now");
+    expect(screen.getByTestId("sync-error").textContent).toBe("None");
     expect(screen.getByTestId("sync-unsent").textContent).toBe("Nothing waiting");
   });
 
@@ -298,12 +298,12 @@ describe("SyncCard on the real sync client", () => {
       },
     ];
     mount();
-    fireEvent.click(screen.getByLabelText("Sync now"));
-    await vi.waitFor(() => expect(screen.getByText("colour of Call Mum")).toBeTruthy());
+    await press("Sync now");
+    expect(screen.getByText("colour of Call Mum")).toBeTruthy();
     expect(screen.getByTestId("sync-error").textContent).toBe("None");
 
-    fireEvent.click(screen.getByLabelText("Drop colour of Call Mum"));
-    await vi.waitFor(() => expect(screen.queryByTestId("sync-parked")).toBeNull());
+    await press("Drop colour of Call Mum");
+    expect(screen.queryByTestId("sync-parked")).toBeNull();
     expect(phone.service.status().parked).toEqual([]);
   });
 });
