@@ -115,6 +115,11 @@ export function caretAtLine(text: string, line: number): number {
   return at + lines[wanted].length;
 }
 
+export function caretAtBullet(text: string, block: JournalBlock, bullet: number): number {
+  const at = text.split("\n").indexOf(block.entries[bullet]?.text ?? "");
+  return caretAtLine(text, at < 0 ? bullet : at);
+}
+
 /** The line a caret sits on, counted from 0. */
 export function lineAt(text: string, caret: number): number {
   return text.slice(0, Math.max(0, caret)).split("\n").length - 1;
@@ -231,6 +236,10 @@ export function lostBlock(state: EditorState, blocks: JournalBlock[]): boolean {
 
 function savedForm(state: EditorState, isFood: FoodCheck): string[] {
   return state.text.split("\n").map((line) => withFoodTag(line, isFood));
+}
+
+export function sameBullets(a: string, b: string): boolean {
+  return sameLines(bulletsOf(a.split("\n")), bulletsOf(b.split("\n")));
 }
 
 export function untouched(state: EditorState, isFood: FoodCheck = NEVER_FOOD): boolean {

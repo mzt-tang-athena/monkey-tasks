@@ -4,20 +4,25 @@ import {
   parseDailyNote,
   planEdit,
   timeLine,
+  type EditTarget,
   type JournalBlock,
 } from "@/lib/journal/format";
 import {
+  blockAt,
   blockText,
+  caretAtBullet,
   caretAtLine,
   asNewBlock,
   editOf,
   failed,
+  fieldPlace,
   landing,
   locate,
   lostBlock,
   openBlock,
   openNew,
   pruned,
+  sameBullets,
   settled,
   typed,
   untouched,
@@ -25,11 +30,12 @@ import {
   type EditorState,
   type FoodCheck,
 } from "@/lib/journal/writing";
+import { readDailyNote } from "@/lib/journal/daily-note";
 import { NoteChangedError } from "@/lib/vault/notes";
-import { deferRead } from "@/lib/vault/read-gate";
+import { deferRead, vaultIdle } from "@/lib/vault/read-gate";
 import { useVault } from "@/lib/vault/vault-provider";
 import { useSaveJournal } from "@/stores/journal/mutations/use-save-journal";
-import { cachedNote, journalKey, journalQueryOptions } from "@/stores/journal/query";
+import { cachedNote, journalKey } from "@/stores/journal/query";
 import { isoOf } from "@/utils/dates";
 import { failureMessage } from "../lib/labels";
 import { useClock } from "./use-clock";
@@ -41,12 +47,12 @@ const CLOSE_GUARD_MS = 400;
 /** A page with no reference list tags nothing. */
 const NO_FOOD: FoodCheck = () => false;
 
-function track(saving: Map<number, number>, id: number, step: number) {
-  const count = (saving.get(id) ?? 0) + step;
+function track(turns: Map<number, number>, id: number, step: number) {
+  const count = (turns.get(id) ?? 0) + step;
   if (count > 0) {
-    saving.set(id, count);
+    turns.set(id, count);
   } else {
-    saving.delete(id);
+    turns.delete(id);
   }
 }
 
@@ -129,7 +135,8 @@ export function useJournalWriting(
   const [editor, setEditor] = React.useState<EditorState | null>(null);
   const day = editor?.day ?? today;
   const failing = React.useRef(new Map<number, WaitingLine>());
-  const stranded = React.useRef(new Map<number, EditorState>());
+  const left = React.useRef(new Map<number, EditorState>());
+  const turns = React.useRef(new Map<number, number>());
   const [waiting, setWaiting] = React.useState<WaitingLine[]>([]);
   const [toastHidden, setToastHidden] = React.useState(false);
   const showWaiting = React.useCallback(() => {
@@ -137,19 +144,25 @@ export function useJournalWriting(
     setWaiting((shown) => (shown.length === 0 && lines.length === 0 ? shown : lines));
   }, []);
   const hideToastOfOpenLine = React.useCallback(() => {
-    if (stranded.current.size === 0) {
+    if ([...failing.current.keys()].every((id) => !left.current.has(id))) {
       setToastHidden(true);
     }
   }, []);
-  const saving = React.useRef(new Map<number, number>());
   const commit = React.useCallback((next: EditorState | null) => {
     const was = current.current;
-    if (was != null && was.id !== next?.id && failing.current.has(was.id)) {
-      stranded.current.set(was.id, was);
+    const unsaved = was != null && (failing.current.has(was.id) || turns.current.has(was.id));
+    if (unsaved && was.id !== next?.id) {
+      left.current.set(was.id, was);
+    }
+    if (next != null) {
+      left.current.delete(next.id);
     }
     current.current = next;
     setEditor(next);
   }, []);
+  const live = React.useRef((id: number): EditorState | undefined =>
+    current.current?.id === id ? current.current : left.current.get(id),
+  );
   /** A change to one session, dropped when another has taken its place. */
   const update = React.useCallback(
     (id: number, change: (state: EditorState) => EditorState | null) => {
@@ -160,46 +173,44 @@ export function useJournalWriting(
     },
     [commit],
   );
+  const change = React.useCallback(
+    (id: number, step: (state: EditorState) => EditorState) => {
+      update(id, step);
+      const away = left.current.get(id);
+      if (away != null) {
+        left.current.set(id, step(away));
+      }
+    },
+    [update],
+  );
   const fail = React.useCallback(
     (
       error: unknown,
       noteDay: string,
-      last: EditorState,
-      change: (state: EditorState) => EditorState,
+      id: number,
+      step: (state: EditorState) => EditorState,
     ) => {
-      const { id } = last;
       failing.current.delete(id);
       failing.current.set(id, { day: noteDay, error });
       showWaiting();
       setToastHidden(false);
-      const now = current.current;
-      if (now != null && now.id === id) {
-        commit(change(now));
-        return;
-      }
-      stranded.current.set(id, change(stranded.current.get(id) ?? last));
+      change(id, step);
     },
-    [commit, showWaiting],
+    [change, showWaiting],
   );
-  const forget = React.useCallback(
+  const land = React.useCallback(
     (id: number) => {
       failing.current.delete(id);
-      stranded.current.delete(id);
       showWaiting();
     },
     [showWaiting],
   );
-  const land = React.useCallback(
-    (saved: EditorState, settle: (state: EditorState) => EditorState) => {
-      const left = stranded.current.get(saved.id);
-      if (left != null && left.text !== saved.text) {
-        stranded.current.set(saved.id, settle(left));
-        return;
-      }
-      forget(saved.id);
-    },
-    [forget],
-  );
+  const inFlight = React.useRef<{
+    id: number;
+    text: string;
+    from: EditTarget;
+    ended: Promise<boolean>;
+  } | null>(null);
   const [session, setSession] = React.useState(0);
   const [caret, setCaret] = React.useState<number | null>(null);
   // The session a close already saved, and when. A blur and the tap
@@ -221,14 +232,14 @@ export function useJournalWriting(
       const placed = locate(state, blocks);
       const lost = lostBlock(placed, blocks);
       if (lost && !retrying && untouched(placed, isFood)) {
-        forget(placed.id);
+        land(placed.id);
         return null;
       }
       const fixed = lost && retrying ? asNewBlock(placed) : placed;
       const kept = fixed.base;
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
-        forget(fixed.id);
+        land(fixed.id);
         return null;
       }
       const plan = planEdit(base, edit);
@@ -236,7 +247,7 @@ export function useJournalWriting(
         // The note moved under the page: read it again and keep the
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
-        fail(new NoteChangedError(noteDay), noteDay, fixed, (now) =>
+        fail(new NoteChangedError(noteDay), noteDay, fixed.id, (now) =>
           failed(now, fixed.target, base, edit, kept),
         );
         return null;
@@ -250,26 +261,22 @@ export function useJournalWriting(
         blocks.length,
         plan.outcome === "written",
       );
-      const settle = (now: EditorState) => settled(now, landed, edit, plan.text);
+      change(fixed.id, (now) => settled(now, landed, edit, plan.text));
       if (plan.outcome === "unchanged") {
         // The note already says what the field says, so any earlier
         // failure is over. The session moves onto the block the save
         // went to, so the next one cannot write the line again.
-        land(fixed, settle);
-        update(fixed.id, settle);
+        land(fixed.id);
         return null;
       }
 
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
-      const after = settle(fixed);
-      update(fixed.id, settle);
-      track(saving.current, fixed.id, 1);
-      return save({ day: noteDay, base, next: plan.text, edit }).then(
+      const ended = save({ day: noteDay, base, next: plan.text, edit }).then(
         () => {
           // The line landed, so the failure it was retried from is over.
-          track(saving.current, fixed.id, -1);
-          land(fixed, settle);
+          inFlight.current = null;
+          land(fixed.id);
           resave.current(false);
           return true;
         },
@@ -279,21 +286,29 @@ export function useJournalWriting(
           if (error instanceof NoteChangedError) {
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
-          fail(error, noteDay, after, (now) =>
+          inFlight.current = null;
+          fail(error, noteDay, fixed.id, (now) =>
             failed(now, fixed.target, base, edit, kept),
           );
-          track(saving.current, fixed.id, -1);
           return false;
         },
       );
+      inFlight.current = { id: fixed.id, text: fixed.text, from: fixed.target, ended };
+      return ended;
     },
-    [client, clock, fail, forget, isFood, land, root, save, today, update],
+    [change, client, clock, fail, isFood, land, root, save, today],
   );
 
   const reread = async (noteDay: string) => {
-    if (root != null) {
-      const options = journalQueryOptions(adapter, root, noteDay, client);
-      await client.fetchQuery({ ...options, staleTime: 0 }).catch(() => undefined);
+    if (root == null) {
+      return;
+    }
+    try {
+      await vaultIdle(client);
+      const text = await readDailyNote(adapter, root, noteDay);
+      client.setQueryData<string>(journalKey(root, noteDay), text);
+    } catch {
+      return;
     }
   };
 
@@ -307,28 +322,56 @@ export function useJournalWriting(
     latestReread.current = reread;
     calendar.current = today;
   });
-  const oneAtATime = React.useRef<Promise<unknown>>(Promise.resolve());
-  const writeAgain = React.useRef((id: number, retrying: boolean): Promise<boolean | null> => {
-    const turn = oneAtATime.current.then(async () => {
-      const failedLine = failing.current.get(id);
-      if (failedLine != null) {
-        await latestReread.current(failedLine.day);
+  const lastTurn = React.useRef<Promise<unknown>>(Promise.resolve());
+  const holdTurn = React.useRef((id: number, turn: Promise<boolean | null>) => {
+    track(turns.current, id, 1);
+    const ended = turn.finally(() => {
+      track(turns.current, id, -1);
+      if (!turns.current.has(id) && !failing.current.has(id)) {
+        left.current.delete(id);
       }
-      const open = current.current;
-      const state = open?.id === id ? open : stranded.current.get(id);
-      return state == null ? null : latest.current(state, retrying);
     });
-    oneAtATime.current = turn.catch(() => undefined);
-    return turn;
+    lastTurn.current = ended.catch(() => undefined);
+    return ended;
   });
-  const send = React.useRef((state: EditorState): Promise<boolean | null> | null =>
-    failing.current.has(state.id)
-      ? writeAgain.current(state.id, false)
-      : latest.current(state),
-  );
+  const lostOnPage = (state: EditorState) => {
+    const blocks = parseDailyNote(cachedNote(client, root, state.day ?? today) ?? "");
+    return lostBlock(locate(state, blocks), blocks);
+  };
+  const latestLostOnPage = React.useRef(lostOnPage);
+  React.useEffect(() => {
+    latestLostOnPage.current = lostOnPage;
+  });
+  const send = React.useRef((id: number, retrying = false): Promise<boolean | null> | null => {
+    const writeLive = () => {
+      const state = live.current(id);
+      return state == null ? null : latest.current(state, retrying);
+    };
+    const state = live.current(id);
+    const now = inFlight.current;
+    if (!retrying && state != null && now?.id === id && sameBullets(now.text, state.text)) {
+      return now.ended;
+    }
+    const stopsOnPage =
+      !retrying && state != null && state === current.current && latestLostOnPage.current(state);
+    if (turns.current.size === 0 && (!failing.current.has(id) || stopsOnPage)) {
+      const writing = writeLive();
+      return writing == null ? null : holdTurn.current(id, writing);
+    }
+    const before = lastTurn.current;
+    const readThenWrite = async () => {
+      await before;
+      await latestReread.current(live.current(id)?.day ?? calendar.current);
+      return writeLive();
+    };
+    return holdTurn.current(id, readThenWrite());
+  });
   const resave = React.useRef((retrying: boolean) => {
-    for (const id of stranded.current.keys()) {
-      void writeAgain.current(id, retrying);
+    for (const id of failing.current.keys()) {
+      const waitsItsTurn = turns.current.has(id) && !retrying;
+      if (left.current.has(id) && !waitsItsTurn) {
+        void send.current(id, retrying);
+      }
     }
   });
   const retryRef = React.useRef(() => {
@@ -336,7 +379,7 @@ export function useJournalWriting(
     resave.current(true);
     const open = current.current;
     if (open != null && failing.current.has(open.id)) {
-      void writeAgain.current(open.id, true);
+      void send.current(open.id, true);
     }
   });
 
@@ -361,7 +404,7 @@ export function useJournalWriting(
     // Add starts a new line even while another is open, so the session
     // in the way saves first, as a tap on another line does.
     if (current.current != null) {
-      void send.current(current.current);
+      void send.current(current.current.id);
     }
     commit({ ...openNew(null, nextId()), text: "@" });
     setCaret(1);
@@ -372,13 +415,27 @@ export function useJournalWriting(
     (blocks: JournalBlock[], ordinal: number, line: number) => {
       hideToastOfOpenLine();
       closing.current = null;
+      const drawnAt = (state: EditorState) =>
+        fieldPlace(state, blocks) ??
+        (inFlight.current?.id === state.id ? blockAt(blocks, inFlight.current.from) : null);
+      const tapped = [current.current, ...left.current.values()].find(
+        (state) => state != null && (state.day ?? day) === day && drawnAt(state) === ordinal,
+      );
       // The session that was open saves before another line takes its
       // place, so a tap never drops what was typed.
       if (current.current != null) {
-        void send.current(current.current);
+        void send.current(current.current.id);
       }
-      commit(openBlock(blocks, ordinal, nextId(), day));
-      setCaret(caretAtLine(blockText(blocks[ordinal]), line));
+      const unsaved = tapped != null && (turns.current.has(tapped.id) || failing.current.has(tapped.id));
+      const own = unsaved ? live.current(tapped.id) : undefined;
+      if (own == null) {
+        commit(openBlock(blocks, ordinal, nextId(), day));
+        setCaret(caretAtLine(blockText(blocks[ordinal]), line));
+      } else {
+        const text = own.text.trimEnd();
+        commit({ ...own, text });
+        setCaret(caretAtBullet(text, blocks[ordinal], line));
+      }
       setSession((count) => count + 1);
     },
     [commit, day, hideToastOfOpenLine],
@@ -399,21 +456,25 @@ export function useJournalWriting(
         return;
       }
       commit(typedNow(current.current, text));
-      void latest.current(current.current);
+      void send.current(current.current.id);
     },
     [commit],
   );
 
   const end = React.useCallback(
     (open: EditorState) => {
-      closing.current = { id: open.id, at: Date.now(), text: open.text };
-      const pending = send.current(open);
+      const asked = { id: open.id, at: Date.now(), text: open.text };
+      closing.current = asked;
+      const pending = send.current(open.id);
       if (pending == null) {
         closing.current = null;
         commit(null);
         return;
       }
       void pending.then((landed) => {
+        if (closing.current !== asked) {
+          return;
+        }
         update(open.id, (now) => {
           const leaves = landed !== false || now.day !== calendar.current;
           return leaves && now.text === open.text ? null : now;
@@ -434,6 +495,7 @@ export function useJournalWriting(
     if (
       closing.current != null &&
       closing.current.id === open.id &&
+      closing.current.text === open.text &&
       Date.now() - closing.current.at < CLOSE_GUARD_MS
     ) {
       return;
@@ -464,7 +526,7 @@ export function useJournalWriting(
       if (
         open == null ||
         failing.current.has(open.id) ||
-        saving.current.has(open.id)
+        turns.current.has(open.id)
       ) {
         return;
       }

@@ -473,7 +473,7 @@ describe("a write in flight as the day turns", () => {
     expect(app.screen().writing.day).toBe(saturday);
 
     await app.retry();
-    expect(app.vault.hooks.files()).toEqual({ [dailyPath(friday)]: late });
+    await waitFor(() => expect(app.vault.hooks.files()).toEqual({ [dailyPath(friday)]: late }));
   });
 });
 
