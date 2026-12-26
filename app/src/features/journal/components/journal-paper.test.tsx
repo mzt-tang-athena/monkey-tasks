@@ -321,4 +321,21 @@ describe("JournalPaper", () => {
     );
     expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
   });
+
+  it("draws the new day's order when the open field moves to another day", () => {
+    const friday = { timed: [{ id: "row-1", name: "Water the fern", time: "09:00" }], dateOnly: [] };
+    const saturday = { timed: [{ id: "row-2", name: "Buy stamps", time: "00:10" }], dateOnly: [] };
+    const nextDay = journalPage("2026-10-27", "0:05\n- Still up\n\n0:20\n- Tea\n");
+    const { rerender } = paper({ editor: openNew("23:59"), done: friday });
+    expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
+
+    rerender(<JournalPaper {...paperProps(openNew(null, 1))} page={nextDay} done={saturday} />);
+
+    expect(screen.queryByTestId("journal-done:Water the fern")).toBeNull();
+    const tick = screen.getByTestId("journal-done:Buy stamps");
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(screen.getByText("Still up"), tick)).toBe(true);
+    expect(follows(tick, screen.getByText("Tea"))).toBe(true);
+  });
 });
