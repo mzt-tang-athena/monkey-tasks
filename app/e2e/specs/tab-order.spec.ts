@@ -51,6 +51,22 @@ test("a tab press lands on the tab that was pressed", async ({ page }) => {
   }
 });
 
+test("only the tab on show is on the page", async ({ page }) => {
+  await page.goto("/");
+  const screens = ["lists-screen", "planner-screen", "inbox-notes-screen", "journal-screen"];
+  for (const [index, name] of order.entries()) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    for (const [other, id] of screens.entries()) {
+      const screen = page.getByTestId(id);
+      if (other === index) {
+        await expect(screen).toBeVisible();
+      } else {
+        await expect(screen).toBeHidden();
+      }
+    }
+  }
+});
+
 test("the command pane lists the Go to rows in tab order", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("bottom-bar")).toBeVisible();

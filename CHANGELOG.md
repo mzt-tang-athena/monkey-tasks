@@ -44,6 +44,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 - With reduced motion, a scroll on a row shows no hold tint.
 
+### App
+
+- Tabs still open after a font, display size or language change.
+
 ### Reminders
 
 - A reminder rings at its minute, with the phone asleep.

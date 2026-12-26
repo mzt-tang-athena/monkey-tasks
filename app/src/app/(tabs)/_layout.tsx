@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { TabScene } from "@/components/tab-scene";
 
 /**
  * Variant B brings its own chrome: a paper background, no native
@@ -7,6 +8,7 @@ import { Tabs } from "expo-router";
 export default function TabsLayout() {
   return (
     <Tabs
+      screenLayout={({ children }) => <TabScene>{children}</TabScene>}
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: "none" },
