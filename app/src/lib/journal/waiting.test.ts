@@ -112,16 +112,16 @@ describe("a new line whose save failed", () => {
 });
 
 describe("text left to save", () => {
-  it("is there for typing, a deletion and any save that failed", () => {
-    const opened = openBlock(parseDailyNote(note), 0, 1, day);
+  it("is there for typing and any save that failed", () => {
     expect(hasUnsavedText(newLine("tea"))).toBe(true);
-    expect(hasUnsavedText({ ...opened, text: "" })).toBe(true);
     expect(hasUnsavedText(afterFailedSave(newLine("tea")).waits)).toBe(true);
   });
 
-  it("is not there for a bare mention, an empty line or an untouched block", () => {
+  it("is not there for a bare mention, an empty line, a deletion or an untouched block", () => {
     expect(hasUnsavedText(newLine("@"))).toBe(false);
     expect(hasUnsavedText(newLine(""))).toBe(false);
+    expect(hasUnsavedText({ ...openBlock(parseDailyNote(note), 0, 1, day), text: "" })).toBe(false);
+    expect(hasUnsavedText({ ...afterFailedSave(newLine("tea")).waits, text: "" })).toBe(false);
     expect(hasUnsavedText(openBlock(parseDailyNote(note), 0, 1, day))).toBe(false);
   });
 });

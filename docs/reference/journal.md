@@ -87,14 +87,13 @@ the app's folder (ADR `20261227-a-journal-line-is-kept-until-it-lands`).
 | Each key | Holds the newest text, its day and its block. |
 | Just before a save writes the note | Holds the line as if that save had failed. |
 | A save fails | Holds the line with what the save tried to write. |
-| The note holds the text, or the line has nothing to save | Goes. |
+| The note holds the text, or the field holds none | Goes. |
 
 On the next start the hook hands every kept line to the save queue. The
 queue reads the note first, so a line that landed is not written twice.
 A write that takes text out also needs `findUnchanged` in
 `lib/journal/address.ts` to find the block. Without it the line waits,
-and `askMessage` names the line in the toast. Dismiss drops a deletion
-that asked. Any other line keeps its file.
+and `askMessage` names the line in the toast.
 When one waiting line lands, `followingOwnSave` moves the address of the
 others. The app then never asks about its own save.
 When that read fails, the line waits under a toast.

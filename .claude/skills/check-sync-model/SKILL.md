@@ -237,11 +237,11 @@ app did before. `mutant-blind-restore` writes a kept line without
 a look at the note. No action deletes a line here, because a set
 holds no order and no copies. `KeptChange` covers those.
 
-### KeptChange: one waiting edit or deletion, and other devices
+### KeptChange: one waiting edit, and other devices
 
 `models/KeptChange.tla`. The note is a list of blocks in order. You
-edit or delete the block `9:00 / milk`. The app saves, fails or dies,
-and other devices write before the next start.
+edit the block `9:00 / milk`. The app saves, fails or dies, and other
+devices write before the next start. The app keeps no deletion.
 
 | Action | Code |
 | --- | --- |
@@ -249,8 +249,8 @@ and other devices write before the next start.
 | `TheSaveStarts` | `store` keeps the line as if the save had failed |
 | `TheBytesLand` | The lane's write |
 | `TheSaveReportsAnError` | `afterReadingBack` stores `readBack` |
-| `TheAppStarts` | `locate`, `mayUndoAnotherWriter` and `isUnsureDeletion` |
-| `FoundAt`, `TakenOut` | `findUnchanged` and `wasTakenOut` in `address.ts` |
+| `TheAppStarts` | `locate` and `mayUndoAnotherWriter` |
+| `FoundAt` | `findUnchanged` in `address.ts` |
 | `YouAnswer` | Retry or Dismiss on the toast |
 | `AnotherDevice...` | LiveSync brings one change of another device |
 
@@ -261,10 +261,9 @@ unless the app has saved or asked since. `kept-change-meets-other-devices` allow
 outside changes and two kills. `kept-change-meets-two-kills` allows
 four kills.
 
-Two mutants are the bugs of the review of PR 386.
-`mutant-deletion-leaves-no-answer` stores nothing for a landed deletion.
-`mutant-start-trusts-the-old-block` saves again after a kill hid the
-result. `mutant-start-forgets-it-asked` and
+`mutant-start-trusts-the-old-block` is a bug of the review of PR 386.
+It saves again after a kill hid the result.
+`mutant-start-forgets-it-asked` and
 `mutant-one-neighbour-is-enough` each drop one part of the rule.
 
 The same rule holds when the app sends a failed line again in one run.

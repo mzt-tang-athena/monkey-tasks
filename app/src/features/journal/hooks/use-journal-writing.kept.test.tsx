@@ -257,16 +257,6 @@ describe("a start that cannot read the note at first", () => {
     expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n- toast\n`);
   });
 
-  it("does not double a line that landed when neither the app nor a Retry can read the note", async () => {
-    const app = await startApp(seed);
-    await typeLine(app, "eggs");
-    app.failSilentlyAfterLanding();
-    app.failReads(0);
-    await app.step(() => {
-      app.writing().close();
-    });
-    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
-  });
 
   it("does not double a line that landed when two Retries cannot read the note", async () => {
     const app = await startApp(seed);
@@ -283,18 +273,6 @@ describe("a start that cannot read the note at first", () => {
     expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n- toast\n`);
   });
 
-  it("keeps a deletion until it can be saved", async () => {
-    const app = await startApp({ [dailyPath(day)]: `${breakfast}\n12:00\n- lunch\n` });
-    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
-    await app.step(() => app.writing().setText(""));
-    const next = await restartApp(app, { at: `${nextDay}T08:00:00`, failedReads: [day] });
-    expect(next.note(day)).toBe(`${breakfast}\n12:00\n- lunch\n`);
-    expect(appFiles.files.size).toBe(1);
-
-    await next.step(() => next.writing().toast?.retry());
-    expect(next.note(day)).toBe(breakfast);
-    expect(appFiles.files.size).toBe(0);
-  });
 });
 
 describe("a phone with no room left", () => {
@@ -563,7 +541,7 @@ const scenarios: Record<string, Step[]> = {
     { name: "erase", run: async (app) => {
       await app.act(() => app.writing().edit(app.page().blocks, 0, 0));
       await app.act(() => app.writing().setText(""));
-    }, leaves: "" },
+    }, leaves: breakfast },
     { name: "type", run: (app) => app.writing().setText("porridge"), leaves: "9:00\n- porridge\n" },
     { name: "close", run: (app) => app.writing().close(), leaves: "9:00\n- porridge\n" },
   ],

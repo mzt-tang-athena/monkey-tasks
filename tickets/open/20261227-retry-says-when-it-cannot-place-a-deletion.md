@@ -20,11 +20,10 @@ did the same before PR #386, and the review of that PR found it.
 
 `findBlock` in `app/src/lib/journal/address.ts` cannot tell which block
 to take, and returns none. `editOf` in `app/src/lib/journal/writing.ts`
-then reads an empty line with no block as nothing to save. An automatic
-save asks here, through `isUnsureDeletion`. Retry skips that check,
-because the question already offered Retry.
+then reads an empty line with no block as nothing to save. A save the
+app sends again on its own drops the deletion the same way.
 
-Retry should tell the operator that it could not delete the line. The
+Both should tell the operator that the app did not delete the line. The
 deletion can then wait, or the toast can say to delete the line by hand.
 
 ## Acceptance

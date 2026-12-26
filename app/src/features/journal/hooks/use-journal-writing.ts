@@ -13,17 +13,17 @@ import {
   blockText,
   caretAtBullet,
   caretAtLine,
-  changeToName,
   asNewBlock,
   editOf,
   failed,
   followingOwnSave,
   hasFailedTry,
   hasUnsavedText,
-  isUnsureDeletion,
+  isDeletion,
   knownMissing,
   landedAfter,
   landing,
+  lineToName,
   locate,
   locateOnPage,
   lostBlock,
@@ -44,7 +44,6 @@ import {
   type DrawnBlock,
   type EditorState,
   type FoodCheck,
-  type NamedChange,
 } from "@/lib/journal/writing";
 import { readDailyNote } from "@/lib/journal/daily-note";
 import { dropLine, keepLine, keptLines } from "@/lib/journal/kept-lines";
@@ -79,16 +78,13 @@ function typedNow(state: EditorState, text: string): EditorState {
 }
 
 class UnsureChangeError extends Error {
-  constructor(readonly change: NamedChange) {
+  constructor(readonly line: string) {
     super("The note may have changed since.");
   }
 }
 
 type WaitingLine = { day: string; error: unknown };
 
-function asksToDelete(line: WaitingLine | undefined): boolean {
-  return line?.error instanceof UnsureChangeError && line.error.change.verb === "deleted";
-}
 
 let pageInCharge: object | null = null;
 
@@ -116,11 +112,10 @@ type Flight = {
 };
 
 function toastMessage(waiting: WaitingLine[], today: string): string {
-  const asked = waiting.flatMap(({ day, error }) =>
-    error instanceof UnsureChangeError ? [{ ...error.change, day: day === today ? undefined : day }] : [],
-  );
-  if (asked.length > 0) {
-    return askMessage(asked, asked.length < waiting.length);
+  for (const { day, error } of waiting) {
+    if (error instanceof UnsureChangeError) {
+      return askMessage(error.line, waiting.length - 1, day === today ? undefined : day);
+    }
   }
   const last = waiting[waiting.length - 1];
   const others = waiting.map((line) => line.day).filter((day) => day !== last.day);
@@ -201,9 +196,7 @@ export function useJournalWriting(
   const [toastHidden, setToastHidden] = React.useState(false);
   const [away, setAway] = React.useState<EditorState[]>([]);
   const showAway = React.useCallback(() => {
-    const lines = [...left.current.values()].filter(
-      ({ id }) => !asksToDelete(failing.current.get(id)),
-    );
+    const lines = [...left.current.values()];
     setAway((shown) =>
       shown.length === lines.length && shown.every((line, at) => line === lines[at]) ? shown : lines,
     );
@@ -350,14 +343,12 @@ export function useJournalWriting(
         return null;
       }
       const ask = () => {
-        fail(new UnsureChangeError(changeToName(state)), noteDay, state.id, (now) => ({
-          ...now,
-          strayed: true,
-        }));
+        const error = isDeletion(state) ? new NoteChangedError(noteDay) : new UnsureChangeError(lineToName(state));
+        fail(error, noteDay, state.id, (now) => ({ ...now, strayed: true }));
         keep.current(state.id);
         return null;
       };
-      if (!retrying && (mayHaveLanded(state, placed, blocks) || isUnsureDeletion(placed, blocks))) {
+      if (!retrying && mayHaveLanded(state, placed, blocks)) {
         return ask();
       }
       const fixed = lost && retrying ? asNewBlock(placed) : placed;
@@ -379,12 +370,12 @@ export function useJournalWriting(
         keep.current(fixed.id);
         return null;
       }
-      const fromLastRun = reopened.current.has(state.id);
       if (
         !retrying &&
+        failing.current.has(state.id) &&
         plan.outcome === "written" &&
         takesALineOut(base, plan.text) &&
-        mayUndoAnotherWriter(state, placed, blocks, fromLastRun)
+        mayUndoAnotherWriter(state, placed, blocks)
       ) {
         return ask();
       }
@@ -415,16 +406,17 @@ export function useJournalWriting(
 
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
+      const lands = () => {
+        // The line landed, so the failure it was retried from is over.
+        inFlight.current = null;
+        land(fixed.id, noteDay);
+        keep.current(fixed.id);
+        othersFollow.current(fixed.id, noteDay, base, plan.text);
+        resave.current(false);
+        return true;
+      };
       const ended = save({ day: noteDay, base, next: plan.text, edit }).then(
-        () => {
-          // The line landed, so the failure it was retried from is over.
-          inFlight.current = null;
-          land(fixed.id, noteDay);
-          keep.current(fixed.id);
-          othersFollow.current(fixed.id, noteDay, base, plan.text);
-          resave.current(false);
-          return true;
-        },
+        lands,
         async (error: unknown) => {
           // The page reads the note again before the retry, so the text
           // lands on the version Obsidian wrote.
@@ -449,6 +441,10 @@ export function useJournalWriting(
           }
           if (text != null) {
             const now = parseDailyNote(text);
+            if (landed.kind === "new" && lostBlock(fixed, now)) {
+              change(fixed.id, (line) => settled(line, landed, edit, plan.text));
+              return lands();
+            }
             change(fixed.id, (line) => strayedFrom(afterReadingBack(line, now), now));
             if (live.current(fixed.id)?.tried?.readBack === "landed") {
               othersFollow.current(fixed.id, noteDay, base, text);
@@ -625,7 +621,6 @@ export function useJournalWriting(
         [current.current, ...left.current.values()].find(
           (state) =>
             state != null &&
-            !asksToDelete(failing.current.get(state.id)) &&
             (state.day ?? day) === day &&
             drawnAt(state) === ordinal,
         );
@@ -791,19 +786,9 @@ export function useJournalWriting(
   );
 
   const dismiss = React.useCallback(() => {
-    for (const id of left.current.keys()) {
-      if (asksToDelete(failing.current.get(id))) {
-        left.current.delete(id);
-        failing.current.delete(id);
-        reopened.current.delete(id);
-        store.current(id, undefined);
-      }
-    }
-    showWaiting();
-    showAway();
     setToastHidden(true);
     setSavedDays([]);
-  }, [showAway, showWaiting]);
+  }, []);
   const toast = React.useMemo<JournalToast | null>(() => {
     const retry = () => retryRef.current();
     if (!toastHidden && waiting.length > 0) {

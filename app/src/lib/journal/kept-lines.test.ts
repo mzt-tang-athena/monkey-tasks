@@ -57,16 +57,11 @@ describe("kept lines", () => {
     expect(hasKeptLines()).toBe(true);
   });
 
-  it("remember a save that took their block out, and that they found it gone", () => {
-    const deletion = {
-      ...failedEdit,
-      text: "",
-      tried: { at: null, base: [], baseLines: [] },
-      strayed: true,
-    };
-    keepLine(deletion);
+  it("remember that they found their block gone", () => {
+    const strayed = { ...failedEdit, strayed: true };
+    keepLine(strayed);
 
-    expect(keptLines(root)).toEqual([deletion]);
+    expect(keptLines(root)).toEqual([strayed]);
   });
 
   it("hold the newest text of a line once", () => {

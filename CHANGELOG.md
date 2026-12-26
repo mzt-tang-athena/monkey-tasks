@@ -34,7 +34,7 @@ fails a bullet that wraps or runs past 64 characters.
 - Keys typed during a failing save stay when you move on.
 - A tap on a line that is still saving no longer doubles it.
 - An unsaved line survives a closed app and saves next start.
-- A waiting deletion asks first when your note has changed.
+- A waiting edit asks first when your note may have changed.
 - A line you leave stays on the page while it waits to save.
 - Retry deletes a line although another app wrote its twin.
 

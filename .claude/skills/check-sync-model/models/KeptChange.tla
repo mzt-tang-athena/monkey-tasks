@@ -15,7 +15,7 @@ Theirs == Text("23:00", "theirs")
 
 Nothing == Text("", "")
 
-Targets == {Text("9:00", "oat milk"), Nothing}
+New == Text("9:00", "oat milk")
 
 StartNotes == {
   <<Early, Old, Noon>>,
@@ -79,21 +79,11 @@ FoundAt(texts, page, at) ==
   IN IF texts = page THEN {at}
      ELSE IF Cardinality(found) = 1 THEN found ELSE {}
 
-TakenOut(texts, page, at) ==
-  /\ FoundAt(texts, page, at) = {}
-  /\ Copies(page, Old) > 1 => Copies(texts, Old) < Copies(page, Old)
-  /\ LET framed == <<Nothing>> \o texts \o <<Nothing>>
-     IN \E i \in 1..(Len(framed) - 1) :
-          framed[i] = Above(page, at) /\ framed[i + 1] = Below(page, at)
-
 ShowsTheSave(texts, change) ==
-  IF change.to = Nothing
-    THEN TakenOut(texts, change.page, change.at)
-    ELSE /\ InPage(change.to, texts)
-         /\ FoundAt(texts, change.page, change.at) = {}
+  /\ InPage(New, texts)
+  /\ FoundAt(texts, change.page, change.at) = {}
 
-Applied(blocks, i, to) ==
-  IF to = Nothing THEN Without(blocks, i) ELSE Put(blocks, i, Block(to, "app"))
+Applied(blocks, i) == Put(blocks, i, Block(New, "app"))
 
 OnlyOthersWrote(blocks, text) ==
   \A i \in 1..Len(blocks) : blocks[i].text = text => blocks[i].by = "other"
@@ -114,9 +104,9 @@ YouChangeABlock ==
   /\ kept = NoChange
   /\ outside = 0
   /\ ~landed
-  /\ \E i \in 1..Len(note), to \in Targets :
+  /\ \E i \in 1..Len(note) :
        /\ note[i].text = Old
-       /\ kept' = [is |-> "waiting", page |-> TextsOf(note), at |-> i, to |-> to,
+       /\ kept' = [is |-> "waiting", page |-> TextsOf(note), at |-> i,
                    save |-> "unsent", strayed |-> FALSE]
   /\ UNCHANGED <<note, app, landed, outside, kills, asked, removed, forgotten>>
 
@@ -131,7 +121,7 @@ TheSaveStarts ==
 
 TheBytesLand ==
   /\ app = "saving"
-  /\ note' = Applied(note, kept.at, kept.to)
+  /\ note' = Applied(note, kept.at)
   /\ landed' = TRUE
   /\ app' = "written"
   /\ UNCHANGED <<kept, outside, kills, asked, removed, forgotten>>
@@ -145,10 +135,7 @@ TheSaveSucceeds ==
 TheSaveReportsAnError ==
   /\ app \in {"saving", "written"}
   /\ app' = "waiting"
-  /\ kept' = [kept EXCEPT !.save =
-                IF app = "saving" THEN "missing"
-                ELSE IF Variant = "deletionLeavesNoAnswer" /\ kept.to = Nothing THEN "missing"
-                ELSE "landed"]
+  /\ kept' = [kept EXCEPT !.save = IF app = "saving" THEN "missing" ELSE "landed"]
   /\ UNCHANGED <<note, landed, outside, kills, asked, removed, forgotten>>
 
 TheAppIsKilled ==
@@ -180,7 +167,7 @@ TheAppStarts ==
              ELSE IF isKnown /\ ~kept.strayed /\ found # {}
                THEN LET i == CHOOSE x \in found : TRUE
                     IN /\ removed' = OnlyOthersWrote(note, Old)
-                       /\ note' = Applied(note, i, kept.to)
+                       /\ note' = Applied(note, i)
                        /\ landed' = TRUE
                        /\ kept' = NoChange
                        /\ app' = "open"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findUnchanged, wasTakenOut, type BlockKey } from "@/lib/journal/address";
-import { changeToName, openBlock, takesALineOut } from "@/lib/journal/writing";
+import { findUnchanged, type BlockKey } from "@/lib/journal/address";
+import { lineToName, openBlock, takesALineOut } from "@/lib/journal/writing";
 import { parseDailyNote } from "@/lib/journal/format";
 import { addressIn } from "@/testing/block-address";
 
@@ -46,20 +46,6 @@ describe("the block a session remembers", () => {
   });
 });
 
-describe("a block a save took out", () => {
-  it.each<[string, string[], number, string[], boolean]>([
-    ["left its neighbours side by side", [early, milk, noon], 1, [early, noon], true],
-    ["left them so when a copy joined elsewhere", [early, milk, noon], 1, [early, noon, milk], true],
-    ["was the first", [milk, noon], 0, [noon, tea], true],
-    ["was one of two twins", [milk, milk, noon], 1, [milk, noon], true],
-    ["is not one of two twins while the note holds two", [milk, milk, noon], 0, [milk, soy, milk, noon], false],
-    ["is not one that is still there", [early, milk, noon], 1, [early, milk, noon], false],
-    ["is not one between its twins", [milk, milk, milk], 1, [milk, milk, milk], false],
-    ["is not one another device reworded", [early, milk, noon], 1, [early, soy, noon], false],
-  ])("%s", (_name, page, ordinal, note, out) => {
-    expect(wasTakenOut(blocksOf(note), addressIn(noteOf(page), ordinal))).toBe(out);
-  });
-});
 
 describe("a write that takes a line out", () => {
   it("is one that leaves fewer copies of a line", () => {
@@ -69,12 +55,11 @@ describe("a write that takes a line out", () => {
   });
 });
 
-describe("the change a question names", () => {
+describe("the line a question names", () => {
   const opened = openBlock(parseDailyNote("9:00\n- milk\n- eggs\n"), 0);
 
-  it("is the first line written, or else the first line deleted", () => {
-    expect(changeToName({ ...opened, text: "milk\noat milk" })).toEqual({ verb: "wrote", line: "oat milk" });
-    expect(changeToName({ ...opened, text: "milk" })).toEqual({ verb: "deleted", line: "eggs" });
-    expect(changeToName({ ...opened, text: "" })).toEqual({ verb: "deleted", line: "milk" });
+  it("is the first new line, or else the first line left", () => {
+    expect(lineToName({ ...opened, text: "milk\noat milk" })).toBe("oat milk");
+    expect(lineToName({ ...opened, text: "eggs" })).toBe("eggs");
   });
 });

@@ -31,8 +31,14 @@ during the save now reads the same way. When the app cannot write that
 copy, the save stops before the note. The older copy stays. A planned
 write follows the same rule.
 
-**The file goes once the note holds the text.** It also goes when the
-operator erases the line.
+**The file goes once the note holds the text.** It also goes once the
+field holds no text.
+
+**The app keeps no deletion.** A failed deletion waits only while the
+app runs. After a restart the note still holds the block, and the
+operator deletes it again. The file follows the field, key by key. Text
+typed after an erase makes a new file. A field put back as the note has
+it needs none.
 
 **A start hands every kept line to the save queue.** The queue reads the
 note first, so it plans on what another app wrote meanwhile. It saves to
@@ -40,20 +46,22 @@ the day the line holds. The page draws a line of its own day while it
 waits. A toast says when a line of another day lands. When a line waits,
 the Journal tab mounts at the start. Nobody has to open it.
 
-**No save takes text out on a guess.** An edit or a deletion
-removes a line, and another device can put that line back before the
-next start. The file holds two facts to prevent that. One is the note as the
-line knew it. The other is what the app learned of the last save.
+**No save takes text out on a guess.** An edit replaces a line, and
+another device can put that line back before the next start. The file
+holds two facts to prevent that. One is the note as the line knew it.
+The other is what the app learned of the last save.
 
 | The last save | The start |
 |---|---|
 | Landed, or the note shows its result | The file goes. |
-| Never ran, or the app read that it did not land | Saves without a question, when it still finds the block. |
+| Never ran, or did not land, and the app finds the block | Saves without a question. |
+| Never ran, or did not land, and the app cannot find the block | Asks. |
 | The app died before it knew | Asks. |
-| Any, once the line found its block gone | Asks. |
+| Did not land, and the line once found its block gone | Asks. |
 
 A line that failed follows the same table when the app sends it again
-on its own. Only a tap on Retry skips the question.
+on its own. Only a tap on Retry skips the question. A failed deletion
+follows it too, but ends once the app cannot tell which block to take.
 
 A note alone cannot tell a save that never landed from one that another
 device undid. The two read the same, byte for byte.
@@ -63,9 +71,9 @@ in place settle it. One can settle it too, under two conditions. The note
 holds one copy of the block. The new neighbour shares no line and no time
 with it. The rest of the note can change without a question.
 
-**The question names the line.** The toast says what you deleted or
-wrote, and Retry applies it. Dismiss drops a deletion for good. It
-leaves an edit waiting, because that text exists nowhere else.
+**The question names the line.** Retry saves that line. Dismiss hides
+the question and leaves the line waiting, because its text exists
+nowhere else.
 
 **A save that only adds text never asks for this reason.** It removes
 nothing. A brand-new line still lands without a question.
@@ -81,6 +89,9 @@ an older one in the same process stops. Two pages never save one line.
 
 We rejected these options:
 
+- A file for a deletion too. A lost deletion costs one more tap. A kept
+  one needs its own questions, and it can take out text of another
+  device.
 - The whole note as the test. LiveSync changes other lines all day, so
   nearly every start would ask.
 - Both neighbours, always. The app would ask after each line another
@@ -96,7 +107,7 @@ We rejected these options:
 
 ## Consequences
 
-A kill at any step of a save loses nothing and doubles nothing.
+A kill at any step of a save loses no text and doubles none.
 `use-journal-writing.kept.test.tsx` kills the app at each step, and the
 sync model checks the same rule in `NoteSync.tla`. `KeptChange.tla` and
 `use-journal-writing.outside.test.tsx` check what another device does
@@ -119,6 +130,6 @@ model keeps that path as
 `finding-old-text-back-beside-a-rewritten-block`.
 
 The app sometimes asks with no other writer. A kill in the middle of a
-save hides its result, so an edit or a deletion then asks.
+save hides its result, and an edit then asks.
 
 A file the app cannot read stays in the folder and leaves a breadcrumb.

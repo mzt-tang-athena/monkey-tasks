@@ -88,6 +88,9 @@ export async function openJournal(isFood: FoodCheck = noFood) {
         }
         return read(...args);
       };
+      return () => {
+        left = 0;
+      };
     },
     holdWrites: () => {
       const vault = device.vault!;

@@ -653,6 +653,6 @@ drawn line opens that same session.
 another app added a block that read like its result. A failed edit now
 counts as not landed while the note holds its old block byte for byte.
 The app also reads the note right after a save fails. The session keeps
-the answer, so a later change by another app cannot blur it. That holds
-for a deletion of a whole block too. That read leaves the page alone.
+the answer, so a later change by another app cannot blur it. A deletion
+that read finds done counts as saved. That read leaves the page alone.
 A resend waits when the app cannot read a page that shows the landing.

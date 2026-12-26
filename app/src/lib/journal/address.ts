@@ -191,19 +191,6 @@ export function findUnchanged(
   return found.length === 1 ? found[0] : null;
 }
 
-export function wasTakenOut(blocks: readonly BlockKey[], at: BlockAddress): boolean {
-  const copiesBefore = copiesOf([...at.above, at.block, ...at.below], at.block);
-  const keepsEveryTwin = copiesBefore > 1 && copiesOf(blocks, at.block) >= copiesBefore;
-  if (keepsEveryTwin || findUnchanged(blocks, at) != null) {
-    return false;
-  }
-  const { above, below } = neighboursOf(
-    readAsNfc([...at.above, at.block, ...at.below]),
-    at.above.length,
-  );
-  const note = [undefined, ...readAsNfc(blocks), undefined];
-  return note.some((raw, index) => index + 1 < note.length && raw === above && note[index + 1] === below);
-}
 
 /**
  * Where each block the layout held sits now. A block is the one with
