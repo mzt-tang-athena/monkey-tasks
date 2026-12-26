@@ -367,8 +367,7 @@ export function useJournalWriting(
   });
   const resave = React.useRef((retrying: boolean) => {
     for (const id of failing.current.keys()) {
-      const waitsItsTurn = turns.current.has(id) && !retrying;
-      if (left.current.has(id) && !waitsItsTurn) {
+      if (left.current.has(id)) {
         void send.current(id, retrying);
       }
     }

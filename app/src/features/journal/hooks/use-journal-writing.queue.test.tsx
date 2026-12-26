@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dailyPath } from "@/lib/journal/daily-note";
 import { journalPage } from "@/lib/journal/format";
+import { fieldPlace } from "@/lib/journal/writing";
 import { createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
 import { resetLane } from "@/lib/vault/lane";
 import { NoteChangedError } from "@/lib/vault/notes";
@@ -81,6 +82,7 @@ async function openScreen() {
     note: () => vault.hooks.read(dailyPath(day)) ?? "",
     lines: () => app.note().split("\n").filter((line) => line.startsWith("- ")),
     outside: (text: string) => vault.hooks.write(dailyPath(day), text),
+    pageReadsTheNote: () => act(() => client.invalidateQueries()),
     act: (step: () => void) => act(async () => step()),
     writeStarts: () => waitFor(() => expect(started).toHaveLength(1)),
     writeEnds: async (outcome: Outcome) => {
@@ -234,6 +236,22 @@ describe("an old line whose save landed and then reported an error", () => {
   });
 });
 
+it("takes a bullet another app deleted out of the field, after a failed save and one that landed", async () => {
+  const app = await openScreen();
+  await app.act(() => app.writing().edit(app.page().blocks, 0, 0));
+  await app.act(() => app.writing().setText("breakfast\neggs"));
+  await app.act(() => app.writing().save("breakfast\neggs"));
+  await app.writeEnds("fails");
+  await app.act(() => app.writing().setText("breakfast\neggs\ntoast"));
+  await app.act(() => app.writing().save("breakfast\neggs\ntoast"));
+  await app.everyWriteLands();
+  app.outside("9:00\n- breakfast\n- eggs\n");
+  await app.pageReadsTheNote();
+  await waitFor(() => expect(app.page().blocks[0].entries).toHaveLength(2));
+
+  expect(app.writing().editor?.text).toBe("breakfast\neggs");
+});
+
 it("saves keys typed since a close when a second close follows at once", async () => {
   const app = await openScreen();
   await app.act(() => app.writing().start());
@@ -310,6 +328,7 @@ describe("a tap on a line whose first save has not landed", () => {
     await waitFor(() => expect(app.page().blocks).toHaveLength(2));
 
     await app.act(() => app.writing().edit(app.page().blocks, 1, 0));
+    expect(fieldPlace(app.writing().editor, app.page().blocks)).toBe(1);
     await app.act(() => app.writing().setText("eggs\ntoast"));
     await app.act(() => app.writing().close());
     await app.everyWriteLands();
