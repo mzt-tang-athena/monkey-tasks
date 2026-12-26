@@ -32,7 +32,7 @@ LOGFILE="$STATE/android-$EMU_PORT.emulator.log"
 # The idle watcher stops an emulator that nobody has touched for this
 # long. Every android script stamps a touch when it sources this file, so
 # the stamp says the lane is still at work. A leftover emulator holds
-# about 3 GB outside the heavy lock, so it must not outlive its use.
+# memory outside the heavy lock, so it must not outlive its use.
 IDLE_STAMP="$STATE/android-$EMU_PORT.used"
 IDLE_SECS="${ANDROID_VERIFY_IDLE:-300}"
 

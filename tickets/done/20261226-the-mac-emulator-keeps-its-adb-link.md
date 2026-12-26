@@ -84,7 +84,9 @@ image. The guest kernel sends each 64 KB of it from one unbroken
 emulator closes the adb server's socket.
 
 `-memory 2048` is 2560 MB in practice, because the emulator raises
-it. A Mac guest now gets 4096 MB. Linux still asks for 2048 MB.
+it. A Mac guest now gets 4096 MB. Linux still asks for 2048 MB. A
+launch or step that fails now saves the adb logs and the guest's failed
+allocations in the run folder.
 
 Fresh AVDs, same APK, same scripts. The pressure is a 600 MB
 allocation loop inside the guest.
@@ -98,9 +100,8 @@ allocation loop inside the guest.
 | 4096 MB | 3,543 adb commands under pressure | 0 drops |
 
 These 2048 MB runs dropped 18 times, and every drop has a kernel
-trace. Each trace shows a failed 128 KB allocation. It comes 25 to
-57 ms before the adb server's `read failed`.
-Each time the guest sends the first shutdown.
+trace. Each time the guest sends the first shutdown. In guest time,
+it follows a failed 128 KB allocation by 0.1 to 31 ms.
 
 The limits of that proof:
 
