@@ -262,11 +262,63 @@ it("adds a bullet once when another device put the old block back beside it", as
   expect(appFiles.files.size).toBe(0);
 });
 
-it("puts text typed over a deletion that landed in a block of its own", async () => {
-  const app = await changeMilk("");
+it("asks nothing about a line whose neighbour only this app changed", async () => {
+  const app = await startApp({ [dailyPath(day)]: before });
+  app.failWrites(day);
+  await app.step(() => app.writing().edit(app.page().blocks, 2, 0));
+  await app.step(() => app.writing().setText(""));
+  await app.step(() => app.writing().close());
+  app.failSilentlyAfterLanding();
+  await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.step(() => app.writing().setText("oat milk"));
+  await app.step(() => app.writing().close());
+  const started = await restartApp(app);
+
+  expect(started.writing().toast).toBeNull();
+  expect(started.note(day)).toBe("8:00\n- early\n\n9:00\n- oat milk\n");
+});
+
+it.each([
+  ["", "8:00\n- early\n\n12:00\n- noon\n"],
+  ["porridge", before.replace("milk", "porridge")],
+])("saves %j typed over an edit that landed and reported an error", async (text, noteAfter) => {
+  const app = await changeMilk("oat milk");
   app.failSilentlyAfterLanding();
   await app.step(() => app.writing().close());
-  await app.step(() => app.writing().setText("porridge"));
+  app.failReads(1);
+  await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.step(() => app.writing().setText(text));
+  await app.step(() => app.writing().close());
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toBe(noteAfter);
+  expect(appFiles.files.size).toBe(0);
+});
+
+it("asks in the same run when a later save sends a failed deletion again", async () => {
+  const app = await changeMilk("");
+  app.failWrites(day);
+  await app.step(() => app.writing().close());
+  const theirs = addsATwin(before.replace("- milk", "- milk\n- theirs"));
+  app.outside(day, theirs);
+  await app.step(() => app.writing().startMention());
+  await app.step(() => app.writing().setText("tea"));
+  await app.step(() => app.writing().close());
+  await app.step(() => app.writing().toast?.dismiss());
+  const next = await restartApp(app);
+
+  expect(next.note(day)).toBe(`${theirs}\n22:00\n- tea\n`);
+});
+
+it("puts text typed over a deletion that landed in a block of its own", async () => {
+  const app = await changeMilk("");
+  app.dieAfterLanding();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().save(""));
+  await app.act(() => app.writing().setText("porridge"));
+  await writes.next("lands");
+  await app.settle();
+  expect(app.note(day)).toBe("8:00\n- early\n\n12:00\n- noon\n");
   const next = await restartApp(app);
 
   expect(next.note(day)).toBe("8:00\n- early\n\n12:00\n- noon\n\n9:00\n- porridge\n");

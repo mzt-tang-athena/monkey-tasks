@@ -175,10 +175,10 @@ export function findUnchanged(
   const keepsAbove = (index: number) => neighboursOf(note, index).above === above;
   const keepsBelow = (index: number) => neighboursOf(note, index).below === below;
   const keepsBoth = own.filter((index) => keepsAbove(index) && keepsBelow(index));
-  const hadTwin = page.filter((raw) => raw === page[ordinal]).length > 1;
+  const hasTwin = own.length > 1 || page.filter((raw) => raw === page[ordinal]).length > 1;
   const mayBeItself = (raw: string | undefined) =>
     raw != null && !page.includes(raw) && sharesALine(raw, page[ordinal]);
-  const keepsOne = hadTwin
+  const keepsOne = hasTwin
     ? []
     : own.filter((index) => {
         const now = neighboursOf(note, index);
@@ -192,7 +192,9 @@ export function findUnchanged(
 }
 
 export function wasTakenOut(blocks: readonly BlockKey[], at: BlockAddress): boolean {
-  if (findUnchanged(blocks, at) != null) {
+  const copiesBefore = copiesOf([...at.above, at.block, ...at.below], at.block);
+  const keepsEveryTwin = copiesBefore > 1 && copiesOf(blocks, at.block) >= copiesBefore;
+  if (keepsEveryTwin || findUnchanged(blocks, at) != null) {
     return false;
   }
   const { above, below } = neighboursOf(

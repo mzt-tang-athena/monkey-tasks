@@ -32,6 +32,7 @@ describe("the block a session remembers", () => {
     ["is not the copy put back beside it once it was reworded", [early, milk, noon], 1, [early, milk, soy, noon], null],
     ["is not the copy put back beside it once it was moved", [early, milk], 1, [early, milk, "9:30\n- milk"], null],
     ["is found beside an old neighbour of the same time", [early, milk, soy, noon], 1, [milk, soy, noon], 0],
+    ["is not one of two copies while a neighbour changed", [milk, noon], 0, [milk, milk, soy, noon], null],
     ["is not its twin once one of the two left", [milk, milk, noon], 1, [milk, noon], null],
   ])("%s", (_name, page, ordinal, note, found) => {
     expect(findUnchanged(blocksOf(note), addressIn(noteOf(page), ordinal))).toBe(found);
@@ -50,6 +51,7 @@ describe("a block a save took out", () => {
     ["left them so when a copy joined elsewhere", [early, milk, noon], 1, [early, noon, milk], true],
     ["was the first", [milk, noon], 0, [noon, tea], true],
     ["was one of two twins", [milk, milk, noon], 1, [milk, noon], true],
+    ["is not one of two twins while the note holds two", [milk, milk, noon], 0, [milk, soy, milk, noon], false],
     ["is not one that is still there", [early, milk, noon], 1, [early, milk, noon], false],
     ["is not one between its twins", [milk, milk, milk], 1, [milk, milk, milk], false],
     ["is not one another device reworded", [early, milk, noon], 1, [early, soy, noon], false],

@@ -17,10 +17,12 @@ import {
   asNewBlock,
   editOf,
   failed,
+  followingOwnSave,
   hasFailedTry,
   hasUnsavedText,
   isUnsureDeletion,
   knownMissing,
+  landedAfter,
   landing,
   locate,
   locateOnPage,
@@ -279,6 +281,18 @@ export function useJournalWriting(
     const flight = inFlight.current;
     store.current(id, line != null && flight?.id === id ? flight.unlanded(line) : line);
   });
+  const othersFollow = React.useRef((id: number, noteDay: string, before: string, after: string) => {
+    const others = [...left.current.values()].filter(
+      (line) => line.id !== id && (line.day ?? calendar.current) === noteDay,
+    );
+    for (const line of others) {
+      const now = followingOwnSave(line, parseDailyNote(before), parseDailyNote(after));
+      if (now !== line) {
+        left.current.set(line.id, now);
+        keep.current(line.id);
+      }
+    }
+  });
   const wait = React.useCallback(
     (error: unknown, noteDay: string, id: number) => {
       failing.current.delete(id);
@@ -407,6 +421,7 @@ export function useJournalWriting(
           inFlight.current = null;
           land(fixed.id, noteDay);
           keep.current(fixed.id);
+          othersFollow.current(fixed.id, noteDay, base, plan.text);
           resave.current(false);
           return true;
         },
@@ -435,6 +450,9 @@ export function useJournalWriting(
           if (text != null) {
             const now = parseDailyNote(text);
             change(fixed.id, (line) => strayedFrom(afterReadingBack(line, now), now));
+            if (live.current(fixed.id)?.tried?.readBack === "landed") {
+              othersFollow.current(fixed.id, noteDay, base, text);
+            }
           }
           keep.current(fixed.id);
           return false;
@@ -504,15 +522,17 @@ export function useJournalWriting(
         return Promise.reject(error);
       }
     };
-    const refreshNote = async (day: string) => {
-      const key = journalKey(vault.current.root, day);
+    const refreshNote = async () => {
+      const line = live.current(id);
+      const key = journalKey(vault.current.root, line?.day ?? calendar.current);
       try {
-        const text = await readNote.current(day);
+        const text = await readNote.current(line?.day ?? calendar.current);
         if (text != null) {
           client.setQueryData<string>(key, text);
         }
       } catch (error) {
-        if (client.getQueryData(key) == null) {
+        const page = client.getQueryData<string>(key);
+        if (page == null || (line != null && landedAfter(line, parseDailyNote(page)))) {
           throw error;
         }
       }
@@ -531,7 +551,7 @@ export function useJournalWriting(
     const before = lastTurn.current;
     const readThenWrite = async () => {
       await before;
-      await refreshNote(live.current(id)?.day ?? calendar.current);
+      await refreshNote();
       return writeLive();
     };
     return holdTurn.current(id, readThenWrite());

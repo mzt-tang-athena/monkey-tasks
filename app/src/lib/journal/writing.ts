@@ -3,6 +3,7 @@ import {
   findBlock,
   copiesOf,
   findUnchanged,
+  remap,
   wasTakenOut,
   type BlockAddress,
   type BlockKey,
@@ -351,7 +352,7 @@ export function mayUndoAnotherWriter(
   blocks: JournalBlock[],
   fromLastRun: boolean,
 ): boolean {
-  if (placed.target.kind !== "block" || !(fromLastRun || isUnanswered(state) || state.strayed)) {
+  if (placed.target.kind !== "block" || !(fromLastRun || hasFailedTry(state) || state.strayed)) {
     return false;
   }
   const remembered = rememberedBlock(state);
@@ -485,15 +486,33 @@ export function knownMissing(state: EditorState): EditorState {
   return state.tried == null ? state : { ...state, tried: { ...state.tried, readBack: "missing" } };
 }
 
-export function locateOnPage(state: EditorState, blocks: JournalBlock[]): EditorState {
-  const { target, tried } = state;
-  const located = locate(state, blocks);
-  if (tried?.readBack !== "landed" || (tried.at != null && holdsBlock(blocks, tried.at))) {
-    return located;
+export function followingOwnSave(
+  state: EditorState,
+  before: JournalBlock[],
+  after: JournalBlock[],
+): EditorState {
+  if (state.target.kind !== "block") {
+    return state;
   }
-  const pageIsOlder =
-    lostBlock(located, blocks) || (target.kind === "block" && holdsBlock(blocks, target.at));
-  return pageIsOlder ? state : located;
+  const found = findUnchanged(before, state.target.at);
+  const now = found == null ? undefined : remap(before, after).get(found);
+  const at = now == null ? null : addressOf(after, now);
+  const isSameBlock = at != null && found != null && at.block.raw === before[found].raw;
+  return isSameBlock && !sameAddress(at, state.target.at)
+    ? { ...state, target: { kind: "block", at } }
+    : state;
+}
+
+export function landedAfter(state: EditorState, page: JournalBlock[]): boolean {
+  const { target, tried } = state;
+  if (tried?.readBack !== "landed" || (tried.at != null && holdsBlock(page, tried.at))) {
+    return false;
+  }
+  return lostBlock(locate(state, page), page) || (target.kind === "block" && holdsBlock(page, target.at));
+}
+
+export function locateOnPage(state: EditorState, blocks: JournalBlock[]): EditorState {
+  return landedAfter(state, blocks) ? state : locate(state, blocks);
 }
 
 export function strayedFrom(state: EditorState, blocks: JournalBlock[]): EditorState {
