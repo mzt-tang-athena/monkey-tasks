@@ -226,7 +226,7 @@ export function editOf(
 }
 
 export function hasUnsavedText(state: EditorState, isFood: FoodCheck = NEVER_FOOD): boolean {
-  if (state.attempt != null || state.tried != null) {
+  if (hasFailedTry(state)) {
     return true;
   }
   return state.target.kind === "new"
@@ -312,9 +312,7 @@ function locateEdit(
     if (landed != null) {
       return landed;
     }
-    if (found != null && gainedTheTriedLines(at.block, blocks[found], state.tried)) {
-      return onWrittenBlock(state, blocks, found) ?? state;
-    }
+
   }
   const target = found == null ? null : blockTarget(blocks, found);
   if (target == null || (target.kind === "block" && sameAddress(target.at, at))) {
@@ -328,13 +326,6 @@ function holdsLines(block: BlockKey, lines: string[]): boolean {
   return [...counts(lines)].every(([line, count]) => (left.get(line) ?? 0) >= count);
 }
 
-function gainedTheTriedLines(
-  before: BlockKey,
-  now: BlockKey,
-  { base, readBack }: BlockAfterFailedSave,
-): boolean {
-  return readBack == null && !holdsLines(before, base) && holdsLines(now, base);
-}
 
 function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
   const { attempt, tried } = state;
@@ -352,6 +343,15 @@ function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
   const isHolder = (block: BlockKey) => block.time === time && holdsLines(block, lines);
   const holders = blocks.flatMap((block, ordinal) => (isHolder(block) ? [ordinal] : []));
   return onWrittenBlock(state, blocks, holders[tried.at.above.filter(isHolder).length]) ?? state;
+}
+
+export function hasFailedTry({ attempt, tried }: EditorState): boolean {
+  return attempt != null || tried != null;
+}
+
+export function withLastTry(state: EditorState, last: EditorState): EditorState {
+  const { target, base, baseLines, attempt, tried } = last;
+  return { ...state, target, base, baseLines, attempt, tried };
 }
 
 export function mayHaveLanded(

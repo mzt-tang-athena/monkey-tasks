@@ -17,6 +17,7 @@ import {
   editOf,
   failed,
   hasUnsavedText,
+  hasFailedTry,
   landing,
   locate,
   locateOnPage,
@@ -30,6 +31,7 @@ import {
   typed,
   untouched,
   withFoodTags,
+  withLastTry,
   withoutDay,
   type DrawnBlock,
   type EditorState,
@@ -37,7 +39,7 @@ import {
 } from "@/lib/journal/writing";
 import { readDailyNote } from "@/lib/journal/daily-note";
 import { dropLine, keepLine, keptLines } from "@/lib/journal/kept-lines";
-import { NoteChangedError } from "@/lib/vault/notes";
+import { NoteChangedError, NoteUnreadableError } from "@/lib/vault/notes";
 import { deferRead, vaultIdle } from "@/lib/vault/read-gate";
 import { useVault } from "@/lib/vault/vault-provider";
 import { useSaveJournal } from "@/stores/journal/mutations/use-save-journal";
@@ -376,7 +378,11 @@ export function useJournalWriting(
           if (live.current(fixed.id) == null) {
             return false;
           }
-          fail(error, noteDay, fixed.id, unlanded);
+          const wroteNothing =
+            error instanceof NoteChangedError || error instanceof NoteUnreadableError;
+          fail(error, noteDay, fixed.id, (now) =>
+            wroteNothing && hasFailedTry(state) ? withLastTry(now, state) : unlanded(now),
+          );
           const text = await readNote.current(noteDay).catch(() => null);
           if (live.current(fixed.id) == null) {
             return false;
@@ -473,10 +479,7 @@ export function useJournalWriting(
     }
     const stopsOnPage =
       !retrying && state != null && state === current.current && latestLostOnPage.current(state);
-    const folder = vault.current.root;
-    const noteDay = state?.day ?? calendar.current;
-    const noteWasRead = folder == null || cachedNote(client, folder, noteDay) != null;
-    if (turns.current.size === 0 && noteWasRead && (!failing.current.has(id) || stopsOnPage)) {
+    if (turns.current.size === 0 && (!failing.current.has(id) || stopsOnPage)) {
       const writing = writeLive();
       return writing == null ? null : holdTurn.current(id, writing);
     }

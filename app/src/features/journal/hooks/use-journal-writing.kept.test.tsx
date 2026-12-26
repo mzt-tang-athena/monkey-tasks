@@ -243,6 +243,20 @@ describe("a start that cannot read the note at first", () => {
     expect(appFiles.files.size).toBe(0);
   });
 
+  it("does not double a line that landed when the read before a Retry fails", async () => {
+    const app = await startApp(seed);
+    await typeLine(app, "eggs");
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().setText("eggs\ntoast"));
+    device.memory.hooks.failNext("read", `${day}.md`);
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n- toast\n`);
+  });
+
   it("keeps a deletion until it can be saved", async () => {
     const app = await startApp({ [dailyPath(day)]: `${breakfast}\n12:00\n- lunch\n` });
     await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
@@ -426,12 +440,20 @@ it("leaves unsaved keys to the page opened last, so the older one adds nothing",
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
   expect(app.drawn()).toEqual(["9:00 / breakfast", "22:00 / eggs"]);
-  await app.step(() => app.writing().setText("eggs"));
-  expect(appFiles.files.size).toBe(0);
   await app.step(() => app.writing().close());
   await second.settle();
 
   expect(second.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+});
+
+it("writes no file for keys on an older page", async () => {
+  const app = await startApp(seed);
+  await app.step(() => app.writing().start());
+  const second = await openJournal();
+  await second.settle();
+  await app.step(() => app.writing().setText("eggs"));
+
+  expect(appFiles.files.size).toBe(0);
 });
 
 it("gives a new line a name of its own beside a kept one", async () => {
