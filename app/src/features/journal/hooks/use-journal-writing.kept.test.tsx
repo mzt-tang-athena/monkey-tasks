@@ -257,6 +257,17 @@ describe("a start that cannot read the note at first", () => {
     expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n- toast\n`);
   });
 
+  it("does not double a line that landed when neither the app nor a Retry can read the note", async () => {
+    const app = await startApp(seed);
+    await typeLine(app, "eggs");
+    app.failSilentlyAfterLanding();
+    app.failReads(0);
+    await app.step(() => {
+      app.writing().close();
+    });
+    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+  });
+
   it("does not double a line that landed when two Retries cannot read the note", async () => {
     const app = await startApp(seed);
     await typeLine(app, "eggs");

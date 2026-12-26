@@ -28,6 +28,7 @@ describe("the block a session remembers", () => {
     ["is found between its twins in the same note", [milk, milk, milk], 1, [milk, milk, milk], 1],
     ["is not the copy that joined once it left", [early, milk, noon], 1, [early, noon, milk], null],
     ["is not the copy that joined once it was reworded", [early, milk], 1, [early, soy, milk], null],
+    ["is not the last block of the note by its place alone", [early, milk], 1, [tea, milk], null],
     ["is not one with other lines", [early, milk, noon], 1, [early, soy, noon], null],
     ["is not the copy put back beside it once it was reworded", [early, milk, noon], 1, [early, milk, soy, noon], null],
     ["is not the copy put back beside it once it was moved", [early, milk], 1, [early, milk, "9:30\n- milk"], null],

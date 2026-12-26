@@ -52,8 +52,22 @@ const saves: Record<string, (app: JournalApp) => Promise<void>> = {
     app.dieAfterLanding();
     await app.step(() => app.writing().close());
   },
+  "landed where neither the app nor a Retry could read it": async (app) => {
+    app.failSilentlyAfterLanding();
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().close());
+    app.failReads(99);
+    await writes.next("lands");
+    await app.settle();
+    await app.step(() => app.writing().toast?.retry());
+  },
   "failed": async (app) => {
     app.failWrites(day);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().dismiss());
+  },
+  "could not read the note": async (app) => {
+    app.failReads(2);
     await app.step(() => app.writing().close());
     await app.step(() => app.writing().dismiss());
   },
@@ -111,9 +125,13 @@ describe.each(Object.entries(changes))("%s of a block", (_name, { text, leaves, 
     });
   });
 
-  it("asks, and names the line, when another device undid a save the app died in", async () => {
+  it.each([
+    "landed as the app died",
+    "landed where neither the app nor a Retry could read it",
+  ])("asks, and names the line, when another device undid a save that %s", async (how) => {
     const app = await changeMilk(text);
-    await saves["landed as the app died"](app);
+    await saves[how](app);
+    expect(app.note(day)).toBe(landed);
     const { next } = await startAfter(app, undoes);
 
     expect(next.writing().toast?.message).toBe(
@@ -133,7 +151,7 @@ describe.each(Object.entries(changes))("%s of a block", (_name, { text, leaves, 
     expect(appFiles.files.size).toBe(0);
   });
 
-  describe.each(["failed", "never ran"])("whose save %s", (how) => {
+  describe.each(["failed", "could not read the note", "never ran"])("whose save %s", (how) => {
     it.each([
       ["nothing changed", (note: string) => note],
       ["another device added a block of its own", addsTheirs],
@@ -250,12 +268,13 @@ it("leaves an undone deletion alone when a later line saves in the same run", as
   expect(app.note(day)).toBe(`${before}\n22:00\n- tea\n`);
 });
 
-it("adds a bullet once when another device put the old block back beside it", async () => {
+it.each([
+  ["put the old block back beside it", (note: string) => note.replace("9:00\n", "9:00\n- milk\n\n9:00\n")],
+  ["moved it down and put the old block back", () => `${before}\n9:00\n- milk\n- honey\n`],
+])("adds a bullet once when another device %s", async (_how, outside) => {
   const app = await changeMilk("milk\nhoney");
   await saves["landed as the app died"](app);
-  const { next, theirs } = await startAfter(app, (note) =>
-    note.replace("9:00\n", "9:00\n- milk\n\n9:00\n"),
-  );
+  const { next, theirs } = await startAfter(app, outside);
 
   expect(next.note(day)).toBe(theirs);
   expect(next.writing().toast).toBeNull();
@@ -276,6 +295,40 @@ it("asks nothing about a line whose neighbour only this app changed", async () =
 
   expect(started.writing().toast).toBeNull();
   expect(started.note(day)).toBe("8:00\n- early\n\n9:00\n- oat milk\n");
+});
+
+describe("a waiting edit of a block the note holds twice", () => {
+  const twice = addsATwin(before);
+
+  async function editBesideAWaitingTwin(fails: (app: JournalApp) => void) {
+    const app = await startApp({ [dailyPath(day)]: twice });
+    app.failWrites(day, 2);
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText("oat milk"));
+    await app.step(() => app.writing().close());
+    fails(app);
+    await app.step(() => app.writing().edit(app.page().blocks, 0, 0));
+    await app.step(() => app.writing().setText("early up"));
+    await app.step(() => app.writing().close());
+    return app;
+  }
+  const bothEdits = twice.replace("early", "early up").replace("milk", "oat milk");
+
+  it("asks nothing after this app edits the block above", async () => {
+    const app = await editBesideAWaitingTwin(() => undefined);
+
+    expect(app.note(day)).toBe(bothEdits);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("asks nothing at the next start when that save landed and reported an error", async () => {
+    const app = await editBesideAWaitingTwin((open) => open.failSilentlyAfterLanding());
+    const next = await restartApp(app);
+
+    expect(next.note(day)).toBe(bothEdits);
+    expect(next.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
 });
 
 it.each([
