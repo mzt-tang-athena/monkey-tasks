@@ -3,7 +3,7 @@ title: Retry says when it cannot place a deletion
 created: 2026-12-27
 priority: low
 assignee: work-laptop
-pr:
+pr: 389
 depends: []
 ---
 
@@ -28,9 +28,18 @@ deletion can then wait, or the toast can say to delete the line by hand.
 
 ## Acceptance
 
-- [ ] The steps above leave a message that names the line. A test fails
+- [x] The steps above leave a message that names the line. A test fails
       before the change.
-- [ ] Retry on a block that another app already deleted clears the
+- [x] Retry on a block that another app already deleted clears the
       toast, as now.
 
 ## Outcome
+
+PR #389 closes this with
+`20261227-the-toast-goes-only-when-the-note-agrees`, because one change
+fixes both. `againstTheNote` counts the deleted lines in the note. A line
+the note still holds keeps the toast. The toast says
+`It still holds "milk". Delete it by hand.` A save the app sends again
+on its own says the same.
+
+The operator ends that wait by deleting the line or with Dismiss.

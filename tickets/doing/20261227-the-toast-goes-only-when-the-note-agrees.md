@@ -3,7 +3,7 @@ title: The Journal toast goes only when the note agrees
 created: 2026-12-27
 priority: high
 assignee: work-laptop
-pr:
+pr: 389
 depends: []
 ---
 
@@ -38,14 +38,40 @@ deletion that read finds done counts as saved" in
 
 ## Acceptance
 
-- [ ] A deletion the save refused keeps its toast, whatever another app
+- [x] A deletion the save refused keeps its toast, whatever another app
       did to the block. A test fails before the change.
-- [ ] Text typed over a deletion lands or waits, with Return and with a
+- [x] Text typed over a deletion lands or waits, with Return and with a
       kill. A test fails before the change.
 - [ ] The question shows in full at 360 px with emoji, wide capitals and
       Japanese. It still ends with the day and the count.
-- [ ] A test fails for each of the five mutations of the review. Or the
+- [x] A test fails for each of the five mutations of the review. Or the
       Outcome says why the case cannot happen.
-- [ ] The two ADR sentences say what the code does.
+- [x] The two ADR sentences say what the code does.
 
 ## Outcome
+
+PR #389 fixes all three paths. The new tests are in
+`use-journal-writing.toast.test.tsx`.
+
+- **A refused deletion** keeps its toast until Retry. After Retry, the
+  toast names a line the note still holds. A block another app reworded
+  stays, because that text is the other app's.
+- **Text typed back** counts as a change once a save of that line has
+  failed. The app keeps it on disk, and Retry writes it.
+- **The question** gives the quoted line a row of its own. The screen
+  cuts that row by its drawn width, and the rest shows in full.
+
+Each of the five mutations now fails at least one test:
+
+- A deletion that asks the edit's question.
+- A deletion found done that keeps its old session.
+- `hasFailedTry` dropped from `hasUnsavedText`.
+- `afterReadingBack` that always clears `strayed`.
+- `parseTried` that accepts a missing address.
+
+What the work found beside this went into four open tickets:
+
+- `20261227-retry-of-a-lost-edit-leaves-the-old-line`
+- `20261227-a-deleted-line-stays-drawn-after-a-late-error`
+- `20261227-the-journal-question-names-the-erased-line`
+- `20261227-an-erased-new-line-counts-as-gone`
