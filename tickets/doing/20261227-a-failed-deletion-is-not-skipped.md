@@ -3,7 +3,7 @@ title: A failed deletion is not skipped
 created: 2026-12-27
 priority: normal
 assignee: work-laptop
-pr:
+pr: 386
 depends: []
 ---
 

@@ -3,7 +3,7 @@ title: A waiting Journal line outlives the app
 created: 2026-12-27
 priority: high
 assignee: work-laptop
-pr:
+pr: 386
 depends: []
 ---
 

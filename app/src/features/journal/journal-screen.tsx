@@ -23,6 +23,7 @@ import { useToday } from "@/hooks/use-today";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { doneLog } from "@/lib/journal/done";
 import { journalPage } from "@/lib/journal/format";
+import { drawWaiting } from "@/lib/journal/writing";
 import { useVault } from "@/lib/vault/vault-provider";
 import { useReferenceNotes } from "@/stores/references/use-references";
 import {
@@ -38,9 +39,21 @@ import { JournalHeader } from "./components/journal-header";
 import { JournalHeading } from "./components/journal-heading";
 import { JournalPaper } from "./components/journal-paper";
 import { ReferenceSheet } from "./components/reference-sheet";
-import { useJournalWriting } from "./hooks/use-journal-writing";
+import { useJournalWriting, type JournalToast } from "./hooks/use-journal-writing";
 import { growthScroll } from "./lib/follow";
 import { STICK_SLOP } from "./lib/page-grid";
+
+function toastActions(toast: JournalToast): React.ComponentProps<typeof Toast>["actions"] {
+  if (!toast.waits) {
+    return [
+      { label: "Dismiss", accessibilityLabel: "dismiss the message", onPress: toast.dismiss },
+    ];
+  }
+  return [
+    { label: "Retry", accessibilityLabel: "retry the line", onPress: toast.retry },
+    { label: "Dismiss", accessibilityLabel: "dismiss the failure", onPress: toast.dismiss },
+  ];
+}
 
 /** The heading's height, so the page knows where its rules start. */
 const HEADING = journal.line * 3;
@@ -103,6 +116,11 @@ export default function JournalScreen() {
   React.useEffect(() => {
     follow(page.blocks);
   }, [follow, page.blocks]);
+  const { waiting } = writing;
+  const shown = React.useMemo(() => {
+    const lines = waiting.filter((line) => (line.day ?? day) === day);
+    return drawWaiting(page, read.text, lines, isFood);
+  }, [day, isFood, page, read.text, waiting]);
   // Today's ticks are derived from the store's rows, so a tick or an
   // untick shows on the page without a write to the daily note.
   const done = React.useMemo(() => doneLog(tasks, day), [tasks, day]);
@@ -197,7 +215,7 @@ export default function JournalScreen() {
     <View testID="journal-screen" style={styles.screen}>
       <View style={[styles.statusStrip, { height: insets.top }]} />
       <TapArea onTap={writing.close} testID="journal-header">
-        <JournalHeader day={day} foodCount={page.food.length} />
+        <JournalHeader day={day} foodCount={shown.food.length} />
       </TapArea>
       <View style={styles.body}>
         {root == null && booted ? (
@@ -239,7 +257,7 @@ export default function JournalScreen() {
             />
           ) : (
             <JournalPaper
-              page={page}
+              page={shown}
               editor={writing.editor}
               session={writing.session}
               caret={writing.caret}
@@ -265,18 +283,7 @@ export default function JournalScreen() {
         <Toast
           message={writing.toast.message}
           bottom={(bar?.height ?? 0) + spacing.s}
-          actions={[
-            {
-              label: "Retry",
-              accessibilityLabel: "retry the line",
-              onPress: writing.toast.retry,
-            },
-            {
-              label: "Dismiss",
-              accessibilityLabel: "dismiss the failure",
-              onPress: writing.toast.dismiss,
-            },
-          ]}
+          actions={toastActions(writing.toast)}
         />
       ) : null}
       <ReferenceSheet name={reference} onClose={() => setReference(null)} />

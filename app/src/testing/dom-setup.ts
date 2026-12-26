@@ -39,3 +39,4 @@ window.matchMedia ??= (query: string) =>
   }) as unknown as MediaQueryList;
 
 afterEach(cleanup);
+afterEach(() => localStorage.clear());

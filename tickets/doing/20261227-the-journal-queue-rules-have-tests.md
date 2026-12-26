@@ -3,7 +3,7 @@ title: The Journal queue rules have tests
 created: 2026-12-27
 priority: normal
 assignee: work-laptop
-pr:
+pr: 386
 depends: []
 ---
 

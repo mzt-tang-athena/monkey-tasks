@@ -49,6 +49,11 @@ export function foodName(count: number): string {
   return count === 0 ? "food today, no entries" : `food today, ${count} ${noun}`;
 }
 
+export function savedMessage(days: string[]): string {
+  const dates = days.map((day) => dayParts(day).date).join(" and ");
+  return `Saved the line you wrote on ${dates}.`;
+}
+
 /** A failed save, as the toast reads it. */
 export function failureMessage(
   error: unknown,
