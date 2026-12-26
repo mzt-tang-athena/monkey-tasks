@@ -117,10 +117,10 @@ export default function JournalScreen() {
     follow(page.blocks);
   }, [follow, page.blocks]);
   const { waiting } = writing;
-  const shown = React.useMemo(() => {
-    const lines = waiting.filter((line) => (line.day ?? day) === day);
-    return drawWaiting(page, read.text, lines, isFood);
-  }, [day, isFood, page, read.text, waiting]);
+  const shown = React.useMemo(
+    () => drawWaiting(page, read.text, waiting, isFood),
+    [isFood, page, read.text, waiting],
+  );
   // Today's ticks are derived from the store's rows, so a tick or an
   // untick shows on the page without a write to the daily note.
   const done = React.useMemo(() => doneLog(tasks, day), [tasks, day]);

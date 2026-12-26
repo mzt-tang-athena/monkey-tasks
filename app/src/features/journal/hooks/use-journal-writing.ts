@@ -76,6 +76,15 @@ function takeCharge(page: object) {
 }
 
 const NOT_SAVED_BEFORE_CLOSE = new Error("The app closed before it saved.");
+const LINE_NOT_KEPT = new Error("This device has no room to keep it.");
+
+function inFolder(state: EditorState, root: string | null): EditorState {
+  return state.root != null || root == null ? state : { ...state, root };
+}
+
+function isElsewhere(state: EditorState, root: string): boolean {
+  return state.root != null && state.root !== root;
+}
 
 type Flight = {
   id: number;
@@ -171,6 +180,7 @@ export function useJournalWriting(
     );
   }, []);
   const page = React.useRef({});
+  const vault = React.useRef({ root, isFood });
   const reopened = React.useRef(new Set<number>());
   const [savedDays, setSavedDays] = React.useState<string[]>([]);
   const showWaiting = React.useCallback(() => {
@@ -183,7 +193,8 @@ export function useJournalWriting(
       setToastHidden(true);
     }
   }, []);
-  const commit = React.useCallback((next: EditorState | null) => {
+  const commit = React.useCallback((state: EditorState | null) => {
+    const next = state == null ? null : inFolder(state, vault.current.root);
     const was = current.current;
     const unsaved = was != null && (failing.current.has(was.id) || turns.current.has(was.id));
     if (unsaved && was.id !== next?.id) {
@@ -220,20 +231,21 @@ export function useJournalWriting(
     },
     [showAway, update],
   );
-  const vault = React.useRef({ root, isFood });
   const calendar = React.useRef(today);
   const readNote = React.useRef<(noteDay: string) => Promise<string | null>>(async () => null);
   const inFlight = React.useRef<Flight | null>(null);
   const store = React.useRef((id: number, line: EditorState | undefined): boolean => {
-    const { root: folder, isFood: tagsFood } = vault.current;
-    if (folder == null || pageInCharge !== page.current) {
+    if (pageInCharge !== page.current) {
       return false;
     }
+    const { isFood: tagsFood } = vault.current;
     if (line == null || !hasUnsavedText(line, tagsFood)) {
       dropLine(id);
       return true;
     }
-    return keepLine(folder, { ...withFoodTags(line, tagsFood), day: line.day ?? calendar.current });
+    const folder = line.root ?? vault.current.root;
+    const lineDay = line.day ?? calendar.current;
+    return folder != null && keepLine({ ...withFoodTags(line, tagsFood), root: folder, day: lineDay });
   });
   const keep = React.useRef((id: number) => {
     const line = live.current(id);
@@ -296,7 +308,7 @@ export function useJournalWriting(
         store.current(placed.id, undefined);
         return null;
       }
-      if (!retrying && mayHaveLanded(placed, blocks)) {
+      if (!retrying && mayHaveLanded(state, placed, blocks)) {
         fail(new NoteChangedError(noteDay), noteDay, placed.id, (now) => now);
         return null;
       }
@@ -327,6 +339,12 @@ export function useJournalWriting(
         blocks.length,
         plan.outcome === "written",
       );
+      const unlanded = (now: EditorState) => failed(now, fixed.target, base, edit, kept, landed);
+      const writesNote = plan.outcome === "written" && root != null;
+      if (writesNote && !store.current(fixed.id, unlanded(live.current(fixed.id) ?? fixed))) {
+        fail(LINE_NOT_KEPT, noteDay, fixed.id, (now) => now);
+        return null;
+      }
       change(fixed.id, (now) => settled(now, landed, edit, plan.text));
       if (plan.outcome === "unchanged") {
         // The note already says what the field says, so any earlier
@@ -337,10 +355,6 @@ export function useJournalWriting(
         return null;
       }
 
-      const unlanded = (now: EditorState) => failed(now, fixed.target, base, edit, kept, landed);
-      if (!store.current(fixed.id, unlanded(live.current(fixed.id) ?? fixed))) {
-        store.current(fixed.id, undefined);
-      }
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
       const ended = save({ day: noteDay, base, next: plan.text, edit }).then(
@@ -359,8 +373,14 @@ export function useJournalWriting(
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
           inFlight.current = null;
+          if (live.current(fixed.id) == null) {
+            return false;
+          }
           fail(error, noteDay, fixed.id, unlanded);
-          const text = await readNote.current(noteDay);
+          const text = await readNote.current(noteDay).catch(() => null);
+          if (live.current(fixed.id) == null) {
+            return false;
+          }
           if (text != null) {
             const now = parseDailyNote(text);
             change(fixed.id, (line) => afterReadingBack(line, now));
@@ -379,12 +399,8 @@ export function useJournalWriting(
     if (root == null) {
       return null;
     }
-    try {
-      await vaultIdle(client);
-      return await readDailyNote(adapter, root, noteDay);
-    } catch {
-      return null;
-    }
+    await vaultIdle(client);
+    return readDailyNote(adapter, root, noteDay);
   };
 
   // A retry saves the session as it stands now, not as it stood when
@@ -401,7 +417,10 @@ export function useJournalWriting(
     track(turns.current, id, 1);
     const ended = turn
       .catch((error: unknown) => {
-        wait(error, live.current(id)?.day ?? calendar.current, id);
+        const line = live.current(id);
+        if (line != null) {
+          wait(error, line.day ?? calendar.current, id);
+        }
         return false;
       })
       .finally(() => {
@@ -434,6 +453,19 @@ export function useJournalWriting(
         return Promise.reject(error);
       }
     };
+    const refreshNote = async (day: string) => {
+      const key = journalKey(vault.current.root, day);
+      try {
+        const text = await readNote.current(day);
+        if (text != null) {
+          client.setQueryData<string>(key, text);
+        }
+      } catch (error) {
+        if (client.getQueryData(key) == null) {
+          throw error;
+        }
+      }
+    };
     const state = live.current(id);
     const now = inFlight.current;
     if (!retrying && state != null && now?.id === id && sameBullets(now.text, state.text)) {
@@ -441,18 +473,17 @@ export function useJournalWriting(
     }
     const stopsOnPage =
       !retrying && state != null && state === current.current && latestLostOnPage.current(state);
-    if (turns.current.size === 0 && (!failing.current.has(id) || stopsOnPage)) {
+    const folder = vault.current.root;
+    const noteDay = state?.day ?? calendar.current;
+    const noteWasRead = folder == null || cachedNote(client, folder, noteDay) != null;
+    if (turns.current.size === 0 && noteWasRead && (!failing.current.has(id) || stopsOnPage)) {
       const writing = writeLive();
       return writing == null ? null : holdTurn.current(id, writing);
     }
     const before = lastTurn.current;
     const readThenWrite = async () => {
       await before;
-      const noteDay = live.current(id)?.day ?? calendar.current;
-      const text = await readNote.current(noteDay);
-      if (text != null) {
-        client.setQueryData<string>(journalKey(vault.current.root, noteDay), text);
-      }
+      await refreshNote(live.current(id)?.day ?? calendar.current);
       return writeLive();
     };
     return holdTurn.current(id, readThenWrite());
@@ -632,6 +663,25 @@ export function useJournalWriting(
     if (root == null) {
       return;
     }
+    const open = current.current;
+    if (open != null) {
+      commit(isElsewhere(open, root) ? null : open);
+    }
+    for (const [id, line] of left.current) {
+      if (isElsewhere(line, root)) {
+        left.current.delete(id);
+        failing.current.delete(id);
+        reopened.current.delete(id);
+      } else {
+        left.current.set(id, inFolder(line, root));
+        keep.current(id);
+      }
+    }
+    if (current.current != null) {
+      keep.current(current.current.id);
+    }
+    showWaiting();
+    showAway();
     const known = (id: number) => current.current?.id === id || left.current.has(id);
     const lines = keptLines(root).filter((line) => !known(line.id));
     if (lines.length === 0) {
@@ -647,7 +697,7 @@ export function useJournalWriting(
     showAway();
     setToastHidden(true);
     resave.current(false);
-  }, [root, showAway, showWaiting]);
+  }, [commit, root, showAway, showWaiting]);
 
   const follow = React.useCallback(
     (blocks: JournalBlock[]) => {

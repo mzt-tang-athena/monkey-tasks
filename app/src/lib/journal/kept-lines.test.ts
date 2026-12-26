@@ -19,6 +19,7 @@ import { openBlock } from "./writing";
 const root = "content://vault";
 const fresh: KeptLine = {
   id: 2,
+  root,
   day: "2026-12-25",
   target: { kind: "new", time: "22:00" },
   text: "eggs",
@@ -29,6 +30,7 @@ const blocks = parseDailyNote("9:00\n- breakfast\n\n12:00\n- lunch\n");
 const opened = openBlock(blocks, 1, 1, "2026-12-25");
 const failedEdit: KeptLine = {
   ...opened,
+  root,
   day: "2026-12-25",
   text: "lunch\ntea",
   baseLines: ["lunch"],
@@ -48,29 +50,30 @@ beforeEach(() => {
 
 describe("kept lines", () => {
   it("come back whole, in the order they were opened", () => {
-    keepLine(root, fresh);
-    keepLine(root, failedEdit);
+    keepLine(fresh);
+    keepLine(failedEdit);
 
     expect(keptLines(root)).toEqual([failedEdit, fresh]);
     expect(hasKeptLines()).toBe(true);
   });
 
   it("hold the newest text of a line once", () => {
-    keepLine(root, fresh);
-    keepLine(root, { ...fresh, text: "eggs and toast" });
+    keepLine(fresh);
+    keepLine({ ...fresh, text: "eggs and toast" });
 
     expect(keptLines(root)).toEqual([{ ...fresh, text: "eggs and toast" }]);
   });
 
   it("stay with the vault folder they were typed in", () => {
-    keepLine("content://other", fresh);
+    const elsewhere = { ...fresh, root: "content://other" };
+    keepLine(elsewhere);
 
     expect(keptLines(root)).toEqual([]);
-    expect(keptLines("content://other")).toEqual([fresh]);
+    expect(keptLines("content://other")).toEqual([elsewhere]);
   });
 
   it("go once dropped", () => {
-    keepLine(root, fresh);
+    keepLine(fresh);
     dropLine(fresh.id);
 
     expect(hasKeptLines()).toBe(false);
@@ -80,21 +83,20 @@ describe("kept lines", () => {
   it("say when the app could not keep one", () => {
     appFiles.failWrites();
 
-    expect(keepLine(root, fresh)).toBe(false);
+    expect(keepLine(fresh)).toBe(false);
   });
 });
 
 describe("a kept file that does not hold a whole line", () => {
-  const whole = { root, line: failedEdit };
   const broken: Record<string, unknown> = {
-    "no root": { line: failedEdit },
-    "no day": { root, line: { ...failedEdit, day: undefined } },
-    "a target of no kind": { root, line: { ...failedEdit, target: { kind: "else" } } },
-    "a new line with a wrong time": { root, line: { ...fresh, target: { kind: "new", time: 9 } } },
-    "a block with no address": { root, line: { ...failedEdit, target: { kind: "block", at: {} } } },
-    "bullets that are not text": { root, line: { ...failedEdit, base: [1] } },
-    "a torn attempt": { root, line: { ...failedEdit, attempt: { time: "12:00" } } },
-    "a torn tried block": { root, line: { ...failedEdit, tried: { base: [] } } },
+    "no root": { ...failedEdit, root: undefined },
+    "no day": { ...failedEdit, day: undefined },
+    "a target of no kind": { ...failedEdit, target: { kind: "else" } },
+    "a new line with a wrong time": { ...fresh, target: { kind: "new", time: 9 } },
+    "a block with no address": { ...failedEdit, target: { kind: "block", at: {} } },
+    "bullets that are not text": { ...failedEdit, base: [1] },
+    "a torn attempt": { ...failedEdit, attempt: { time: "12:00" } },
+    "a torn tried block": { ...failedEdit, tried: { base: [] } },
   };
 
   for (const [name, value] of Object.entries(broken)) {
@@ -107,7 +109,7 @@ describe("a kept file that does not hold a whole line", () => {
       expect(readBreadcrumbs().map((crumb) => crumb.detail)).toEqual([
         "kept line unreadable monkey-tasks-journal-line-9.json",
       ]);
-      appFiles.files.set(uri, JSON.stringify(whole));
+      appFiles.files.set(uri, JSON.stringify(failedEdit));
       expect(keptLines(root)).toEqual([failedEdit]);
     });
   }

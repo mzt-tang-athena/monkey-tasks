@@ -23,8 +23,11 @@ import { MEMORY_ROOT, type VaultSeed } from "@/lib/vault/adapters/memory";
 import { sharedFakeAppFiles as appFiles } from "@/testing/fake-app-files";
 import { openJournal, restartApp, startApp, type JournalApp } from "@/testing/journal-app";
 import {
+  boot,
+  bootFromDisk,
   device,
   installKillableDisk,
+  kill,
   restoreDisk,
   type KillPoint,
 } from "@/lib/vault/killable-device";
@@ -155,6 +158,123 @@ describe("a line whose save failed", () => {
   });
 });
 
+describe("a line of another vault folder", () => {
+  const other = `${MEMORY_ROOT}/Other`;
+  const otherNote = `Other/${dailyPath(day)}`;
+
+  async function failedLineThenOtherFolder() {
+    const app = await startApp({ ...seed, "Other/Note.md": "" });
+    await typeLine(app, "eggs");
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    await app.openFolder(other);
+    return app;
+  }
+
+  it("leaves the page with its toast, and stays out of the new folder's note", async () => {
+    const app = await failedLineThenOtherFolder();
+    expect(app.writing().toast).toBeNull();
+    expect(app.writing().editor).toBeNull();
+    expect(app.drawn()).toEqual([]);
+
+    await typeLine(app, "toast");
+    await app.step(() => app.writing().close());
+    expect(device.memory.hooks.read(otherNote)).toBe("22:00\n- toast\n");
+    expect(app.note(day)).toBe(breakfast);
+  });
+
+  it("lands once its own folder is open again", async () => {
+    const app = await failedLineThenOtherFolder();
+    await app.openFolder(MEMORY_ROOT);
+
+    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    expect(device.memory.hooks.read(otherNote)).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it.each(["lands", "fails"] as const)("is saved once when its save %s after the folder changed", async (outcome) => {
+    const app = await startApp({ ...seed, "Other/Note.md": "" });
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().start());
+    await app.act(() => app.writing().setText("eggs"));
+    await app.act(() => app.writing().close());
+    await waitFor(() => expect(writes.waiting()).toBe(1));
+    device.root = other;
+    await app.act(() => app.writing().dismiss());
+    await app.act(() => app.rerender());
+    await writes.next(outcome);
+    await writes.release();
+    await app.settle();
+    expect(app.writing().toast).toBeNull();
+    await app.openFolder(MEMORY_ROOT);
+
+    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    expect(device.memory.hooks.read(otherNote)).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+});
+
+it("keeps keys typed before a folder is picked once there is one", async () => {
+  boot(seed);
+  (device as { root: string | null }).root = null;
+  const app = await openJournal();
+  await typeLine(app, "eggs");
+  expect(appFiles.files.size).toBe(0);
+  await app.openFolder(MEMORY_ROOT);
+  expect(appFiles.files.size).toBe(1);
+  const next = await restartApp(app);
+
+  expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+});
+
+describe("a start that cannot read the note at first", () => {
+  it("leaves a line that landed as the only one, and asks", async () => {
+    const app = await startApp(seed);
+    await typeLine(app, "eggs");
+    device.killPoint = { op: device.ops.length + 3, when: "during" };
+    await app.step(() => app.writing().close());
+    expect(app.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    const next = await restartApp(app, { at: `${nextDay}T08:00:00`, failedReads: [day] });
+
+    expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    expect(next.writing().toast?.waits).toBe(true);
+    await next.step(() => next.writing().toast?.retry());
+    expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it("keeps a deletion until it can be saved", async () => {
+    const app = await startApp({ [dailyPath(day)]: `${breakfast}\n12:00\n- lunch\n` });
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(""));
+    const next = await restartApp(app, { at: `${nextDay}T08:00:00`, failedReads: [day] });
+    expect(next.note(day)).toBe(`${breakfast}\n12:00\n- lunch\n`);
+    expect(appFiles.files.size).toBe(1);
+
+    await next.step(() => next.writing().toast?.retry());
+    expect(next.note(day)).toBe(breakfast);
+    expect(appFiles.files.size).toBe(0);
+  });
+});
+
+describe("a phone with no room left", () => {
+  it("keeps the older copy, writes no note and says so", async () => {
+    const app = await startApp(seed);
+    await typeLine(app, "eggs");
+    appFiles.failWrites();
+    await app.step(() => app.writing().close());
+    expect(app.note(day)).toBe(breakfast);
+    expect(app.writing().toast?.message).toBe(
+      "Couldn't save the line. This device has no room to keep it.",
+    );
+    kill();
+    appFiles.reset();
+    const next = await restartApp(app);
+
+    expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+  });
+});
+
 describe("keys no save has seen", () => {
   it("land after the app is killed", async () => {
     const app = await startApp(seed);
@@ -208,6 +328,33 @@ describe("keys no save has seen", () => {
     const next = await restartApp(app);
 
     expect(next.note(day)).toBe(breakfast);
+  });
+});
+
+describe("a kept edit whose save may have landed", () => {
+  async function killedAfterLanding(note: string) {
+    const app = await startApp(seed);
+    await app.step(() => app.writing().edit(app.page().blocks, 0, 0));
+    await app.step(() => app.writing().setText("breakfast\neggs"));
+    device.killPoint = { op: device.ops.length + 3, when: "during" };
+    await app.step(() => app.writing().close());
+    expect(app.note(day)).toBe("9:00\n- breakfast\n- eggs\n");
+    return restartApp(app, { change: () => ({ [dailyPath(day)]: note }) });
+  }
+
+  it("asks before it saves when another app rewrote the block", async () => {
+    const reworded = "9:00\n- breakfast\n- eggs on toast\n";
+    const next = await killedAfterLanding(reworded);
+    expect(next.note(day)).toBe(reworded);
+    expect(next.writing().toast?.waits).toBe(true);
+  });
+
+  it("is found when another app added a line to the block", async () => {
+    const longer = "9:00\n- breakfast\n- eggs\n- juice\n";
+    const next = await killedAfterLanding(longer);
+    expect(next.note(day)).toBe(longer);
+    expect(next.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
   });
 });
 
@@ -279,10 +426,37 @@ it("leaves unsaved keys to the page opened last, so the older one adds nothing",
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
   expect(app.drawn()).toEqual(["9:00 / breakfast", "22:00 / eggs"]);
+  await app.step(() => app.writing().setText("eggs"));
+  expect(appFiles.files.size).toBe(0);
   await app.step(() => app.writing().close());
   await second.settle();
 
   expect(second.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+});
+
+it("gives a new line a name of its own beside a kept one", async () => {
+  const app = await lineThatFailed();
+  const next = await restartApp(app, { failedWrites: [day] });
+  await typeLine(next, "toast");
+  expect(appFiles.files.size).toBe(2);
+  await next.step(() => next.writing().close());
+
+  expect(next.note(day)).toBe(`${breakfast}\n22:00\n- toast\n\n22:00\n- eggs\n`);
+});
+
+it("raises no toast while the lines of the last run are being saved", async () => {
+  const app = await lineThatFailed();
+  kill();
+  app.unmount();
+  bootFromDisk();
+  const next = await openJournal();
+  const writes = next.holdWrites();
+  await waitFor(() => expect(writes.waiting()).toBe(1));
+
+  expect(next.writing().toast).toBeNull();
+  await writes.release();
+  await next.settle();
+  expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
 });
 
 type Step = {
@@ -408,7 +582,7 @@ describe("a kill at every step", () => {
           }
         }
         expect(wrong).toEqual([]);
-      }, 60_000);
+      });
     }
   }
 });

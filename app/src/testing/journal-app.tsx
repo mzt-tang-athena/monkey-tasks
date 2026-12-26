@@ -23,7 +23,7 @@ export async function openJournal(isFood: FoodCheck = noFood) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const { result, unmount } = renderHook(
+  const { result, unmount, rerender } = renderHook(
     () => {
       const today = isoOf(useToday());
       const writing = useJournalWriting(today, isFood);
@@ -34,9 +34,8 @@ export async function openJournal(isFood: FoodCheck = noFood) {
         follow(page.blocks);
       }, [follow, page.blocks]);
       const shown = React.useMemo(
-        () =>
-          drawWaiting(page, read.text, waiting.filter((line) => (line.day ?? day) === day), isFood),
-        [day, page, read.text, waiting],
+        () => drawWaiting(page, read.text, waiting, isFood),
+        [page, read.text, waiting],
       );
       return { writing, read, page: shown };
     },
@@ -108,6 +107,11 @@ export async function openJournal(isFood: FoodCheck = noFood) {
       await app.act(step);
       await app.settle();
     },
+    openFolder: async (root: string) => {
+      device.root = root;
+      await app.step(() => rerender());
+    },
+    rerender: () => rerender(),
     unmount,
   };
   return app;
@@ -125,12 +129,13 @@ export type Restart = {
   change?: (notes: Notes) => Notes;
   at?: string;
   failedWrites?: string[];
+  failedReads?: string[];
   isFood?: FoodCheck;
 };
 
 export async function restartApp(
   app: JournalApp,
-  { change, at, failedWrites = [], isFood }: Restart = {},
+  { change, at, failedWrites = [], failedReads = [], isFood }: Restart = {},
 ) {
   kill();
   await app.settle();
@@ -138,6 +143,9 @@ export async function restartApp(
   bootFromDisk(change);
   for (const day of failedWrites) {
     device.memory.hooks.failNext("write", `${day}.md`);
+  }
+  for (const day of failedReads) {
+    device.memory.hooks.failNext("read", `${day}.md`);
   }
   resetLane();
   if (at != null) {

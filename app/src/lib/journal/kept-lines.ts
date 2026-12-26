@@ -4,8 +4,7 @@ import type { BlockAddress, BlockKey } from "./address";
 import type { EditTarget } from "./format";
 import type { Attempt, BlockAfterFailedSave, EditorState } from "./writing";
 
-export type KeptLine = EditorState & { day: string };
-type StoredLine = { root: string; line: KeptLine };
+export type KeptLine = EditorState & { root: string; day: string };
 
 const PREFIX = "monkey-tasks-journal-line-";
 
@@ -13,9 +12,9 @@ function lineFile(id: number): string {
   return `${PREFIX}${id}.json`;
 }
 
-export function keepLine(root: string, line: KeptLine): boolean {
+export function keepLine(line: KeptLine): boolean {
   const name = lineFile(line.id);
-  return writeJson(name, name, { root, line } satisfies StoredLine);
+  return writeJson(name, name, line);
 }
 
 export function dropLine(id: number): void {
@@ -30,12 +29,12 @@ export function hasKeptLines(): boolean {
 export function keptLines(root: string): KeptLine[] {
   return listJson(PREFIX)
     .flatMap((name) => {
-      const stored = parseStored(readJson(name, name));
-      if (stored == null) {
+      const line = parseLine(readJson(name, name));
+      if (line == null) {
         recordBreadcrumb("read", `kept line unreadable ${name}`);
         return [];
       }
-      return stored.root === root ? [stored.line] : [];
+      return line.root === root ? [line] : [];
     })
     .sort((a, b) => a.id - b.id);
 }
@@ -115,6 +114,7 @@ function parseLine(value: unknown): KeptLine | null {
   const tried = line?.tried == null ? undefined : parseTried(line.tried);
   if (
     typeof line?.id !== "number" ||
+    typeof line.root !== "string" ||
     typeof line.day !== "string" ||
     typeof line.text !== "string" ||
     target == null ||
@@ -125,11 +125,6 @@ function parseLine(value: unknown): KeptLine | null {
   ) {
     return null;
   }
-  return { id: line.id, day: line.day, text: line.text, target, base, baseLines, attempt: attempt ?? null, tried };
-}
-
-function parseStored(value: unknown): StoredLine | null {
-  const stored = fieldsOf<StoredLine>(value);
-  const line = parseLine(stored?.line);
-  return typeof stored?.root === "string" && line != null ? { root: stored.root, line } : null;
+  const { id, root, day, text } = line;
+  return { id, root, day, text, target, base, baseLines, attempt: attempt ?? null, tried };
 }

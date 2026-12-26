@@ -32,6 +32,7 @@ const NEVER_FOOD: FoodCheck = () => false;
 export type EditorState = {
   /** Names one session. A save updates only the session it started in. */
   id: number;
+  root?: string;
   day?: string;
   target: EditTarget;
   /** The field's text: one bullet per line, no `- `. */
@@ -311,6 +312,9 @@ function locateEdit(
     if (landed != null) {
       return landed;
     }
+    if (found != null && gainedTheTriedLines(at.block, blocks[found], state.tried)) {
+      return onWrittenBlock(state, blocks, found) ?? state;
+    }
   }
   const target = found == null ? null : blockTarget(blocks, found);
   if (target == null || (target.kind === "block" && sameAddress(target.at, at))) {
@@ -322,6 +326,14 @@ function locateEdit(
 function holdsLines(block: BlockKey, lines: string[]): boolean {
   const left = counts(block.raw.split("\n").slice(1).map((line) => line.slice(2)));
   return [...counts(lines)].every(([line, count]) => (left.get(line) ?? 0) >= count);
+}
+
+function gainedTheTriedLines(
+  before: BlockKey,
+  now: BlockKey,
+  { base, readBack }: BlockAfterFailedSave,
+): boolean {
+  return readBack == null && !holdsLines(before, base) && holdsLines(now, base);
 }
 
 function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
@@ -342,7 +354,24 @@ function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
   return onWrittenBlock(state, blocks, holders[tried.at.above.filter(isHolder).length]) ?? state;
 }
 
-export function mayHaveLanded(state: EditorState, blocks: JournalBlock[]): boolean {
+export function mayHaveLanded(
+  state: EditorState,
+  placed: EditorState,
+  blocks: JournalBlock[],
+): boolean {
+  const { target } = state;
+  if (target.kind === "new") {
+    return newLineMayHaveLanded(placed, blocks);
+  }
+  return (
+    placed.tried != null &&
+    placed.tried.readBack == null &&
+    !lostBlock(placed, blocks) &&
+    !holdsBlock(blocks, target.at)
+  );
+}
+
+function newLineMayHaveLanded(state: EditorState, blocks: JournalBlock[]): boolean {
   const { attempt, tried } = state;
   if (attempt == null || tried == null || tried.readBack != null) {
     return false;
@@ -360,7 +389,7 @@ export function afterReadingBack(state: EditorState, blocks: JournalBlock[]): Ed
   if (placed.tried == null && placed.target.kind === "block") {
     return { ...state, tried: { ...tried, at: placed.target.at, readBack: "landed" } };
   }
-  return mayHaveLanded(placed, blocks)
+  return newLineMayHaveLanded(placed, blocks)
     ? state
     : { ...state, tried: { ...tried, readBack: "missing" } };
 }
@@ -470,7 +499,7 @@ export function drawWaiting(
   const note = page.blocks;
   const opens: Opens[] = note.map((_block, ordinal) => ({ note, ordinal }));
   let drawn = text;
-  for (const line of lines) {
+  for (const line of lines.filter(({ day }) => day == null || day === page.day)) {
     const located = locateOnPage(line, note);
     const lost = lostBlock(located, note);
     const placed = lost ? asNewBlock(located) : located;

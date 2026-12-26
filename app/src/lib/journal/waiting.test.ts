@@ -90,16 +90,16 @@ describe("a new line whose save failed", () => {
 
     expect(known.tried?.readBack).toBe("missing");
     expect(locate(known, blocks)).toBe(known);
-    expect(mayHaveLanded(known, blocks)).toBe(false);
+    expect(mayHaveLanded(known, known, blocks)).toBe(false);
   });
 
   it("may have landed when the note gained a block of its minute with other words", () => {
     const { waits } = afterFailedSave(newLine("tea"));
     const blocks = parseDailyNote(`${note}\n22:00\n- green tea\n`);
 
-    expect(mayHaveLanded(waits, blocks)).toBe(true);
+    expect(mayHaveLanded(waits, waits, blocks)).toBe(true);
     expect(afterReadingBack(waits, blocks)).toBe(waits);
-    expect(mayHaveLanded(waits, parseDailyNote(note))).toBe(false);
+    expect(mayHaveLanded(waits, waits, parseDailyNote(note))).toBe(false);
   });
 
   it("is lost, not unwritten, when another app deleted it after the app read it landed", () => {
@@ -135,6 +135,11 @@ describe("the page with lines that wait", () => {
       "12:00\n- lunch",
       "22:00\n- tea",
     ]);
+  });
+
+  it("leaves out a line of another day", () => {
+    const page = journalPage(day, note);
+    expect(drawWaiting(page, note, [{ ...newLine("tea"), day: "2026-12-24" }])).toBe(page);
   });
 
   it("shows the edit of a block the note lost as a new block", () => {
