@@ -187,6 +187,8 @@ journal_opens_after_font_scale() {
   $D tap Journal >/dev/null
   $D wait "Tap to write" 20 >/dev/null || { fail "the Journal tab did not open after font size $1"; return 1; }
 }
+adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null
+$D restart >/dev/null 2>&1
 tabs_survive_relaunches=yes
 for scale in 1.15 1.0 1.15 1.0 1.15 1.0; do
   journal_opens_after_font_scale $scale || { tabs_survive_relaunches=no; break; }
