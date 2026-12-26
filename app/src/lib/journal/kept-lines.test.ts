@@ -57,6 +57,18 @@ describe("kept lines", () => {
     expect(hasKeptLines()).toBe(true);
   });
 
+  it("remember a save that took their block out, and that they found it gone", () => {
+    const deletion = {
+      ...failedEdit,
+      text: "",
+      tried: { at: null, base: [], baseLines: [] },
+      strayed: true,
+    };
+    keepLine(deletion);
+
+    expect(keptLines(root)).toEqual([deletion]);
+  });
+
   it("hold the newest text of a line once", () => {
     keepLine(fresh);
     keepLine({ ...fresh, text: "eggs and toast" });

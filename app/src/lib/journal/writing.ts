@@ -1,4 +1,12 @@
-import { addressOf, findBlock, type BlockAddress, type BlockKey } from "@/lib/journal/address";
+import {
+  addressOf,
+  findBlock,
+  copiesOf,
+  findUnchanged,
+  wasTakenOut,
+  type BlockAddress,
+  type BlockKey,
+} from "@/lib/journal/address";
 import { bulletText } from "@/lib/journal/bullet";
 import {
   bulletsOf,
@@ -47,10 +55,11 @@ export type EditorState = {
   /** A new line whose save failed, so a later save can find it landed. */
   attempt: Attempt | null;
   tried?: BlockAfterFailedSave;
+  strayed?: boolean;
 };
 
 export type BlockAfterFailedSave = {
-  at: BlockAddress;
+  at: BlockAddress | null;
   base: string[];
   baseLines: string[];
   readBack?: "landed" | "missing";
@@ -280,14 +289,77 @@ function onLandedBlock(
   tried: BlockAfterFailedSave,
   blocks: JournalBlock[],
 ): EditorState {
+  const target: EditTarget =
+    tried.at == null
+      ? { kind: "new", time: timeOf(state.target) }
+      : (blockTarget(blocks, findBlock(blocks, tried.at) ?? -1) ?? { kind: "block", at: tried.at });
   return {
     ...state,
-    target: blockTarget(blocks, findBlock(blocks, tried.at) ?? -1) ?? { kind: "block", at: tried.at },
+    target,
     base: tried.base,
     baseLines: tried.baseLines,
     attempt: null,
     tried: undefined,
   };
+}
+
+function timeOf(target: EditTarget): string | null {
+  return target.kind === "block" ? target.at.block.time : target.time;
+}
+
+function isUnanswered({ tried }: EditorState): boolean {
+  return tried != null && tried.readBack == null;
+}
+
+function showsTheSave({ base, tried }: EditorState, at: BlockAddress, blocks: JournalBlock[]): boolean {
+  if (tried?.at == null) {
+    return tried != null && wasTakenOut(blocks, at);
+  }
+  const { above, block, below } = tried.at;
+  const onlyAdds = base.every((line) => tried.base.includes(line));
+  const madeOneMore = copiesOf(blocks, block) > copiesOf([...above, ...below], block);
+  return madeOneMore && (onlyAdds || findUnchanged(blocks, at) == null);
+}
+
+function rememberedBlock({ target, tried }: EditorState): BlockAddress | null {
+  if (target.kind === "block" && (tried == null || tried.readBack === "missing")) {
+    return target.at;
+  }
+  return tried?.at ?? null;
+}
+
+export function takesALineOut(before: string, after: string): boolean {
+  const linesOf = (text: string) =>
+    parseDailyNote(text).flatMap((block) => block.entries.map((entry) => entry.text));
+  const left = counts(linesOf(after));
+  return [...counts(linesOf(before))].some(([line, count]) => (left.get(line) ?? 0) < count);
+}
+
+export function isUnsureDeletion(state: EditorState, blocks: JournalBlock[]): boolean {
+  if (!lostBlock(state, blocks) || state.target.kind !== "block" || bulletsOf(state.text.split("\n")).length > 0) {
+    return false;
+  }
+  const { above, block, below } = state.target.at;
+  const holdersOf = (line: string, keys: readonly BlockKey[]) =>
+    keys.filter((key) => holdsLines(key, [line])).length;
+  return state.base.some((line) => holdersOf(line, blocks) >= holdersOf(line, [...above, block, ...below]));
+}
+
+export function mayUndoAnotherWriter(
+  state: EditorState,
+  placed: EditorState,
+  blocks: JournalBlock[],
+  fromLastRun: boolean,
+): boolean {
+  if (placed.target.kind !== "block" || !(fromLastRun || isUnanswered(state) || state.strayed)) {
+    return false;
+  }
+  const remembered = rememberedBlock(state);
+  return (
+    state.strayed === true ||
+    remembered == null ||
+    findUnchanged(blocks, remembered) !== findBlock(blocks, placed.target.at)
+  );
 }
 
 function holdsBlock(blocks: JournalBlock[], at: BlockAddress): boolean {
@@ -300,14 +372,15 @@ function locateEdit(
   at: BlockAddress,
   blocks: JournalBlock[],
 ): EditorState {
-  if (state.tried?.readBack === "landed") {
-    return onLandedBlock(state, state.tried, blocks);
+  const { tried } = state;
+  if (tried != null && (tried.readBack === "landed" || (isUnanswered(state) && showsTheSave(state, at, blocks)))) {
+    return onLandedBlock(state, tried, blocks);
   }
   const found = findBlock(blocks, at);
-  if (state.tried != null && !holdsBlock(blocks, at)) {
+  if (tried?.at != null && !holdsBlock(blocks, at)) {
     const landed =
-      holdsBlock(blocks, state.tried.at) || found == null
-        ? onWrittenBlock(state, blocks, findBlock(blocks, state.tried.at))
+      holdsBlock(blocks, tried.at) || found == null
+        ? onWrittenBlock(state, blocks, findBlock(blocks, tried.at))
         : null;
     if (landed != null) {
       return landed;
@@ -335,16 +408,28 @@ function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
   }
   const { time, lines, prior } = attempt;
   const copy = copies(blocks, time, lines)[prior];
-  if (copy != null || tried == null || tried.readBack === "missing") {
+  if (copy != null || tried?.at == null || tried.readBack === "missing") {
     return onWrittenBlock(state, blocks, copy) ?? state;
   }
   const isHolder = (block: BlockKey) => block.time === time && holdsLines(block, lines);
   const holders = blocks.flatMap((block, ordinal) => (isHolder(block) ? [ordinal] : []));
-  return onWrittenBlock(state, blocks, holders[tried.at.above.filter(isHolder).length]) ?? state;
+  const before = tried.at.above.filter(isHolder).length;
+  return onWrittenBlock(state, blocks, holders[before]) ?? state;
 }
 
 export function hasFailedTry({ attempt, tried }: EditorState): boolean {
   return attempt != null || tried != null;
+}
+
+export type NamedChange = { verb: "wrote" | "deleted"; line: string };
+
+export function changeToName(state: EditorState): NamedChange {
+  const text = bulletsOf(state.text.split("\n"));
+  const wrote = text.find((line) => !state.base.includes(line));
+  const deleted = state.base.find((line) => !text.includes(line));
+  return wrote == null && deleted != null
+    ? { verb: "deleted", line: deleted }
+    : { verb: "wrote", line: wrote ?? text[0] ?? "" };
 }
 
 export function withLastTry(state: EditorState, last: EditorState): EditorState {
@@ -371,11 +456,12 @@ export function mayHaveLanded(
 
 function newLineMayHaveLanded(state: EditorState, blocks: JournalBlock[]): boolean {
   const { attempt, tried } = state;
-  if (attempt == null || tried == null || tried.readBack != null) {
+  if (attempt == null || tried?.at == null || tried.readBack != null) {
     return false;
   }
+  const { above } = tried.at;
   const atItsTime = (block: BlockKey) => block.time === attempt.time;
-  return blocks.filter(atItsTime).length > tried.at.above.filter(atItsTime).length;
+  return blocks.filter(atItsTime).length > above.filter(atItsTime).length;
 }
 
 export function afterReadingBack(state: EditorState, blocks: JournalBlock[]): EditorState {
@@ -384,23 +470,34 @@ export function afterReadingBack(state: EditorState, blocks: JournalBlock[]): Ed
     return state;
   }
   const placed = locate(state, blocks);
-  if (placed.tried == null && placed.target.kind === "block") {
-    return { ...state, tried: { ...tried, at: placed.target.at, readBack: "landed" } };
+  if (placed.tried == null) {
+    const at = placed.target.kind === "block" ? placed.target.at : null;
+    return { ...state, tried: { ...tried, at, readBack: "landed" } };
   }
-  return newLineMayHaveLanded(placed, blocks)
-    ? state
-    : { ...state, tried: { ...tried, readBack: "missing" } };
+  const isUnsure =
+    state.target.kind === "block"
+      ? findUnchanged(blocks, state.target.at) == null
+      : newLineMayHaveLanded(placed, blocks);
+  return isUnsure ? state : knownMissing(state);
+}
+
+export function knownMissing(state: EditorState): EditorState {
+  return state.tried == null ? state : { ...state, tried: { ...state.tried, readBack: "missing" } };
 }
 
 export function locateOnPage(state: EditorState, blocks: JournalBlock[]): EditorState {
   const { target, tried } = state;
   const located = locate(state, blocks);
-  if (tried?.readBack !== "landed" || holdsBlock(blocks, tried.at)) {
+  if (tried?.readBack !== "landed" || (tried.at != null && holdsBlock(blocks, tried.at))) {
     return located;
   }
   const pageIsOlder =
     lostBlock(located, blocks) || (target.kind === "block" && holdsBlock(blocks, target.at));
   return pageIsOlder ? state : located;
+}
+
+export function strayedFrom(state: EditorState, blocks: JournalBlock[]): EditorState {
+  return lostBlock(locate(state, blocks), blocks) ? { ...state, strayed: true } : state;
 }
 
 export function lostBlock(state: EditorState, blocks: JournalBlock[]): boolean {
@@ -588,7 +685,7 @@ export function settled(
       ? parseDailyNote(text)[ordinalOf(target.at)]
       : undefined;
   if (block == null) {
-    return { ...state, target, attempt: null, tried: undefined };
+    return { ...state, target, attempt: null, tried: undefined, strayed: undefined };
   }
   return {
     ...state,
@@ -597,6 +694,7 @@ export function settled(
     baseLines: bulletLines(edit.lines),
     attempt: null,
     tried: undefined,
+    strayed: undefined,
   };
 }
 
@@ -816,9 +914,13 @@ export function failed(
 ): EditorState {
   const blocks = parseDailyNote(note);
   const tried =
-    landed?.kind === "block"
-      ? { at: landed.at, base: savedBullets(edit), baseLines: bulletLines(edit.lines) }
-      : state.tried;
+    landed == null
+      ? state.tried
+      : {
+          at: landed.kind === "block" ? landed.at : null,
+          base: savedBullets(edit),
+          baseLines: bulletLines(edit.lines),
+        };
   if (edit.kind === "append") {
     const lines = bulletsOf(edit.lines);
     return {

@@ -93,10 +93,11 @@ function parseAttempt(value: unknown): Attempt | null {
 
 function parseTried(value: unknown): BlockAfterFailedSave | null {
   const tried = fieldsOf<BlockAfterFailedSave>(value);
-  const at = parseAddress(tried?.at);
+  const tookTheBlockOut = tried?.at === null;
+  const at = tookTheBlockOut ? null : parseAddress(tried?.at);
   const base = parseList(tried?.base, parseText);
   const baseLines = parseList(tried?.baseLines, parseText);
-  return at == null || base == null || baseLines == null
+  return (at == null && !tookTheBlockOut) || base == null || baseLines == null
     ? null
     : { at, base, baseLines, readBack: parseReadBack(tried?.readBack) };
 }
@@ -126,5 +127,6 @@ function parseLine(value: unknown): KeptLine | null {
     return null;
   }
   const { id, root, day, text } = line;
-  return { id, root, day, text, target, base, baseLines, attempt: attempt ?? null, tried };
+  const strayed = line.strayed === true ? true : undefined;
+  return { id, root, day, text, target, base, baseLines, attempt: attempt ?? null, tried, strayed };
 }

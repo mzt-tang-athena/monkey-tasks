@@ -601,6 +601,7 @@ describe("a kill at every step", () => {
         expect(total).toBeGreaterThan(5);
 
         const wrong: string[] = [];
+        const askedAt: string[] = [];
         for (let op = 1; op <= total; op += 1) {
           for (const when of ["before", "during"] as const) {
             for (const at of [undefined, `${nextDay}T08:00:00`]) {
@@ -609,6 +610,11 @@ describe("a kill at every step", () => {
               const { app, allowed } = await play(steps, settles, { op, when });
               const label = device.ops[op - 1];
               const next = await restartApp(app, { at });
+              const asks = next.writing().toast?.waits === true;
+              if (asks) {
+                askedAt.push(label);
+                await next.step(() => next.writing().toast?.retry());
+              }
               const note = next.note(day);
               const kept = [...appFiles.files.keys()];
               if (!allowed.some((text) => normal(text) === normal(note)) || next.note(nextDay) !== "" || kept.length > 0) {
@@ -619,6 +625,7 @@ describe("a kill at every step", () => {
           }
         }
         expect(wrong).toEqual([]);
+        expect(askedAt.length > 0).toBe(name === "an old bullet deleted and one put in its place");
       });
     }
   }

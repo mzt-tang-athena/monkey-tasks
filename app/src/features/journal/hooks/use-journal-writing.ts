@@ -13,21 +13,27 @@ import {
   blockText,
   caretAtBullet,
   caretAtLine,
+  changeToName,
   asNewBlock,
   editOf,
   failed,
   hasFailedTry,
   hasUnsavedText,
+  isUnsureDeletion,
+  knownMissing,
   landing,
   locate,
   locateOnPage,
   lostBlock,
   mayHaveLanded,
+  mayUndoAnotherWriter,
   openBlock,
   openNew,
   pruned,
   sameBullets,
   settled,
+  strayedFrom,
+  takesALineOut,
   typed,
   untouched,
   withFoodTags,
@@ -36,6 +42,7 @@ import {
   type DrawnBlock,
   type EditorState,
   type FoodCheck,
+  type NamedChange,
 } from "@/lib/journal/writing";
 import { readDailyNote } from "@/lib/journal/daily-note";
 import { dropLine, keepLine, keptLines } from "@/lib/journal/kept-lines";
@@ -45,7 +52,7 @@ import { useVault } from "@/lib/vault/vault-provider";
 import { useSaveJournal } from "@/stores/journal/mutations/use-save-journal";
 import { cachedNote, journalKey } from "@/stores/journal/query";
 import { isoOf } from "@/utils/dates";
-import { failureMessage, savedMessage } from "../lib/labels";
+import { askMessage, failureMessage, savedMessage } from "@/features/journal/lib/labels";
 import { useClock } from "./use-clock";
 
 /** A blur and the tap that caused it both close a session. The second
@@ -69,7 +76,17 @@ function typedNow(state: EditorState, text: string): EditorState {
   return typed(state, text, timeLine(now), isoOf(now));
 }
 
+class UnsureChangeError extends Error {
+  constructor(readonly change: NamedChange) {
+    super("The note may have changed since.");
+  }
+}
+
 type WaitingLine = { day: string; error: unknown };
+
+function asksToDelete(line: WaitingLine | undefined): boolean {
+  return line?.error instanceof UnsureChangeError && line.error.change.verb === "deleted";
+}
 
 let pageInCharge: object | null = null;
 
@@ -97,6 +114,12 @@ type Flight = {
 };
 
 function toastMessage(waiting: WaitingLine[], today: string): string {
+  const asked = waiting.flatMap(({ day, error }) =>
+    error instanceof UnsureChangeError ? [{ ...error.change, day: day === today ? undefined : day }] : [],
+  );
+  if (asked.length > 0) {
+    return askMessage(asked, asked.length < waiting.length);
+  }
   const last = waiting[waiting.length - 1];
   const others = waiting.map((line) => line.day).filter((day) => day !== last.day);
   return failureMessage(
@@ -176,7 +199,9 @@ export function useJournalWriting(
   const [toastHidden, setToastHidden] = React.useState(false);
   const [away, setAway] = React.useState<EditorState[]>([]);
   const showAway = React.useCallback(() => {
-    const lines = [...left.current.values()];
+    const lines = [...left.current.values()].filter(
+      ({ id }) => !asksToDelete(failing.current.get(id)),
+    );
     setAway((shown) =>
       shown.length === lines.length && shown.every((line, at) => line === lines[at]) ? shown : lines,
     );
@@ -310,9 +335,16 @@ export function useJournalWriting(
         store.current(placed.id, undefined);
         return null;
       }
-      if (!retrying && mayHaveLanded(state, placed, blocks)) {
-        fail(new NoteChangedError(noteDay), noteDay, placed.id, (now) => now);
+      const ask = () => {
+        fail(new UnsureChangeError(changeToName(state)), noteDay, state.id, (now) => ({
+          ...now,
+          strayed: true,
+        }));
+        keep.current(state.id);
         return null;
+      };
+      if (!retrying && (mayHaveLanded(state, placed, blocks) || isUnsureDeletion(placed, blocks))) {
+        return ask();
       }
       const fixed = lost && retrying ? asNewBlock(placed) : placed;
       const kept = fixed.base;
@@ -328,9 +360,19 @@ export function useJournalWriting(
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
         fail(new NoteChangedError(noteDay), noteDay, fixed.id, (now) =>
-          failed(now, fixed.target, base, edit, kept),
+          strayedFrom(failed(now, fixed.target, base, edit, kept), blocks),
         );
+        keep.current(fixed.id);
         return null;
+      }
+      const fromLastRun = reopened.current.has(state.id);
+      if (
+        !retrying &&
+        plan.outcome === "written" &&
+        takesALineOut(base, plan.text) &&
+        mayUndoAnotherWriter(state, placed, blocks, fromLastRun)
+      ) {
+        return ask();
       }
       // The block the edit landed on: an append makes the note's last
       // one, and a retry that found its line stays on that block.
@@ -380,16 +422,19 @@ export function useJournalWriting(
           }
           const wroteNothing =
             error instanceof NoteChangedError || error instanceof NoteUnreadableError;
-          fail(error, noteDay, fixed.id, (now) =>
-            wroteNothing && hasFailedTry(state) ? withLastTry(now, state) : unlanded(now),
-          );
+          fail(error, noteDay, fixed.id, (now) => {
+            if (!wroteNothing) {
+              return unlanded(now);
+            }
+            return hasFailedTry(state) ? withLastTry(now, state) : knownMissing(unlanded(now));
+          });
           const text = await readNote.current(noteDay).catch(() => null);
           if (live.current(fixed.id) == null) {
             return false;
           }
           if (text != null) {
             const now = parseDailyNote(text);
-            change(fixed.id, (line) => afterReadingBack(line, now));
+            change(fixed.id, (line) => strayedFrom(afterReadingBack(line, now), now));
           }
           keep.current(fixed.id);
           return false;
@@ -558,7 +603,11 @@ export function useJournalWriting(
       const tapped =
         (waits ? left.current.get(opens.line) : undefined) ??
         [current.current, ...left.current.values()].find(
-          (state) => state != null && (state.day ?? day) === day && drawnAt(state) === ordinal,
+          (state) =>
+            state != null &&
+            !asksToDelete(failing.current.get(state.id)) &&
+            (state.day ?? day) === day &&
+            drawnAt(state) === ordinal,
         );
       // The session that was open saves before another line takes its
       // place, so a tap never drops what was typed.
@@ -715,15 +764,26 @@ export function useJournalWriting(
       const next = pruned(locate(open, blocks), blocks);
       if (next !== open) {
         commit(next);
+        keep.current(next.id);
       }
     },
     [commit],
   );
 
   const dismiss = React.useCallback(() => {
+    for (const id of left.current.keys()) {
+      if (asksToDelete(failing.current.get(id))) {
+        left.current.delete(id);
+        failing.current.delete(id);
+        reopened.current.delete(id);
+        store.current(id, undefined);
+      }
+    }
+    showWaiting();
+    showAway();
     setToastHidden(true);
     setSavedDays([]);
-  }, []);
+  }, [showAway, showWaiting]);
   const toast = React.useMemo<JournalToast | null>(() => {
     const retry = () => retryRef.current();
     if (!toastHidden && waiting.length > 0) {

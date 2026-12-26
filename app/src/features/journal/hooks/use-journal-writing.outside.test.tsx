@@ -1,0 +1,274 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("react-native", async (load) => {
+  const web = await load<typeof import("react-native")>();
+  return { ...web, Platform: { ...web.Platform, OS: "android" } };
+});
+vi.mock("expo-file-system", async () => {
+  const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
+  return {
+    Directory: sharedFakeAppFiles.Directory,
+    File: sharedFakeAppFiles.File,
+    Paths: { document: sharedFakeAppFiles.document },
+  };
+});
+vi.mock("@/lib/vault/vault-provider", async () => {
+  const { device } = await import("@/lib/vault/killable-device");
+  return { useVault: () => ({ adapter: device.vault, root: device.root, booted: true }) };
+});
+
+import { dailyPath } from "@/lib/journal/daily-note";
+import { sharedFakeAppFiles as appFiles } from "@/testing/fake-app-files";
+import { restartApp, startApp, type JournalApp } from "@/testing/journal-app";
+import { installKillableDisk, restoreDisk } from "@/lib/vault/killable-device";
+
+const day = "2026-12-25";
+const before = "8:00\n- early\n\n9:00\n- milk\n\n12:00\n- noon\n";
+
+beforeEach(() => {
+  installKillableDisk();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${day}T22:00:20`));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  restoreDisk();
+});
+
+const milkAboveNoon = "9:00\n- milk\n\n12:00";
+const changes = {
+  deletion: { text: "", leaves: "12:00", names: 'deleted "milk"' },
+  edit: { text: "oat milk", leaves: "9:00\n- oat milk\n\n12:00", names: 'wrote "oat milk"' },
+};
+
+const saves: Record<string, (app: JournalApp) => Promise<void>> = {
+  "landed and reported an error": async (app) => {
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().dismiss());
+  },
+  "landed as the app died": async (app) => {
+    app.dieAfterLanding();
+    await app.step(() => app.writing().close());
+  },
+  "failed": async (app) => {
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().dismiss());
+  },
+  "never ran": async () => undefined,
+};
+
+async function changeMilk(text: string) {
+  const app = await startApp({ [dailyPath(day)]: before });
+  await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.step(() => app.writing().setText(text));
+  return app;
+}
+
+async function startAfter(app: JournalApp, outside: (note: string) => string) {
+  let theirs = "";
+  const next = await restartApp(app, {
+    change: (notes) => {
+      theirs = outside(notes[dailyPath(day)] ?? "");
+      return { ...notes, [dailyPath(day)]: theirs };
+    },
+  });
+  return { next, theirs };
+}
+
+const undoes = () => before;
+const addsATwin = (note: string) => `${note}\n9:00\n- milk\n`;
+const addsATwinOnTop = (note: string) => `9:00\n- milk\n\n${note}`;
+const rewords = (note: string) => note.replace(/- (oat )?milk/, "- soy milk");
+const takesItOut = (note: string) => note.replace("9:00\n- milk\n\n", "");
+const retimes = (note: string) => note.replace("9:00\n", "9:30\n");
+const retimesAndAddsATwin = (note: string) => addsATwin(retimes(note));
+const addsTheirs = (note: string) => `${note}\n23:00\n- theirs\n`;
+
+describe.each(Object.entries(changes))("%s of a block", (_name, { text, leaves, names }) => {
+  const changed = (note: string) => note.replace(milkAboveNoon, leaves);
+  const landed = changed(before);
+
+  describe.each(["landed and reported an error", "landed as the app died"])("whose save %s", (how) => {
+    it.each([
+      ["nothing changed", (note: string) => note],
+      ["another device undid it", undoes],
+      ["another device added a block with the old text", addsATwin],
+      ["another device put the old text on top", addsATwinOnTop],
+      ["another device reworded the block", rewords],
+      ["another device moved the block to another time", retimes],
+      ["another device moved it and added the old text", retimesAndAddsATwin],
+      ["another device added a block of its own", addsTheirs],
+    ])("leaves the note as it is when %s", async (_outside, outside) => {
+      const app = await changeMilk(text);
+      await saves[how](app);
+      expect(app.note(day)).toBe(landed);
+      const { next, theirs } = await startAfter(app, outside);
+
+      expect(next.note(day)).toBe(theirs);
+    });
+  });
+
+  it("asks, and names the line, when another device undid a save the app died in", async () => {
+    const app = await changeMilk(text);
+    await saves["landed as the app died"](app);
+    const { next } = await startAfter(app, undoes);
+
+    expect(next.writing().toast?.message).toBe(
+      `Your note may have changed since you ${names}. Retry saves that to the new version.`,
+    );
+    await next.step(() => next.writing().toast?.retry());
+    expect(next.note(day)).toBe(landed);
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it("asks nothing when the app read that the save landed", async () => {
+    const app = await changeMilk(text);
+    await saves["landed and reported an error"](app);
+    const { next } = await startAfter(app, undoes);
+
+    expect(next.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  describe.each(["failed", "never ran"])("whose save %s", (how) => {
+    it.each([
+      ["nothing changed", (note: string) => note],
+      ["another device added a block of its own", addsTheirs],
+      ["another device added a block with the old text", addsATwin],
+      ["another device put the old text on top", addsATwinOnTop],
+      ["another device edited the block below", (note: string) => note.replace("noon", "noon nap")],
+      ["another device edited the block above", (note: string) => note.replace("early", "early up")],
+    ])("lands on its own block when %s", async (_outside, outside) => {
+      const app = await changeMilk(text);
+      await saves[how](app);
+      const { next } = await startAfter(app, outside);
+
+      expect(next.note(day)).toBe(changed(outside(before)));
+      expect(next.writing().toast).toBeNull();
+      expect(appFiles.files.size).toBe(0);
+    });
+
+    it.each([
+      ["moved the block to another time", retimes],
+      ["moved it and added the old text", retimesAndAddsATwin],
+    ])("asks when another device %s", async (_outside, outside) => {
+      const app = await changeMilk(text);
+      await saves[how](app);
+      const { next, theirs } = await startAfter(app, outside);
+
+      expect(next.note(day)).toBe(theirs);
+      expect(next.writing().toast?.message).toContain(names);
+    });
+  });
+});
+
+describe("a line that found its block gone", () => {
+  it.each([
+    ["at a start", async (app: JournalApp) => {
+      app.failWrites(day);
+      await app.step(() => app.writing().close());
+      return (await startAfter(app, takesItOut)).next;
+    }],
+    ["at a save", async (app: JournalApp) => {
+      app.outside(day, takesItOut(app.note(day)));
+      await app.step(() => app.writing().close());
+      return app;
+    }],
+  ])("%s still asks when the old text comes back", async (_when, meetsTheChange) => {
+    const met = await meetsTheChange(await changeMilk("oat milk"));
+    expect(met.writing().toast?.waits).toBe(true);
+    const { next } = await startAfter(met, undoes);
+
+    expect(next.note(day)).toBe(before);
+    expect(next.writing().toast?.message).toContain('wrote "oat milk"');
+    await next.step(() => next.writing().toast?.retry());
+    expect(next.note(day)).toBe(before.replace("milk", "oat milk"));
+    expect(appFiles.files.size).toBe(0);
+  });
+});
+
+describe("a deletion that asks", () => {
+  async function deletionThatAsks() {
+    const app = await changeMilk("");
+    await saves["landed as the app died"](app);
+    return (await startAfter(app, undoes)).next;
+  }
+
+  it("shows the text the note holds, and a tap opens it", async () => {
+    const app = await deletionThatAsks();
+    expect(app.drawn()).toEqual(["8:00 / early", "9:00 / milk", "12:00 / noon"]);
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+
+    expect(app.writing().editor?.text).toBe("milk");
+  });
+
+  it("asks when its block and the one below both changed, and stops once the block is gone", async () => {
+    const theirs = before.replace("- milk", "- milk\n- theirs").replace("noon", "noon nap");
+    const app = await changeMilk("");
+    await saves["failed"](app);
+    const { next } = await startAfter(app, () => theirs);
+    expect(next.note(day)).toBe(theirs);
+    expect(next.writing().toast?.message).toContain('deleted "milk"');
+    const gone = await startAfter(next, () => "8:00\n- early\n\n12:00\n- noon nap\n");
+
+    expect(gone.next.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it("goes for good once you dismiss it", async () => {
+    const app = await deletionThatAsks();
+    await app.step(() => app.writing().toast?.dismiss());
+    expect(appFiles.files.size).toBe(0);
+    const next = await restartApp(app);
+
+    expect(next.note(day)).toBe(before);
+    expect(next.writing().toast).toBeNull();
+  });
+});
+
+it("keeps an edit that asks when you dismiss it", async () => {
+  const app = await changeMilk("oat milk");
+  await saves["landed as the app died"](app);
+  const { next } = await startAfter(app, undoes);
+  await next.step(() => next.writing().toast?.dismiss());
+
+  expect(appFiles.files.size).toBe(1);
+  expect(next.note(day)).toBe(before);
+});
+
+it("leaves an undone deletion alone when a later line saves in the same run", async () => {
+  const app = await changeMilk("");
+  await saves["landed and reported an error"](app);
+  app.outside(day, before);
+  await app.step(() => app.writing().startMention());
+  await app.step(() => app.writing().setText("tea"));
+  await app.step(() => app.writing().close());
+
+  expect(app.note(day)).toBe(`${before}\n22:00\n- tea\n`);
+});
+
+it("adds a bullet once when another device put the old block back beside it", async () => {
+  const app = await changeMilk("milk\nhoney");
+  await saves["landed as the app died"](app);
+  const { next, theirs } = await startAfter(app, (note) =>
+    note.replace("9:00\n", "9:00\n- milk\n\n9:00\n"),
+  );
+
+  expect(next.note(day)).toBe(theirs);
+  expect(next.writing().toast).toBeNull();
+  expect(appFiles.files.size).toBe(0);
+});
+
+it("puts text typed over a deletion that landed in a block of its own", async () => {
+  const app = await changeMilk("");
+  app.failSilentlyAfterLanding();
+  await app.step(() => app.writing().close());
+  await app.step(() => app.writing().setText("porridge"));
+  const next = await restartApp(app);
+
+  expect(next.note(day)).toBe("8:00\n- early\n\n12:00\n- noon\n\n9:00\n- porridge\n");
+  expect(next.writing().toast).toBeNull();
+});

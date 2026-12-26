@@ -54,6 +54,26 @@ export function savedMessage(days: string[]): string {
   return `Saved the line you wrote on ${dates}.`;
 }
 
+export type AskedChange = { verb: "wrote" | "deleted"; line: string; day?: string };
+
+const NAMED_LINE_LENGTH = 40;
+
+function namedLine(line: string): string {
+  const letters = [...line];
+  return letters.length > NAMED_LINE_LENGTH
+    ? `${letters.slice(0, NAMED_LINE_LENGTH).join("").trimEnd()}...`
+    : line;
+}
+
+export function askMessage(changes: AskedChange[], anotherWaits = false): string {
+  const named = changes.map(({ verb, line, day }) => {
+    const onDay = day == null ? "" : ` on ${dayParts(day).date}`;
+    return `${verb} "${namedLine(line)}"${onDay}`;
+  });
+  const alsoWaiting = anotherWaits ? " Another line also waits." : "";
+  return `Your note may have changed since you ${named.join(" and ")}. Retry saves that to the new version.${alsoWaiting}`;
+}
+
 /** A failed save, as the toast reads it. */
 export function failureMessage(
   error: unknown,
