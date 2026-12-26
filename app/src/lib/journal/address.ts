@@ -145,6 +145,53 @@ export function findBlock(
   return answers.size === 1 ? [...answers][0] : null;
 }
 
+export function copiesOf(blocks: readonly BlockKey[], { raw }: BlockKey): number {
+  return readAsNfc(blocks).filter((held) => held === raw.normalize("NFC")).length;
+}
+
+type Neighbours = { above?: string; below?: string };
+
+function neighboursOf(raws: readonly string[], ordinal: number): Neighbours {
+  return { above: raws[ordinal - 1], below: raws[ordinal + 1] };
+}
+
+function sharesALine(raw: string | undefined, other: string): boolean {
+  const lines = other.split("\n");
+  return raw != null && raw.split("\n").some((line) => line !== "" && lines.includes(line));
+}
+
+export function findUnchanged(
+  blocks: readonly BlockKey[],
+  at: BlockAddress,
+): number | null {
+  const page = readAsNfc([...at.above, at.block, ...at.below]);
+  const note = readAsNfc(blocks);
+  const ordinal = at.above.length;
+  if (sameList(page, note)) {
+    return ordinal;
+  }
+  const { above, below } = neighboursOf(page, ordinal);
+  const own = note.flatMap((raw, index) => (raw === page[ordinal] ? [index] : []));
+  const keepsAbove = (index: number) => neighboursOf(note, index).above === above;
+  const keepsBelow = (index: number) => neighboursOf(note, index).below === below;
+  const keepsBoth = own.filter((index) => keepsAbove(index) && keepsBelow(index));
+  const hasTwin = own.length > 1 || page.filter((raw) => raw === page[ordinal]).length > 1;
+  const mayBeItself = (raw: string | undefined) =>
+    raw != null && !page.includes(raw) && sharesALine(raw, page[ordinal]);
+  const keepsOne = hasTwin
+    ? []
+    : own.filter((index) => {
+        const now = neighboursOf(note, index);
+        return (
+          (keepsAbove(index) && !mayBeItself(now.below)) ||
+          (below != null && keepsBelow(index) && !mayBeItself(now.above))
+        );
+      });
+  const found = keepsBoth.length > 0 ? keepsBoth : keepsOne;
+  return found.length === 1 ? found[0] : null;
+}
+
+
 /**
  * Where each block the layout held sits now. A block is the one with
  * the same lines, so an edit to it still finds it. A block another app
