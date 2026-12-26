@@ -128,6 +128,21 @@ describe("a deletion the save refused", () => {
     expect(appFiles.files.size).toBe(0);
   });
 
+  it("keeps text typed into the line before the operator dismisses the toast", async () => {
+    const outside = before.replace("9:00", "9:30") + theirs;
+    const app = await erase();
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+    expect(message(app)).toBe(stillHolds);
+    await app.step(() => app.writing().setText("porridge"));
+    await app.step(() => app.writing().toast?.dismiss());
+    const next = await restartApp(app);
+    await next.step(() => next.writing().toast?.retry());
+
+    expect(next.note(day)).toBe(`${outside}\n9:00\n- porridge\n`);
+  });
+
   it.each(holdsNoMilk)("is over after a Retry when another app %s", async (_how, note, outside) => {
     const app = await erase(note);
     app.outside(day, outside);

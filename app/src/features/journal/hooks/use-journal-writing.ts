@@ -90,6 +90,7 @@ class NamedLineError extends Error {
   constructor(
     readonly line: string,
     readonly toastText: typeof askMessage,
+    readonly fieldText: string,
   ) {
     super("The app needs an answer about a line.");
   }
@@ -367,14 +368,14 @@ export function useJournalWriting(
         waitForAnswer(
           isDeletion(state)
             ? new NoteChangedError(noteDay)
-            : new NamedLineError(lineToName(state), askMessage),
+            : new NamedLineError(lineToName(state), askMessage, state.text),
         );
       if (!retrying && mayHaveLanded(state, placed, blocks)) {
         return ask();
       }
       const { missing, undeleted, holdsTheText } = againstTheNote(placed, blocks, isFood);
       if (lost && holdsTheText && undeleted.length > 0) {
-        return waitForAnswer(new NamedLineError(undeleted[0], undeletedMessage));
+        return waitForAnswer(new NamedLineError(undeleted[0], undeletedMessage, state.text));
       }
       const wasNamed = failing.current.get(state.id)?.error instanceof NamedLineError;
       if (lost && !retrying && !wasNamed && isDeletion(placed) && mayHoldTheBlock(placed, blocks)) {
@@ -831,7 +832,7 @@ export function useJournalWriting(
   const dismiss = React.useCallback(() => {
     for (const [id, { error }] of failing.current) {
       if (error instanceof NamedLineError) {
-        if (error.toastText === undeletedMessage) {
+        if (error.toastText === undeletedMessage && live.current(id)?.text === error.fieldText) {
           failing.current.delete(id);
           update(id, () => null);
           left.current.delete(id);

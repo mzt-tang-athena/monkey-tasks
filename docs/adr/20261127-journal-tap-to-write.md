@@ -665,8 +665,9 @@ day after another. The other blocks at that time held some copies when
 the app opened the block. One copy more means the note may still hold
 the line. The toast then names it and asks the operator to delete it by
 hand. Another app can also write the same line anew, and the app cannot
-tell the two apart. Dismiss ends this wait. A block that lost only some
-of its lines follows the same rule.
+tell the two apart. Dismiss ends this wait, unless the field holds text
+typed since. A block that lost only some of its lines follows the same
+rule.
 
 With no such copy, another app may have reworded the block. The app
 counts the blocks the same way. One block more keeps the toast, and
