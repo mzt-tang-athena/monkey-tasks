@@ -213,6 +213,28 @@ describe("TaskSync findings, replayed on the real client and core", () => {
     expect(restored.clock.node).not.toBe(phone.clock.node);
   });
 
+  it("mutant-drop-clears-the-cell", async () => {
+    const due = (db: Db) => db.get("SELECT due FROM tasks WHERE id=?", TASK);
+    const phone = device("phone-aaaaaaaa");
+    phone.write(TASK, { name: "Pay rent", created: "2026-12-15", due: "2027-01-01" });
+    await phone.service.sync();
+    const desk = device("desk-bbbbbbbb");
+    await desk.service.sync();
+    time.advance(1000);
+    desk.write(TASK, { kind: "quests" });
+    await desk.service.sync();
+    phone.write(TASK, { due: null });
+    await phone.service.sync();
+    const refused = phone.service.status().parked.find((change) => change.source === "push")!;
+    expect([due(phone.db), due(athena.db)]).toEqual([{ due: null }, { due: "2027-01-01" }]);
+
+    await phone.service.settle(refused.id, "drop");
+    expect(due(phone.db)).toEqual({ due: "2027-01-01" });
+    expect(phone.service.status().parked).toEqual([]);
+    await phone.service.sync();
+    expect(readTaskRow(phone.db, TASK)).toEqual(readTaskRow(athena.db, TASK));
+  });
+
   it("finding-server-restore-loses-pushed-edits", async () => {
     const phone = device("phone-aaaaaaaa");
     phone.write(TASK, { ...base, title: "pushed once" });

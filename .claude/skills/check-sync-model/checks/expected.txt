@@ -2,6 +2,8 @@ task-sync TaskSync pass
 task-sync-deep-faults TaskSync pass deep
 task-sync-deep-writes TaskSync pass deep
 task-sync-ahead-heals TaskSync pass
+task-sync-refused-edit TaskSync pass
+task-sync-deep-refused-edit TaskSync pass deep
 mutant-mark-on-send TaskSync AckedEditsAreStored
 mutant-mark-on-send-loses-the-edit TaskSync EveryEditReachesTheServer
 mutant-no-stamp-guard TaskSync CellsNeverGoBack
@@ -12,6 +14,7 @@ mutant-node-kept-on-open TaskSync ReplicasConverge
 mutant-refusal-skips-the-pull TaskSync NoRefusedPushStopsThePull
 mutant-unreadable-stops-the-pull TaskSync NoUnreadableChangeHoldsBackOthers
 mutant-no-restamp TaskSync EveryEditReachesTheServer
+mutant-drop-clears-the-cell TaskSync CellShowsItsNewestChange
 finding-ahead-stamp-holds-back-the-batch TaskSync pass
 finding-old-server-holds-back-the-batch TaskSync NoRefusedPushHoldsBackOthers
 finding-ahead-stamp-stops-the-pull TaskSync pass
