@@ -68,6 +68,7 @@ its own file, in the same JSON store as the presses.
   lane before it reads.
 - The queue looks for the line in the note before it writes. A line
   that landed is not written twice.
+- A write that would take out text the app cannot place asks first.
 - A save stops before the note when the app cannot write the file.
 - A file names its vault root. A line of another root waits.
 

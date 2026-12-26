@@ -44,4 +44,5 @@ without a second copy of the line.
 
 One case stays open, as on main. Another app changes the block and adds
 a second one before Retry. The app cannot tell which block to edit. It
-clears the toast, and the line stays in the note.
+clears the toast, and the line stays in the note. Ticket
+`20261227-retry-says-when-it-cannot-place-a-deletion` holds that work.
