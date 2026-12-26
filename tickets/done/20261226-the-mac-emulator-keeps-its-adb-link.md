@@ -30,7 +30,7 @@ Hypotheses to test, none assumed:
 
 ### What 2026-12-26 measured
 
-PR 383 has the runs. The cause is still open, and no script changed.
+PR 383 has the runs. These left the cause open. The Outcome has it.
 
 - The drop is rare now. Overnight, 5 of 12 fresh-AVD journeys
   dropped. From 02:00 to 04:00, 1 of 27 dropped, with the same
@@ -62,18 +62,58 @@ comment has the harness.
 
 ## Acceptance
 
-- [ ] A repro on a fresh AVD hits the drop often, and logs adb
+- [x] A repro on a fresh AVD hits the drop often, and logs adb
       server, emulator and guest events with timestamps.
 - [ ] The PR matches every drop in the repro to its cause, and
-      explains the drop rate.
-- [ ] The fix is in the scripts at the cause, with no retry or
+      explains the drop rate. The PR matches every drop that has a
+      trace. Why the rate moves with the hour is not proved.
+- [x] The fix is in the scripts at the cause, with no retry or
       reconnect loop.
-- [ ] The repro's drop rate before and after, under the same
+- [x] The repro's drop rate before and after, under the same
       conditions.
-- [ ] N fresh-AVD Journal journeys on the Mac, all with no drop.
-- [ ] Linux behaviour stays the same: `linux-env-diff.sh` matches,
+- [x] N fresh-AVD Journal journeys on the Mac, all with no drop.
+- [x] Linux behaviour stays the same: `linux-env-diff.sh` matches,
       and the Linux gate passes.
 
 ## Outcome
 
-(filled in before moving to done/)
+The guest was too small. adb rides a virtio socket on the arm64
+image. The guest kernel sends each 64 KB of it from one unbroken
+128 KB block of memory. When no such block is free, the send returns
+`ENOMEM`. adbd logs `write failed` and shuts the stream. Then the
+emulator closes the adb server's socket.
+
+`-memory 2048` is 2560 MB in practice, because the emulator raises
+it. A Mac guest now gets 4096 MB. Linux still asks for 2048 MB.
+
+Fresh AVDs, same APK, same scripts. The pressure is a 600 MB
+allocation loop inside the guest.
+
+| Guest asked for | Run | Result |
+| --- | --- | --- |
+| 2048 MB | 4 journeys under pressure | 3 dropped |
+| 4096 MB | 4 journeys under pressure | 0 dropped |
+| 4096 MB | 4 plain journeys | 0 dropped |
+| 2048 MB | 3,123 adb commands under pressure | 14 drops |
+| 4096 MB | 3,543 adb commands under pressure | 0 drops |
+
+These 2048 MB runs dropped 18 times, and every drop has a kernel
+trace. Each trace shows a failed 128 KB allocation. It comes 25 to
+57 ms before the adb server's `read failed`.
+Each time the guest sends the first shutdown.
+
+The limits of that proof:
+
+- No drop without added memory pressure has a kernel trace. Those
+  drops share the log lines and the failing step. We infer the cause
+  there.
+- Four runs sampled a 2048 MB guest without added pressure. Two of
+  them got down to 1 and 2 free blocks.
+- 3072 MB is not enough. It dropped 4 times under the same pressure
+  with compaction held back. That run has no usable trace.
+- Why the rate moved with the hour is not proved. First-boot app
+  downloads differed between runs, but nothing ties them to a drop.
+
+Loopback traffic on the Mac is not the cause. Plain localhost TCP
+returned 180 rounds of 16 MiB whole. adb returned 474 blobs of 8 MB
+whole.
