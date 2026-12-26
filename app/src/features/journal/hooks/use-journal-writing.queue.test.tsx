@@ -201,6 +201,68 @@ describe("keys typed while a save is in flight", () => {
   });
 });
 
+describe("an old line whose save landed and then reported an error", () => {
+  async function landedLate(text: string) {
+    const app = await openScreen();
+    await app.act(() => app.writing().edit(app.page().blocks, 0, 0));
+    await app.act(() => app.writing().setText(text));
+    await app.act(() => app.writing().save(`${text}\n`));
+    await app.writeStarts();
+    return app;
+  }
+
+  it("gains only the keys typed since when Add was next", async () => {
+    const app = await landedLate("breakfast\neggs");
+    await app.act(() => app.writing().setText("breakfast\neggs\ntoast"));
+    await app.act(() => app.writing().startMention());
+    await app.writeEnds("lands, then reports an error");
+    await app.everyWriteLands();
+
+    expect(app.lines()).toEqual(["- breakfast", "- eggs", "- toast"]);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("gains only the keys typed since when the save held two new bullets", async () => {
+    const app = await landedLate("breakfast\neggs\ntoast");
+    await app.writeEnds("lands, then reports an error");
+    await app.act(() => app.writing().setText("breakfast\neggs\ntoast\njam"));
+    await app.act(() => app.writing().toast?.retry());
+    await app.everyWriteLands();
+
+    expect(app.lines()).toEqual(["- breakfast", "- eggs", "- toast", "- jam"]);
+    expect(app.writing().toast).toBeNull();
+  });
+});
+
+it("saves keys typed since a close when a second close follows at once", async () => {
+  const app = await openScreen();
+  await app.act(() => app.writing().start());
+  await app.act(() => app.writing().setText("eggs"));
+  await app.act(() => app.writing().close());
+  await app.writeStarts();
+  await app.act(() => app.writing().setText("eggs\ntoast"));
+  await app.act(() => app.writing().close());
+  await app.everyWriteLands();
+
+  expect(app.lines()).toEqual(["- breakfast", "- eggs", "- toast"]);
+  expect(app.writing().editor).toBeNull();
+});
+
+it("reopens a line tapped in the frame of its Return, with the caret on the tapped bullet", async () => {
+  const app = await openScreen();
+  const drawn = app.page().blocks;
+  await app.act(() => app.writing().edit(drawn, 0, 0));
+  await app.act(() => app.writing().setText("porridge\njam\nbreakfast"));
+  await app.act(() => {
+    app.writing().save("porridge\njam\nbreakfast\n");
+    app.writing().edit(drawn, 0, 0);
+  });
+  await app.everyWriteLands();
+
+  expect(app.writing().editor?.text).toBe("porridge\njam\nbreakfast");
+  expect(app.writing().caret).toBe("porridge\njam\nbreakfast".length);
+});
+
 describe("a tap on a line whose first save has not landed", () => {
   async function tappedWhileSaving() {
     const app = await openScreen();
