@@ -42,7 +42,10 @@ export type EditorState = {
   baseLines?: string[];
   /** A new line whose save failed, so a later save can find it landed. */
   attempt: Attempt | null;
+  tried?: BlockAfterFailedSave;
 };
+
+export type BlockAfterFailedSave = { at: BlockAddress; base: string[]; baseLines: string[] };
 
 /**
  * The block a failed append tried to write. `prior` counts the blocks
@@ -230,6 +233,18 @@ function copies(
   );
 }
 
+function locateTried(state: EditorState, blocks: JournalBlock[]): EditorState | null {
+  const { tried } = state;
+  const found = tried == null ? null : findBlock(blocks, tried.at);
+  if (tried == null || found == null || blocks[found].raw !== tried.at.block.raw) {
+    return null;
+  }
+  const target = blockTarget(blocks, found);
+  return target == null
+    ? null
+    : { ...state, target, base: tried.base, baseLines: tried.baseLines, tried: undefined };
+}
+
 export function lostBlock(state: EditorState, blocks: JournalBlock[]): boolean {
   return state.target.kind === "block" && findBlock(blocks, state.target.at) == null;
 }
@@ -273,6 +288,10 @@ export function locate(
   state: EditorState,
   blocks: JournalBlock[],
 ): EditorState {
+  const landedAnyway = locateTried(state, blocks);
+  if (landedAnyway != null) {
+    return landedAnyway;
+  }
   if (state.target.kind === "block") {
     const { at } = state.target;
     const found = findBlock(blocks, at);
@@ -371,7 +390,7 @@ export function settled(
       ? parseDailyNote(text)[ordinalOf(target.at)]
       : undefined;
   if (block == null) {
-    return { ...state, target, attempt: null };
+    return { ...state, target, attempt: null, tried: undefined };
   }
   return {
     ...state,
@@ -379,6 +398,7 @@ export function settled(
     base: savedBullets(edit),
     baseLines: bulletLines(edit.lines),
     attempt: null,
+    tried: undefined,
   };
 }
 
@@ -594,6 +614,7 @@ export function failed(
   note: string,
   edit: JournalEdit,
   kept: string[] = state.base,
+  landed?: EditTarget,
 ): EditorState {
   const blocks = parseDailyNote(note);
   if (edit.kind === "append") {
@@ -613,5 +634,14 @@ export function failed(
   // The field kept its text, so its base is the one it had before the
   // failed save. A note that gained a line must not put that line in the
   // base, or the next save would read it as deleted.
-  return { ...state, target, base: kept, baseLines: edit.fromLines ?? kept };
+  return {
+    ...state,
+    target,
+    base: kept,
+    baseLines: edit.fromLines ?? kept,
+    tried:
+      landed?.kind === "block"
+        ? { at: landed.at, base: savedBullets(edit), baseLines: bulletLines(edit.lines) }
+        : undefined,
+  };
 }

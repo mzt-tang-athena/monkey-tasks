@@ -15,7 +15,6 @@ import {
   asNewBlock,
   editOf,
   failed,
-  fieldPlace,
   landing,
   locate,
   lostBlock,
@@ -288,7 +287,7 @@ export function useJournalWriting(
           }
           inFlight.current = null;
           fail(error, noteDay, fixed.id, (now) =>
-            failed(now, fixed.target, base, edit, kept),
+            failed(now, fixed.target, base, edit, kept, landed),
           );
           return false;
         },
@@ -416,7 +415,7 @@ export function useJournalWriting(
       hideToastOfOpenLine();
       closing.current = null;
       const drawnAt = (state: EditorState) =>
-        fieldPlace(state, blocks) ??
+        blockAt(blocks, locate(state, blocks).target) ??
         (inFlight.current?.id === state.id ? blockAt(blocks, inFlight.current.from) : null);
       const tapped = [current.current, ...left.current.values()].find(
         (state) => state != null && (state.day ?? day) === day && drawnAt(state) === ordinal,
@@ -433,7 +432,7 @@ export function useJournalWriting(
         setCaret(caretAtLine(blockText(blocks[ordinal]), line));
       } else {
         const text = own.text.trimEnd();
-        commit({ ...own, text });
+        commit({ ...(own.target.kind === "new" ? locate(own, blocks) : own), text });
         setCaret(caretAtBullet(text, blocks[ordinal], line));
       }
       setSession((count) => count + 1);
