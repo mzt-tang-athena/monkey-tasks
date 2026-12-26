@@ -10,11 +10,6 @@
 # vault, so each launch starts from the same notes. The folder grant
 # lives in the AVD's data, so it survives a cold boot and a reinstall.
 # Launch walks the system picker only when the app asks for a folder.
-# Env: ANDROID_VERIFY_PORT (5580), ANDROID_VERIFY_AVD
-# (monkey-tasks-verify-<port>), ANDROID_VERIFY_MEMORY (2048 MB), MOTION (on),
-# ANDROID_VERIFY_WAIT (180 s) for the wait on the device, FRESH=1 to
-# clear the app data, then grant the folder and the notification
-# permission again.
 set -euo pipefail
 . "$(dirname "$0")/emulator-lock.sh"
 # A wrapper such as `flock` hands its lock to this script as an open
@@ -65,7 +60,7 @@ else
   : >"$LOGFILE"
   # -no-window runs the headless qemu, which needs no audio or Qt libs.
   host_detach emulator -avd "$AVD" -port "$EMU_PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-2048}" -cores 2 \
+    -gpu swiftshader_indirect -memory "${ANDROID_VERIFY_MEMORY:-$HOST_MEMORY_MB}" -cores 2 \
     >>"$LOGFILE" 2>&1 </dev/null &
   pid=$!
   state_set pid "$pid"

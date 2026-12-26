@@ -241,6 +241,15 @@ A network that re-signs TLS breaks the Gradle download with
 `cacerts`, and point `JAVA_TOOL_OPTIONS` at that copy with
 `-Djavax.net.ssl.trustStore`.
 
+The guest gets 4096 MB here, not Linux's 2048 MB. adb rides a virtio
+socket. The guest kernel sends each 64 KB of it from one unbroken
+128 KB block of memory. On its first boot, the arm64 image fills
+2048 MB with Google's own setup. When no such block is free, the send
+fails with `ENOMEM`. adbd logs `connection terminated: write failed`,
+closes the link, and the command in flight fails with `adb: device
+offline`. Ticket `20261226-the-mac-emulator-keeps-its-adb-link` has the
+kernel trace and the drop rates.
+
 ### The release pass
 
 `android-release-smoke.sh <apk>` is the whole release pass on the
@@ -402,6 +411,15 @@ FOLDER` and `ALLOW`. A clear drops the notification permission too, so
 launch grants it back before the app starts. App settings such as the
 sort order also persist between launches. Use `FRESH=1` when a check
 needs them at their defaults.
+
+Launch reads these settings from the environment:
+
+- `ANDROID_VERIFY_PORT`: the console port, 5580.
+- `ANDROID_VERIFY_AVD`: `monkey-tasks-verify-<port>`.
+- `ANDROID_VERIFY_MEMORY`: guest MB, 2048, or 4096 on a Mac.
+- `ANDROID_VERIFY_WAIT`: 180 s for the wait on the device.
+- `MOTION`: on.
+- `FRESH=1`: clear the app data and grant again.
 
 Timings on this host (4 cores) follow. A cold boot took 99 to 150 s and
 the install 19 to 45 s. They run slower when other work loads the host. The picker

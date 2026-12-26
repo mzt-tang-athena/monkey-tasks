@@ -28,7 +28,7 @@ fi
 missing=$(host_qemu_missing)
 [[ -z "$missing" ]] && say ok "headless qemu links" || say FAIL "headless qemu misses: $missing. Install the package that ships them."
 avail=$(host_mem_available_mb)
-need=$(( ${ANDROID_VERIFY_MEMORY:-2048} + 512 ))
+need=$(( ${ANDROID_VERIFY_MEMORY:-$HOST_MEMORY_MB} + 512 ))
 pid=$(state_get pid)
 if ours "$pid"; then
   say ok "host has ${avail} MB free beside our emulator"
