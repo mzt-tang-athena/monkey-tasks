@@ -68,6 +68,7 @@ its own file, in the same JSON store as the presses.
   lane before it reads.
 - The queue looks for the line in the note before it writes. A line
   that landed is not written twice.
+- A save stops before the note when the app cannot write the file.
 - A file names its vault root. A line of another root waits.
 
 ADR `20261227-a-journal-line-is-kept-until-it-lands` holds the reasons.
@@ -215,7 +216,7 @@ Each path reads and writes inside the lane.
 | Journal line | `editNote` | whole note | note must equal page | kept line file |
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
 | Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
-| Daily note create | `editNote` | the folder | drops its own `(1)` copy | page keeps text |
+| Daily note create | `editNote` | the folder | drops its own `(1)` copy | kept line file |
 | Folder create | `ensureFolder` | the folder | name checked, drops its own `(1)` copy | the write fails |
 
 Notes on the table:

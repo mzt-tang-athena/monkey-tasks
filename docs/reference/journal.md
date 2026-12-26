@@ -90,6 +90,7 @@ the app's folder (ADR `20261227-a-journal-line-is-kept-until-it-lands`).
 
 On the next start the hook hands every kept line to the save queue. The
 queue reads the note first, so a line that landed is not written twice.
+When that read fails, the line waits under a toast.
 The tab bar mounts the Journal at once when a line waits. A line of
 another day lands in its own note, and a toast names that day.
 

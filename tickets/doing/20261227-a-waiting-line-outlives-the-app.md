@@ -43,7 +43,10 @@ action until it lands, so a line uses the same JSON store.
 - [ ] The next start never overwrites what another app wrote meanwhile.
 - [ ] The page shows a line of its day while the line waits. The toast
       names a line of another day.
-- [ ] A line kept for another vault folder stays out of this one.
+- [ ] A line kept for another vault folder stays out of this one. That
+      holds when the folder changes while the app runs.
+- [ ] A failed read at the start, or a full disk, loses and doubles
+      nothing.
 - [ ] The random runs with kills and restarts lose and double nothing.
 - [ ] A force-stop on the emulator, with a failed line waiting, keeps
       the line.

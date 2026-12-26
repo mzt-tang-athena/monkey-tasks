@@ -27,7 +27,9 @@ tried to write.
 as safe as one that failed. It writes the file again just before a save
 writes the note. That copy holds the line as if the save had failed. The
 Journal already knows how to look for a failed save in the note. A kill
-during the save now reads the same way.
+during the save now reads the same way. When the app cannot write that
+copy, the save stops before the note. The older copy stays. A planned
+write follows the same rule.
 
 **The file goes once the note holds the text.** It also goes when the
 operator erases the line.
@@ -38,9 +40,15 @@ the day the line holds. The page draws a line of its own day while it
 waits. A toast says when a line of another day lands. When a line waits,
 the Journal tab mounts at the start. Nobody has to open it.
 
-**An unclear note asks.** A kill can hide whether a new line landed.
-Another app can then rewrite a block of the same minute. The app does
-not guess. The line waits, and its toast offers Retry.
+**An unclear note asks.** A kill can hide whether a line landed. Another
+app can then rewrite its block, or a new block of the same minute. The
+app does not guess. The line waits, and its toast offers Retry.
+
+**A save needs one good read of the note.** A read can fail at the
+start. The line then waits, and nothing plans on an empty page.
+
+**A line belongs to its vault folder.** A new folder takes the lines of
+the old one off the page. Their files wait for that folder.
 
 **One page owns the kept lines.** The page mounted last writes them, and
 an older one in the same process stops. Two pages never save one line.
@@ -61,12 +69,16 @@ A kill at any step of a save loses nothing and doubles nothing.
 `use-journal-writing.kept.test.tsx` kills the app at each step, and the
 sync model checks the same rule in `NoteSync.tla`.
 
-Each key now writes a small file before the next frame. The file holds
-one line, so its size does not grow with the note.
+Each key now writes a small file before the next frame. The file also
+holds the address of the block it edits, which quotes the day's note. A
+note of 2,200 characters makes a file of about 3,500.
 
 One case still brings a line back. The app dies after the note write and
 before the file goes. Another app then deletes that line before the next
 start. The app sees no trace of the save and writes the line again.
 
+One case asks although no other app wrote. You erase a whole block and
+type in its place during that save. The app dies once the deletion
+lands. The next start finds no block, so the new text waits for Retry.
+
 A file the app cannot read stays in the folder and leaves a breadcrumb.
-A line of another vault folder waits until that folder is back.
