@@ -102,6 +102,36 @@ wait_for_host_room() {
   ((waited == 0)) || echo "host load $load is below $limit; going on"
 }
 
+GUEST_TRACE=/sys/kernel/tracing/instances/verify
+trace_failed_allocations() {
+  adb -s "$SERIAL" shell "mkdir -p $GUEST_TRACE && cd $GUEST_TRACE/events/kmem/mm_page_alloc &&
+    echo 'pfn == 18446744073709551615' >filter && echo 1 >enable" >/dev/null 2>&1 || true
+}
+
+adb_server_log() {
+  local log
+  log=$(timeout 5 adb server-status 2>/dev/null | sed -n 's/^log_absolute_path: "\(.*\)"$/\1/p')
+  echo "${log:-${TMPDIR:-/tmp}/adb.$(id -u).log}"
+}
+
+save_adb_log() {
+  local run=$1 step=$2 log
+  [[ -d "$run" ]] || return 0
+  log=$(adb_server_log)
+  {
+    echo "== host adb server, $log"
+    grep -F "$SERIAL" "$log" | tail -200
+    if ours "$(state_get pid)"; then
+      timeout 10 adb -s "$SERIAL" wait-for-device
+      echo "== guest adbd"
+      timeout 20 adb -s "$SERIAL" logcat -d -v threadtime -s adbd | tail -200
+      echo "== guest memory allocations that failed"
+      timeout 20 adb -s "$SERIAL" shell \
+        "echo \"uptime \$(cut -d' ' -f1 /proc/uptime) is \$(date '+%F %T.%N')\"; tail -n 200 $GUEST_TRACE/trace"
+    fi
+  } >"$run/failed-$(date +%H%M%S)-${step//\//-}.adb.log" 2>&1 </dev/null
+}
+
 new_run() {
   local run="$EVIDENCE_ROOT/android-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$run"

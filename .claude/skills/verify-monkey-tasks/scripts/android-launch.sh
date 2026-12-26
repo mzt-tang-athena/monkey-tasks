@@ -25,6 +25,15 @@ for fd in "/dev/fd/"*; do
 done
 source "$(dirname "$0")/android-env.sh"
 trap 'echo "android-launch: stopped at line $LINENO. See $UIXML for the last screen." >&2' ERR
+run=""
+save_failed_launch() {
+  local rc=$?
+  trap - ERR
+  set +e
+  if ((rc != 0)); then save_adb_log "$run" launch; fi
+  exit "$rc"
+}
+trap save_failed_launch EXIT
 drive="$SKILL_DIR/scripts/android-drive.sh"
 apk=${1:-}
 t0=$SECONDS
@@ -106,6 +115,7 @@ start_idle_watch
 adb root >/dev/null
 wait_device "${ANDROID_VERIFY_WAIT:-180}"
 until booted; do sleep 1; done
+trace_failed_allocations
 adb shell setprop persist.sys.timezone "$DEVICE_TZ"
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000

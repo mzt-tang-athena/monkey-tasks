@@ -606,6 +606,12 @@ made, under `app/build/verify/evidence/android-<stamp>/`.
 - `$D dump <name>` saves the screen tree as `.xml` and a readable `.txt`.
 - `$D note "Tasks/<name>.md" <tag>` prints a note from the device and keeps it as `note-<tag>.md`.
 - `$D log [name]` saves the React Native and crash log, and the app process log.
+- A launch or step that fails saves `failed-<time>-<step>.adb.log`. It
+  holds the adb server's lines for this emulator, the guest's adbd
+  lines, and the guest memory allocations that failed. Look there first
+  after `adb: device offline`. The kernel log leaves those allocations
+  out, and launch turns on a trace that keeps them. A `has` that finds
+  no node saves nothing. A step that a journey expects to fail does.
 - `scripts/android-handle.mjs <shot.png> ...` reads a shot and reports
   the text field's insertion handle against the caret. It prints `ok`,
   `no caret`, `no handle` or `stranded`, one line per shot, and exits
