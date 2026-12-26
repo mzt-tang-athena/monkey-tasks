@@ -1,0 +1,399 @@
+import { waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("react-native", async (load) => {
+  const web = await load<typeof import("react-native")>();
+  return { ...web, Platform: { ...web.Platform, OS: "android" } };
+});
+vi.mock("expo-file-system", async () => {
+  const { sharedFakeAppFiles } = await import("@/testing/fake-app-files");
+  return {
+    Directory: sharedFakeAppFiles.Directory,
+    File: sharedFakeAppFiles.File,
+    Paths: { document: sharedFakeAppFiles.document },
+  };
+});
+vi.mock("@/lib/vault/vault-provider", async () => {
+  const { device } = await import("@/lib/vault/killable-device");
+  return { useVault: () => ({ adapter: device.vault, root: device.root, booted: true }) };
+});
+
+import { dailyPath } from "@/lib/journal/daily-note";
+import { sharedFakeAppFiles as appFiles } from "@/testing/fake-app-files";
+import { restartApp, startApp, type JournalApp } from "@/testing/journal-app";
+import { installKillableDisk, restoreDisk } from "@/lib/vault/killable-device";
+
+const day = "2026-12-25";
+const before = "8:00\n- early\n\n9:00\n- milk\n\n12:00\n- noon\n";
+const gone = "8:00\n- early\n\n12:00\n- noon\n";
+const twice = "8:00\n- early\n\n9:00\n- milk\n\n9:00\n- milk\n\n12:00\n- noon\n";
+const theirs = "\n23:00\n- theirs\n";
+const changed = "Your note changed in another app. Retry saves this line to the new version.";
+const stillHolds = 'Your note changed in another app. It still holds "milk". Delete it by hand.';
+
+beforeEach(() => {
+  installKillableDisk();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${day}T22:00:20`));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  restoreDisk();
+});
+
+async function erase(note = before, block = 1) {
+  const app = await startApp({ [dailyPath(day)]: note });
+  await app.step(() => app.writing().edit(app.page().blocks, block, 0));
+  await app.step(() => app.writing().setText(""));
+  return app;
+}
+
+async function saveAnotherLine(app: JournalApp) {
+  await app.step(() => app.writing().startMention());
+  await app.step(() => app.writing().setText("tea"));
+  await app.step(() => app.writing().close());
+}
+
+const tea = "\n22:00\n- tea\n";
+const message = (app: JournalApp) => app.writing().toast?.message;
+
+describe("a deletion the save refused", () => {
+  const holdsMilk: [string, string, string][] = [
+    ["added a line to the block and a block", before, before.replace("- milk", "- milk\n- honey") + theirs],
+    ["moved the block to another time and place", before, `${gone}\n12:30\n- milk\n`],
+    ["moved the block to another time and added a block", before, before.replace("9:00", "9:30") + theirs],
+    ["changed two lines beside twins", twice, twice.replace("early", "early walk") + theirs],
+    ["added a block at the same time", before, before.replace("- milk", "- milk\n- honey").replace("\n12:00", "\n9:00\n- bread\n\n12:00")],
+  ];
+  const holdsNoMilk: [string, string, string][] = [
+    ["put two other lines in its place", before, before.replace("- milk", "- rice\n- banana")],
+    ["reworded the block and added a block", before, before.replace("- milk", "- rice") + theirs],
+    ["deleted the block and changed two others", before, gone.replace("early", "early walk") + theirs],
+  ];
+
+  it.each([...holdsMilk, ...holdsNoMilk])("keeps its toast when another app %s", async (_how, note, outside) => {
+    const app = await erase(note);
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    expect(app.note(day)).toBe(outside);
+    expect(message(app)).toBe(changed);
+  });
+
+  it.each(holdsMilk)("names the line Retry could not delete when another app %s", async (_how, note, outside) => {
+    const app = await erase(note);
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(outside);
+    expect(message(app)).toBe(stillHolds);
+    expect(app.writing().toast?.waits).toBe(true);
+  });
+
+  it.each(holdsMilk)("still names the line after a later save when another app %s", async (_how, note, outside) => {
+    const app = await erase(note);
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await saveAnotherLine(app);
+
+    expect(app.note(day)).toBe(outside + tea);
+    expect(message(app)).toBe(stillHolds);
+  });
+
+  it.each(holdsNoMilk)("is over after a Retry when another app %s", async (_how, note, outside) => {
+    const app = await erase(note);
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(outside);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("is over once the line is deleted by hand", async () => {
+    const outside = before.replace("- milk", "- milk\n- honey") + theirs;
+    const app = await erase();
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText("honey"));
+    await app.step(() => app.writing().close());
+
+    expect(app.note(day)).toBe(outside.replace("- milk\n", ""));
+    expect(app.writing().toast).toBeNull();
+  });
+});
+
+it.each([
+  ["Retry", (app: JournalApp) => app.step(() => app.writing().toast?.retry()), ""],
+  ["a later save", saveAnotherLine, tea],
+])("names the line %s could not delete after a save that failed", async (_how, sendAgain, added) => {
+  const outside = before.replace("- milk", "- milk\n- honey").replace("\n12:00", "\n9:00\n- bread\n\n12:00");
+  const app = await erase();
+  app.failWrites(day);
+  await app.step(() => app.writing().close());
+  app.outside(day, outside);
+  await sendAgain(app);
+
+  expect(app.note(day)).toBe(outside + added);
+  expect(message(app)).toBe(stillHolds);
+});
+
+it("does not take a failed deletion for done when the note changed before the app read it", async () => {
+  const outside = before.replace("9:00\n- milk", "9:30\n- milk") + theirs;
+  const app = await erase();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await waitFor(() => expect(writes.waiting()).toBe(1));
+  app.outside(day, outside);
+  await writes.next("fails");
+  await writes.release();
+  await app.settle();
+  expect(app.writing().toast?.waits).toBe(true);
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toBe(outside);
+  expect(message(app)).toBe(stillHolds);
+});
+
+it("names the line when another app moved the block before the first save", async () => {
+  const outside = before.replace("9:00", "9:30") + theirs;
+  const app = await erase();
+  app.outside(day, outside);
+  await app.refresh();
+  await app.step(() => app.writing().close());
+
+  expect(app.note(day)).toBe(outside);
+  expect(message(app)).toBe(stillHolds);
+});
+
+describe("text typed back over a deletion that landed and reported an error", () => {
+  async function eraseUnread() {
+    const app = await erase();
+    app.failSilentlyAfterLanding();
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().close());
+    const readsWork = app.failReads(99);
+    await writes.next("lands");
+    await writes.release();
+    await app.settle();
+    expect(app.note(day)).toBe(gone);
+    await app.step(() => app.writing().setText("milk"));
+    return { app, readsWork };
+  }
+  const milkOnce = `${gone}\n9:00\n- milk\n`;
+
+  it.each(["save", "close"] as const)("waits under a toast after a %s, and Retry puts it back once", async (how) => {
+    const { app, readsWork } = await eraseUnread();
+    await app.step(() => app.writing()[how]("milk"));
+    expect(app.note(day)).toBe(gone);
+    expect(app.writing().toast?.waits).toBe(true);
+    expect(appFiles.files.size).toBe(1);
+
+    readsWork();
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.note(day)).toBe(milkOnce);
+    expect(app.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it.each(["save", "close"] as const)("waits under a toast after a %s once the note reads again", async (how) => {
+    const { app, readsWork } = await eraseUnread();
+    readsWork();
+    await app.step(() => app.writing()[how]("milk"));
+    expect(app.note(day)).toBe(gone);
+    expect(message(app)).toBe(changed);
+    await app.step(() => app.writing().close());
+    expect(app.drawn()).toEqual(["8:00 / early", "12:00 / noon", "9:00 / milk"]);
+
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.note(day)).toBe(milkOnce);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("waits under a toast at the next start when the app dies first", async () => {
+    const { app } = await eraseUnread();
+    expect(appFiles.files.size).toBe(1);
+    const next = await restartApp(app);
+    expect(next.note(day)).toBe(gone);
+    expect(next.writing().toast?.waits).toBe(true);
+    await next.step(() => next.writing().toast?.retry());
+
+    expect(next.note(day)).toBe(milkOnce);
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it("is not doubled when another device put the block back", async () => {
+    const { app, readsWork } = await eraseUnread();
+    readsWork();
+    app.outside(day, before);
+    await app.step(() => app.writing().close());
+
+    expect(app.note(day)).toBe(before);
+    expect(app.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+
+  it("is kept after a Retry of the deletion that could not read the note either", async () => {
+    const { app } = await eraseUnread();
+    await app.step(() => app.writing().setText(""));
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.writing().toast?.waits).toBe(true);
+    await app.step(() => app.writing().setText("milk"));
+    const next = await restartApp(app);
+    expect(next.writing().toast?.waits).toBe(true);
+    await next.step(() => next.writing().toast?.retry());
+
+    expect(next.note(day)).toBe(milkOnce);
+  });
+});
+
+describe("text typed back over a deletion that failed, once another app deleted the block", () => {
+  async function typeBack() {
+    const app = await erase();
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    app.outside(day, gone);
+    await app.step(() => app.writing().setText("milk"));
+    return app;
+  }
+
+  it.each([
+    ["a close", async (app: JournalApp) => {
+      await app.step(() => app.writing().close());
+      return app;
+    }],
+    ["a new start", (app: JournalApp) => restartApp(app)],
+  ])("waits under a toast after %s", async (_how, meetsTheNote) => {
+    const app = await meetsTheNote(await typeBack());
+    expect(app.note(day)).toBe(gone);
+    expect(app.writing().toast?.waits).toBe(true);
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(`${gone}\n9:00\n- milk\n`);
+    expect(appFiles.files.size).toBe(0);
+  });
+});
+
+it("keeps text typed back over an edit when the app never learned that the edit landed", async () => {
+  const app = await startApp({ [dailyPath(day)]: before });
+  await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.step(() => app.writing().setText("oat milk"));
+  app.dieAfterLanding();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await app.act(() => app.writing().setText("milk"));
+  expect(appFiles.files.size).toBe(1);
+  await writes.next("lands");
+  await app.settle();
+  const next = await restartApp(app);
+  if (next.writing().toast != null) {
+    await next.step(() => next.writing().toast?.retry());
+  }
+
+  expect(next.note(day)).toBe(before);
+  expect(appFiles.files.size).toBe(0);
+});
+
+it("puts back text typed over an edit that landed unseen and that another app reworded", async () => {
+  const app = await startApp({ [dailyPath(day)]: before });
+  await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.step(() => app.writing().setText("oat milk"));
+  app.failSilentlyAfterLanding();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await waitFor(() => expect(writes.waiting()).toBe(1));
+  const readsWork = app.failReads(99);
+  await writes.next("lands");
+  await writes.release();
+  await app.settle();
+  expect(app.note(day)).toBe(before.replace("milk", "oat milk"));
+  const reworded = before.replace("milk", "oat milk, large");
+  app.outside(day, reworded);
+  await app.step(() => app.writing().setText("milk"));
+  await app.step(() => app.writing().close());
+  expect(app.writing().toast?.waits).toBe(true);
+  readsWork();
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toBe(`${reworded}\n9:00\n- milk\n`);
+  expect(app.writing().toast).toBeNull();
+});
+
+it("names the one line of a block that Retry could not delete, and writes the rest no second time", async () => {
+  const pair = before.replace("- milk", "- milk\n- bread");
+  const outside = pair.replace("9:00", "9:30") + theirs;
+  const app = await startApp({ [dailyPath(day)]: pair });
+  await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+  await app.step(() => app.writing().setText("bread"));
+  app.outside(day, outside);
+  await app.step(() => app.writing().close());
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toBe(outside);
+  expect(message(app)).toBe(stillHolds);
+});
+
+it("puts back text typed over a deletion that the app read as done", async () => {
+  const app = await erase();
+  app.failSilentlyAfterLanding();
+  await app.step(() => app.writing().save(""));
+  expect(app.writing().toast).toBeNull();
+  await app.step(() => app.writing().setText("milk"));
+  await app.step(() => app.writing().close());
+  expect(app.writing().toast?.waits).toBe(true);
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toBe(`${gone}\n9:00\n- milk\n`);
+  expect(app.writing().toast).toBeNull();
+});
+
+it("asks about a failed deletion, without the words of an edit, once its neighbours changed", async () => {
+  const app = await erase();
+  app.failWrites(day);
+  await app.step(() => app.writing().close());
+  const outside = before.replace("early", "early walk").replace("noon", "noon nap");
+  app.outside(day, outside);
+  await saveAnotherLine(app);
+  expect(app.note(day)).toBe(outside + tea);
+  expect(message(app)).toBe(changed);
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toBe(outside.replace("9:00\n- milk\n\n", "") + tea);
+  expect(app.writing().toast).toBeNull();
+});
+
+it("asks before it deletes a block that changed and then came back", async () => {
+  const app = await erase();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await waitFor(() => expect(writes.waiting()).toBe(1));
+  app.outside(day, before.replace("milk", "soy milk"));
+  await writes.next("fails");
+  await writes.release();
+  await app.settle();
+  app.outside(day, before);
+  await saveAnotherLine(app);
+
+  expect(app.note(day)).toBe(before + tea);
+  expect(message(app)).toBe(changed);
+});
+
+it("keeps text typed back while the deletion runs when the app dies as it lands", async () => {
+  const app = await erase();
+  app.dieAfterLanding();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await app.act(() => app.writing().setText("milk"));
+  expect(appFiles.files.size).toBe(1);
+  await writes.next("lands");
+  await app.settle();
+  const next = await restartApp(app);
+  expect(next.note(day)).toBe(gone);
+  await next.step(() => next.writing().toast?.retry());
+
+  expect(next.note(day)).toBe(`${gone}\n9:00\n- milk\n`);
+});

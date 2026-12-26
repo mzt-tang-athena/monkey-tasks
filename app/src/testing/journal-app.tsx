@@ -51,6 +51,7 @@ export async function openJournal(isFood: FoodCheck = noFood) {
       ),
     note: (day: string) => memory.hooks.read(dailyPath(day)) ?? "",
     outside: (day: string, text: string) => memory.hooks.write(dailyPath(day), text),
+    refresh: () => app.step(() => void client.refetchQueries()),
     failWrites: (day: string, times = 1) => {
       for (let count = 0; count < times; count += 1) {
         memory.hooks.failNext("write", `${day}.md`);
