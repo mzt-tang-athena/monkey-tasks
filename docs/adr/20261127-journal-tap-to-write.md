@@ -576,3 +576,42 @@ We rejected these options:
 - The nearest rewrite, at head `60d701c6`. A save followed a changed
   block when no other block read as near. Two outside edits could make
   a stranger nearer, and the save wrote into it.
+
+## Amendment, 2026-12-26: a line keeps its day
+
+Ticket `20261226-a-retry-keeps-its-day` makes the midnight rule above
+hold. A session that runs past midnight stays in the day it started.
+The code never stored that day. Each save took the day the page showed
+at that moment. A line that failed at 23:58 then landed in the next
+day's note, on Retry or on a close.
+
+**The day is part of the line.** The first keystroke of a new line
+fixes its day and its time, from one read of the clock. An old line
+takes the day of the page you tapped it on. Every later save reads and
+writes that day's note. A flight or a clock change moves nothing. A line
+opened before midnight and typed after it belongs to the new day.
+
+**The page follows the open line.** The page shows today, unless a line
+from another day is open. That page stays until the line closes, so
+midnight never takes a field from under a thumb.
+
+**A failed close never holds the new day back.** A close that fails on a
+day that has passed lets the page move on. The line waits with its
+text, and the toast names its day. A line whose close failed before
+midnight closes once more as the day turns. A line typed on since then
+stays open.
+
+**A waiting line keeps its note read.** The page no longer shows that
+note, so nothing else would read it again. Without that read, a note
+another app changed would stop every retry.
+
+A close also keeps keys typed while its save runs. Before, the field
+closed over them when the save landed.
+
+We rejected these options:
+
+- Closing the open line at midnight. The keys after it would go nowhere.
+- Reading the note only on a tap on Retry. The plan then waits on a
+  read, and a second path saves lines by other rules.
+- Putting the day in the block address. A new line has no address yet,
+  and new lines are the ones that moved.

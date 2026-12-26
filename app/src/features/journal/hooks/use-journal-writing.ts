@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   parseDailyNote,
   planEdit,
+  timeLine,
   type JournalBlock,
 } from "@/lib/journal/format";
 import {
@@ -28,6 +29,8 @@ import { deferRead } from "@/lib/vault/read-gate";
 import { useVault } from "@/lib/vault/vault-provider";
 import { useSaveJournal } from "@/stores/journal/mutations/use-save-journal";
 import { cachedNote, journalKey } from "@/stores/journal/query";
+import { useKeepNotesRead } from "@/stores/journal/use-journal-note";
+import { isoOf } from "@/utils/dates";
 import { failureMessage } from "../lib/labels";
 import { useClock } from "./use-clock";
 
@@ -47,6 +50,17 @@ function track(saving: Map<number, number>, id: number, step: number) {
   }
 }
 
+function typedNow(state: EditorState, text: string): EditorState {
+  const now = new Date();
+  return typed(state, text, timeLine(now), isoOf(now));
+}
+
+function sameDays(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((day, index) => day === b[index]);
+}
+
+type Failure = { error: unknown; day: string };
+
 export type JournalToast = {
   message: string;
   retry: () => void;
@@ -54,6 +68,7 @@ export type JournalToast = {
 };
 
 export type JournalWriting = {
+  day: string;
   /** The open session, or null when the page is only being read. */
   editor: EditorState | null;
   /** Bumped when a session opens, so the field takes focus again. */
@@ -91,13 +106,12 @@ export type JournalWriting = {
  * landed writes nothing twice.
  */
 export function useJournalWriting(
-  day: string,
+  today: string,
   isFood: FoodCheck = NO_FOOD,
 ): JournalWriting {
   const client = useQueryClient();
   const { root } = useVault();
-  const key = journalKey(root, day);
-  const save = useSaveJournal(day);
+  const save = useSaveJournal(today);
   const clock = useClock();
 
   // The open session lives in a ref that every handler reads and writes
@@ -106,7 +120,15 @@ export function useJournalWriting(
   // session as the last render left it.
   const current = React.useRef<EditorState | null>(null);
   const [editor, setEditor] = React.useState<EditorState | null>(null);
-  const failing = React.useRef(new Set<number>());
+  const day = editor?.day ?? today;
+  const [failure, setFailure] = React.useState<Failure | null>(null);
+  const failing = React.useRef(new Map<number, string>());
+  const [failingDays, setFailingDays] = React.useState<string[]>([]);
+  useKeepNotesRead(failingDays.filter((failed) => failed !== today));
+  const showFailingDays = React.useCallback(() => {
+    const days = [...new Set(failing.current.values())].sort();
+    setFailingDays((shown) => (sameDays(shown, days) ? shown : days));
+  }, []);
   const stranded = React.useRef(new Map<number, EditorState>());
   const saving = React.useRef(new Map<number, number>());
   const commit = React.useCallback((next: EditorState | null) => {
@@ -128,8 +150,16 @@ export function useJournalWriting(
     [commit],
   );
   const fail = React.useCallback(
-    (id: number, last: EditorState, change: (state: EditorState) => EditorState) => {
-      failing.current.add(id);
+    (
+      error: unknown,
+      noteDay: string,
+      last: EditorState,
+      change: (state: EditorState) => EditorState,
+    ) => {
+      const { id } = last;
+      failing.current.set(id, noteDay);
+      showFailingDays();
+      setFailure({ error, day: noteDay });
       const now = current.current;
       if (now != null && now.id === id) {
         commit(change(now));
@@ -137,19 +167,23 @@ export function useJournalWriting(
       }
       stranded.current.set(id, change(stranded.current.get(id) ?? last));
     },
-    [commit],
+    [commit, showFailingDays],
   );
-  const land = React.useCallback((id: number) => {
-    failing.current.delete(id);
-    stranded.current.delete(id);
-  }, []);
+  const land = React.useCallback(
+    (id: number) => {
+      failing.current.delete(id);
+      stranded.current.delete(id);
+      showFailingDays();
+      setFailure(null);
+    },
+    [showFailingDays],
+  );
   const [session, setSession] = React.useState(0);
   const [caret, setCaret] = React.useState<number | null>(null);
-  const [toast, setToast] = React.useState<JournalToast | null>(null);
   // The session a close already saved, and when. A blur and the tap
   // that caused it both end a session, and the second one must not save
   // again behind the first.
-  const closing = React.useRef<{ id: number; at: number } | null>(null);
+  const closing = React.useRef<{ id: number; at: number; text: string } | null>(null);
   const sessionIds = React.useRef(0);
   const nextId = () => {
     sessionIds.current += 1;
@@ -158,7 +192,9 @@ export function useJournalWriting(
 
   const write = React.useCallback(
     (state: EditorState, retrying = false): Promise<boolean> | null => {
-      const base = cachedNote(client, root, day) ?? "";
+      const noteDay = state.day ?? today;
+      const key = journalKey(root, noteDay);
+      const base = cachedNote(client, root, noteDay) ?? "";
       const blocks = parseDailyNote(base);
       const placed = locate(state, blocks);
       const lost = lostBlock(placed, blocks);
@@ -176,14 +212,9 @@ export function useJournalWriting(
         // The note moved under the page: read it again and keep the
         // text, so the next tap saves it where it now belongs.
         void client.invalidateQueries({ queryKey: key, exact: true });
-        fail(fixed.id, fixed, (now) =>
+        fail(new NoteChangedError(noteDay), noteDay, fixed, (now) =>
           failed(now, fixed.target, base, edit, kept),
         );
-        setToast({
-          message: failureMessage(new NoteChangedError(day), true),
-          retry: () => retryRef.current(),
-          dismiss: () => setToast(null),
-        });
         return null;
       }
       // The block the edit landed on: an append makes the note's last
@@ -199,7 +230,6 @@ export function useJournalWriting(
         // The note already says what the field says, so any earlier
         // failure is over. The session moves onto the block the save
         // went to, so the next one cannot write the line again.
-        setToast(null);
         land(fixed.id);
         update(fixed.id, (now) => settled(now, landed, edit, plan.text));
         return null;
@@ -210,11 +240,10 @@ export function useJournalWriting(
       const after = settled(fixed, landed, edit, plan.text);
       update(fixed.id, (now) => settled(now, landed, edit, plan.text));
       track(saving.current, fixed.id, 1);
-      return save({ base, next: plan.text, edit }).then(
+      return save({ day: noteDay, base, next: plan.text, edit }).then(
         () => {
           // The line landed, so the failure it was retried from is over.
           track(saving.current, fixed.id, -1);
-          setToast(null);
           land(fixed.id);
           resave.current(false);
           return true;
@@ -225,27 +254,24 @@ export function useJournalWriting(
           if (error instanceof NoteChangedError) {
             await client.invalidateQueries({ queryKey: key, exact: true });
           }
-          fail(fixed.id, after, (now) =>
+          fail(error, noteDay, after, (now) =>
             failed(now, fixed.target, base, edit, kept),
           );
           track(saving.current, fixed.id, -1);
-          setToast({
-            message: failureMessage(error, error instanceof NoteChangedError),
-            retry: () => retryRef.current(),
-            dismiss: () => setToast(null),
-          });
           return false;
         },
       );
     },
-    [client, clock, day, fail, isFood, key, land, root, save, update],
+    [client, clock, fail, isFood, land, root, save, today, update],
   );
 
   // A retry saves the session as it stands now, not as it stood when
   // the write failed.
   const latest = React.useRef(write);
+  const calendar = React.useRef(today);
   React.useEffect(() => {
     latest.current = write;
+    calendar.current = today;
   });
   const resave = React.useRef((retrying: boolean) => {
     const waiting = [...stranded.current.values()];
@@ -260,7 +286,7 @@ export function useJournalWriting(
     if (stranded.current.size === 0 && !openFailed) {
       return;
     }
-    setToast(null);
+    setFailure(null);
     resave.current(true);
     if (openFailed) {
       latest.current(open, true);
@@ -268,7 +294,7 @@ export function useJournalWriting(
   });
 
   const start = React.useCallback(() => {
-    setToast(null);
+    setFailure(null);
     closing.current = null;
     if (current.current != null) {
       // Writing already: a tap on the blank rules puts the caret on the
@@ -283,7 +309,7 @@ export function useJournalWriting(
   }, [commit]);
 
   const startMention = React.useCallback(() => {
-    setToast(null);
+    setFailure(null);
     closing.current = null;
     // Add starts a new line even while another is open, so the session
     // in the way saves first, as a tap on another line does.
@@ -297,27 +323,27 @@ export function useJournalWriting(
 
   const edit = React.useCallback(
     (blocks: JournalBlock[], ordinal: number, line: number) => {
-      setToast(null);
+      setFailure(null);
       closing.current = null;
       // The session that was open saves before another line takes its
       // place, so a tap never drops what was typed.
       if (current.current != null) {
         latest.current(current.current);
       }
-      commit(openBlock(blocks, ordinal, nextId()));
+      commit(openBlock(blocks, ordinal, nextId(), day));
       setCaret(caretAtLine(blockText(blocks[ordinal]), line));
       setSession((count) => count + 1);
     },
-    [commit],
+    [commit, day],
   );
 
   const setText = React.useCallback(
     (text: string) => {
       if (current.current != null) {
-        commit(typed(current.current, text, clock));
+        commit(typedNow(current.current, text));
       }
     },
-    [clock, commit],
+    [commit],
   );
 
   const saveText = React.useCallback(
@@ -325,10 +351,29 @@ export function useJournalWriting(
       if (current.current == null) {
         return;
       }
-      commit(typed(current.current, text, clock));
+      commit(typedNow(current.current, text));
       void latest.current(current.current);
     },
-    [clock, commit],
+    [commit],
+  );
+
+  const end = React.useCallback(
+    (open: EditorState) => {
+      closing.current = { id: open.id, at: Date.now(), text: open.text };
+      const pending = latest.current(open);
+      if (pending == null) {
+        closing.current = null;
+        commit(null);
+        return;
+      }
+      void pending.then((landed) => {
+        update(open.id, (now) => {
+          const leaves = landed || now.day !== calendar.current;
+          return leaves && now.text === open.text ? null : now;
+        });
+      });
+    },
+    [commit, update],
   );
 
   // A close saves the rest. When that write fails the session stays
@@ -339,27 +384,26 @@ export function useJournalWriting(
     if (open == null) {
       return;
     }
-    const at = Date.now();
     if (
       closing.current != null &&
       closing.current.id === open.id &&
-      at - closing.current.at < CLOSE_GUARD_MS
+      Date.now() - closing.current.at < CLOSE_GUARD_MS
     ) {
       return;
     }
-    closing.current = { id: open.id, at };
-    const pending = latest.current(open);
-    if (pending == null) {
-      closing.current = null;
-      commit(null);
-      return;
+    end(open);
+  }, [end]);
+
+  React.useEffect(() => {
+    const open = current.current;
+    const atRest =
+      open != null &&
+      closing.current?.id === open.id &&
+      closing.current.text === open.text;
+    if (atRest && open.day !== today) {
+      end(open);
     }
-    void pending.then((landed) => {
-      if (landed) {
-        update(open.id, () => null);
-      }
-    });
-  }, [commit, update]);
+  }, [end, today]);
 
   const follow = React.useCallback(
     (blocks: JournalBlock[]) => {
@@ -379,7 +423,24 @@ export function useJournalWriting(
     [commit],
   );
 
+  const dismiss = React.useCallback(() => setFailure(null), []);
+  const toast = React.useMemo<JournalToast | null>(() => {
+    if (failure == null) {
+      return null;
+    }
+    return {
+      message: failureMessage(
+        failure.error,
+        failure.error instanceof NoteChangedError,
+        failure.day === today ? undefined : failure.day,
+      ),
+      retry: () => retryRef.current(),
+      dismiss,
+    };
+  }, [dismiss, failure, today]);
+
   return {
+    day,
     editor,
     session,
     caret,
@@ -391,7 +452,7 @@ export function useJournalWriting(
     setText,
     save: saveText,
     close,
-    dismiss: () => setToast(null),
+    dismiss,
     follow,
   };
 }

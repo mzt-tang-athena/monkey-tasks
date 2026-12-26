@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVault } from "@/lib/vault/vault-provider";
 import { journalKey, journalQueryOptions } from "./query";
 
@@ -39,6 +39,14 @@ export function useJournalNote(day: string): JournalRead {
     text: query.data ?? "",
     error: query.error == null ? null : `vault read: ${messageOf(query.error)}`,
   };
+}
+
+export function useKeepNotesRead(days: string[]): void {
+  const client = useQueryClient();
+  const { adapter, root } = useVault();
+  useQueries({
+    queries: days.map((day) => journalQueryOptions(adapter, root, day, client)),
+  });
 }
 
 /** Read the day again, as the pane's Reload vault does. */

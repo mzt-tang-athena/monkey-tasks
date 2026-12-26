@@ -65,10 +65,7 @@ const HEADING = journal.line * 3;
 export default function JournalScreen() {
   const { styles, colors } = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const day = isoOf(useToday());
-  const read = useJournalNote(day);
-  const refresh = useRefreshJournal(day);
-  const grantFolder = useGrantFolder(day);
+  const today = isoOf(useToday());
   const { root, booted } = useVault();
   const tasks = useTaskList();
   const taskEditor = useTaskEditor();
@@ -86,7 +83,11 @@ export default function JournalScreen() {
     (name: string) => foodNames.has(name.trim().toLowerCase()),
     [foodNames],
   );
-  const writing = useJournalWriting(day, isFood);
+  const writing = useJournalWriting(today, isFood);
+  const { day } = writing;
+  const read = useJournalNote(day);
+  const refresh = useRefreshJournal(day);
+  const grantFolder = useGrantFolder(day);
   const bar = useBarSpace();
   const focused = useIsFocused();
   const keyboard = useKeyboardState((state) => state.height);
@@ -237,6 +238,7 @@ export default function JournalScreen() {
             />
           ) : (
             <JournalPaper
+              key={day}
               page={page}
               editor={writing.editor}
               session={writing.session}

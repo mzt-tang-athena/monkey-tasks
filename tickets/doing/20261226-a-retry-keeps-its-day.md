@@ -3,7 +3,7 @@ title: A Journal retry keeps its day
 created: 2026-12-26
 priority: normal
 assignee: work-laptop
-pr:
+pr: 385
 depends: []
 ---
 
@@ -19,7 +19,11 @@ result. The note for 2026-12-25 holds `9:00 / breakfast`. A new line
 to 2026-12-26, and the operator taps Retry. The 2026-12-25 note keeps
 only `breakfast`, and a new 2026-12-26 note gains `23:58 / late`.
 
-A failed line belongs to the note its session opened on. A retry must
+Retry is not the only path. Closing the still-open failed line after
+midnight writes `23:58 / late` into the new day's note too. The review
+of #378 measured that on main at fdcc0adb and on the PR.
+
+A failed line belongs to the day the operator typed it on. A retry must
 read and write that note, whatever day the page shows now. A line from
 another day may also need its toast to name that day.
 
@@ -28,6 +32,9 @@ another day may also need its toast to name that day.
 - [ ] A retry after the day turns writes the failed line to its own
       day's note. A test runs the real hook and save on the memory
       vault.
+- [ ] Closing the still-open failed line after the day turns, with no
+      Retry, writes it to its own day's note. The same test file
+      proves it.
 - [ ] The new day's note gains nothing from the old day's line.
 - [ ] A lost block from the old day keeps today's rules. Nothing typed
       writes nothing, and only Retry appends.

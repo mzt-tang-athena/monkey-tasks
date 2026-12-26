@@ -29,6 +29,7 @@ const NEVER_FOOD: FoodCheck = () => false;
 export type EditorState = {
   /** Names one session. A save updates only the session it started in. */
   id: number;
+  day?: string;
   target: EditTarget;
   /** The field's text: one bullet per line, no `- `. */
   text: string;
@@ -86,6 +87,7 @@ export function openBlock(
   blocks: JournalBlock[],
   ordinal: number,
   id = 0,
+  day?: string,
 ): EditorState {
   const target = blockTarget(blocks, ordinal);
   if (target == null) {
@@ -94,6 +96,7 @@ export function openBlock(
   const bullets = blocks[ordinal].entries.map((entry) => entry.text);
   return {
     id,
+    day,
     target,
     text: bullets.join("\n"),
     base: bullets,
@@ -132,13 +135,14 @@ export function typed(
   state: EditorState,
   text: string,
   clock: string,
+  day?: string,
 ): EditorState {
   if (
     state.target.kind === "new" &&
     state.target.time == null &&
     hasTypedText(text)
   ) {
-    return { ...state, text, target: { kind: "new", time: clock } };
+    return { ...state, day, text, target: { kind: "new", time: clock } };
   }
   return { ...state, text };
 }
