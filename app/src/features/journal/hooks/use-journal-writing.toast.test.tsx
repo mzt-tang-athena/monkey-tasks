@@ -102,6 +102,32 @@ describe("a deletion the save refused", () => {
     expect(message(app)).toBe(stillHolds);
   });
 
+  it.each(holdsNoMilk.slice(0, 2))("still waits after a later save when another app %s", async (_how, note, outside) => {
+    const app = await erase(note);
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await saveAnotherLine(app);
+
+    expect(app.note(day)).toBe(outside + tea);
+    expect(message(app)).toBe(changed);
+  });
+
+  it("is over once the operator dismisses the line to delete by hand", async () => {
+    const outside = `${gone}\n14:00\n- milk\n`;
+    const app = await erase();
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    app.outside(day, outside);
+    await app.step(() => app.writing().toast?.retry());
+    expect(message(app)).toBe(stillHolds);
+    await app.step(() => app.writing().toast?.dismiss());
+    await saveAnotherLine(app);
+
+    expect(app.note(day)).toBe(outside + tea);
+    expect(app.writing().toast).toBeNull();
+    expect(appFiles.files.size).toBe(0);
+  });
+
   it.each(holdsNoMilk)("is over after a Retry when another app %s", async (_how, note, outside) => {
     const app = await erase(note);
     app.outside(day, outside);
@@ -157,6 +183,58 @@ it("does not take a failed deletion for done when the note changed before the ap
 
   expect(app.note(day)).toBe(outside);
   expect(message(app)).toBe(stillHolds);
+});
+
+it("does not take a failed deletion for done when another app reworded the block meanwhile", async () => {
+  const outside = before.replace("- milk", "- milk 2L") + theirs;
+  const app = await erase();
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await waitFor(() => expect(writes.waiting()).toBe(1));
+  app.outside(day, outside);
+  await writes.next("fails");
+  await writes.release();
+  await app.settle();
+
+  expect(app.note(day)).toBe(outside);
+  expect(app.writing().toast?.waits).toBe(true);
+});
+
+describe("a Retry of an edit whose block another app moved", () => {
+  const moved = (note: string) => note.replace("9:00", "9:30") + theirs;
+  async function retryMoved(note: string, text: string, isFood?: (name: string) => boolean) {
+    const app = await startApp({ [dailyPath(day)]: note }, isFood);
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(text));
+    app.outside(day, moved(note));
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+    return app;
+  }
+
+  it("keeps a second copy the operator typed", async () => {
+    const app = await retryMoved(before, "milk\nmilk");
+    expect(app.note(day)).toBe(`${moved(before)}\n9:00\n- milk\n- milk\n`);
+  });
+
+  it("keeps the new order of two lines", async () => {
+    const app = await retryMoved(before.replace("- milk", "- milk\n- eggs"), "eggs\nmilk");
+    expect(app.note(day)).toContain("\n9:00\n- eggs\n- milk\n");
+  });
+
+  it("names the copy it could not delete beside the one that stays", async () => {
+    const note = before.replace("- milk", "- milk\n- milk");
+    const app = await retryMoved(note, "milk");
+    expect(app.note(day)).toBe(moved(note));
+    expect(message(app)).toBe(stillHolds);
+  });
+
+  it("knows a food line that gets its tag at the save", async () => {
+    const note = before.replace("- milk", "- [[Oats]]\n- milk");
+    const app = await retryMoved(note, "[[Oats]]", (name) => name === "Oats");
+    expect(app.note(day)).toBe(moved(note));
+    expect(message(app)).toBe(stillHolds);
+  });
 });
 
 it("names the line when another app moved the block before the first save", async () => {

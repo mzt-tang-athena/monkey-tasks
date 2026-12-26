@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addressOf, findBlock, linesLeftOf, remap } from "@/lib/journal/address";
+import { addressOf, blocksLeftOf, copiesLeftOf, findBlock, remap } from "@/lib/journal/address";
 
 import { parseDailyNote, type JournalBlock } from "@/lib/journal/format";
 import {
@@ -192,12 +192,18 @@ describe("the lines a lost block left in the note", () => {
 
   it("does not take a twin's line for the block's own", () => {
     const at = addressOf([milk("9:00"), milk("9:00"), dog], 0)!;
-    expect(linesLeftOf(["milk"], at, [milk("9:00"), dog])).toEqual([]);
-    expect(linesLeftOf(["milk"], at, [milk("9:00"), dog, milk("9:00")])).toEqual(["milk"]);
+    expect(copiesLeftOf("milk", at, [milk("9:00"), dog])).toBe(0);
+    expect(copiesLeftOf("milk", at, [milk("9:00"), dog, milk("9:00")])).toBe(1);
+  });
+
+  it("counts a block that another app may have reworded", () => {
+    const at = addressOf([milk("9:00"), dog], 0)!;
+    expect(blocksLeftOf(at, [dog])).toBe(0);
+    expect(blocksLeftOf(at, [{ time: "9:00", raw: "9:00\n- soy milk" }, dog])).toBe(1);
   });
 
   it("finds a line another app moved to a time that held none, though a copy elsewhere went", () => {
     const at = addressOf([milk("9:00"), milk("10:00"), dog], 0)!;
-    expect(linesLeftOf(["milk"], at, [milk("9:30"), dog])).toEqual(["milk"]);
+    expect(copiesLeftOf("milk", at, [milk("9:30"), dog])).toBe(1);
   });
 });

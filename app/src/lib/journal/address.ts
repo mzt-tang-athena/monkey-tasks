@@ -149,20 +149,33 @@ export function copiesOf(blocks: readonly BlockKey[], { raw }: BlockKey): number
   return readAsNfc(blocks).filter((held) => held === raw.normalize("NFC")).length;
 }
 
-export function linesLeftOf(
-  lines: readonly string[],
+export function copiesLeftOf(
+  line: string,
   at: BlockAddress,
   blocks: readonly BlockKey[],
-): string[] {
-  const copiesAt = (held: readonly BlockKey[], time: string, line: string) =>
-    held
-      .filter((block) => block.time === time)
-      .flatMap(({ raw }) => bulletsOfRaw(raw))
-      .filter((bullet) => bullet.normalize("NFC") === line.normalize("NFC")).length;
+  reads: (line: string) => string = (same) => same,
+): number {
+  const isLine = (bullet: string) => reads(bullet).normalize("NFC") === reads(line).normalize("NFC");
+  return moreThanTheOthers(at, blocks, (held) => held.flatMap(({ raw }) => bulletsOfRaw(raw)).filter(isLine).length);
+}
+
+export function blocksLeftOf(at: BlockAddress, blocks: readonly BlockKey[]): number {
+  return moreThanTheOthers(at, blocks, (held) => held.length);
+}
+
+function moreThanTheOthers(
+  at: BlockAddress,
+  blocks: readonly BlockKey[],
+  count: (held: BlockKey[]) => number,
+): number {
   const others = [...at.above, ...at.below];
-  return lines.filter((line) =>
-    blocks.some(({ time }) => copiesAt(blocks, time, line) > copiesAt(others, time, line)),
-  );
+  const times = [...new Set(blocks.map(({ time }) => time))];
+  return times
+    .map((time) => {
+      const isThen = (block: BlockKey) => block.time === time;
+      return Math.max(0, count(blocks.filter(isThen)) - count(others.filter(isThen)));
+    })
+    .reduce((total, more) => total + more, 0);
 }
 
 type Neighbours = { above?: string; below?: string };

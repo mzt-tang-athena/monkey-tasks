@@ -29,6 +29,7 @@ import {
   locate,
   locateOnPage,
   lostBlock,
+  mayHoldTheBlock,
   mayHaveLanded,
   mayUndoAnotherWriter,
   openBlock,
@@ -371,10 +372,13 @@ export function useJournalWriting(
       if (!retrying && mayHaveLanded(state, placed, blocks)) {
         return ask();
       }
-      const { missing, undeleted } = againstTheNote(placed, blocks, isFood);
-      const holdsTheText = lost && missing.length === 0;
-      if (holdsTheText && undeleted.length > 0) {
+      const { missing, undeleted, holdsTheText } = againstTheNote(placed, blocks, isFood);
+      if (lost && holdsTheText && undeleted.length > 0) {
         return waitForAnswer(new NamedLineError(undeleted[0], undeletedMessage));
+      }
+      const wasNamed = failing.current.get(state.id)?.error instanceof NamedLineError;
+      if (lost && !retrying && !wasNamed && isDeletion(placed) && mayHoldTheBlock(placed, blocks)) {
+        return ask();
       }
       const isTextGone =
         untouched(placed, isFood) && missing.length > 0 && mayHaveLanded(state, placed, blocks);
@@ -388,7 +392,7 @@ export function useJournalWriting(
         change(state.id, () => fixed);
       }
       const kept = fixed.base;
-      const edit = holdsTheText && retrying ? null : editOf(fixed, clock, blocks, isFood);
+      const edit = lost && holdsTheText && retrying ? null : editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         land(fixed.id, noteDay);
         store.current(fixed.id, undefined);
@@ -477,7 +481,8 @@ export function useJournalWriting(
           if (text != null) {
             const now = parseDailyNote(text);
             const isDeleted = landed.kind === "new" && lostBlock(fixed, now);
-            const isGone = isDeleted && againstTheNote(fixed, now).undeleted.length === 0;
+            const isGone =
+              isDeleted && !mayHoldTheBlock(fixed, now) && againstTheNote(fixed, now).undeleted.length === 0;
             if (!wroteNothing && isGone) {
               change(fixed.id, (line) => settled(line, landed, edit, plan.text));
               return lands();
@@ -824,9 +829,22 @@ export function useJournalWriting(
   );
 
   const dismiss = React.useCallback(() => {
+    for (const [id, { error }] of failing.current) {
+      if (error instanceof NamedLineError) {
+        if (error.toastText === undeletedMessage) {
+          failing.current.delete(id);
+          update(id, () => null);
+          left.current.delete(id);
+          dropLine(id);
+          showWaiting();
+          showAway();
+        }
+        break;
+      }
+    }
     setToastHidden(true);
     setSavedDays([]);
-  }, []);
+  }, [showAway, showWaiting, update]);
   const toast = React.useMemo<JournalToast | null>(() => {
     const retry = () => retryRef.current();
     if (!toastHidden && waiting.length > 0) {

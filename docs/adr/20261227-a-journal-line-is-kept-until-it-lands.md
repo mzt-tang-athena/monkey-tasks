@@ -64,7 +64,7 @@ The other is what the app learned of the last save.
 A line that failed follows the same table when the app sends it again
 on its own. Only a tap on Retry skips the question. A failed deletion
 follows it too. Once the app cannot tell which block to take, it deletes
-nothing and names the line, as ADR `20261127-journal-tap-to-write` says.
+nothing. ADR `20261127-journal-tap-to-write` says when it names the line.
 
 A note alone cannot tell a save that never landed from one that another
 device undid. The two read the same, byte for byte.

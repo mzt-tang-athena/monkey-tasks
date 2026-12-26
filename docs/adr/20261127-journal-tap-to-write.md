@@ -664,10 +664,19 @@ block past finding. The app then counts the deleted lines, one time of
 day after another. The other blocks at that time held some copies when
 the app opened the block. One copy more means the note may still hold
 the line. The toast then names it and asks the operator to delete it by
-hand. With no such copy, the deletion is over. Text another app put in
-the block is that app's text, and it stays. A block that lost only some
-of its lines follows the same rule. Retry writes text typed back over an
-edit that landed, once another app has changed that edit.
+hand. Another app can also write the same line anew, and the app cannot
+tell the two apart. Dismiss ends this wait. A block that lost only some
+of its lines follows the same rule.
+
+With no such copy, another app may have reworded the block. The app
+counts the blocks the same way. One block more keeps the toast, and
+nothing the app does on its own ends the wait. Retry ends it, and the
+reworded text stays, because another app wrote it. With no block more,
+the deletion is over.
+
+**Text typed back can be a change.** An edit can land unseen, and
+another app can then change it. Retry writes the old text again when the
+operator typed it back.
 
 **The screen cuts only the quoted line.** The question names a line, and
 the toast gives that line one row. The screen cuts it at the width the

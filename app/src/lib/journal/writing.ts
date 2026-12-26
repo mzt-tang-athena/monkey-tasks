@@ -1,9 +1,11 @@
 import {
   addressOf,
   findBlock,
+  blocksLeftOf,
+  copiesLeftOf,
   copiesOf,
   findUnchanged,
-  linesLeftOf,
+
   remap,
   type BlockAddress,
   type BlockKey,
@@ -254,15 +256,33 @@ export function againstTheNote(
   state: EditorState,
   blocks: JournalBlock[],
   isFood: FoodCheck = NEVER_FOOD,
-): { missing: string[]; undeleted: string[] } {
-  const known = [...new Set([...state.base, ...(state.tried?.base ?? [])])];
-  const held =
-    state.target.kind === "block" ? linesLeftOf(known, state.target.at, blocks) : [];
+): { missing: string[]; undeleted: string[]; holdsTheText: boolean } {
+  const { target, base, tried } = state;
+  const tag = (line: string) => withFoodTag(line, isFood);
   const asked = bulletsOf(savedForm(state, isFood));
+  const known = [base, tried?.base ?? []].map((lines) => counts(lines.map(tag)));
+  const mostKnown = (line: string) => Math.max(...known.map((lines) => lines.get(line) ?? 0));
+  const held = (line: string) =>
+    target.kind === "block" && mostKnown(line) > 0 ? copiesLeftOf(line, target.at, blocks, tag) : 0;
+  const askedCopies = counts(asked);
+  const missing = [...askedCopies].flatMap(([line, copies]) =>
+    new Array<string>(Math.max(0, copies - held(line))).fill(line),
+  );
+  const undeleted = [...new Set([...base, ...(tried?.base ?? [])])].filter((line) => {
+    const wanted = askedCopies.get(tag(line)) ?? 0;
+    return mostKnown(tag(line)) > wanted && held(tag(line)) > wanted;
+  });
+  const isInOrder = ({ entries }: JournalBlock) =>
+    entries.reduce((at, { text }) => (tag(text) === asked[at] ? at + 1 : at), 0) === asked.length;
   return {
-    missing: asked.filter((line) => !held.includes(line)),
-    undeleted: held.filter((line) => !asked.includes(line)),
+    missing,
+    undeleted,
+    holdsTheText: missing.length === 0 && (asked.length === 0 || blocks.some(isInOrder)),
   };
+}
+
+export function mayHoldTheBlock({ target }: EditorState, blocks: JournalBlock[]): boolean {
+  return target.kind === "block" && blocksLeftOf(target.at, blocks) > 0;
 }
 
 
