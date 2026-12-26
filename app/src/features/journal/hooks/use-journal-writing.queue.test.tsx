@@ -298,6 +298,28 @@ describe("a tap on a line whose first save has not landed", () => {
     expect(app.lines()).toEqual(["- breakfast", "- eggs"]);
   });
 
+  it("opens the waiting line when the page shows that its save landed after all", async () => {
+    const app = await openScreen();
+    await app.act(() => app.writing().start());
+    await app.act(() => app.writing().setText("eggs"));
+    await app.act(() => app.writing().save("eggs\n"));
+    await app.act(() => app.writing().startMention());
+    await app.writeEnds("lands, then reports an error");
+    await app.act(() => app.writing().setText("tea"));
+    await app.act(() => app.writing().save("tea\n"));
+    await waitFor(() => expect(app.page().blocks).toHaveLength(2));
+
+    await app.act(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.act(() => app.writing().setText("eggs\ntoast"));
+    await app.act(() => app.writing().close());
+    await app.everyWriteLands();
+    await app.act(() => app.writing().toast?.retry());
+    await app.everyWriteLands();
+
+    expect(app.lines()).toEqual(["- breakfast", "- eggs", "- toast", "- tea"]);
+    expect(app.writing().toast).toBeNull();
+  });
+
   it("writes one copy when that save and the next both fail", async () => {
     const app = await tappedWhileSaving();
     await app.act(() => app.writing().setText("eggs\ntoast"));
