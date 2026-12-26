@@ -11,7 +11,7 @@ import {
   type Rejection,
 } from "@mzt-tang-athena/schemas";
 import { openSqlite, type SqliteDb } from "@mzt-tang-athena/schemas/sqlite";
-import type { FetchLike } from "@/lib/sync/engine";
+import { PULL_PAGE, type FetchLike } from "@/lib/sync/engine";
 
 export type FakeAthena = {
   db: Db;
@@ -31,6 +31,23 @@ export type FakeAthena = {
 
 function reply(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+function pullPage(db: Db, since: number, node: string) {
+  const { changes, seq } = centralChangesSince(db, since, node);
+  if (changes.length <= PULL_PAGE) {
+    return { changes, seq };
+  }
+  const page = changes.slice(0, PULL_PAGE);
+  const last = page[PULL_PAGE - 1]!;
+  const { seq: endOfPage } = db.get<{ seq: number }>(
+    "SELECT seq FROM changes WHERE stamp=? AND tbl=? AND row=? AND col=?",
+    last.stamp,
+    last.table,
+    last.row,
+    last.column,
+  )!;
+  return { changes: page, seq: endOfPage };
 }
 
 class LegacyRefusal extends Error {}
@@ -128,7 +145,7 @@ export function createFakeAthena(
       }
       if (init.method === "GET" && url.pathname === "/pull") {
         const parsed = pullRequest.parse(Object.fromEntries(url.searchParams));
-        const { changes, seq } = centralChangesSince(db, parsed.since, parsed.node);
+        const { changes, seq } = pullPage(db, parsed.since, parsed.node);
         return reply(200, {
           changes: [...changes, ...athena.unreadable],
           seq,
