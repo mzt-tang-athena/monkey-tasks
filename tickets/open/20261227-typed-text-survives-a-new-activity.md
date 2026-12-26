@@ -14,8 +14,9 @@ settings. Android recreates the activity. The app comes back on Lists
 with the sheet closed, and it has lost the text. The task editor loses
 a new name or a new note the same way.
 
-Three settings do this: font size, display size and language. A
-process that Android kills in the background loses the text too.
+Font size, bold text, display size and language all recreate the
+activity. A process that Android kills in the background loses the
+text too.
 
 Each field keeps its text in React state only:
 
