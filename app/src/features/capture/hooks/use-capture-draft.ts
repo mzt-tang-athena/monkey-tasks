@@ -58,10 +58,17 @@ export function useCaptureDraft({
 }): CaptureDraft {
   const draft = useDraft(kind, BLANK);
   const { text, references } = draft.fields;
+  const screenList = targets[defaultTargetIndex] ?? targets[0];
+  const [lastScreenList, setLastScreenList] = React.useState(screenList);
+  const [pick, setPick] = React.useState(draft.fields.target);
+  if (!isSame(screenList, lastScreenList)) {
+    setLastScreenList(screenList);
+    setPick(null);
+  }
   const target =
     targets.find((each) => isSame(each, draft.fields.target)) ??
-    targets[defaultTargetIndex] ??
-    targets[0];
+    targets.find((each) => isSame(each, pick)) ??
+    screenList;
 
   // The chips follow the text; parsing is the one expensive step in
   // this sheet, so it is memoized.
@@ -89,8 +96,9 @@ export function useCaptureDraft({
     change((held) => ({ references: held.references.filter((each) => each !== name) }));
 
   const cycleTarget = () => {
-    const next = (targets.indexOf(target) + 1) % targets.length;
-    change(() => ({ target: targets[next] }));
+    const next = targets[(targets.indexOf(target) + 1) % targets.length];
+    setPick(next);
+    change(() => ({ target: next }));
   };
 
   return {

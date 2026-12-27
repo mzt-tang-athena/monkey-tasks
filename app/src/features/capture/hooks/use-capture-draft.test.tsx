@@ -73,6 +73,7 @@ describe("useCaptureDraft", () => {
 
     await act(async () => {
       result.current.setText("Buy milk");
+      result.current.addReference("oatmeal");
     });
     await act(async () => {
       result.current.send();
@@ -81,6 +82,7 @@ describe("useCaptureDraft", () => {
     });
 
     expect(result.current.text).toBe("Buy milk");
+    expect(result.current.references).toEqual(["oatmeal"]);
     expect(result.current.failure?.message).toBe("the vault is read only");
     expect(result.current.sending).toBe(false);
 
@@ -90,6 +92,34 @@ describe("useCaptureDraft", () => {
     });
     expect(result.current.text).toBe("Buy milk");
     expect(result.current.failure).toBeNull();
+  });
+
+  it("retries to the list it was sent to, after the screen's list changed", async () => {
+    const sent: CaptureTarget[] = [];
+    onSend = async (_parsed, target) => {
+      sent.push(target);
+      if (sent.length === 1) {
+        throw new Error("the vault is read only");
+      }
+    };
+    const { result, rerender } = mount();
+    await act(async () => result.current.setText("Buy milk"));
+    await act(async () => result.current.send());
+    defaultTargetIndex = 1;
+    rerender();
+    await act(async () => result.current.failure?.retry());
+
+    expect(sent).toEqual([{ kind: "main" }, { kind: "main" }]);
+  });
+
+  it("links a reference once, and takes it off", async () => {
+    const { result } = mount();
+    await act(async () => result.current.addReference("oatmeal"));
+    await act(async () => result.current.addReference("oatmeal"));
+    expect(result.current.references).toEqual(["oatmeal"]);
+
+    await act(async () => result.current.removeReference("oatmeal"));
+    expect(result.current.references).toEqual([]);
   });
 
   it("wraps the target when cycling", async () => {
@@ -263,6 +293,35 @@ describe("where a kept capture goes", () => {
       unmount();
       keptDrafts().forEach(dropDraft);
     }
+  });
+
+  it("stays the pick for the next capture after a restart", async () => {
+    keepDraft({
+      kind: "capture-lists",
+      id: 1,
+      open: true,
+      fields: { text: "Buy milk", references: [], target: work, day: null },
+    });
+    startReturn();
+    targets = [today, main, work];
+    const { result } = mount();
+    await act(async () => result.current.send());
+    await act(async () => result.current.open());
+
+    expect(result.current.text).toBe("");
+    expect(result.current.target).toEqual(work);
+  });
+
+  it("keeps a pick on its list when a new list lands before it", async () => {
+    targets = [main, work];
+    const { result, rerender } = mount();
+    await act(async () => result.current.cycleTarget());
+    await act(async () => result.current.putAway());
+    targets = [main, focus, work];
+    rerender();
+    await act(async () => result.current.open());
+
+    expect(result.current.target).toEqual(work);
   });
 
   it("waits for a list the first read has not found yet", async () => {
