@@ -94,6 +94,24 @@ describe("useCaptureDraft", () => {
     expect(result.current.failure).toBeNull();
   });
 
+  it("retries to the list it was sent to, after the screen's list changed", async () => {
+    const sent: CaptureTarget[] = [];
+    onSend = async (_parsed, target) => {
+      sent.push(target);
+      if (sent.length === 1) {
+        throw new Error("the vault is read only");
+      }
+    };
+    const { result, rerender } = mount();
+    await act(async () => result.current.setText("Buy milk"));
+    await act(async () => result.current.send());
+    defaultTargetIndex = 1;
+    rerender();
+    await act(async () => result.current.failure?.retry());
+
+    expect(sent).toEqual([{ kind: "main" }, { kind: "main" }]);
+  });
+
   it("links a reference once, and takes it off", async () => {
     const { result } = mount();
     await act(async () => result.current.addReference("oatmeal"));
