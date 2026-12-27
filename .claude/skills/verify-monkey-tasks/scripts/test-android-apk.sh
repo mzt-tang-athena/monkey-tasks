@@ -142,6 +142,10 @@ out=$(run) || fail "the swap on version code 7 failed: $(cat "$tmp/stderr")"
 expect "$out" "mode: swap"
 expect "$out" "version code: 7"
 
+if "$repo/.claude/skills/verify-monkey-tasks/scripts/android-apk.sh" "" >/dev/null 2>&1; then
+    fail "an empty checkout passed"
+fi
+
 base6=$(find "$APK_CACHE" -path '*-v6/base.apk')
 [ -f "$base6" ] || fail "the version code 6 base left the cache"
 cp "$base7" "$tmp/base7.apk"

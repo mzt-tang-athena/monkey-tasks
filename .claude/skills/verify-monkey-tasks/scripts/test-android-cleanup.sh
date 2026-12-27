@@ -47,8 +47,8 @@ chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" ANDROID_HOME=$tmp/sdk JAVA_HOME=$tmp/jdk
 export MONKEY_EMULATOR_LOCK_FILE=$tmp/emulator.lock AVD_CALLS=$tmp/avd-calls
 export ANDROID_VERIFY_PORT=5584
-unset ANDROID_VERIFY_AVD
-avd=monkey-tasks-verify-5584
+avd=test-android-cleanup-$$
+export ANDROID_VERIFY_AVD=$avd
 cleanup_script=$repo/.claude/skills/verify-monkey-tasks/scripts/android-cleanup.sh
 
 calls() {

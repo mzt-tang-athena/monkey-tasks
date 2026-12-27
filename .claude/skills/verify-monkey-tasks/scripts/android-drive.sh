@@ -172,6 +172,7 @@ save_failed_step() {
   if ((rc != 0)); then save_adb_log "$(state_get run)" "$cmd"; fi
   exit "$rc"
 }
+mark_adb_log
 trap save_failed_step EXIT
 shift
 

@@ -1,5 +1,9 @@
 # Sourced by the android-* scripts. Names, paths and the state of one
 # emulator instance. One instance per console port.
+if ((BASH_VERSINFO[0] < 5)); then
+  echo "$0 needs bash 5, and this is $BASH_VERSION. On a Mac: brew install bash" >&2
+  exit 1
+fi
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -50,7 +54,7 @@ ours() {
 }
 
 our_watcher() {
-  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -qF -- "$SKILL_DIR/scripts/android-idle-watch.sh"
+  [[ -n "${1:-}" && "$(host_cmdline "$1") " == *"$SKILL_DIR/scripts/android-idle-watch.sh $EMU_PORT "* ]]
 }
 
 booted() {
@@ -118,20 +122,25 @@ adb_server_log() {
   echo "${log:-${TMPDIR:-/tmp}/adb.$(id -u).log}"
 }
 
+mark_adb_log() {
+  host_adb_log=$(adb_server_log)
+  host_adb_log_start=$(($(wc -l 2>/dev/null <"$host_adb_log" || echo 0) + 1))
+}
+
 save_adb_log() {
-  local run=$1 step=$2 log
+  local run=$1 step=$2
   [[ -d "$run" ]] || return 0
-  log=$(adb_server_log)
   {
-    echo "== host adb server, $log"
-    grep -F "$SERIAL" "$log" | tail -200
+    echo "== host adb server, $host_adb_log"
+    tail -n "+$host_adb_log_start" "$host_adb_log" | grep -F "$SERIAL"
     if ours "$(state_get pid)"; then
       timeout 10 adb -s "$SERIAL" wait-for-device
       echo "== guest adbd"
       timeout 20 adb -s "$SERIAL" logcat -d -v threadtime -s adbd | tail -200
-      echo "== guest memory allocations that failed"
+      echo "== guest memory allocations that failed, largest first"
       timeout 20 adb -s "$SERIAL" shell \
-        "echo \"uptime \$(cut -d' ' -f1 /proc/uptime) is \$(date '+%F %T.%N')\"; tail -n 200 $GUEST_TRACE/trace"
+        "echo \"uptime \$(cut -d' ' -f1 /proc/uptime) is \$(date '+%F %T.%N')\"
+        sed -n 's/.*order=\([0-9]*\).*/\1 &/p' $GUEST_TRACE/trace | sort -rn | head -n 200 | cut -d' ' -f2-"
     fi
   } >"$run/failed-$(date +%H%M%S)-${step//\//-}.adb.log" 2>&1 </dev/null
 }
