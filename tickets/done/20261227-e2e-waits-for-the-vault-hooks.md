@@ -48,7 +48,8 @@ Waiting alone was not enough. React drops its first root render, and
 that render had already made a vault and put it on `globalThis.__vault`.
 The app then made a second one. A note written in that window went to a
 vault no screen reads. `defaultAdapter()` now returns one vault for the
-page on the web, as it does on a phone.
+page on the web, as it does on a phone. Nothing on screen changes. The
+app always showed the second vault, and now that is the only one.
 
 I made the install one second late and ran both tests 40 times. Main
 failed all 40, and the fix passed all 40.
