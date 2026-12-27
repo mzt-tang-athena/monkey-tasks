@@ -64,6 +64,30 @@ test("a capture comes back on its list, and saves once", async ({ page }) => {
   await expectNoSheet(page);
 });
 
+for (const { tab, path } of [
+  { tab: "Lists", path: "/" },
+  { tab: "the Planner", path: "/planner" },
+]) {
+  test(`three captures in a row on ${tab} go to the list picked for the first`, async ({ page }) => {
+    await page.goto(path);
+    await page.getByRole("button", { name: "add task" }).click();
+    const first = (await target(page).getAttribute("aria-label")) ?? "";
+    await target(page).click();
+    await expect(target(page)).not.toHaveAttribute("aria-label", first);
+    const picked = (await target(page).getAttribute("aria-label")) ?? "";
+    await closeCapture(page);
+
+    for (const name of ["Buy oat milk one", "Buy oat milk two", "Buy oat milk three"]) {
+      await page.getByRole("button", { name: "add task" }).click();
+      await expect(target(page)).toHaveAttribute("aria-label", picked);
+      await captureField(page).fill(name);
+      await page.getByRole("button", { name: "send task" }).click();
+      await expect(captureSheet(page)).toHaveCount(0);
+      await expect.poll(async () => (await captured(page)).join()).toContain(name);
+    }
+  });
+}
+
 test("a capture typed on Main comes back on Main, with no due day", async ({ page }) => {
   await page.goto("/");
   await openMain(page);

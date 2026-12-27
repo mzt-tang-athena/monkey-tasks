@@ -32,13 +32,19 @@ failed save keeps it too. No draft expires.
 **A start opens the sheet that was open.** It opens the newest such
 draft, on its own tab, and on its own day for the Planner. An alert or a
 link that started the app wins, and the draft waits under Add. A link
-means any start that the router opens on a page other than Lists.
+means any start that the router opens on a page other than Lists. An
+alert also marks the draft closed. A font change just after it would
+otherwise open the sheet over the task.
 
 **The pill names the list a capture goes to.** Each draw works out the target.
 The kept list holds while the screen offers it. After that, the screen's
 own list takes over. The file keeps the user's pick, because the first read
 of the vault may not have found that list yet. The save uses the target
 on the pill.
+
+**A pick lasts until the screen's own list changes.** Three tasks in a
+row go to the list picked for the first. The screen holds that pick, and
+the file carries it over a restart.
 
 **The screen gives the day.** Capture from Today still dates the task
 today, whatever its list (ADR `20261125-today-list`). Today on the pill
