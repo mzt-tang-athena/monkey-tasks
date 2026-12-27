@@ -35,7 +35,10 @@ keeps the line in a file on each key.
 
 ## Design
 
-Proposed on 2026-12-27. The build waits for an answer.
+Approved on 2026-12-27 as three PRs. This ticket covers the first:
+capture and the Inbox add-note sheet. ADR
+`20261228-typed-text-is-a-draft-file-until-it-lands` records what the
+first PR built, and wins where this text differs.
 
 The rule: a draft comes back in the field that lost it. The app writes
 nothing to the vault until the user saves. No start replays a save.

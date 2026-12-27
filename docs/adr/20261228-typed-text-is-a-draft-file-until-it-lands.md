@@ -1,0 +1,72 @@
+# Typed text is a draft file until it lands
+
+- **Status:** accepted
+- **Date:** 2026-12-28
+
+## Context
+
+A sheet kept its text in React state. Android destroys that state when
+it kills the app. A new font size, bold text, display size or language
+destroys it too. The text went with it.
+
+The Journal has the same problem and an answer of its own (ADR
+`20261227-a-journal-line-is-kept-until-it-lands`). It keeps a line in a
+file, and a start sends that line to the save queue.
+
+## Decision
+
+**Each unsaved text is one file, and a start puts it back in its
+field.** `app/src/lib/drafts` writes the file on each key, through the
+JSON store that the Journal uses. The file is the only copy outside
+React. A new activity and a new process both read it.
+
+**A start never saves a draft.** Only the user's tap on Send writes to
+the vault. A Journal line has an address in a note, so the app can check
+whether it landed. A new task has none, so a replay could write it
+twice.
+
+**The file goes when the save lands, or when the user empties the
+field.** Closing the sheet keeps the text, and Add shows it again. A
+failed save keeps it too. No draft expires.
+
+**A start opens the sheet that was open.** It opens the newest such
+draft, on its own tab, and on its own day for the Planner. An alert that
+started the app wins.
+
+**A return cannot trap the user.** The app marks the draft closed before
+it opens the sheet. It marks the draft open again once the sheet has
+stayed up for one second, or on the next key. A draft that crashes the
+app opens once. The next start is a normal one, and the text waits under
+Add.
+
+**Only the text must be readable.** A bad list, day or reference falls
+back to the screen's own. A file with no readable text stays on disk and
+leaves a breadcrumb.
+
+**Each draft has its own file.** Add during a save starts a second
+draft, so the first save clears the first draft only.
+
+We rejected these options:
+
+- The Journal's kept lines for every field. That file holds block
+  addresses and save attempts, which exist to replay a save.
+- A longer `android:configChanges` list. It does nothing for a killed
+  process.
+- A copy in memory for a new activity, and a file for a new process.
+  Two paths need two sets of tests, and the file covers both.
+- A write after a pause in typing. A kill gives no warning, so the last
+  words would go.
+
+## Consequences
+
+A kill in the middle of a write costs the last key at most.
+
+**A capture can show twice.** The app can die after the note lands and
+before the draft file goes. The next start then shows the text again,
+beside the task it already made. The user empties the field. We accept
+that, because the other order can lose the task.
+
+Each key writes a small file before the next frame.
+
+The caret and the scroll position do not come back. Two web tabs share
+one draft.

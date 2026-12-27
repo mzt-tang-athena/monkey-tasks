@@ -51,6 +51,9 @@ fails a bullet that wraps or runs past 64 characters.
 ### App
 
 - Tabs still open after a font, display size or language change.
+- A task or note you were typing comes back after a closed app.
+- Closing the Add sheet keeps your text for the next Add.
+- Text typed while the last task or note saves is not lost.
 
 ### Reminders
 
