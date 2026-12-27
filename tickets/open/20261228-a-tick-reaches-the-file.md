@@ -1,38 +1,48 @@
 ---
 title: A tick reaches the file
 created: 2026-12-28
-priority: high
-assignee: work-laptop
-pr: 395
+priority: low
+assignee:
+pr:
 depends: []
 ---
 
 ## Spec
 
-One release smoke run failed its tick check. The check reads the note 2 s
-after the tap. The app log of that run puts the tap at 00:17:29.401. It
-puts the write at 00:17:32.196, which is 2.8 s later.
+The row shows ticked at the tap, and the file gets it later. An app that
+dies in that time drops the tick for good. v1.5.0 has the same gap.
 
-Three causes can explain it. The app is slow, a kill loses the tick, or
-only the check is wrong. Time tap to file on the emulator, calm and
-under host load. If the app is at fault, report the numbers before any
-fix. If only the check is wrong, make it wait for `completed:`. Then fix
-the same fixed wait in the other steps.
+Do not build this now. A swipe from recents at 1 s and 2 s lost nothing.
+In the 9 swipes that removed the task, the tick was already in the file.
+A loss here took a force-stop within 0.33 s of the tick log.
+A replay of task writes needs a record, a kill harness, a sync model and
+an ADR. It does not earn that today.
+
+## What reopens it
+
+- A tick lost in real use.
+- A tick that takes over 1 s to reach the file on a real phone.
+- A new write through the vault lane that runs longer than the tick.
+
+The release smoke prints
+`INFO: the tick reached the file <n>s after the app logged it`. A figure
+over 1.00 s on a calm host is the signal to time ticks on a phone. Clean
+smoke runs printed 0.07 s to 0.44 s.
 
 ## Acceptance
 
-- [x] The failed run's write time comes from its own evidence
-- [x] At least 30 calm ticks have a median and a worst case
-- [x] At least 30 ticks under host load have a median and a worst case
-- [x] A kill between the tap and the write has a recorded result
-- [ ] The release smoke passes 3 times in a row on main and this branch
+- [ ] A tick the screen shows reaches the note, or the app says it did not
+- [ ] A note changed after the tap stays untouched
 
-## Outcome
+## Measurements
 
-The app can lose a tick. The row shows ticked at the tap, and the file
-gets it later. A force-stop in that time drops it for good.
+The raw data is in `~/Personal/.scratch/tick/` on the work laptop. It has
+the `.tsv` results, the session scripts, the logs and both APKs. Git has
+none of it.
 
-The work stopped here for a decision, so nothing has a fix yet.
+One smoke run failed its tick check, which read the note 2 s after the
+tap. Its app log puts the write 2.8 s after the tap. PR 396 since made the
+smoke wait for the file.
 
 | Run, tap to file in seconds | Ticks | Median | Worst | Host load |
 | --- | --- | --- | --- | --- |
@@ -64,19 +74,10 @@ Nothing saves a tick before the write. The write waits its turn in the
 lane, then reads the note three times. The planned-write record starts
 after those reads.
 
-## Design
+### Two reads in place of three
 
-Nothing here has code yet. The build waits for the coordinator.
-
-### The cheap half
-
-One read can go. The tick reads the note, then `patchTaskNote` reads it
-again. The tick can hand over the text it holds. The compare before the
-write stays, so a change from elsewhere still reads fresh.
-
-The first read stays, because it tells a repeated tap from a new one. The
-compare stays, because it protects another writer's change. The lane
-stays, because it keeps one writer at a time.
+The tick reads the note three times. A prototype handed the text it held
+to `patchTaskNote`, which left two reads.
 
 | App log to file, seconds | Ticks | Median | p90 | Worst |
 | --- | --- | --- | --- | --- |
@@ -85,10 +86,14 @@ stays, because it keeps one writer at a time.
 | Loaded, three reads | 22 | 0.64 | 1.82 | 2.14 |
 | Loaded, two reads | 22 | 0.65 | 1.14 | 1.35 |
 
-Host load ran from 2 to 12 calm and 54 to 142 loaded. The two builds
-took turns in blocks of 11. The calm median gains about 20 ms, and the
-loaded median gains nothing. The loaded tail looks shorter, on too few
-ticks to trust. This half does not close the window.
+Host load ran from 2 to 12 calm and 54 to 142 loaded. The calm median
+gains 0.03 s and the loaded median gains nothing. That does not change
+the outcome. Drop this change too.
+
+## Design
+
+Nothing here has code. This is the design to start from if the ticket
+reopens.
 
 ### Keep the request at the tap
 
