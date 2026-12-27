@@ -44,13 +44,14 @@ that a watcher is up.
 
 The journal test waited on itself. Its first role query is the slowest
 step in the test. It ran while the page still read the note, and the
-read cannot land while a query runs. Under load that query took 0.7 to
-1.9 s, and the wait around it ends after 1 s. A 1.1 s pause added to the
-query alone fails main 20 of 20.
+read cannot land while a query runs. That query took 0.4 to 1.9 s with
+12 runs at a time. The wait around it ends after 1 s. A 1.1 s pause
+added to the query alone fails main 20 of 20.
 
-The app was not slow. The note's read ended a few milliseconds after
-that query. The turn of the day took 27 to 101 ms under load. No user
-waits a second there.
+The wait was not for the app. The read finished about 2 ms after the
+page opened, and the query held it back. The turn of the day takes 14 to
+22 ms on a calm host. It took 49 to 585 ms with 12 runs at a time, when
+every step slowed. These times come from jsdom on a laptop.
 
 The test now starts on a page whose note is already read, and finds it
 by label. The new day still reads from the vault. Seeding the note alone
