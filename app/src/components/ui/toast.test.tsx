@@ -29,23 +29,12 @@ describe("Toast", () => {
   it("shows the message around its quote whole, and cuts only the quote", () => {
     render(
       <OverlayHost>
-        <Toast message={'Retry saves "a long line" for Friday 25.'} quotes={['"a long line"']} bottom={80} />
+        <Toast message={'Retry saves "a long line" for Friday 25.'} quote={'"a long line"'} bottom={80} />
       </OverlayHost>,
     );
     const isCut = (text: string) => getComputedStyle(screen.getByText(text)).textOverflow === "ellipsis";
 
     expect(["Retry saves", '"a long line"', "for Friday 25."].map(isCut)).toEqual([false, true, false]);
-  });
-
-  it("cuts each of two quotes", () => {
-    render(
-      <OverlayHost>
-        <Toast message={'"milk" was changed to "oat milk" on another device.'} quotes={['"milk"', '"oat milk"']} bottom={80} />
-      </OverlayHost>,
-    );
-    const isCut = (text: string) => getComputedStyle(screen.getByText(text)).textOverflow === "ellipsis";
-
-    expect(['"milk"', "was changed to", '"oat milk"', "on another device."].map(isCut)).toEqual([true, false, true, false]);
   });
 
   it("runs each of its two actions", () => {

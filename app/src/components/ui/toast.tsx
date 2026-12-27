@@ -16,13 +16,13 @@ import { Overlay } from "./overlay-host";
  */
 export function Toast({
   message,
-  quotes = [],
+  quote,
   actions = [],
   bottom,
   tone = "danger",
 }: {
   message: string;
-  quotes?: string[];
+  quote?: string;
   actions?: [BannerAction] | [BannerAction, BannerAction] | [];
   bottom: number;
   tone?: "danger" | "info";
@@ -34,12 +34,12 @@ export function Toast({
       <View pointerEvents="box-none" style={[styles.dock, { bottom }]}>
         <View role="alert" aria-live="polite" style={styles.toast}>
           <View style={styles.words}>
-            {quotes.length === 0 ? (
+            {quote == null ? (
               <Text style={textStyle} numberOfLines={3}>
                 {message}
               </Text>
             ) : (
-              <CutAtQuotes message={message} quotes={quotes} style={textStyle} />
+              <CutAtQuote message={message} quote={quote} style={textStyle} />
             )}
           </View>
           {actions.map((action, index) => (
@@ -58,31 +58,26 @@ export function Toast({
   );
 }
 
-function rowsOf(message: string, quotes: string[]): { text: string; isQuote: boolean }[] {
-  const rows: { text: string; isQuote: boolean }[] = [];
-  let rest = message;
-  for (const quote of quotes) {
-    const at = rest.indexOf(quote);
-    rows.push({ text: rest.slice(0, at).trim(), isQuote: false }, { text: quote, isQuote: true });
-    rest = rest.slice(at + quote.length);
-  }
-  return [...rows, { text: rest.trim(), isQuote: false }].filter(({ text }) => text !== "");
-}
-
-function CutAtQuotes({
+function CutAtQuote({
   message,
-  quotes,
+  quote,
   style,
 }: {
   message: string;
-  quotes: string[];
+  quote: string;
   style: StyleProp<TextStyle>;
 }) {
-  return rowsOf(message, quotes).map(({ text, isQuote }, index) => (
-    <Text key={index} style={style} numberOfLines={isQuote ? 1 : undefined}>
-      {text}
-    </Text>
-  ));
+  const at = message.indexOf(quote);
+  const rest = message.slice(at + quote.length).trimStart();
+  return (
+    <>
+      <Text style={style}>{message.slice(0, at).trimEnd()}</Text>
+      <Text style={style} numberOfLines={1}>
+        {quote}
+      </Text>
+      {rest === "" ? null : <Text style={style}>{rest}</Text>}
+    </>
+  );
 }
 
 const makeStyles = (colors: Palette) => ({

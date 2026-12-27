@@ -175,9 +175,6 @@ export function blocksInPlaceOf(at: BlockAddress, blocks: readonly BlockKey[]): 
   });
 }
 
-export function linesBeside(at: BlockAddress): string[] {
-  return [...at.above, ...at.below].flatMap(({ raw }) => bulletsOfRaw(raw));
-}
 
 function moreThanTheOthers(
   at: BlockAddress,
@@ -264,7 +261,7 @@ export function remap(
   return moved;
 }
 
-function bulletsOfRaw(raw: string): string[] {
+export function bulletsOfRaw(raw: string): string[] {
   return raw
     .split("\n")
     .slice(1)

@@ -2,10 +2,11 @@ import {
   addressOf,
   findBlock,
   blocksInPlaceOf,
+  bulletsOfRaw,
   copiesLeftOf,
   copiesOf,
   findUnchanged,
-  linesBeside,
+
   remap,
   type BlockAddress,
   type BlockKey,
@@ -256,7 +257,7 @@ export function againstTheNote(
   state: EditorState,
   blocks: JournalBlock[],
   isFood: FoodCheck = NEVER_FOOD,
-): { missing: string[]; undeleted: string[]; holdsTheText: boolean } {
+): { missing: string[]; holdsTheText: boolean } {
   const { target, base, tried } = state;
   const tag = (line: string) => withFoodTag(line, isFood);
   const asked = bulletsOf(savedForm(state, isFood));
@@ -268,117 +269,62 @@ export function againstTheNote(
   const missing = [...askedCopies].flatMap(([line, copies]) =>
     new Array<string>(Math.max(0, copies - held(line))).fill(line),
   );
-  const undeleted = [...new Set([...base, ...(tried?.base ?? [])])].filter((line) => {
-    const wanted = askedCopies.get(tag(line)) ?? 0;
-    return mostKnown(tag(line)) > wanted && held(tag(line)) > wanted;
-  });
   const isInOrder = ({ entries }: JournalBlock) =>
     entries.reduce((at, { text }) => (tag(text) === asked[at] ? at + 1 : at), 0) === asked.length;
   return {
     missing,
-    undeleted,
     holdsTheText: missing.length === 0 && (asked.length === 0 || blocks.some(isInOrder)),
   };
 }
 
-type Reads = (line: string) => string;
+export type LinesToCheck = { lines: string[]; time: string };
 
-function takenOut(before: string[], after: string[], reads: Reads): string[] {
-  const swaps = [{ gone: [] as string[], typed: 0 }];
-  for (const op of diffLines(before.map(reads), after.map(reads))) {
-    const swap = swaps[swaps.length - 1];
-    if (op.kind === "delete") {
-      swap.gone.push(before[op.at]);
-    } else if (op.kind === "insert") {
-      swap.typed += 1;
-    } else {
-      swaps.push({ gone: [], typed: 0 });
-    }
-  }
-  return swaps.flatMap(({ gone, typed }) => (gone.length > typed ? gone : []));
-}
+type Erased = { standing: string[]; standsAt: BlockAddress | null; toCheck: LinesToCheck | null };
 
-function linesOf(block: JournalBlock): string[] {
-  return block.entries.map((entry) => entry.text);
-}
-
-function eraseOf(state: EditorState, blocks: JournalBlock[], isFood: FoodCheck) {
-  const reads: Reads = (line) => readsAs(withFoodTag(line, isFood));
-  const { target } = state.tried?.readBack === "landed" ? locate(state, blocks) : state;
-  const asked = bulletsOf(state.text.split("\n"));
-  const wanted = counts(asked.map(reads));
-  const standsIn = (line: string, held: string[]) =>
-    (counts(held.map(reads)).get(reads(line)) ?? 0) > (wanted.get(reads(line)) ?? 0);
-  const erasedFrom = (lines: string[]) =>
-    takenOut(lines, asked, reads).filter((line) => standsIn(line, lines));
-  const landed = state.tried?.readBack === "landed" ? state.tried.base : [];
-  const from = erasedFrom(landed).length > 0 ? landed : state.base;
-  return { target, from, asked, erased: erasedFrom(from), reads, standsIn };
-}
-
-export type LastSeen = { at: BlockAddress; lines: string[] };
-
-export function lastSeen(
-  state: EditorState,
-  note: string,
-  isFood: FoodCheck = NEVER_FOOD,
-): LastSeen | null {
-  const blocks = parseDailyNote(note);
-  const { target, erased, standsIn } = eraseOf(state, blocks, isFood);
-  if (target.kind !== "block" || erased.length === 0) {
-    return null;
-  }
-  const { at } = target;
-  const holdsThem = (ordinal: number) =>
-    erased.every((line) => standsIn(line, linesOf(blocks[ordinal])));
-  const isNeighbour = (ordinal: number) =>
-    [...at.above, ...at.below].some(({ raw }) => raw === blocks[ordinal].raw);
-  const ordinal = blocks.findIndex((_block, other) => holdsThem(other) && !isNeighbour(other));
-  const now = addressOf(blocks, ordinal);
-  return now == null ? null : { at: now, lines: linesOf(blocks[ordinal]) };
-}
-
-export type Rewording = { from: string; to: string };
-
-export function rewordingsOf(
+export function erasedIn(
   state: EditorState,
   blocks: JournalBlock[],
   isFood: FoodCheck = NEVER_FOOD,
-  seen?: LastSeen,
-): Rewording[] {
-  const { target, from, asked, erased, reads, standsIn } = eraseOf(state, blocks, isFood);
-  if (target.kind !== "block" || erased.length === 0) {
-    return [];
+  lastStoodAt?: BlockAddress,
+): Erased {
+  const { target, base } = state.tried?.readBack === "landed" ? locate(state, blocks) : state;
+  if (target.kind !== "block") {
+    return { standing: [], standsAt: null, toCheck: null };
   }
-  const { at, lines } = seen ?? { at: target.at, lines: from };
-  const known = [...lines, ...asked, ...(state.tried?.base ?? [])];
-  const newIn = (held: string[], old: string[]) => {
-    const isOld = new Set(old.map(reads));
-    return held.filter((line) => !isOld.has(reads(line)));
+  const reads = (line: string) => readsAs(withFoodTag(line, isFood));
+  const without = (lines: string[], taken: string[]) => {
+    const left = counts(taken.map(reads));
+    return lines.filter((line) => {
+      const copies = left.get(reads(line)) ?? 0;
+      left.set(reads(line), copies - 1);
+      return copies <= 0;
+    });
   };
-  const places = blocksInPlaceOf(at, blocks).map((ordinal) => linesOf(blocks[ordinal]));
-  const inItsPlace = newIn(places.flat(), known);
-  const elsewhere = newIn(blocks.flatMap(linesOf), [...known, ...linesBeside(at)]);
-  const gone = [...new Set(erased)].filter((line) => !places.some((held) => standsIn(line, held)));
-  const pairs = new Map<string, string>();
-  const isFree = (line: string) => ![...pairs.values()].includes(line);
-  for (const line of gone) {
-    const sharesWords = (other: string) => other.includes(line) || line.includes(other);
-    const to = [...inItsPlace, ...elsewhere].filter(isFree).find(sharesWords);
-    if (to != null) {
-      pairs.set(line, to);
-    }
-  }
-  for (const line of gone.filter((other) => !pairs.has(other))) {
-    const to = inItsPlace.find(isFree);
-    if (to != null) {
-      pairs.set(line, to);
-    }
-  }
-  return gone.flatMap((line) => {
-    const to = pairs.get(line);
-    return to == null ? [] : [{ from: line, to }];
-  });
+  const at = lastStoodAt ?? target.at;
+  const asked = bulletsOf(state.text.split("\n"));
+  const erased = without(base, asked);
+  const places = blocksInPlaceOf(at, blocks);
+  const held = places.map((ordinal) => blocks[ordinal].entries.map(({ text }) => text));
+  const gone = without(erased, without(held.flat(), asked));
+  const standing = without(erased, gone);
+  const place = held.findIndex((lines) => without(standing, lines).length < standing.length);
+  const seen = bulletsOfRaw(at.block.raw);
+  const start = without(gone, seen).length === 0 ? seen : base;
+  const isAsIfLanded = [without(start, gone), asked].some((lines) =>
+    lines.length === 0
+      ? held.flat().length === 0
+      : held.some((now) => sameLines(now.map(reads), lines.map(reads))),
+  );
+  const isElsewhere = gone.some(
+    (line) => copiesLeftOf(line, at, blocks, reads) > asked.filter((other) => reads(other) === reads(line)).length,
+  );
+  const isEdit = asked.length >= base.length;
+  const isToCheck = gone.length > 0 && (isElsewhere || (!isEdit && !isAsIfLanded));
+  return {
+    standing,
+    standsAt: place < 0 ? null : addressOf(blocks, places[place]),
+    toCheck: isToCheck ? { lines: gone, time: at.block.time } : null,
+  };
 }
 
 export type Standing =
@@ -392,10 +338,11 @@ export function standingOf(
   note: string,
   isFood: FoodCheck = NEVER_FOOD,
   retrying = false,
+  lastStoodAt?: BlockAddress,
 ): Standing {
   const blocks = parseDailyNote(note);
   const placed = locate(state, blocks);
-  const { missing, undeleted, holdsTheText } = againstTheNote(placed, blocks, isFood);
+  const { missing, holdsTheText } = againstTheNote(placed, blocks, isFood);
   const isLost = lostBlock(placed, blocks);
   const edit = isLost ? null : editOf(placed, "", blocks, isFood);
   const writesNothing = !isLost && (edit == null || planEdit(note, edit).outcome === "unchanged");
@@ -409,8 +356,9 @@ export function standingOf(
   if (!holdsTheText) {
     return { kind: "unsaved" };
   }
-  if (undeleted.length > 0) {
-    return { kind: "undeleted", line: undeleted[0] };
+  const [line] = erasedIn(state, blocks, isFood, lastStoodAt).standing;
+  if (line != null) {
+    return { kind: "undeleted", line };
   }
   const mayBeMissing = blocks.length === 0 && hadOtherBlocks(placed);
   return { kind: !retrying && mayBeMissing ? "unsure" : "done" };

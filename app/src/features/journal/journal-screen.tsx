@@ -282,7 +282,7 @@ export default function JournalScreen() {
       {writing.toast != null ? (
         <Toast
           message={writing.toast.message}
-          quotes={writing.toast.quotes}
+          quote={writing.toast.quote}
           bottom={(bar?.height ?? 0) + spacing.s}
           actions={toastActions(writing.toast)}
         />

@@ -18,6 +18,7 @@ import {
   asNewBlock,
   asNewLines,
   editOf,
+  erasedIn,
   failed,
   followingOwnSave,
   hasFailedTry,
@@ -26,7 +27,6 @@ import {
   knownMissing,
   landedAfter,
   landing,
-  lastSeen,
   lineToName,
   locate,
   locateOnPage,
@@ -36,7 +36,6 @@ import {
   openBlock,
   openNew,
   pruned,
-  rewordingsOf,
   sameBullets,
   settled,
   standingOf,
@@ -50,10 +49,10 @@ import {
   type DrawnBlock,
   type EditorState,
   type FoodCheck,
-  type LastSeen,
-  type Rewording,
+  type LinesToCheck,
   type Standing,
 } from "@/lib/journal/writing";
+import type { BlockAddress } from "@/lib/journal/address";
 import { readDailyNote } from "@/lib/journal/daily-note";
 import { dropLine, keepLine, keptLines } from "@/lib/journal/kept-lines";
 import { NoteChangedError, NoteUnreadableError } from "@/lib/vault/notes";
@@ -64,8 +63,8 @@ import { cachedNote, journalKey, journalQueryOptions } from "@/stores/journal/qu
 import { isoOf } from "@/utils/dates";
 import {
   askMessage,
+  checkMessage,
   failureMessage,
-  rewordedMessage,
   savedMessage,
   undeletedMessage,
   type ToastText,
@@ -103,7 +102,7 @@ class UnsureChangeError extends Error {
   }
 }
 
-type FailedLine = { day: string; error: unknown; seen?: LastSeen };
+type FailedLine = { day: string; error: unknown; lastStoodAt?: BlockAddress };
 type WaitingLine = FailedLine & { id: number; asksAbout?: string; undeleted?: string };
 
 let pageInCharge: object | null = null;
@@ -240,7 +239,7 @@ export function useJournalWriting(
   const vault = React.useRef({ root, isFood });
   const reopened = React.useRef(new Set<number>());
   const [savedDays, setSavedDays] = React.useState<string[]>([]);
-  const [reworded, setReworded] = React.useState<(Rewording & { day: string })[]>([]);
+  const [toCheck, setToCheck] = React.useState<(LinesToCheck & { day: string })[]>([]);
   const live = React.useRef((id: number): EditorState | undefined =>
     current.current?.id === id ? current.current : left.current.get(id),
   );
@@ -251,7 +250,7 @@ export function useJournalWriting(
       const note = line == null ? undefined : cachedNote(client, vault.current.root, line.day);
       return state == null || line == null || note == null
         ? null
-        : standingOf(state, note, vault.current.isFood);
+        : standingOf(state, note, vault.current.isFood, false, line.lastStoodAt);
     },
     [client],
   );
@@ -261,7 +260,8 @@ export function useJournalWriting(
       const state = live.current(id);
       const note = cachedNote(client, vault.current.root, line.day);
       if (state != null && note != null) {
-        line.seen = lastSeen(state, note, vault.current.isFood) ?? line.seen;
+        const { standsAt } = erasedIn(state, parseDailyNote(note), vault.current.isFood, line.lastStoodAt);
+        line.lastStoodAt = standsAt ?? line.lastStoodAt;
       }
       if (now?.kind === "undeleted") {
         return { ...line, id, undeleted: now.line };
@@ -274,7 +274,7 @@ export function useJournalWriting(
   }, [client, standing]);
   const hideToastOfOpenLine = React.useCallback(() => {
     setSavedDays((days) => (days.length === 0 ? days : []));
-    setReworded(withoutFirst);
+    setToCheck(withoutFirst);
     if ([...failing.current.keys()].every((id) => !left.current.has(id))) {
       setToastHidden(true);
     }
@@ -349,9 +349,9 @@ export function useJournalWriting(
   });
   const wait = React.useCallback(
     (error: unknown, noteDay: string, id: number) => {
-      const seen = failing.current.get(id)?.seen;
+      const lastStoodAt = failing.current.get(id)?.lastStoodAt;
       failing.current.delete(id);
-      failing.current.set(id, { day: noteDay, error, seen });
+      failing.current.set(id, { day: noteDay, error, lastStoodAt });
       showWaiting();
       setToastHidden(false);
     },
@@ -370,17 +370,27 @@ export function useJournalWriting(
     [change, wait],
   );
   const land = React.useCallback(
-    (id: number, noteDay: string, rewordings: Rewording[] = []) => {
+    (id: number, noteDay: string, changed: LinesToCheck | null = null) => {
       failing.current.delete(id);
       showWaiting();
-      if (rewordings.length > 0) {
-        setReworded((told) => [...told, ...rewordings.map((line) => ({ ...line, day: noteDay }))]);
+      if (changed != null) {
+        setToCheck((earlier) => [...earlier, { ...changed, day: noteDay }]);
       }
       if (reopened.current.delete(id) && noteDay !== calendar.current) {
         setSavedDays((days) => [...new Set([...days, noteDay])].sort());
       }
     },
     [showWaiting],
+  );
+  const forget = React.useCallback(
+    (id: number, noteDay: string) => {
+      land(id, noteDay);
+      update(id, () => null);
+      left.current.delete(id);
+      dropLine(id);
+      showAway();
+    },
+    [land, showAway, update],
   );
   const [session, setSession] = React.useState(0);
   const [caret, setCaret] = React.useState<number | null>(null);
@@ -415,16 +425,15 @@ export function useJournalWriting(
         keep.current(state.id);
         return null;
       };
-      const { kind } = standingOf(state, base, isFood, retrying);
+      const lastStoodAt = failing.current.get(state.id)?.lastStoodAt;
+      const { kind } = standingOf(state, base, isFood, retrying, lastStoodAt);
       if (kind === "unsure" || kind === "undeleted") {
         return ask();
       }
-      const rewordedIn = (now: JournalBlock[]) =>
-        rewordingsOf(state, now, isFood, failing.current.get(state.id)?.seen);
-      const rewordings = rewordedIn(blocks);
+      const changed = erasedIn(state, blocks, isFood, lastStoodAt).toCheck;
       if (lost && kind === "done") {
         change(state.id, answered);
-        land(state.id, noteDay, rewordings);
+        land(state.id, noteDay, changed);
         store.current(state.id, undefined);
         return null;
       }
@@ -483,28 +492,36 @@ export function useJournalWriting(
         fail(LINE_NOT_KEPT, noteDay, fixed.id, (now) => now);
         return null;
       }
+      if (plan.outcome === "written" && edit.kind === "block") {
+        for (const [id, { day: lineDay, lastStoodAt: stoodAt }] of failing.current) {
+          const isEarlierRequest = id < fixed.id && lineDay === noteDay && stoodAt?.block.raw === edit.at.block.raw;
+          if (isEarlierRequest && standing(id)?.kind === "undeleted") {
+            forget(id, noteDay);
+          }
+        }
+      }
       change(fixed.id, (now) => settled(now, landed, edit, plan.text));
       if (plan.outcome === "unchanged") {
         // The note already says what the field says, so any earlier
         // failure is over. The session moves onto the block the save
         // went to, so the next one cannot write the line again.
-        land(fixed.id, noteDay, rewordings);
+        land(fixed.id, noteDay, changed);
         keep.current(fixed.id);
         return null;
       }
 
       void deferRead(client, key);
       client.setQueryData<string>(key, plan.text);
-      const lands = (told: Rewording[]) => {
+      const lands = (now: LinesToCheck | null) => {
         inFlight.current = null;
-        land(fixed.id, noteDay, told);
+        land(fixed.id, noteDay, now);
         keep.current(fixed.id);
         othersFollow.current(fixed.id, noteDay, base, plan.text);
         resave.current(false);
         return true;
       };
       const ended = save({ day: noteDay, base, next: plan.text, edit }).then(
-        () => lands(rewordings),
+        () => lands(changed),
         async (error: unknown) => {
           // The page reads the note again before the retry, so the text
           // lands on the version Obsidian wrote.
@@ -533,7 +550,7 @@ export function useJournalWriting(
               landed.kind === "new" && lostBlock(fixed, now) && standingOf(fixed, text, isFood).kind === "done";
             if (!wroteNothing && isGone) {
               change(fixed.id, (line) => settled(line, landed, edit, plan.text));
-              return lands(rewordedIn(now));
+              return lands(erasedIn(state, now, isFood, lastStoodAt).toCheck);
             }
             change(fixed.id, (line) => strayedFrom(afterReadingBack(line, now), now));
             if (live.current(fixed.id)?.tried?.readBack === "landed") {
@@ -547,7 +564,7 @@ export function useJournalWriting(
       inFlight.current = { id: fixed.id, text: fixed.text, from: fixed.target, ended, unlanded };
       return ended;
     },
-    [change, client, clock, fail, isFood, land, root, save, today],
+    [change, client, clock, fail, forget, isFood, land, root, save, standing, today],
   );
 
   const readWhenIdle = async (noteDay: string): Promise<string | null> => {
@@ -914,26 +931,22 @@ export function useJournalWriting(
   );
 
   const dismiss = React.useCallback(() => {
-    if (reworded.length > 0) {
-      setReworded(withoutFirst);
+    if (toCheck.length > 0) {
+      setToCheck(withoutFirst);
       return;
     }
     const named = namedIn(waiting);
     if (named?.undeleted != null && standing(named.id)?.kind === "undeleted") {
-      land(named.id, named.day);
-      update(named.id, () => null);
-      left.current.delete(named.id);
-      dropLine(named.id);
-      showAway();
+      forget(named.id, named.day);
     }
     setToastHidden(true);
     setSavedDays([]);
-  }, [land, reworded, showAway, standing, update, waiting]);
+  }, [forget, standing, toCheck, waiting]);
   const toast = React.useMemo<JournalToast | null>(() => {
     const retry = () => retryRef.current();
-    if (reworded.length > 0) {
-      const [{ from, to, day: lineDay }] = reworded;
-      const text = rewordedMessage(from, to, lineDay === today ? undefined : lineDay);
+    if (toCheck.length > 0) {
+      const [{ lines, time, day: lineDay }] = toCheck;
+      const text = checkMessage(lines, time, lineDay === today ? undefined : lineDay);
       return { ...text, waits: false, retry, dismiss };
     }
     if (!toastHidden && waiting.length > 0) {
@@ -942,7 +955,7 @@ export function useJournalWriting(
     return savedDays.length === 0
       ? null
       : { message: savedMessage(savedDays), waits: false, retry, dismiss };
-  }, [dismiss, reworded, savedDays, toastHidden, today, waiting]);
+  }, [dismiss, savedDays, toCheck, toastHidden, today, waiting]);
 
   return {
     day,
