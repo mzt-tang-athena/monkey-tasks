@@ -26,6 +26,21 @@ async function serveEmptyPull(page: Page) {
   });
 }
 
+async function answerFirstReadLate(page: Page, ms: number) {
+  await page.route("**/worker-*.js", async (route) => {
+    const response = await route.fetch();
+    const late = `{
+      let answered = false;
+      self.addEventListener("message", (event) => {
+        if (!event.data.isSync || answered) return;
+        answered = true;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});
+      });
+    }`;
+    await route.fulfill({ response, body: `${late}\n${await response.text()}` });
+  });
+}
+
 async function saveServer(page: Page, url: string) {
   await page.getByLabel("Server").fill(url);
   await page.getByLabel("Token").fill(TOKEN);
@@ -48,6 +63,21 @@ test("Settings shows the sync card, read from the database", async ({ page }) =>
   await expect(page.getByTestId("sync-unsent")).toHaveText("Nothing waiting");
   await expect(page.getByTestId("sync-error")).toHaveText("None");
   await expect(page.getByLabel("Server")).toHaveValue(/^http:\/\/localhost:\d+$/);
+});
+
+test("a database that answers late still opens", async ({ page }) => {
+  await answerFirstReadLate(page, 1000);
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+});
+
+test("a database worker that never loads says so", async ({ page }) => {
+  await page.route("**/worker-*.js", (route) => route.abort());
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-error")).toHaveText(
+    "The task database did not start. Reload the page.",
+  );
 });
 
 test("a failed sync leaves its reason in the database across a reload", async ({
