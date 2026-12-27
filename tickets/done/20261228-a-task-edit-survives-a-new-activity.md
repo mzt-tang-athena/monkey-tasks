@@ -2,8 +2,8 @@
 title: A task's name and note survive a new activity
 created: 2026-12-28
 priority: normal
-assignee:
-pr:
+assignee: work-laptop
+pr: 397
 depends: [20261227-typed-text-survives-a-new-activity]
 ---
 
