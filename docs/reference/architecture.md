@@ -61,7 +61,10 @@ would move the pin to it. Keep the pin until the Expo SDK moves. The
 driver and repository live in `app/src/lib/task-db/` and
 `app/src/stores/tasks/`.
 No screen reads it yet. The browser build runs the same driver in a
-worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
+worker, and it needs a secure, cross-origin isolated page. The page
+waits up to 15 seconds for each answer. Metro swaps in that wait from
+`app/src/lib/task-db/worker-channel.ts`, and the ADR's amendment of
+2026-12-28 says why. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
 read times for the cold-start script.
 
 ## Sync
