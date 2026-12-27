@@ -70,10 +70,11 @@ Each of the five mutations now fails at least one test:
 - `afterReadingBack` that always clears `strayed`.
 - `parseTried` that accepts a missing address.
 
-What the work found beside this went into five open tickets:
+What the work found beside this went into six open tickets:
 
 - `20261227-retry-of-a-lost-edit-leaves-the-old-line`
 - `20261227-a-deleted-line-stays-drawn-after-a-late-error`
 - `20261227-the-journal-question-names-the-erased-line`
 - `20261227-an-erased-new-line-counts-as-gone`
 - `20261227-text-typed-back-meets-a-block-at-its-time`
+- `20261227-a-test-holds-the-order-of-a-wait-that-ends`
