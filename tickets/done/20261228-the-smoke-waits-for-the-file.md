@@ -25,9 +25,9 @@ app's tick log to the file, so a slow tick shows without a failed run.
 
 ## Outcome
 
-`smoke-wait.sh` holds `expect_file`. It polls for up to 20 s and a
-failure prints how long it waited. The smoke ran on a Mac, on an APK
-built from `f693d0ba`.
+`smoke-wait.sh` holds `expect_file`. It polls for up to 20 s. A pass and
+a failure both print how long it waited, and a pass over 2 s says slow.
+The smoke ran on a Mac, on an APK built from `f693d0ba`.
 
 The first set at `46d5ffac` was not 3 in a row. Two runs passed, and the
 third stopped at `adb root` during launch. PR 396 also fixes that, under
