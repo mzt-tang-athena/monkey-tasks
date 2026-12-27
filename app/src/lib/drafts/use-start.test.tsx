@@ -106,6 +106,15 @@ describe("the list a capture comes back on", () => {
     expect(openedOn({ target: { kind: "main" }, day: "2026-10-26" })).toBe("Today");
   });
 
+  it("stays as it was when a Planner capture comes back", () => {
+    selectList("Finance");
+    const fields = { ...capture, target: { kind: "list", name: "Work" } } as CaptureFields;
+    keepDraft({ kind: "capture-planner", id: 1, open: true, fields });
+    renderHook(() => useStart());
+
+    expect(renderHook(() => useSelectedList()).result.current).toBe("Finance");
+  });
+
   it("stays as it was when a link wins", () => {
     phone.opened = "/journal";
     expect(openedOn({ target: { kind: "main" }, day: null })).toBe("Finance");
@@ -137,6 +146,15 @@ describe.each(drafts)("a start with a $draft.kind draft", ({ draft, page }) => {
     expectWaiting();
   });
 
+  it("still waits when a new activity follows the alert", () => {
+    keepDraft(draft);
+    phone.alert = { uri: "memory://vault/Tasks/Call mum.md" };
+    renderHook(() => useStart()).unmount();
+    renderHook(() => useStart());
+
+    expectWaiting();
+  });
+
   it.each(["/settings", "/journal", "/planner", "/task/a"])(
     "gives way to a link to %s",
     (opened) => {
@@ -147,4 +165,14 @@ describe.each(drafts)("a start with a $draft.kind draft", ({ draft, page }) => {
       expectWaiting();
     },
   );
+
+  it("opens on the next plain start after a link", () => {
+    keepDraft(draft);
+    phone.opened = "/settings";
+    renderHook(() => useStart()).unmount();
+    phone.opened = "/";
+    renderHook(() => useStart());
+
+    expect(returnedDraft(draft.kind)?.fields).toEqual(draft.fields);
+  });
 });
