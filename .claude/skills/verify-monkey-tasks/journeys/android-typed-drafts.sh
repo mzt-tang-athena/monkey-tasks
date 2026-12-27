@@ -280,7 +280,7 @@ sleep 1
 report "a note and a date from another device: the save asks" shown "Not saved."
 report "a note and a date from another device: their note stays" file_has "$target" "Their note."
 "$drive" shot retry-asks >/dev/null
-"$drive" tap Retry >/dev/null
+"$drive" tap "retry save" >/dev/null
 report "a note and a date from another device: Retry writes the note" file_has "$target" "$word"
 report "a note and a date from another device: Retry keeps the date" file_has "$target" "^due: $elsewhere"
 

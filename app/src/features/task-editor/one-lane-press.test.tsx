@@ -1,6 +1,3 @@
-// A press can write a task's note while its editor is open. The editor
-// saves against the text it opened, so it meets the press and says so
-// instead of burying it (ADR 20261210-how-the-app-writes-the-vault).
 
 import * as React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -13,6 +10,7 @@ import {
   type MemoryVault,
 } from "@/lib/vault/adapters/memory";
 import { VaultProvider } from "@/lib/vault/vault-provider";
+import type { AlertAction } from "@/lib/alerts/actions";
 import { makeQueryClient } from "@/lib/react-query";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
@@ -132,6 +130,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await flush();
+  vi.useRealTimers();
 });
 
 describe("the task editor and a press", () => {
@@ -160,5 +159,70 @@ describe("the task editor and a press", () => {
     const text = vault.hooks.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
     expect(text).toContain("due:");
+  });
+
+  const dated = (kind: string, due: string) =>
+    [
+      "---",
+      `kind: "[[${kind}]]"`,
+      "created: 2026-10-20",
+      `due: ${due}`,
+      "recurrence: FREQ=WEEKLY",
+      "title: Call",
+      "---",
+      "",
+      "Body.",
+      "",
+    ].join("\n");
+  const pressThenPickTomorrow = async (text: string, action: AlertAction) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 28, 12) });
+    vault = createMemoryVault({ "Tasks/Call.md": text });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "open task" }));
+    await flush();
+    await act(async () => {
+      const at = Date.now();
+      await performAlertPress(vault, { uri: CALL, action, name: "Call", key: "press", at });
+    });
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "change due date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+    await flush();
+  };
+  const call = () => vault.hooks.read("Tasks/Call.md") ?? "";
+  const nextNote = () => {
+    const files = vault.hooks.files();
+    const path = Object.keys(files).find((each) => each !== "Tasks/Call.md") ?? "";
+    return files[path] ?? "";
+  };
+
+  it("puts the date on the repeating task Done closed, and leaves the next one alone", async () => {
+    await pressThenPickTomorrow(dated("tasks", "2026-12-28"), { kind: "done" });
+
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(call()).toContain("completed:");
+    expect(call()).toContain("due: 2026-12-29");
+    expect(nextNote()).toContain("due: 2027-01-04");
+    expect(nextNote()).not.toContain("completed:");
+  });
+
+  it("asks when Done moved the date of a quest, and Retry keeps it done", async () => {
+    await pressThenPickTomorrow(dated("quests", "2026-12-24"), { kind: "done" });
+
+    expect(screen.getByText("Not saved.")).toBeTruthy();
+    expect(call()).toContain("due: 2026-12-28");
+    fireEvent.click(screen.getByRole("button", { name: "retry save" }));
+    await flush();
+    expect(call()).toContain("due: 2026-12-29");
+    expect(call()).toContain("completed:");
+    expect(nextNote()).toContain("due: 2027-01-04");
+  });
+
+  it("asks when a reminder button moved the date", async () => {
+    const target = "2027-01-02T09:00";
+    await pressThenPickTomorrow(dated("tasks", "2026-12-28"), { kind: "reschedule", target });
+
+    expect(screen.getByText("Not saved.")).toBeTruthy();
+    expect(call()).toContain(`due: ${target}`);
   });
 });
