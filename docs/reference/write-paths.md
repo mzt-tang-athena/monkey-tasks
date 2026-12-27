@@ -90,6 +90,8 @@ It uses the same JSON store.
   rename in the app, and goes with a delete.
 - A task's draft holds the note's text when the edit began. The first
   save asks only when another device changed the same field.
+- `use-task-drafts.ts` owns a task's draft. The sheet reads from it each
+  time it opens, and Discard ends the draft there.
 - A start marks the draft closed before it opens the sheet. A sheet that
   crashes the app opens once.
 

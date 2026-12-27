@@ -63,12 +63,27 @@ text from the start of the edit. Opening the task shows the draft, and opens the
 editor when the note has one. A rename in the app moves the draft. A
 delete drops it. A draft of another vault folder waits for that folder.
 
+**One owner holds a task's draft.** `use-task-drafts.ts` writes the file
+and its own copy in memory in one step. No other code writes or ends a
+task's draft. The sheet asks the hook for the text each time it opens, a
+tick that failed included. Copy text and Discard end the draft there, and
+drop the failed save with it. The editor once kept a second copy. That
+copy went stale, and a failed tick wrote old text over new.
+
+**Text typed back to the saved value clears its draft, except during a
+save.** The save may land before a kill. The file then holds the only
+trace of the newer text.
+
+**The newest draft of a field shows.** An older one stays on disk and
+shows on a later open. Its first save refuses, because the field has
+changed since.
+
 **Another device may change the task.** The app compares the draft's own
 field with the note. When only other fields moved, the save lands on the
 new note. When the same field moved, the first save refuses and offers
 Retry. After a good read of the vault, a toast names the text of a task
-that the app cannot find. It offers Copy text and Discard, and stays
-until a tap.
+that the app cannot find. It offers Copy text and Discard. It stays until
+a tap, or until the task comes back.
 
 **Closing the task sheet does not close its draft.** Closing saves the
 text. A draft that outlives the close holds a save that failed. The next

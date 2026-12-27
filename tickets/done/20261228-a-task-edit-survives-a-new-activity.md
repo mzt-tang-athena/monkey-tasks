@@ -52,5 +52,11 @@ any change that the user made while an earlier one saved. It now writes
 each one in turn. The tick waits for them, and stays off when a save
 fails.
 
-`20261228-a-failed-save-shows-after-the-sheet-closes` covers a gap that
-this left open.
+The first version kept the returned text in two places, and they drifted
+apart. A failed tick wrote old text over new, and discarded text came
+back. The hook is now the one owner. A test checks each way a draft ends
+against each way the sheet opens.
+
+`20261228-a-failed-save-shows-after-the-sheet-closes` and
+`20261228-retry-shows-the-other-value` cover the gaps that this left
+open.
