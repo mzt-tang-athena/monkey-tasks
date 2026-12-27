@@ -31,6 +31,11 @@ async function captured(page: Page): Promise<string[]> {
   return (await notePaths(page, "")).filter((path) => path.includes(captureText));
 }
 
+const draftFiles = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith("monkey-tasks-draft-")),
+  );
+
 async function sendAndReadDue(page: Page): Promise<string | undefined> {
   await page.getByRole("button", { name: "send task" }).click();
   await expect.poll(() => captured(page)).toHaveLength(1);
@@ -42,8 +47,8 @@ test("a capture comes back on its list, and saves once", async ({ page }) => {
   await page.goto("/");
   await typeCapture(page);
   await target(page).click();
+  await expect(target(page)).not.toHaveAttribute("aria-label", "target list: Today");
   const picked = (await target(page).getAttribute("aria-label")) ?? "";
-  expect(picked).not.toBe("target list: Today");
 
   await startAgain(page);
 
@@ -53,6 +58,7 @@ test("a capture comes back on its list, and saves once", async ({ page }) => {
 
   expect(await sendAndReadDue(page)).toBeUndefined();
   await expect(captureSheet(page)).toHaveCount(0);
+  await expect.poll(() => draftFiles(page)).toEqual([]);
 
   await startAgain(page);
   await expectNoSheet(page);
@@ -78,6 +84,8 @@ test("a link wins, and the draft waits under Add", async ({ page }) => {
 
   await expect(page.getByTestId("day-heading")).toContainText("Wednesday 28");
   await page.getByRole("tab", { name: "Lists", exact: true }).click();
+  await expect(page.getByTestId("lists-toolbar")).toBeVisible();
+  await expect(page.getByTestId("day-heading")).toBeHidden();
   await expectNoSheet(page);
   await page.getByRole("button", { name: "add task" }).click();
   await expect(captureField(page)).toHaveValue(captureText);
@@ -127,7 +135,11 @@ test("a sheet that returned survives the vault's late first read", async ({ page
   await typeCapture(page);
   await startAgain(page);
   await expect(captureField(page)).toHaveValue(captureText);
-  await putNote(page, "Dock/Arrived late.md", '---\nkind: "[[tasks]]"\ndue: 2026-10-26\n---\n');
+  await putNote(
+    page,
+    "Dock/Arrived late.md",
+    '---\nkind: "[[tasks]]"\ncreated: 2026-10-26T08:00:00\ndue: 2026-10-26\n---\n',
+  );
   await slowVault(page, 400);
   await returnToTab(page);
 

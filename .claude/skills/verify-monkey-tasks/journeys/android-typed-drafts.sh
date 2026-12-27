@@ -131,6 +131,46 @@ for field in capture note; do
   report "$field killed as it saves: the text is not lost" test "$on_screen$(saved "$word")" != no0
 done
 
+start_empty
+word="fromtoday$(date +%H%M%S)"
+"$drive" tap Lists >/dev/null
+"$drive" tap Today >/dev/null
+"$drive" tap "add task" >/dev/null && "$drive" keyboard up 30 >/dev/null
+adb shell input text "$word"
+sleep 1
+"$drive" key BACK
+"$drive" keyboard down 10 >/dev/null 2>&1
+sheet_open && "$drive" key BACK
+sleep 1
+"$drive" tap Main >/dev/null
+sleep 1
+"$drive" tap "add task" >/dev/null
+sleep 2
+report "typed on Today, added on Main: the pill says Today" shows "target list: Today"
+"$drive" shot today-from-main >/dev/null
+send_capture
+report "typed on Today, added on Main: it saves" is_saved "$word"
+due_today() { adb shell "cat '$VAULT_DIR'/*/$word.md" | grep -q "^due: $(adb shell date +%F | tr -d '\r')"; }
+report "typed on Today, added on Main: it is due today" due_today
+logged() { adb logcat -d -s ReactNativeJS | grep -F "$word"; }
+unlogged() { ! logged; }
+report "the app logged nothing the user typed" unlogged
+
+start_empty
+word="behindalink$(date +%H%M%S)"
+open_note
+adb shell input text "$word"
+sleep 1
+adb shell am force-stop "$package"
+adb shell am start -W -a android.intent.action.VIEW -d "monkeytasks:///settings" "$package" >/dev/null 2>&1
+"$drive" wait "Today list" 45 >/dev/null 2>&1
+sleep 2
+link_won() { shows "Today list" && ! sheet_open; }
+report "a link wins over a waiting note" link_won
+"$drive" shot link-start >/dev/null
+force_stop
+report "the note waits for the next plain start" shown "$word"
+
 keys=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
 kept=0
 whole=0
