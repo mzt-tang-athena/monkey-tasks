@@ -6,7 +6,6 @@ import {
   copiesLeftOf,
   copiesOf,
   findUnchanged,
-
   remap,
   type BlockAddress,
   type BlockKey,
@@ -287,7 +286,8 @@ export function erasedIn(
   isFood: FoodCheck = NEVER_FOOD,
   lastStoodAt?: BlockAddress,
 ): Erased {
-  const { target, base } = state.tried?.readBack === "landed" ? locate(state, blocks) : state;
+  const placed = locate(state, blocks);
+  const { target, base } = state.tried?.readBack === "landed" ? placed : state;
   if (target.kind !== "block") {
     return { standing: [], standsAt: null, toCheck: null };
   }
@@ -305,10 +305,26 @@ export function erasedIn(
   const erased = without(base, asked);
   const places = blocksInPlaceOf(at, blocks);
   const held = places.map((ordinal) => blocks[ordinal].entries.map(({ text }) => text));
-  const gone = without(erased, without(held.flat(), asked));
-  const standing = without(erased, gone);
-  const place = held.findIndex((lines) => without(standing, lines).length < standing.length);
   const seen = bulletsOfRaw(at.block.raw);
+  const found = without(erased, without(erased, without(held.flat(), asked)));
+  const others = [...at.above, ...at.below];
+  const linesOf = (list: BlockKey[]) => list.flatMap(({ raw }) => bulletsOfRaw(raw));
+  const isOnlyCopy = (line: string) => {
+    const copiesIn = (lines: string[]) => lines.filter((other) => reads(other) === reads(line)).length;
+    const lastSeen = copiesIn(seen);
+    return (
+      copiesIn([...linesOf(others), ...asked]) === 0 &&
+      lastSeen <= copiesIn(erased) &&
+      copiesIn(linesOf(blocks)) <= lastSeen
+    );
+  };
+  const atItsTime = (list: BlockKey[]) => list.filter(({ time }) => time === at.block.time).length;
+  const isInItsBlock =
+    places.length === 1 && (findBlock(blocks, at) != null || atItsTime(blocks) === atItsTime(others) + 1);
+  const isUnclear = found.length > 0 && lostBlock(placed, blocks) && !(isInItsBlock && found.every(isOnlyCopy));
+  const standing = isUnclear ? [] : found;
+  const gone = without(erased, standing);
+  const place = held.findIndex((lines) => without(standing, lines).length < standing.length);
   const start = without(gone, seen).length === 0 ? seen : base;
   const isAsIfLanded = [without(start, gone), asked, state.tried?.base ?? asked].some((lines) =>
     lines.length === 0
@@ -318,7 +334,7 @@ export function erasedIn(
   const isElsewhere = gone.some(
     (line) => copiesLeftOf(line, at, blocks, reads) > asked.filter((other) => reads(other) === reads(line)).length,
   );
-  const isEdit = asked.length >= base.length;
+  const isEdit = asked.length >= base.length && !isUnclear;
   const isToCheck = gone.length > 0 && (isElsewhere || (!isEdit && !isAsIfLanded));
   return {
     standing,

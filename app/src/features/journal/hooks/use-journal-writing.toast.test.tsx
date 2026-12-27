@@ -742,6 +742,8 @@ describe("a deleted line that may stand in more than one place", () => {
     ["changed the block and added the same line at another time", before, "", at9("- milk\n- jam") + theirs.replace("theirs", "milk")],
     ["changed the block and the line also stands at another time", before.replace("noon", "milk"), "", grown(before.replace("noon", "milk"))],
     ["moved the line into another block at its time", at9("- milk", "- bread"), "", at9("- bread\n- milk")],
+    ["changed the block and added another at its time", before, "", at9("- milk\n- jam", "- rice")],
+    ["changed the block and another at its time", at9("- milk", "- bread"), "", at9("- milk\n- jam", "- bread\n- rice")],
 
   ];
 
@@ -775,6 +777,32 @@ describe("a deleted line that may stand in more than one place", () => {
     app.outside(day, grown(before));
     await app.step(() => app.writing().close());
     expect(message(app)).toBe(stillHolds);
+    app.outside(day, later);
+    await app.resume();
+
+    await isToldOnce(app, later);
+  });
+
+  it("ends the wait when a copy comes back after one of two deleted ones went", async () => {
+    const later = at9("- jam\n- milk\n- milk") + theirs;
+    const app = await erase(at9("- milk\n- milk"));
+    app.outside(day, at9("- jam\n- milk") + theirs);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    app.outside(day, later);
+    await app.resume();
+
+    await isToldOnce(app, later, 'Your note changed, so check "milk" and 1 more at 9:00.');
+  });
+
+  it("ends the wait when one of two copies goes and another app wrote one of them", async () => {
+    const later = at9("- jam\n- bread\n- milk");
+    const app = await erase();
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    app.outside(day, at9("- milk\n- milk"));
+    await app.resume();
+    expect(app.writing().toast?.waits).toBe(true);
     app.outside(day, later);
     await app.resume();
 
@@ -826,7 +854,6 @@ it("ends the wait of each of two earlier days once the operator deletes both lin
 describe("a deletion the save refused", () => {
   const holdsMilk: [string, string, string][] = [
     ["added a line to the block and a block", before, before.replace("- milk", "- milk\n- honey") + theirs],
-    ["added a block at the same time", before, before.replace("- milk", "- milk\n- honey").replace("\n12:00", "\n9:00\n- bread\n\n12:00")],
   ];
 
   const holdsNoMilk: [string, string, string][] = [
@@ -920,7 +947,7 @@ it.each([
   ["Retry", (app: JournalApp) => app.step(() => app.writing().toast?.retry()), ""],
   ["a later save", saveAnotherLine, tea],
 ])("names the line %s could not delete after a save that failed", async (_how, sendAgain, added) => {
-  const outside = before.replace("- milk", "- milk\n- honey").replace("\n12:00", "\n9:00\n- bread\n\n12:00");
+  const outside = before.replace("- milk", "- milk\n- honey") + theirs;
   const app = await erase();
   app.failWrites(day);
   await app.step(() => app.writing().close());
