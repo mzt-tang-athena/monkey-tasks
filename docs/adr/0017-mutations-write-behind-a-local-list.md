@@ -74,3 +74,10 @@ session. The read carries it forward by uri.
 A field write now reads the note, applies its patch to the text it
 finds, and writes that. An outside edit to another property survives
 the write. The editor still refuses a save when the note changed.
+
+## Amendment, 2026-12-28
+
+The editor's save now follows the same rule. `saveTaskEdit` reads the
+note and applies only the fields that the user changed. It refuses only
+when another device changed one of those fields. ADR
+`20261228-typed-text-is-a-draft-file-until-it-lands` has the reasons.

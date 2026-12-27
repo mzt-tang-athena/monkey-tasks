@@ -57,6 +57,11 @@ apart. A failed tick wrote old text over new, and discarded text came
 back. The hook is now the one owner. A test checks each way a draft ends
 against each way the sheet opens.
 
+The review found a third loss, which main has too. A save wrote every
+field that the sheet held, and so erased a due date from another device.
+Retry did the same. `saveTaskEdit` now writes only the fields that the
+user changed, onto the text it reads from disk.
+
 `20261228-a-failed-save-shows-after-the-sheet-closes` and
 `20261228-retry-shows-the-other-value` cover the gaps that this left
 open.

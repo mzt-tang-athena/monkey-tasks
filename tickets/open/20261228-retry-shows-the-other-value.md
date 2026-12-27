@@ -23,22 +23,16 @@ The recommendation is to show the other value and to let the user pick:
 
 `Use theirs` ends the draft through `use-task-drafts.ts`, its one owner.
 
-Retry also erases a change to another field. Main does this too. Retry
-writes every field the sheet holds, not only the typed one. A probe on
-the memory vault showed it:
+`FieldsChangedError` already carries the other value in `found`. The
+session keeps it for Retry, so the banner can read it from there. Retry
+replaces the clashing field alone, which #397 fixed.
 
-1. Open a task with no due date.
-2. Another device gives it a due date.
-3. Type a new name. The save refuses, and the banner offers Retry.
-4. Tap Retry. The name lands, and the due date goes.
-
-Retry must write only the fields the user changed.
+This changes how the app looks, so the operator decides on it.
 
 ## Acceptance
 
 - [ ] The banner shows the other device's name or note.
 - [ ] `Use theirs` leaves the note alone, and no draft remains.
-- [ ] `Keep mine` changes the typed field alone, and a test holds the
-  due date case.
+- [ ] `Keep mine` changes the typed field alone, as Retry does today.
 
 ## Outcome

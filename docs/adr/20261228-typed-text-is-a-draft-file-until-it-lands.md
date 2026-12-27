@@ -78,12 +78,25 @@ trace of the newer text.
 shows on a later open. Its first save refuses, because the field has
 changed since.
 
-**Another device may change the task.** The app compares the draft's own
-field with the note. When only other fields moved, the save lands on the
-new note. When the same field moved, the first save refuses and offers
-Retry. After a good read of the vault, a toast names the text of a task
-that the app cannot find. It offers Copy text and Discard. It stays until
-a tap, or until the task comes back.
+**A save writes only the fields that the user changed.** `saveTaskEdit`
+reads the note on disk again and applies those fields to it. The first
+save, Retry, a tick and a returned draft all use it. The editor once
+wrote every field that the sheet held. A new name then erased a due date
+from another device, and so did Retry.
+
+**A save refuses only when the same field moved.** The refusal names the
+value that it found on disk. Retry replaces that value alone. When the
+value moves again before Retry, the save refuses again.
+
+**A few fields move together.** A repeat rule fits the due day on disk,
+because the rule names that day. A kind decides which fields a note can
+hold. An evergreen holds no date. A new date on a note that turned into
+one brings the sheet's kind back, and the save asks first. A note and its
+reference links share the body, and count as one field.
+
+**A lost task offers its text.** After a good read of the vault, a toast
+names the text of a task that the app cannot find. It offers Copy text
+and Discard. It stays until a tap, or until the task comes back.
 
 **Closing the task sheet does not close its draft.** Closing saves the
 text. A draft that outlives the close holds a save that failed. The next
@@ -117,6 +130,10 @@ We rejected these options:
   words would go.
 - A due day kept with the text. The pill then said Today while the task
   saved with no day.
+- A Retry that takes the note on disk as its new base. The save then
+  still wrote every field, and erased the other device's change.
+- A merge of two edits to one note. The app cannot tell which lines the
+  user meant to keep.
 
 ## Consequences
 

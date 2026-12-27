@@ -199,8 +199,9 @@ job starts and when its queue drains. One listener, mounted once in
 - an idle with no vault mutation pending runs the deferred reads.
 
 The listener covers the cached task read only. A press writes task
-notes. The task editor keeps its own text check. A save built on a
-stale draft refuses and says "The note changed on disk".
+notes. The task editor reads the note again on each save. It refuses
+with "The note changed on disk" when a field that the user changed has
+changed there too.
 
 ## The checked patch
 
@@ -228,8 +229,8 @@ Each path reads and writes inside the lane.
 | Untick | `reopen` | note, fresh | checked patch | three tries |
 | Field change | `usePatchTask` | note, fresh | checked patch | three tries |
 | Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
-| Editor save | `saveTaskEdit` | editor's text | text check | editor shows it, draft file |
-| Rename | `renameNote` | editor's text | check, then create | editor shows it, draft file |
+| Editor save | `saveTaskEdit` | note, fresh | same field changed? then checked write | three tries, then editor shows it, draft file |
+| Rename | `renameNote` | note, fresh | same field changed? check, then create | three tries, then editor shows it, draft file |
 | Capture | `createNote` | nothing | provider adds `(1)` | draft file |
 | Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
@@ -283,7 +284,10 @@ Notes on the table:
 
 - Task writes patch frontmatter lines with `updateProperty`, and
   leave every other byte alone.
-- The editor replaces the whole body, and patches its fields.
+- The editor patches only the fields that the user changed. A changed
+  note or reference replaces the whole body.
+- A task edit goes into the note file alone. The app sends no task edit
+  to athena yet, so no push can carry the whole task.
 - The journal rewrites only the lines of one block.
 - A create writes a whole new note. A rename is a create and a delete,
   because SAF has no rename.

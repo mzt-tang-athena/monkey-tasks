@@ -68,6 +68,8 @@ fails a bullet that wraps or runs past 64 characters.
 - A task's name and note you were typing come back too.
 - Two quick changes to one task both save.
 - Ticking a task keeps a name you just typed.
+- A save or a tick keeps a due date set on another device.
+- A save asks first only when both devices changed one field.
 - A toast offers your text when another app deletes its task.
 
 ### Reminders
