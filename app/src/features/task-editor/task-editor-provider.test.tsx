@@ -20,6 +20,7 @@ const store = vi.hoisted(() => ({
   remove: vi.fn(),
   restore: vi.fn(),
   toggle: vi.fn(),
+  status: "ready",
 }));
 
 vi.mock("react-native-safe-area-context", () => ({
@@ -39,7 +40,12 @@ vi.mock("react-native-keyboard-controller", async () => {
 
 vi.mock("@/stores/tasks/task-state", () => ({
   useTaskList: () => store.tasks,
-  useStoreMeta: () => ({ lists: store.lists, status: "ready", stale: false, rootUri: "root" }),
+  useStoreMeta: () => ({
+    lists: store.lists,
+    status: store.status,
+    stale: false,
+    rootUri: "root",
+  }),
 }));
 
 vi.mock("@/stores/references/use-references", () => ({
@@ -91,20 +97,29 @@ function task(overrides: Partial<TaskItem> = {}): TaskItem {
 function Open() {
   const editor = useTaskEditor();
   return (
-    <button onClick={() => editor.open("content://vault/Tasks/Call.md")}>
-      open task
-    </button>
+    <>
+      <button onClick={() => editor.open("content://vault/Tasks/Call.md")}>
+        open task
+      </button>
+      <button onClick={() => editor.open("content://vault/Tasks/Call.md", { picker: "due" })}>
+        pick a day
+      </button>
+    </>
   );
 }
 
-function mount() {
-  render(
+function Editor() {
+  return (
     <OverlayHost>
       <TaskEditorProvider>
         <Open />
       </TaskEditorProvider>
-    </OverlayHost>,
+    </OverlayHost>
   );
+}
+
+function mount() {
+  return render(<Editor />);
 }
 
 function openTask() {
@@ -136,6 +151,7 @@ beforeEach(() => {
   localStorage.clear();
   store.tasks = [task()];
   store.lists = ["Focus", "Work"];
+  store.status = "ready";
   store.edit.mockReset().mockImplementation(async (row: TaskItem, edit) => ({
     ...row,
     text: `${row.text}\n`,
@@ -400,6 +416,34 @@ describe("the task editor sheet", () => {
     expect(await screen.findByText("Not saved.")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Task name" })).toHaveProperty("value", "Call Dad");
     expect(store.toggle).not.toHaveBeenCalled();
+  });
+
+  it("calls no task missing until the folder's read is done", () => {
+    const { rerender } = mount();
+    openTask();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    store.tasks = [];
+    store.status = "loading";
+    rerender(<Editor />);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    store.status = "ready";
+    rerender(<Editor />);
+    expect(screen.getByRole("alert").textContent).toContain("Call Dad");
+  });
+
+  it("does not ask for the day again when a tick's save fails", async () => {
+    store.edit.mockRejectedValue(new Error("no write"));
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "pick a day" }));
+    expect(screen.getByRole("dialog", { name: "Due" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Call Dad" } });
+    fireEvent.click(screen.getByLabelText("mark done"));
+
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Due" })).toBeNull();
   });
 
   it("writes a name typed while an earlier change saves", async () => {

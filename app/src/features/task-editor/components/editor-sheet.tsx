@@ -83,7 +83,7 @@ export function EditorSheet({
   progress,
   initialPicker = null,
   draft,
-  unsaved = {},
+  unsaved = () => null,
   done,
   today,
   lists,
@@ -100,7 +100,7 @@ export function EditorSheet({
   /** The picker already open as the sheet shows. */
   initialPicker?: Picker;
   draft: TaskEdit;
-  unsaved?: Partial<Record<TaskDraftKind, string>>;
+  unsaved?: (field: TaskDraftKind) => string | null;
   /** The task is already done, so the tick reopens it. */
   done: boolean;
   today: Date;
@@ -124,7 +124,7 @@ export function EditorSheet({
   const [pendingKind, setPendingKind] = React.useState<WorkKindLink | null>(
     null,
   );
-  const [noteOpen, setNoteOpen] = React.useState(unsaved["task-note"] != null);
+  const [noteOpen, setNoteOpen] = React.useState(() => unsaved("task-note") != null);
   // The linked note the preview shows, by name, or null.
   const [preview, setPreview] = React.useState<string | null>(null);
   const references = useReferenceNotes();
@@ -133,7 +133,7 @@ export function EditorSheet({
   // A press handler belongs to an earlier render, so the typed text is
   // a ref the field writes on every keystroke. The field reads the
   // draft's name, so a rename that lands elsewhere shows here.
-  const [title, setTitle] = React.useState(unsaved["task-name"] ?? null);
+  const [title, setTitle] = React.useState(() => unsaved("task-name"));
   const typed = React.useRef(title);
   const [menu, setMenu] = React.useState(false);
   // The tiles and the strip scroll inside the room above the keyboard,
@@ -546,7 +546,7 @@ export function EditorSheet({
       <NoteEditor
         open={noteOpen}
         text={noteText(draft.body)}
-        unsaved={unsaved["task-note"] ?? null}
+        unsaved={unsaved("task-note")}
         onType={(text) => onType("task-note", text)}
         onClose={(text) => {
           if (text != null) {

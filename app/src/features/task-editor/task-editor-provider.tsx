@@ -14,10 +14,11 @@ import { useRestoreTask } from "@/stores/tasks/mutations/use-restore-task";
 import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { bottomBar, spacing } from "@/theme/tokens";
+import type { TaskItem } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { LostText } from "./components/lost-text";
-import { holds, useTaskDrafts } from "./hooks/use-task-drafts";
+import { useTaskDrafts } from "./hooks/use-task-drafts";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import type { Draft, TaskDraftKind } from "@/lib/drafts/draft-file";
@@ -70,7 +71,6 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   const { lists, status, stale, readError, rootUri } = useStoreMeta();
   const readWell = status === "ready" && !stale && readError == null;
   const drafts = useTaskDrafts(rootUri);
-  const [unsaved, setUnsaved] = React.useState<Partial<Record<TaskDraftKind, string>>>({});
   const [lost, setLost] = React.useState<Draft<TaskDraftKind>[]>([]);
   const editTask = useEditTask();
   const removeTask = useDeleteTask();
@@ -127,7 +127,6 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         renameWarned = true;
         warnRename();
       }
-      const settle = drafts.markSending(id);
       try {
         const written = await editTask(target, edit, expected);
         drafts.landed(id, edit, written);
@@ -137,8 +136,6 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           type: "failed",
           reason: error instanceof NoteChangedError ? "changed" : "failed",
         };
-      } finally {
-        settle();
       }
     },
     [drafts, editTask, tasks],
@@ -174,6 +171,16 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     [runWrites],
   );
 
+  const openTask = React.useCallback(
+    (target: TaskItem, picker: "due" | null = null) => {
+      setNotice(null);
+      setStartPicker(picker);
+      const base = held.current.sessions[target.id]?.base ?? drafts.open(target);
+      apply({ type: "open", id: target.id, draft: draftOf(target), base });
+    },
+    [apply, drafts],
+  );
+
   const opener = React.useMemo<TaskEditorValue>(
     () => ({
       showing: session != null,
@@ -181,24 +188,12 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         const target = findTask(tasks, id);
         // The editor writes work frontmatter, so a note that is not a
         // task or a deed keeps its read-only screen.
-        if (target == null || !isWorkNote(target)) {
-          return;
+        if (target != null && isWorkNote(target)) {
+          openTask(target, options?.picker);
         }
-        setNotice(null);
-        setStartPicker(options?.picker ?? null);
-        const { drafts: kept, base } = drafts.open(target);
-        const draft = held.current.sessions[target.id]?.draft ?? draftOf(target);
-        setUnsaved(
-          Object.fromEntries(
-            kept
-              .filter(({ kind, fields }) => !holds(draft, kind, fields.text))
-              .map(({ kind, fields }) => [kind, fields.text]),
-          ),
-        );
-        apply({ type: "open", id: target.id, draft, base });
       },
     }),
-    [apply, drafts, session, tasks],
+    [openTask, session, tasks],
   );
 
   const afterGoodRead = useStableCallback(() => {
@@ -209,6 +204,16 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       opener.open(task.id);
     }
   });
+  const missing = lost.find(
+    ({ fields }) => !tasks.some((task) => task.uri === fields.uri && isWorkNote(task)),
+  );
+  const finishLost = (draft: Draft<TaskDraftKind>): void => {
+    const id = drafts.end(draft);
+    if (id != null && held.current.sessions[id]?.write.kind === "failed") {
+      apply({ type: "drop", id });
+    }
+    setLost(lost.filter((each) => each !== draft));
+  };
   React.useEffect(() => {
     if (readWell) {
       afterGoodRead();
@@ -259,7 +264,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     await settled();
     try {
       const deleted = await removeTask(target);
-      drafts.drop(target.id);
+      drafts.drop(target);
       notify({
         message: "Task deleted",
         action: {
@@ -281,7 +286,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     apply({ type: "close" });
     await settled();
     if (held.current.sessions[target.id]?.write.kind === "failed") {
-      apply({ type: "open", id: target.id, draft: draftOf(target), base: target.text });
+      openTask(target);
       return;
     }
     await toggleTask(target);
@@ -297,8 +302,8 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           progress={progress}
           initialPicker={startPicker}
           draft={session.draft}
-          unsaved={unsaved}
-          onType={(field, text) => drafts.type(row, field, text, session.base)}
+          unsaved={(field) => drafts.unsaved(row.id, field, session.draft)}
+          onType={(field, text) => drafts.type(row, field, text, session)}
           done={row.data != null && taskIsDone(row.data)}
           today={new Date()}
           lists={lists}
@@ -316,8 +321,8 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           onToggle={() => void tick()}
         />
       ) : null}
-      {notice == null && lost.length > 0 ? (
-        <LostText draft={lost[0]} onDone={() => setLost(lost.slice(1))} />
+      {notice == null && missing != null ? (
+        <LostText text={missing.fields.text} onDone={() => finishLost(missing)} />
       ) : null}
       {notice == null ? null : (
         <Toast

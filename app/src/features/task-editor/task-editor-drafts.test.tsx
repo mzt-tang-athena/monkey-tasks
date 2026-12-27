@@ -1,3 +1,4 @@
+import "@/testing/reduced-motion";
 import * as React from "react";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -84,8 +85,15 @@ vi.mock("@/lib/alerts/acked", () => ({
 
 const PATH = "Tasks/Call.md";
 const CALL = `${MEMORY_ROOT}/${PATH}`;
+const BINS_PATH = "Tasks/Bins.md";
+const BINS = `${MEMORY_ROOT}/${BINS_PATH}`;
 const titled = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20T09:00\ntitle: Call\n---\n\nBody.\n';
 const untitled = titled.replace("title: Call\n", "");
+const bins = titled.replace("title: Call\n", "title: Bins\n");
+
+type MeasuredView = {
+  measureInWindow: (done: (...frame: [number, number, number, number]) => void) => void;
+};
 
 let vault: MemoryVault;
 let queries: QueryClient;
@@ -100,7 +108,12 @@ async function flush(turns = 8): Promise<void> {
 
 function Open() {
   const editor = useTaskEditor();
-  return <button onClick={() => editor.open(CALL)}>open task</button>;
+  return (
+    <>
+      <button onClick={() => editor.open(CALL)}>open task</button>
+      <button onClick={() => editor.open(BINS)}>open the bins</button>
+    </>
+  );
 }
 
 async function start(): Promise<void> {
@@ -137,8 +150,29 @@ const press = async (name: string | RegExp) => {
 const nameField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Task name" });
 const noteField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const noteEditor = () => screen.queryByRole("dialog", { name: "Note" });
+const saveNote = async () => {
+  await press("done with the note");
+  await waitFor(() => expect(noteEditor()).toBeNull());
+};
+const deleteTask = async () => {
+  (screen.getByTestId("task-menu-anchor") as unknown as MeasuredView).measureInWindow = (done) =>
+    done(0, 400, 44, 44);
+  await press("task menu");
+  fireEvent.click(screen.getByText("Delete"));
+  await flush();
+};
 const file = (path = PATH) => vault.hooks.read(path) ?? "";
-const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 1100))));
+const wait = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+const settle = () => wait(1100);
+const readAgain = async () => {
+  await act(async () => queries.invalidateQueries());
+  await flush();
+};
+const setVault = async (files: Record<string, string>) => {
+  vault.hooks.reset(files);
+  await readAgain();
+};
 
 async function openTask(text = titled): Promise<void> {
   vault = createMemoryVault({ [PATH]: text });
@@ -297,6 +331,140 @@ describe("a typed name", () => {
     expect(keptDrafts()).toEqual([]);
   });
 
+  it("comes back when it was typed back to the saved name during a save", async () => {
+    await typeName("Call Dad");
+    vault.hooks.setLatency(40);
+    fireEvent.blur(nameField());
+    type(nameField(), "Call");
+    await waitFor(() => expect(file()).toContain("title: Call Dad"));
+    vault.hooks.setLatency(0);
+    await flush();
+    await start();
+    expect(nameField().value).toBe("Call");
+    await press("close the task");
+
+    await waitFor(() => expect(file()).toBe(titled));
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("survives an emptied field when its save failed", async () => {
+    await typeName("Call Dad");
+    vault.hooks.failNext("write", "Call.md");
+    fireEvent.blur(nameField());
+    await flush();
+    type(nameField(), "");
+    fireEvent.blur(nameField());
+    expect(nameField().value).toBe("Call Dad");
+    await start();
+
+    expect(nameField().value).toBe("Call Dad");
+  });
+
+  const startDuringSave = async (failing: boolean) => {
+    await typeName("Call Dad");
+    if (failing) {
+      vault.hooks.failNext("write", "Call.md");
+    }
+    vault.hooks.setLatency(150);
+    await press("close the task");
+    vault.hooks.setLatency(0);
+    await start();
+    expect(file()).toBe(titled);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await wait(300);
+  };
+
+  it("stays saved when the app starts again during its save", async () => {
+    await startDuringSave(false);
+
+    expect(file()).toContain("title: Call Dad");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("comes back when the app starts again during a save that fails", async () => {
+    await startDuringSave(true);
+
+    expect(file()).toBe(titled);
+    expect(nameField().value).toBe("Call Dad");
+  });
+
+  it("shows the newest of two, and the older one waits for its turn", async () => {
+    await typeName("Call Gran");
+    const [newest] = keptDrafts() as Draft<"task-name">[];
+    const fields = { ...newest.fields, text: "Call Dad" };
+    keepDraft({ ...newest, id: newest.id - 1, fields });
+    await start();
+    expect(nameField().value).toBe("Call Gran");
+    await press("close the task");
+    await waitFor(() => expect(file()).toContain("title: Call Gran"));
+
+    await press("open task");
+    expect(nameField().value).toBe("Call Dad");
+    fireEvent.blur(nameField());
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(file()).toContain("title: Call Gran");
+  });
+
+  it("goes with a deleted task, and so does an older one", async () => {
+    await typeName("Call Gran");
+    const [newest] = keptDrafts();
+    keepDraft({ ...newest, id: newest.id - 1 });
+    await deleteTask();
+
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("opens once, not again after the next good read", async () => {
+    await typeName("Call Dad");
+    await start();
+    vault.hooks.failNext("write", "Call.md");
+    await press("close the task");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    vault.hooks.failNext("list", "Tasks");
+    await readAgain();
+    await readAgain();
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(keptDrafts()).toHaveLength(1);
+  });
+
+  it("asks nothing for another field once the note holds it", async () => {
+    await typeName("Call Dad");
+    await start();
+    await start();
+    await setVault({ [PATH]: titled.replace("title: Call", "title: Call Dad") });
+    await press("open task");
+    await press(/note/);
+    type(noteField(), "Ask about Sunday");
+    await saveNote();
+
+    expect(file()).toContain("Ask about Sunday");
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("asks first when the app cannot tell what the note held", async () => {
+    await typeName("Call Dad");
+    const [draft] = keptDrafts() as Draft<"task-name">[];
+    keepDraft({ ...draft, fields: { ...draft.fields, base: "" } });
+    await start();
+    fireEvent.blur(nameField());
+
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(file()).toBe(titled);
+  });
+
+  it("stays when the task cannot be deleted", async () => {
+    await typeName("Call Dad");
+    vault.hooks.failNext("remove", "Call.md");
+    await deleteTask();
+    expect(await screen.findByText("The task could not be deleted.")).toBeTruthy();
+    await press("open task");
+
+    expect(nameField().value).toBe("Call Dad");
+  });
+
   it("stays in the app when its save fails", async () => {
     await typeName("Call Dad");
     vault.hooks.failNext("write", "Call.md");
@@ -330,6 +498,42 @@ describe("a typed note", () => {
     expect(noteField().value).toBe("");
   });
 
+  it("comes back when it was typed back to the saved note during a save", async () => {
+    await typeNote("Ask about Sunday");
+    vault.hooks.setLatency(400);
+    await saveNote();
+    fireEvent.click(screen.getByRole("button", { name: /note/ }));
+    type(noteField(), "Body.");
+    expect(file()).toBe(titled);
+    await waitFor(() => expect(file()).toContain("Ask about Sunday"));
+    vault.hooks.setLatency(0);
+    await flush();
+    await start();
+
+    expect(noteField().value).toBe("Body.");
+  });
+
+  it("stays shut when its save failed and the task reopens", async () => {
+    await typeNote("Ask about Sunday");
+    vault.hooks.failNext("write", "Call.md");
+    await saveNote();
+    await press("close the task");
+    await press("open task");
+
+    expect(screen.getByText("Not saved.")).toBeTruthy();
+    expect(noteEditor()).toBeNull();
+    await press(/note/);
+    expect(noteField().value).toBe("Ask about Sunday");
+  });
+
+  it("stays when a task made at the same minute holds the same note", async () => {
+    await typeNote("Ask about Sunday");
+    vault.hooks.reset({ [BINS_PATH]: bins.replace("Body.", "Ask about Sunday") });
+    await start();
+
+    expect(screen.getByRole("alert").textContent).toContain("Ask about Sunday");
+  });
+
   it("follows the task to its new uri after a rename", async () => {
     vault = createMemoryVault({ [PATH]: untitled });
     vi.stubGlobal("alert", () => undefined);
@@ -350,6 +554,122 @@ describe("a typed note", () => {
 
     expect(noteField().value).toBe("Ask about Sunday");
   });
+});
+
+describe("a tick whose save fails", () => {
+  const failTick = async () => {
+    vault.hooks.failNext("write", "Call.md");
+    await press("mark done");
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+  };
+
+  it("shows the newest name, not the one that came back", async () => {
+    await typeName("Call Dad");
+    await start();
+    type(nameField(), "Call Gran");
+    await failTick();
+
+    expect(nameField().value).toBe("Call Gran");
+    await press("close the task");
+    expect(file()).toBe(titled);
+  });
+
+  it("leaves a saved note alone", async () => {
+    await typeNote("Ask about Sunday");
+    await start();
+    await saveNote();
+    expect(file()).toContain("Ask about Sunday");
+    await press(/note/);
+    type(noteField(), "Ask about Monday");
+    await saveNote();
+    expect(file()).toContain("Ask about Monday");
+    type(nameField(), "Call Dad");
+    await failTick();
+
+    expect(noteEditor()).toBeNull();
+    await press(/note/);
+    expect(noteField().value).toBe("Ask about Monday");
+  });
+
+  it("shows its own text after another task opened while it waited", async () => {
+    vault = createMemoryVault({ [PATH]: titled, [BINS_PATH]: bins });
+    await start();
+    await press("open the bins");
+    type(nameField(), "Bins tonight");
+    await start();
+    await start();
+    await press("open task");
+    type(nameField(), "Call Dad");
+    vault.hooks.setLatency(40);
+    vault.hooks.failNext("write", "Call.md");
+    fireEvent.click(screen.getByRole("button", { name: "mark done" }));
+    fireEvent.click(screen.getByRole("button", { name: "open the bins" }));
+    expect(nameField().value).toBe("Bins tonight");
+
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(nameField().value).toBe("Call Dad");
+    vault.hooks.setLatency(0);
+    await press("open the bins");
+    expect(nameField().value).toBe("Bins tonight");
+    expect(file(BINS_PATH)).toBe(bins);
+  });
+});
+
+describe("text whose task went and came back", () => {
+  it("is in the sheet, and the message is over", async () => {
+    await typeName("Call Dad");
+    await setVault({});
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await setVault({ [PATH]: titled });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("open task");
+    expect(nameField().value).toBe("Call Dad");
+  });
+
+  it("is over after a Discard, even when its save had failed", async () => {
+    await typeName("Call Dad");
+    vault.hooks.failNext("write", "Call.md");
+    fireEvent.blur(nameField());
+    await flush();
+    await setVault({});
+    await press("discard the unsaved text");
+    await setVault({ [PATH]: titled });
+    await press("open task");
+
+    expect(nameField().value).toBe("Call");
+    expect(screen.queryByText("Not saved.")).toBeNull();
+  });
+
+  it.each(["discard the unsaved text", "copy the unsaved text"])(
+    "is over for the name after %s",
+    async (action) => {
+      await typeName("Call Dad");
+      await setVault({});
+      await press(action);
+      await setVault({ [PATH]: titled });
+      await press("open task");
+
+      expect(nameField().value).toBe("Call");
+      await press("close the task");
+      expect(file()).toBe(titled);
+    },
+  );
+
+  it.each(["discard the unsaved text", "copy the unsaved text"])(
+    "is over for the note after %s",
+    async (action) => {
+      await typeNote("Ask about Sunday");
+      await setVault({});
+      await press(action);
+      await setVault({ [PATH]: titled });
+      await press("open task");
+
+      expect(noteEditor()).toBeNull();
+      await press("close the task");
+      expect(file()).toBe(titled);
+    },
+  );
 });
 
 describe("a task that is gone", () => {
@@ -376,6 +696,46 @@ describe("a task that is gone", () => {
 
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(keptDrafts()).toHaveLength(1);
+  });
+
+  it("says so when the task is there but the editor cannot open it", async () => {
+    await typeName("Call Dad");
+    vault.hooks.write(PATH, titled.replace("title:", "due: soon\ntitle:"));
+    await start();
+
+    expect(screen.getByRole("alert").textContent).toContain("Call Dad");
+  });
+
+  it("asks about the name and the note one after the other", async () => {
+    await typeName("Call Dad");
+    vault.hooks.failNext("write", "Call.md");
+    await press(/note/);
+    type(noteField(), "Ask about Sunday");
+    vault.hooks.reset({});
+    await start();
+    expect(screen.getByRole("alert").textContent).toContain("Ask about Sunday");
+    await press("discard the unsaved text");
+    expect(screen.getByRole("alert").textContent).toContain("Call Dad");
+    await press("discard the unsaved text");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("waits for another message to finish", async () => {
+    vault = createMemoryVault({ [PATH]: titled, [BINS_PATH]: bins });
+    await start();
+    await press("open task");
+    type(nameField(), "Call Dad");
+    vault.hooks.reset({ [BINS_PATH]: bins });
+    await start();
+    await press("open the bins");
+    await deleteTask();
+    expect(await screen.findByText("Task deleted")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "discard the unsaved text" })).toBeNull();
+    await press("undo delete");
+
+    expect(screen.getByRole("button", { name: "discard the unsaved text" })).toBeTruthy();
   });
 
   it("drops the text on Discard", async () => {
@@ -419,5 +779,168 @@ describe("a task that is gone", () => {
 
     expect(screen.queryByRole("button", { name: "copy the unsaved text" })).toBeNull();
     expect(keptDrafts()).toHaveLength(1);
+  });
+});
+
+describe("every way out of a draft, then every way back to the sheet", () => {
+  type Field = {
+    kind: Draft["kind"];
+    saved: string;
+    typed: string;
+    newer: string;
+    type: (text: string) => Promise<void>;
+    save: () => Promise<void>;
+    shown: () => Promise<string>;
+    stored: () => string | undefined;
+    changeAnother: () => Promise<void>;
+  };
+  let failing = false;
+  const openNote = async () => void (noteEditor() ?? (await press("edit note")));
+  const finishNote = async () => void (noteEditor() && (await saveNote()));
+
+  const name: Field = {
+    kind: "task-name",
+    saved: "Call",
+    typed: "Call Dad",
+    newer: "Call Gran",
+    type: async (text) => void type(nameField(), text),
+    save: async () => {
+      fireEvent.blur(nameField());
+      await flush();
+    },
+    shown: async () => nameField().value,
+    stored: () => /^title: (.*)$/m.exec(file())?.[1],
+    changeAnother: async () => {
+      await openNote();
+      type(noteField(), "Bring the keys");
+      await finishNote();
+    },
+  };
+  const note: Field = {
+    kind: "task-note",
+    saved: "Body.",
+    typed: "Ask about Sunday",
+    newer: "Ask about Monday",
+    type: async (text) => {
+      await openNote();
+      type(noteField(), text);
+    },
+    save: finishNote,
+    shown: async () => {
+      await openNote();
+      return noteField().value;
+    },
+    stored: () => file().split("---\n")[2]?.trim(),
+    changeAnother: async () => {
+      await finishNote();
+      type(nameField(), "Call Mum");
+    },
+  };
+
+
+  type End = { shows: "saved" | "typed" | "newer"; ends: boolean; run: (field: Field) => Promise<void> };
+  const ends: Record<string, End> = {
+    "is saved": { shows: "typed", ends: true, run: (field) => field.save() },
+    "is typed back": { shows: "saved", ends: true, run: (field) => field.type(field.saved) },
+    "is discarded": {
+      shows: "saved",
+      ends: true,
+      run: async () => {
+        await setVault({ [BINS_PATH]: bins });
+        await press("discard the unsaved text");
+        await setVault({ [PATH]: titled, [BINS_PATH]: bins });
+      },
+    },
+
+    "goes with its task, which Undo restores": {
+      shows: "saved",
+      ends: true,
+      run: async () => {
+        await deleteTask();
+        await press("undo delete");
+      },
+    },
+    "is saved by another device": {
+      shows: "typed",
+      ends: false,
+      run: (field) =>
+        setVault({ [PATH]: titled.replace(field.saved, field.typed), [BINS_PATH]: bins }),
+    },
+    "fails to save": {
+      shows: "typed",
+      ends: false,
+      run: async (field) => {
+        failing = true;
+        await field.save();
+        failing = false;
+      },
+    },
+    "gets newer text": { shows: "newer", ends: false, run: (field) => field.type(field.newer) },
+    "is left alone": { shows: "typed", ends: false, run: async () => undefined },
+  };
+
+  const openIfShut = async () =>
+    void (screen.queryByRole("dialog", { name: "Task" }) ?? (await press("open task")));
+  const mounts: Record<string, (field: Field) => Promise<void>> = {
+    "a close and an open": async () => {
+      await openIfShut();
+      await finishNote();
+      await press("close the task");
+      await press("open task");
+    },
+    "a restart": async () => {
+      await start();
+      await openIfShut();
+    },
+    "a tick that fails": async (field) => {
+      await openIfShut();
+      failing = true;
+      await field.changeAnother();
+      await press("mark done");
+      failing = false;
+      expect(await screen.findByText("Not saved.")).toBeTruthy();
+    },
+    "another task": async () => {
+      await openIfShut();
+      await press("open the bins");
+      expect(nameField().value).toBe("Bins");
+      await press("open task");
+    },
+    "the task leaving and coming back": async () => {
+      await openIfShut();
+      const files = vault.hooks.files();
+      await setVault({ [BINS_PATH]: bins });
+      await setVault(files);
+      await press("open task");
+    },
+  };
+
+  const pairs = [name, note].flatMap((field) =>
+    Object.keys(ends).flatMap((end) => Object.keys(mounts).map((mount) => ({ field, end, mount }))),
+  );
+  it.each(pairs)("$field.kind $end, then $mount", async ({ field, end, mount }) => {
+    failing = false;
+    vault = createMemoryVault(
+      { [PATH]: titled, [BINS_PATH]: bins },
+      { fail: (op) => (failing && op === "write" ? new Error("no write") : null) },
+    );
+    await start();
+    await press("open task");
+    await field.type(field.typed);
+    await start();
+    expect(await field.shown()).toBe(field.typed);
+
+    await ends[end].run(field);
+
+    await mounts[mount](field);
+
+    const text = field[ends[end].shows];
+    expect(await field.shown()).toBe(text);
+    if (ends[end].ends) {
+      expect(keptDrafts().map(({ kind }) => kind)).not.toContain(field.kind);
+      await finishNote();
+      await press("close the task");
+      expect(field.stored()).toBe(text);
+    }
   });
 });

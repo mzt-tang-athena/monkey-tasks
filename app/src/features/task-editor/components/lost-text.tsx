@@ -2,22 +2,11 @@ import * as React from "react";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toast } from "@/components/ui/toast";
-import { dropDraft, type Draft, type TaskDraftKind } from "@/lib/drafts/draft-file";
+
 import { bottomBar, spacing } from "@/theme/tokens";
 
-export function LostText({
-  draft,
-  onDone,
-}: {
-  draft: Draft<TaskDraftKind>;
-  onDone: () => void;
-}) {
+export function LostText({ text, onDone }: { text: string; onDone: () => void }) {
   const insets = useSafeAreaInsets();
-  const { text } = draft.fields;
-  const finish = () => {
-    dropDraft(draft);
-    onDone();
-  };
   return (
     <Toast
       message={`The app cannot find the task you were editing. ${text}`}
@@ -28,12 +17,12 @@ export function LostText({
         {
           label: "Copy text",
           accessibilityLabel: "copy the unsaved text",
-          onPress: () => void Clipboard.setStringAsync(text).then(finish, () => undefined),
+          onPress: () => void Clipboard.setStringAsync(text).then(onDone, () => undefined),
         },
         {
           label: "Discard",
           accessibilityLabel: "discard the unsaved text",
-          onPress: finish,
+          onPress: onDone,
         },
       ]}
     />
