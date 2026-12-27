@@ -170,12 +170,11 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
   if $D tap "note-card:$captured" >/dev/null && $D wait "note body" 20 >/dev/null; then
     pass "a tap on a card opens the note"
     $D tap "note body" >/dev/null && sleep 1
-    $D key ENTER >/dev/null
-    typed "Release smoke edit $stamp"
+    typed " and edit $stamp"
     $D shot s07d-note >/dev/null
     $D tap "save note" >/dev/null
     $D wait "add note" 20 >/dev/null && pass "save goes back to the Inbox" || fail "save did not go back to the Inbox"
-    note "Inbox/$captured" | grep -qF "Release smoke edit $stamp" && pass "the note file holds the typed line" || fail "the typed line is not in the note file"
+    note "Inbox/$captured" | grep -qF "Release smoke note and edit $stamp" && pass "the note file holds the old and the typed text" || fail "the note file does not hold the old and the typed text"
   else
     fail "a tap on a card did not open the note"
     $D shot s07d-note >/dev/null
