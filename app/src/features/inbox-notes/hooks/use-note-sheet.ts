@@ -1,9 +1,11 @@
 import * as React from "react";
 import type { BarState } from "@/components/bottom-bar/bottom-bar";
-import type { NoteDraft } from "@/lib/inbox-notes/model";
+import { useDraft } from "@/lib/drafts/use-draft";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
 import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
+
+const BLANK = { title: "", body: "" };
 
 export type NoteSheetState = {
   /** The user's intent: the sheet shows. */
@@ -49,17 +51,12 @@ export function useNoteSheet({
 }): NoteSheetState {
   const create = useCreateNote();
 
-  const [title, setTitle] = React.useState("");
-  const [body, setBody] = React.useState("");
+  const draft = useDraft("new-note", BLANK);
+  const { title, body } = draft.fields;
   const [titleOpen, setTitleOpen] = React.useState(false);
-  const [sending, setSending] = React.useState(false);
-  const [failure, setFailure] = React.useState<{
-    message: string;
-    draft: NoteDraft;
-  } | null>(null);
 
-  const [open, setOpenState] = React.useState(false);
-  const [mounted, setMounted] = React.useState(false);
+  const [open, setOpenState] = React.useState(draft.returned);
+  const [mounted, setMounted] = React.useState(draft.returned);
   const progress = useProgress(open, {
     ms: motion.ms.sheet,
     onSettled: (at) => at === 0 && setMounted(false),
@@ -75,78 +72,43 @@ export function useNoteSheet({
     setMounted(false);
   }
 
-  const close = React.useCallback(() => setOpenState(false), []);
+  const close = () => {
+    draft.putAway();
+    setOpenState(false);
+  };
 
-  const write = React.useCallback(
-    async (draft: NoteDraft) => {
-      setSending(true);
-      setFailure(null);
-      try {
-        await create(draft);
-        setTitle("");
-        setBody("");
-        setTitleOpen(false);
-      } catch (error) {
-        setFailure({
-          message: error instanceof Error ? error.message : String(error),
-          draft,
-        });
-      } finally {
-        setSending(false);
-      }
-    },
-    [create],
-  );
-
-  const canSend =
-    !sending && (body.trim() !== "" || title.trim() !== "");
-
-  const send = React.useCallback(() => {
-    if (!canSend) {
+  const send = () => {
+    if (!draft.canSend) {
       return;
     }
-    const draft = { title: title.trim(), body };
-    close();
-    void write(draft);
-  }, [body, canSend, close, title, write]);
+    setOpenState(false);
+    draft.send(() => create({ title: title.trim(), body }));
+  };
 
   const openSheet = () => {
-    if (failure != null) {
-      setTitle(failure.draft.title);
-      setBody(failure.draft.body);
-      setTitleOpen(failure.draft.title !== "");
-      setFailure(null);
-    }
+    setTitleOpen(false);
+    draft.open();
     setMounted(true);
     setOpenState(true);
   };
 
-  const toast =
-    failure == null
-      ? null
-      : {
-          message: failure.message,
-          retry: () => {
-            if (!sending) {
-              void write(failure.draft);
-            }
-          },
-          dismiss: () => setFailure(null),
-        };
 
   return {
     open,
     mounted,
     title,
     body,
-    titleOpen,
-    setTitle,
-    setBody,
+    titleOpen: titleOpen || title !== "",
+    setTitle: (next) => {
+      setTitleOpen(true);
+      draft.change(() => ({ title: next }));
+    },
+    setBody: (next) => draft.change(() => ({ body: next })),
     revealTitle: () => setTitleOpen(true),
-    canSend,
-    sending,
+    canSend: draft.canSend,
+    sending: draft.sending,
     progress,
-    toast,
+    toast: draft.failure,
     toggle: () => (open ? close() : openSheet()),
     close,
     send,
