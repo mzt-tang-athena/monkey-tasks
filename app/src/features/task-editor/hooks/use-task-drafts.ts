@@ -95,8 +95,8 @@ export type TaskDrafts = {
 };
 
 export function useTaskDrafts(folder: string | null): TaskDrafts {
+  const [held] = React.useState(() => new Map<string, TaskDraft[]>());
   return React.useMemo(() => {
-    const held = new Map<string, TaskDraft[]>();
     const of = (id: string) => held.get(id) ?? [];
     const waiting = () =>
       waitingDrafts()
@@ -182,5 +182,5 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
       end,
       drop: (task) => every(task).forEach(end),
     };
-  }, [folder]);
+  }, [folder, held]);
 }

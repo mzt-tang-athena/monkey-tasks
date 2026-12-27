@@ -985,6 +985,18 @@ describe("every way out of a draft, then every way back to the sheet", () => {
     await press("open task");
   };
 
+  it("keeps one draft when a failed save outlives a folder switch and gets newer text", async () => {
+    await openCall();
+    type(nameField(), "Call Dad");
+    await ends["fails to save"].run(name);
+    await mounts["the folder switching away and back"](name);
+    type(nameField(), "Call Gran");
+    await name.save();
+
+    expect(file()).toContain("title: Call Gran");
+    expect(keptDrafts()).toEqual([]);
+  });
+
   it.each(pairs)("$field.kind $end, then $mount", async ({ field, end, mount }) => {
     await openCall();
     await field.type(field.typed);
