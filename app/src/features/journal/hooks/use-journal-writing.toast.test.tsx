@@ -212,7 +212,7 @@ describe("a wait that ends when the note holds what was asked", () => {
   it("stays when the read after a refused save gives half the note", async () => {
     const app = await erase();
     app.outside(day, moved);
-    app.nextReads(moved, moved, gone);
+    app.nextReads(moved, moved, gone, gone);
     await app.step(() => app.writing().close());
 
     expect(message(app)).toBe(stillHolds);
@@ -292,11 +292,11 @@ describe("Dismiss on a line to delete by hand", () => {
     expect(appFiles.files.size).toBe(1);
     await saveAnotherLine(app);
     expect(app.writing().toast).toBeNull();
-    app.failWrites(day);
-    await app.step(() => app.writing().startMention());
-    await app.step(() => app.writing().setText("rice"));
+    await app.step(() => app.writing().edit(app.page().blocks, 0, 0));
+    await app.step(() => app.writing().setText(""));
+    app.outside(day, `${app.note(day).replace("8:00", "8:30")}${theirs}`);
     await app.step(() => app.writing().close());
-    expect(message(app)).toBe(`Couldn't save the line. write failed: ${day}.md`);
+    expect(message(app)).toBe(stillHolds.replace("milk", "early"));
   });
 });
 
