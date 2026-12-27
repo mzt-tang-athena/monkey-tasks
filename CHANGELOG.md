@@ -43,7 +43,8 @@ fails a bullet that wraps or runs past 64 characters.
 - Retry deletes a line although another app wrote its twin.
 - A line the app could not delete keeps its toast.
 - That toast goes once you delete the line in another app.
-- A toast says when another app reworded a line you deleted.
+- A toast asks for a look when a deleted line's block changed.
+- Your newer edit of a block ends the wait of an older deletion.
 - An empty field closes when another app made the deletion.
 - A deleted line you type again goes missing less often.
 - A question about a long line shows its day on a narrow phone.

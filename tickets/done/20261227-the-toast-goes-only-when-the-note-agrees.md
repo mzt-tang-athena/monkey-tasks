@@ -55,8 +55,9 @@ PR #389 fixes all three paths. The new tests are in
 
 - **A refused deletion** keeps its toast while the note holds the line,
   and the toast names it. The toast goes at the next read once the note
-  no longer holds it. A line another app reworded ends the wait. That
-  text stays, and a toast names the old and the new line once.
+  no longer holds it. When the block changed in another way, the wait
+  ends and one toast asks for a look. It names only the deleted line.
+  The operator's newer edit of that block ends the wait in silence.
 - **Text typed back** counts as a change once a save of that line has
   failed. The app keeps it on disk, and Retry writes it.
 - **The question** gives the quoted line a row of its own. The screen

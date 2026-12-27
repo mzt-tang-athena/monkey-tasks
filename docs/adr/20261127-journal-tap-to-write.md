@@ -659,42 +659,44 @@ save that refused to write proves nothing, and a second read must agree
 first. That read leaves the page alone. A resend waits when the app cannot read a
 page that shows the landing.
 
-**A deletion has three ends.** The same rule holds for one line of a
-block and for the whole block.
+**A deletion follows four exact rules.** The app cannot see who changed
+a line, or which line replaced it, so it never guesses. It compares only
+what it knows exactly.
 
-| What the note shows | What the app does |
-|---|---|
-| The line went. | The deletion ends, and its toast goes. |
-| The line still stands, unchanged. | It waits. |
-| Another app reworded the line. | The wait ends, and the reworded text stays. |
+1. The block equals what the deletion would leave: done, and nothing shows.
+2. The exact line still stands in its block: it waits, with its toast.
+3. Anything else: the wait ends, and one toast asks for a look.
+4. The operator edits that block again: the wait ends in silence.
 
-A line still stands when the note holds one copy more than the other
-blocks at its time account for. The app deletes it when it can find the
-block. If not, the toast names the line and asks the operator to delete
-it by hand. Dismiss ends that wait, unless the field holds text typed
-since.
+The same rules hold for one line of a block and for the whole block.
+Rule 1 also covers a block that equals the app's own last write. A field
+that holds as many lines as before counts as an edit.
 
-The app tells the operator once about a reworded line. The message names
-the old and the new text. It offers no Retry, and the app keeps nothing.
+The toast of rule 2 offers Retry while the app can find the block. If
+not, it names the line and asks the operator to delete it by hand.
+Dismiss ends that wait, unless the field holds text typed since.
 
-A line counts as reworded when another app's new line stands in its
-block. The new line can also stand elsewhere in the note. It then counts
-when it holds the old words, or the old line holds its words.
+The toast of rule 3 names only the line the operator deleted. It never
+names another line or another device. It offers no Retry, and the app
+keeps nothing.
 
-The app cannot always tell a reworded line from a new one. It then tells
-the operator. A needless message costs one tap. Silence would leave a
-line that the operator thinks they deleted. One case stays silent.
-Another app moved the line to another time and left none of its words.
+The app finds the block by its address. When that fails, it takes the
+blocks at the same time that the page did not show. A line that moved to
+another time thus falls under rule 3. One case stays silent. Another app
+moves the block to a new time and also rewords the line.
 
 **The note ends a wait without a tap.** The app works the toast out
 again after each read. It stores what the operator asked for, never the
 answer. The wait ends when the note holds that change, whoever wrote it.
 One read can catch a half-written note, and a second read must
 agree first. A note that reads as empty ends no deletion, unless the
-deleted block was the whole note. The app remembers one more fact, the
-block where it last saw the line. A line that stood there already does
-not count as a reworded one. An open field that a close left empty
+deleted block was the whole note. An open field that a close left empty
 closes when its wait ends.
+
+The app remembers one more fact, the block that last held the line.
+Another app can add a line to that block during the wait. Rule 1 needs
+that line to know what the deletion would leave. Rule 4 needs the block
+to know that the operator edits the same one.
 
 **Text typed back can be a change.** An edit can land unseen, and
 another app can then change it. Retry writes the old text again when the

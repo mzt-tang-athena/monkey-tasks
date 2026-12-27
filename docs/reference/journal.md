@@ -77,15 +77,16 @@ It says one of four things.
 
 | Standing | Meaning | What follows |
 |---|---|---|
-| `done` | The note holds what the operator asked for, or another app reworded a deleted line. | The wait ends. |
+| `done` | The note holds what the operator asked for, or no longer holds the deleted line. | The wait ends. |
 | `undeleted` | The note still holds a deleted line. | The toast names it. |
 | `unsure` | The note may hold the change, or may be missing. | The line waits for Retry. |
 | `unsaved` | The note does not hold the change. | A save or Retry writes it. |
 
-`rewordingsOf` finds the deleted lines that another app reworded. The
-hook asks it as a save ends, and a toast names each one once. The toast
-has no Retry, and it shows before any line that waits. `lastSeen` keeps
-the block that last held the line.
+`erasedIn` applies the four rules for a deletion in ADR
+`20261127-journal-tap-to-write`. It gives the deleted lines that still
+stand, the block that holds them and the lines to check. The hook asks
+it as a save ends, and one toast asks for a look at those lines. The
+toast has no Retry, and it shows before any line that waits.
 
 The hook asks again after each read of a waiting line's day, and stores
 no answer. Those reads come on resume, on pull to refresh and before
