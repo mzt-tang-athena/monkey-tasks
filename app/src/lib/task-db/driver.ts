@@ -33,7 +33,9 @@ export function dbFromExpo(handle: ExpoHandle, onCommit?: () => void): Db {
         result = fn();
         handle.execSync("COMMIT");
       } catch (error) {
-        handle.execSync("ROLLBACK");
+        try {
+          handle.execSync("ROLLBACK");
+        } catch {}
         throw error;
       }
       try {
