@@ -2,6 +2,7 @@ import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouteId } from "@/hooks/use-route-id";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
@@ -20,8 +21,7 @@ import { findTask, isWorkNote } from "./lib/draft";
 export default function TaskEditorScreen() {
   const { styles } = useThemedStyles(makeStyles);
   const params = useLocalSearchParams();
-  const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const id = rawId ?? "";
+  const id = useRouteId();
   const picker = params.picker === "due" ? "due" : undefined;
   const tasks = useTaskList();
   const { status } = useStoreMeta();

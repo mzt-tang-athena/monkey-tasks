@@ -18,6 +18,7 @@ VAULT=/sdcard/Documents/obsidian-vault
 PKG=dev.monkey.monkeytasks
 cleanup() {
   echo "== cleanup"
+  adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null 2>&1
   adb -s $SERIAL shell settings put secure show_ime_with_hard_keyboard 0 >/dev/null 2>&1
   adb -s $SERIAL shell cmd overlay enable com.android.internal.systemui.navbar.gestural >/dev/null 2>&1
   $S/android-cleanup.sh 2>&1 | tail -1
@@ -165,10 +166,56 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
   echo "inbox notes: $n0 before, $n1 after"
   adb -s $SERIAL shell "grep -l 'Release smoke note' $VAULT/Inbox/*" 2>/dev/null | grep -q . && pass "captured note lands in Inbox/" || fail "captured note missing"
   $D shot s07c-inbox-after >/dev/null
+  captured=$(adb -s $SERIAL shell "grep -l 'Release smoke note' $VAULT/Inbox/*" 2>/dev/null | tr -d '\r' | head -1)
+  captured=${captured##*/}
+  if $D tap "note-card:$captured" >/dev/null && $D wait "note body" 20 >/dev/null; then
+    pass "a tap on a card opens the note"
+    $D tap "note body" >/dev/null
+    typed " and edit $stamp"
+    $D shot s07d-note >/dev/null
+    $D tap "save note" >/dev/null
+    $D wait "add note" 20 >/dev/null && pass "save goes back to the Inbox" || fail "save did not go back to the Inbox"
+    note "Inbox/$captured" | grep -qF "Release smoke note and edit $stamp" && pass "the note file holds the old and the typed text" || fail "the note file does not hold the old and the typed text"
+  else
+    fail "a tap on a card did not open the note"
+    $D shot s07d-note >/dev/null
+    $D tap "cancel editing" >/dev/null 2>&1 || true
+  fi
   alive "inbox"
 else
   echo "SKIP: no Inbox Notes tab in this build"
 fi
+
+step "a font size change keeps the tabs working"
+recreate_with_font_scale() {
+  adb -s $SERIAL logcat -b events -c >/dev/null 2>&1
+  adb -s $SERIAL shell settings put system font_scale "$1" >/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    adb -s $SERIAL logcat -b events -d 2>/dev/null | grep wm_on_create_called | grep -q "$PKG.MainActivity" && return 0
+    sleep 1
+  done
+  return 1
+}
+journal_opens_after_font_scale() {
+  recreate_with_font_scale "$1" || { fail "font size $1 did not recreate the activity"; return 1; }
+  $D wait "~task-row:" 60 >/dev/null || { fail "no task row after font size $1"; return 1; }
+  $D tap Journal >/dev/null
+  $D wait "Tap to write" 20 >/dev/null || { fail "the Journal tab did not open after font size $1"; return 1; }
+}
+adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null
+$D restart >/dev/null 2>&1
+tabs_survive_relaunches=yes
+for scale in 1.15 1.0 1.15 1.0 1.15 1.0; do
+  journal_opens_after_font_scale $scale || { tabs_survive_relaunches=no; break; }
+done
+$D shot s07d-font-size >/dev/null
+if [ "$tabs_survive_relaunches" = yes ]; then
+  pass "the Journal tab opens after each of 6 font size changes"
+else
+  adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null
+  $D restart >/dev/null 2>&1
+fi
+alive "font size change"
 
 step "planner day split reaches both edges"
 $D tap Planner >/dev/null && sleep 2

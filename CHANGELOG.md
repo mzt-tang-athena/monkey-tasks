@@ -8,6 +8,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.1 - unreleased
 
+### Inbox
+
+- A tap or a link opens an Inbox note on Android again.
+
 ### Journal
 
 - The Journal opens at its end, no slide as Done today loads.
@@ -53,6 +57,10 @@ fails a bullet that wraps or runs past 64 characters.
 ### Planner
 
 - With reduced motion, a scroll on a row shows no hold tint.
+
+### App
+
+- Tabs still open after a font, display size or language change.
 
 ### Reminders
 

@@ -19,7 +19,7 @@ set -euo pipefail
 source "$(dirname "$0")/android-env.sh"
 
 usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-case "${1:-}" in ""|-h|--help) usage ;; esac
+case "${1:-}" in "") usage 1 >&2 ;; -h|--help) usage ;; esac
 
 src=$(cd "$1" && pwd)
 app=$src/app

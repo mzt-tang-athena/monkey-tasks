@@ -89,15 +89,36 @@ EOF
 cat >"$tmp/bin/adb" <<'EOF'
 #!/bin/sh
 if [ "$1" = -s ]; then shift 2; fi
+in_guest() {
+    sh -c "$(printf '%s\n' "$1" | sed "s#/sys/kernel/tracing#$STUB_DIR/tracing#g")"
+    exit $?
+}
 case "$*" in
-    "shell uiautomator dump"*) if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi ;;
+    "shell uiautomator dump"*)
+        echo "12-27 04:29:04.329 emulator-5584: connection terminated: read failed" >>"$STUB_DIR/adb-server.log"
+        echo "12-27 04:29:04.400 emulator-5578: another lane" >>"$STUB_DIR/adb-server.log"
+        if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi
+        ;;
+    install*) echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2; exit 1 ;;
+    root) if [ -e "$STUB_DIR/root-drops" ]; then touch "$STUB_DIR/link-down"; fi ;;
+    wait-for-device) if [ -e "$STUB_DIR/link-down" ]; then echo "adb: device offline" >&2; exit 1; fi ;;
     devices) echo "List of devices attached" ;;
     server-status) printf 'version: "37.0.3"\nlog_absolute_path: "%s/adb-server.log"\n' "$STUB_DIR" ;;
     "logcat -d"*adbd*) echo "12-27 04:29:04.383 I/adbd: host-18: connection terminated: write failed" ;;
-    *events/kmem/mm_page_alloc*) touch "$STUB_DIR/trace-on" ;;
+    *events/kmem/mm_page_alloc*) in_guest "$2" ;;
     *instances/verify/trace*)
         cat >/dev/null
-        if [ -e "$STUB_DIR/trace-on" ]; then echo "adbd-1604 mm_page_alloc: page=0 pfn=0x0 order=5"; fi
+        trace=$STUB_DIR/tracing/instances/verify
+        event=$trace/events/kmem/mm_page_alloc
+        if [ "$(cat "$event/enable")" = 1 ]; then
+            {
+                echo "adbd-1604 mm_page_alloc: page=0 pfn=0x0 order=5"
+                grep -qx 'pfn == 18446744073709551615' "$event/filter" ||
+                    echo "init-1 mm_page_alloc: page=0 pfn=0x8a2f1 order=9"
+                yes "kswapd0-57 mm_page_alloc: page=0 pfn=0x0 order=0" | head -n 250
+            } >"$trace/trace"
+        fi
+        in_guest "$2"
         ;;
     get-state) cat "$STUB_DIR/state" ;;
     "shell getprop sys.boot_completed") echo 1 ;;
@@ -125,7 +146,8 @@ launch=$skill/scripts/android-launch.sh
 
 fresh() {
     stop_lane
-    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/trace-on"
+    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/tracing"
+    mkdir -p "$tmp/tracing/instances/verify/events/kmem/mm_page_alloc"
     : >"$tmp/avd-calls"
     echo "${1:-device}" >"$tmp/state"
     export LOAD_BEFORE_BOOT=${2:-2} LOAD_AFTER_BOOT=${3:-2}
@@ -163,7 +185,13 @@ for key in pid watcher; do
     out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on an old $key: $out"
     if ended_by_cleanup "$other_emulator"; then fail "cleanup killed another lane's emulator by its old $key: $out"; fi
 done
-perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" &
+perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" 5582 &
+other_watcher=$!
+pids+=("$other_watcher")
+echo "watcher=$other_watcher" >"$state"
+out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on another port's watcher: $out"
+if ended_by_cleanup "$other_watcher"; then fail "cleanup killed the watcher of another port: $out"; fi
+perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" 5584 &
 own_watcher=$!
 pids+=("$own_watcher")
 echo "watcher=$own_watcher" >"$state"
@@ -204,20 +232,23 @@ out=$(timeout 60 "$launch" 2>&1) || rc=$?
 grep -qF "emulator-5584 is not online and booted" <<<"$out" || fail "an offline device gave no reason: $out"
 if grep -q "ready: a task row shows" <<<"$out"; then fail "an offline device was called ready: $out"; fi
 
-cat >"$tmp/adb-server.log" <<'EOT'
-12-27 04:29:04.329 emulator-5584: connection terminated: read failed
-12-27 04:29:04.400 emulator-5578: another lane
-EOT
+echo "12-27 04:20:00.000 emulator-5584: an earlier step" >"$tmp/adb-server.log"
 saved_logs() { find "$repo/app/build/verify/evidence" -name 'failed-*.adb.log' 2>/dev/null; }
 check_saved_log() {
-    local line saved
+    local line saved largest
     saved=$(saved_logs)
     [ "$(grep -c . <<<"$saved")" = 1 ] || fail "$1 saved these adb logs, not one: $saved"
     for line in "emulator-5584: connection terminated: read failed" \
-        "host-18: connection terminated: write failed" "mm_page_alloc: page=0 pfn=0x0 order=5"; do
+        "host-18: connection terminated: write failed"; do
         grep -qF "$line" "$saved" || fail "the log $1 saved misses '$line': $(cat "$saved")"
     done
-    if grep -qF "another lane" "$saved"; then fail "the log $1 saved holds another lane's lines: $(cat "$saved")"; fi
+    for line in "another lane" "an earlier step"; do
+        if grep -qF "$line" "$saved"; then fail "the log $1 saved holds '$line': $(cat "$saved")"; fi
+    done
+    largest=$(grep -m1 mm_page_alloc: "$saved" || true)
+    [ "$largest" = "adbd-1604 mm_page_alloc: page=0 pfn=0x0 order=5" ] ||
+        fail "the log $1 saved starts its allocations with '$largest'"
+    [ "$(grep -c mm_page_alloc: "$saved")" = 200 ] || fail "the log $1 saved does not stop at 200 allocations"
     rm -f "$saved"
 }
 
@@ -248,7 +279,38 @@ rc=0
 out=$(timeout 60 "$skill/scripts/android-drive.sh" no/such-step 2>&1) || rc=$?
 [ "$out" = "android-drive: unknown step 'no/such-step'. See the top of this file." ] ||
     fail "a step name with a slash printed: $out"
-check_saved_log "a step name with a slash"
+[ "$(saved_logs | grep -c 'no-such-step')" = 1 ] || fail "a step name with a slash saved: $(saved_logs)"
+
+if /bin/bash "$skill/scripts/android-drive.sh" bounds >/dev/null 2>&1; then
+    fail "bounds with no handle passed under /bin/bash"
+fi
+rm -rf "$repo/app/build/verify/evidence"
+
+fresh device 2 2
+echo apk >"$tmp/app.apk"
+rc=0
+out=$(timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "a launch with a refused install exited $rc, not 1: $out"
+grep -qF INSTALL_FAILED_INSUFFICIENT_STORAGE <<<"$out" || fail "a refused install printed no reason: $out"
+last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
+[ "$last" = "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]
+exit 1: adb install -r -g $tmp/app.apk" ] || fail "a refused install saved: $last"
+rm -rf "$repo/app/build/verify/evidence"
+
+fresh device 2 2
+touch "$tmp/root-drops"
+rc=0
+out=$(timeout 60 "$launch" 2>&1) || rc=$?
+rm -f "$tmp/root-drops" "$tmp/link-down"
+[ "$rc" = 1 ] || fail "a link that dropped after adb root exited $rc, not 1: $out"
+last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
+[ "$last" = "adb: device offline
+exit 1: adb -s emulator-5584 wait-for-device" ] || fail "a link that dropped after adb root saved: $last"
+rm -rf "$repo/app/build/verify/evidence"
+
+fresh device 2 2
+rm -rf "$tmp/tracing"
+out=$(timeout 60 "$launch" 2>&1) || fail "an image that refuses the trace stopped the launch: $out"
 
 fresh offline 2 2
 if timeout 60 "$launch" >/dev/null 2>&1; then fail "a launch with an offline device passed"; fi

@@ -60,9 +60,6 @@ export async function expectPagerAtRest(page: Page, testID: string): Promise<voi
   await expect(page.getByTestId(testID).getByTestId(/^preview:/)).toHaveCount(0);
 }
 
-/** The bar's Add button, whatever the tab calls it. A tab that left
-    stays mounted under an `aria-hidden` screen, so a role query finds
-    the live one. */
 export function addButton(page: Page): Locator {
   return page.getByRole("button", { name: /^add (task|entry|note)$/ });
 }
