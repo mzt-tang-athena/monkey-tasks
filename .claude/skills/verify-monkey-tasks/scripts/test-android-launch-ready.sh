@@ -159,6 +159,39 @@ grep -qF "ready: a task row shows" <<<"$out" || fail "a quiet launch did not say
 grep -qE -- '-memory 4096( |$)' "$tmp/emulator-args" ||
     fail "a Mac guest did not boot with 4096 MB: $(cat "$tmp/emulator-args")"
 
+first_watcher=$(sed -n 's/^watcher=//p' "$state")
+out=$(timeout 60 "$launch" 2>&1) || fail "a second launch on a live emulator failed: $out"
+grep -qF "idle watcher $first_watcher is up" <<<"$out" || fail "a second launch did not keep its watcher: $out"
+kill "$first_watcher"
+perl -e 'sleep 120' -- not-a-watcher &
+pids+=("$!")
+sed "s/^watcher=.*/watcher=$!/" "$state" >"$state.next"
+mv "$state.next" "$state"
+out=$(timeout 60 "$launch" 2>&1) || fail "a launch with an old watcher pid failed: $out"
+grep -qF "stops the emulator after" <<<"$out" || fail "a launch took another process for its watcher: $out"
+
+ended_by_cleanup() {
+    local rc=0
+    kill -KILL "$1" 2>/dev/null || true
+    wait "$1" 2>/dev/null || rc=$?
+    [ "$rc" != 137 ]
+}
+for key in pid watcher; do
+    fresh device 2 2
+    perl -e 'sleep 120' -- -avd another-lane -port 5582 -no-window &
+    other_emulator=$!
+    pids+=("$other_emulator")
+    echo "$key=$other_emulator" >"$state"
+    out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on an old $key: $out"
+    if ended_by_cleanup "$other_emulator"; then fail "cleanup killed another lane's emulator by its old $key: $out"; fi
+done
+perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" &
+own_watcher=$!
+pids+=("$own_watcher")
+echo "watcher=$own_watcher" >"$state"
+out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed with its own watcher up: $out"
+ended_by_cleanup "$own_watcher" || fail "cleanup left its own watcher running: $out"
+
 fresh device 2 2
 out=$(ANDROID_VERIFY_MEMORY=3072 timeout 60 "$launch" 2>&1) || fail "a launch with 3072 MB failed: $out"
 grep -qE -- '-memory 3072( |$)' "$tmp/emulator-args" ||

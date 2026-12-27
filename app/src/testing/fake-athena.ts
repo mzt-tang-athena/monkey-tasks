@@ -13,6 +13,8 @@ import {
 import { openSqlite, type SqliteDb } from "@mzt-tang-athena/schemas/sqlite";
 import type { FetchLike } from "@/lib/sync/engine";
 
+const ATHENA_PULL_PAGE = 500;
+
 export type FakeAthena = {
   db: Db;
   fetch: FetchLike;
@@ -31,6 +33,23 @@ export type FakeAthena = {
 
 function reply(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+function pullPage(db: Db, since: number, node: string) {
+  const { changes, seq } = centralChangesSince(db, since, node);
+  if (changes.length <= ATHENA_PULL_PAGE) {
+    return { changes, seq };
+  }
+  const page = changes.slice(0, ATHENA_PULL_PAGE);
+  const last = page[ATHENA_PULL_PAGE - 1]!;
+  const { seq: endOfPage } = db.get<{ seq: number }>(
+    "SELECT seq FROM changes WHERE stamp=? AND tbl=? AND row=? AND col=?",
+    last.stamp,
+    last.table,
+    last.row,
+    last.column,
+  )!;
+  return { changes: page, seq: endOfPage };
 }
 
 class LegacyRefusal extends Error {}
@@ -69,9 +88,9 @@ function legacyPush(db: Db, raw: unknown[], now: () => number) {
 }
 
 export function createFakeAthena(
-  options: { token?: string; now?: () => number } = {},
+  options: { token?: string; now?: () => number; db?: SqliteDb } = {},
 ): FakeAthena {
-  const db: SqliteDb = openSqlite(":memory:");
+  const db: SqliteDb = options.db ?? openSqlite(":memory:");
   migrateCentral(db);
   const token = options.token ?? "t".repeat(40);
   const athena: FakeAthena = {
@@ -128,7 +147,7 @@ export function createFakeAthena(
       }
       if (init.method === "GET" && url.pathname === "/pull") {
         const parsed = pullRequest.parse(Object.fromEntries(url.searchParams));
-        const { changes, seq } = centralChangesSince(db, parsed.since, parsed.node);
+        const { changes, seq } = pullPage(db, parsed.since, parsed.node);
         return reply(200, {
           changes: [...changes, ...athena.unreadable],
           seq,

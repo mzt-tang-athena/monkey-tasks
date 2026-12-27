@@ -209,6 +209,13 @@ const motionSyntaxRules = [
   },
 ];
 
+const testHookRule = {
+  selector:
+    'MemberExpression:matches([property.name=/^__(crash|setTheme|vault)$/], [property.value=/^__(crash|setTheme|vault)$/])',
+  message:
+    'The app installs its test hooks after the page loads. Read one through testHook in e2e/test-hooks.ts, which waits for it.',
+};
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -397,6 +404,13 @@ module.exports = defineConfig([
     files: ['e2e/**/*.ts'],
     rules: {
       'react-hooks/rules-of-hooks': 'off',
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...writerCastRules,
+        testHookRule,
+      ],
     },
   },
   {

@@ -116,3 +116,38 @@ Consequences:
   0.10.0 refuses a push reply that carries the field.
 - The local database moves to schema version 3, with a `makes`
   column and the `rejected` and `dropped` tables.
+
+## Amendment, 2026-12-27: the app takes schemas 0.13.1
+
+In 0.13.0 a Drop of a refused push could blank its cell for good. The
+device had no record of the value the server held. Schemas 0.13.1 adds
+the `acked` table, which holds the newest change the server took for
+each cell. A Drop now puts that value back, with no sync. An edit made
+since the refusal stays.
+
+- **Upgrade.** Migration v4 fills `acked` from the pushed log and
+  clears the cursor. The next sync pulls the whole feed once. That
+  pull also heals a cell the old Drop blanked. It needs the new node
+  id that `clockOf` takes at each start. athena leaves out the changes
+  of the node that asks, and the lost value can be the phone's own.
+  Until that pull, `acked` holds only what this phone sent. A Drop of
+  another device's cell clears it, and the pull fills it again.
+- **Pages.** athena answers a pull with at most 500 changes. A run now
+  asks again until a page is short. Each page commits with its cursor,
+  so a cut pull goes on from where it stopped. Before this, the pull
+  after an upgrade would stop at 500 and wait for the next sync. The
+  core judges one page at a time. It holds back a change whose rule
+  needs a cell from the next page, and Retry lands it.
+- **The held back text.** It says what each button does. A pulled
+  change that breaks a rule can land once the item allows it. A pulled
+  change this app cannot take never lands after a Drop, so it has its
+  own text.
+- **Who refused.** A Retry can fail on the phone, before the app sends
+  anything. The `rejected` table does not say which side refused. The text
+  for a push now names the reason and blames neither side.
+- **Order.** The app still moves before athena. A server on 0.11.0
+  serves the full pull.
+
+We rejected keeping the server's name in the push text and adding a
+column to say who refused. The user acts on the reason, not on the
+side that gave it.

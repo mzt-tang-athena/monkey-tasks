@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryVault } from "./adapters/memory";
-import { defaultAdapter } from "./default-adapter.web";
+import { createBrowserVault, defaultAdapter } from "./default-adapter.web";
 import { installTestHooks, parseVaultQuery, testHooksOn, tickPauseMs } from "./test-hooks";
 
 afterEach(() => {
@@ -80,7 +80,7 @@ describe("the browser's vault", () => {
   it("has no test hooks and ignores the page query in a release build", () => {
     vi.stubGlobal("location", { search: "?vault=&fail=write:Call Mum.md" });
 
-    const vault = defaultAdapter();
+    const vault = createBrowserVault();
 
     expect(globalThis.__vault).toBeUndefined();
     expect(vault.kind).toBe("memory");
@@ -90,7 +90,7 @@ describe("the browser's vault", () => {
     vi.stubEnv("EXPO_PUBLIC_VAULT_TEST_HOOKS", "1");
     vi.stubGlobal("location", { search: "?vault=repair&fail=read:Broken note.md" });
 
-    const vault = defaultAdapter();
+    const vault = createBrowserVault();
 
     expect(Object.keys(globalThis.__vault?.files() ?? {})).toEqual([
       "Tasks/Broken note.md",
@@ -100,5 +100,9 @@ describe("the browser's vault", () => {
     await expect(
       vault.read("memory://vault/Tasks/Broken note.md"),
     ).rejects.toThrow("read failed: Broken note.md");
+  });
+
+  it("is one vault for the page, so a second render keeps the hooks' vault", () => {
+    expect(defaultAdapter()).toBe(defaultAdapter());
   });
 });

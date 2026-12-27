@@ -110,7 +110,7 @@ lap "booted"
 start_idle_watch() {
   local watcher
   watcher=$(state_get watcher)
-  if [[ -n "$watcher" ]] && kill -0 "$watcher" 2>/dev/null; then
+  if our_watcher "$watcher"; then
     lap "idle watcher $watcher is up"
     return 0
   fi

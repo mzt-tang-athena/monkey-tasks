@@ -10,7 +10,7 @@ source "$(dirname "$0")/android-env.sh"
 
 pid=$(state_get pid)
 watcher=$(state_get watcher)
-if [[ -n "$watcher" ]]; then
+if our_watcher "$watcher"; then
   kill "$watcher" 2>/dev/null
 fi
 if ours "$pid"; then
