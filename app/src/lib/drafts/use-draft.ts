@@ -16,8 +16,6 @@ import {
   waitingDraft,
 } from "./returning";
 
-
-
 function newDraft<K extends DraftKind>(kind: K, fields: DraftFields<K>): Draft<K> {
   return { kind, id: nextDraftId(), open: false, fields };
 }
