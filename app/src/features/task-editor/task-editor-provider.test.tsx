@@ -360,6 +360,58 @@ describe("the task editor sheet", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("saves a typed name before the tick", async () => {
+    const calls: string[] = [];
+    store.edit.mockImplementation(async (row: TaskItem) => {
+      calls.push("edit");
+      return row;
+    });
+    store.toggle.mockImplementation(async () => {
+      calls.push("toggle");
+    });
+    mount();
+    openTask();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mark done" }));
+
+    await waitFor(() => expect(calls).toContain("toggle"));
+    expect(calls).toEqual(["edit", "toggle"]);
+    expect(written()).toMatchObject({ name: "Call Dad" });
+  });
+
+  it("keeps the task open when the name does not save before a tick", async () => {
+    store.edit.mockRejectedValue(new NoteChangedError("Call.md"));
+    mount();
+    openTask();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mark done" }));
+
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Task name" })).toHaveProperty("value", "Call Dad");
+    expect(store.toggle).not.toHaveBeenCalled();
+  });
+
+  it("writes a name typed while an earlier change saves", async () => {
+    const first = Promise.withResolvers<TaskItem>();
+    store.edit.mockImplementationOnce(() => first.promise);
+    mount();
+    openTask();
+    const title = screen.getByRole("textbox", { name: "Task name" });
+    fireEvent.change(title, { target: { value: "Call Dad" } });
+    fireEvent.blur(title);
+    fireEvent.change(title, { target: { value: "Call Gran" } });
+    fireEvent.blur(title);
+    await act(async () => first.resolve(task({ text: "file v2" })));
+
+    await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
+    expect(written(1)).toMatchObject({ name: "Call Gran" });
+    expect(store.edit.mock.calls[1]?.[2]).toBe("file v2");
+  });
+
   it("writes a new title on blur, not on every keystroke", async () => {
     mount();
     openTask();

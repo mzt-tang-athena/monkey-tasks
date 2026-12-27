@@ -14,7 +14,6 @@ import { useRestoreTask } from "@/stores/tasks/mutations/use-restore-task";
 import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { bottomBar, spacing } from "@/theme/tokens";
-import type { TaskEdit } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
@@ -24,6 +23,8 @@ import {
   reduce,
   type EditorEvent,
   type EditorState,
+  type SessionEvent,
+  type WriteJob,
 } from "./lib/session";
 
 /**
@@ -101,20 +102,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     return () => clearTimeout(timer);
   }, [notice]);
 
-  // One write per task. Its result lands on the session, which starts
-  // the draft that waited behind it.
-  const runWrite = React.useCallback(
-    async (id: string, edit: TaskEdit, expected: string) => {
+  const attempt = React.useCallback(
+    async (id: string, { edit, expected }: WriteJob): Promise<SessionEvent> => {
       const target = findTask(tasks, id);
       if (target == null) {
-        commit(
-          reduce(held.current, {
-            type: "session",
-            id,
-            event: { type: "failed", reason: "gone" },
-          }).state,
-        );
-        return;
+        return { type: "failed", reason: "gone" };
       }
       // The rename warning follows the file name the write will use,
       // not the display text: only a new file loses the old links.
@@ -128,27 +120,28 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       }
       try {
         const written = await editTask(target, edit, expected);
-        commit(
-          reduce(held.current, {
-            type: "session",
-            id,
-            event: { type: "written", edit, text: written.text },
-          }).state,
-        );
+        return { type: "written", edit, text: written.text };
       } catch (error) {
-        commit(
-          reduce(held.current, {
-            type: "session",
-            id,
-            event: {
-              type: "failed",
-              reason: error instanceof NoteChangedError ? "changed" : "failed",
-            },
-          }).state,
-        );
+        return {
+          type: "failed",
+          reason: error instanceof NoteChangedError ? "changed" : "failed",
+        };
       }
     },
     [editTask, tasks],
+  );
+
+  const runWrites = React.useCallback(
+    async (id: string, first: WriteJob) => {
+      let job: WriteJob | null = first;
+      while (job != null) {
+        const event = await attempt(id, job);
+        const result = reduce(held.current, { type: "session", id, event });
+        commit(result.state);
+        job = result.job?.job ?? null;
+      }
+    },
+    [attempt],
   );
 
   const apply = React.useCallback(
@@ -156,8 +149,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       const result = reduce(held.current, event);
       commit(result.state);
       if (result.job != null) {
-        const { id, job } = result.job;
-        const run = runWrite(id, job.edit, job.expected);
+        const run = runWrites(result.job.id, result.job.job);
         inFlight.current = run;
         void run.finally(() => {
           if (inFlight.current === run) {
@@ -166,7 +158,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         });
       }
     },
-    [runWrite],
+    [runWrites],
   );
 
   const opener = React.useMemo<TaskEditorValue>(
@@ -244,8 +236,12 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       return;
     }
     const target = row;
-    apply({ type: "drop", id: target.id });
+    apply({ type: "close" });
     await settled();
+    if (held.current.sessions[target.id]?.write.kind === "failed") {
+      apply({ type: "open", id: target.id, draft: draftOf(target), base: target.text });
+      return;
+    }
     await toggleTask(target);
   };
 

@@ -294,6 +294,7 @@ export function EditorSheet({
           <Pressable
             style={styles.tick}
             onPress={() => {
+              commitTitle();
               celebrate();
               onToggle();
             }}
