@@ -82,5 +82,10 @@ that, because the other order can lose the task.
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
 
+**An old link can hold a draft back.** Android gives the link that
+started the app to each later activity. The app then opens that page
+again, and the text waits under Add.
+`20261228-an-old-link-does-not-open-again` covers it.
+
 The caret and the scroll position do not come back. Two web tabs share
 one draft.

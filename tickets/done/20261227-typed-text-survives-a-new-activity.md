@@ -201,7 +201,8 @@ once. A file with no readable text stays on disk.
 
 The review of PR 394 added three rules. The pill says where a capture
 goes. A link the user tapped wins, as an alert does. The app log never
-holds the name of a new note. It also opened three tickets:
+holds the name of a new note. It also opened four tickets:
+`20261228-an-old-link-does-not-open-again`,
 `20261228-a-draft-that-crashes-its-sheet-steps-aside`,
 `20261228-the-app-log-names-no-task` and
 `20261228-a-full-disk-warns-while-you-type`.

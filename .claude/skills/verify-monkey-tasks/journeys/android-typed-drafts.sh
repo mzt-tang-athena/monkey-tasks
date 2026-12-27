@@ -150,7 +150,14 @@ report "typed on Today, added on Main: the pill says Today" shows "target list: 
 "$drive" shot today-from-main >/dev/null
 send_capture
 report "typed on Today, added on Main: it saves" is_saved "$word"
-due_today() { adb shell "cat '$VAULT_DIR'/*/$word.md" | grep -q "^due: $(adb shell date +%F | tr -d '\r')"; }
+due_today() {
+  local deadline=$((SECONDS + 10)) today
+  today=$(adb shell date +%F | tr -d '\r')
+  until adb shell "cat '$VAULT_DIR'/*/$word.md" | grep -q "^due: $today"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.5
+  done
+}
 report "typed on Today, added on Main: it is due today" due_today
 logged() { adb logcat -d -s ReactNativeJS | grep -F "$word"; }
 unlogged() { ! logged; }
@@ -163,9 +170,9 @@ adb shell input text "$word"
 sleep 1
 adb shell am force-stop "$package"
 adb shell am start -W -a android.intent.action.VIEW -d "monkeytasks:///settings" "$package" >/dev/null 2>&1
-"$drive" wait "Today list" 45 >/dev/null 2>&1
+"$drive" wait "Settings" 45 >/dev/null 2>&1
 sleep 2
-link_won() { shows "Today list" && ! sheet_open; }
+link_won() { shows "Settings" && ! sheet_open; }
 report "a link wins over a waiting note" link_won
 "$drive" shot link-start >/dev/null
 force_stop
