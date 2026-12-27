@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Tabs } from "expo-router";
+import { TabScene } from "@/components/tab-scene";
 import { hasKeptLines } from "@/lib/journal/kept-lines";
 
 /**
@@ -10,6 +11,7 @@ export default function TabsLayout() {
   const [lineWaits] = React.useState(hasKeptLines);
   return (
     <Tabs
+      screenLayout={({ children }) => <TabScene>{children}</TabScene>}
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: "none" },

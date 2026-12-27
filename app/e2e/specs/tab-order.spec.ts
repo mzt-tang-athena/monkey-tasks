@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { swipeOpen } from "../commands";
+import { addButton } from "../locators";
 
 /**
  * The operator's 2026-11-24 feedback: the tabs run Lists, Planner,
@@ -44,6 +45,34 @@ test("a tab press lands on the tab that was pressed", async ({ page }) => {
   await page.goto("/");
   for (const name of ["Inbox Notes", "Journal"]) {
     await page.getByRole("tab", { name, exact: true }).click();
+    await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  }
+});
+
+test("only the tab on show is on the page", async ({ page }) => {
+  await page.goto("/");
+  const screens = ["lists-screen", "planner-screen", "inbox-notes-screen", "journal-screen"];
+  for (const [index, name] of order.entries()) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    for (const [other, id] of screens.entries()) {
+      const screen = page.getByTestId(id);
+      if (other === index) {
+        await expect(screen).toBeVisible();
+      } else {
+        await expect(screen).toBeHidden();
+      }
+    }
+  }
+});
+
+test("the right arrow on Add walks the tabs in order", async ({ page }) => {
+  await page.goto("/");
+  await addButton(page).focus();
+  for (const name of order.slice(1)) {
+    await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
       "aria-selected",
       "true",
