@@ -228,7 +228,7 @@ $D wait "send task" 60 >/dev/null && $D wait "~$draft" 10 >/dev/null \
 $D shot s07e-draft >/dev/null
 $D tap "send task" >/dev/null
 sent=$SECONDS
-until landed=$(adb -s $SERIAL shell "ls '$VAULT/Tasks/'" 2>/dev/null | grep -F -- "$draft") \
+until landed=$(adb -s $SERIAL shell "ls '$VAULT/Dock/'" 2>/dev/null | grep -F -- "$draft") \
   || [ $((SECONDS - sent)) -ge 20 ]; do sleep 1; done
 [ -n "$landed" ] && pass "the capture saved within $((SECONDS - sent)) s" \
   || fail "the capture did not save in $((SECONDS - sent)) s"
