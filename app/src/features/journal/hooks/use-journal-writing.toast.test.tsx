@@ -464,6 +464,25 @@ describe("a deleted line in a block that another app changed", () => {
     expect(app.writing().toast).toBeNull();
   });
 
+  it("shows nothing about the operator's own edit that landed unseen", async () => {
+    const app = await eraseMilk(pair, "bread\nhoney");
+    app.failSilentlyAfterLanding();
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().close());
+    await waitFor(() => expect(writes.waiting()).toBe(1));
+    const readsWork = app.failReads(99);
+    await writes.next("lands");
+    await writes.release();
+    await app.settle();
+    await app.step(() => app.writing().setText("rice"));
+    readsWork();
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(before.replace("- milk", "- rice"));
+    expect(app.writing().toast).toBeNull();
+  });
+
   it("shows nothing about a food line that another app gave its tag", async () => {
     const start = "9:00\n- [[Rice]]\n- honey\n";
     const app = await startApp({ [dailyPath(day)]: start }, (name) => name === "Rice");

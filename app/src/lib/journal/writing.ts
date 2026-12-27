@@ -310,7 +310,7 @@ export function erasedIn(
   const place = held.findIndex((lines) => without(standing, lines).length < standing.length);
   const seen = bulletsOfRaw(at.block.raw);
   const start = without(gone, seen).length === 0 ? seen : base;
-  const isAsIfLanded = [without(start, gone), asked].some((lines) =>
+  const isAsIfLanded = [without(start, gone), asked, state.tried?.base ?? asked].some((lines) =>
     lines.length === 0
       ? places.length === 0
       : held.some((now) => sameLines(now.map(reads), lines.map(reads))),
