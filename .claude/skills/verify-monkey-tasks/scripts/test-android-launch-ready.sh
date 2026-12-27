@@ -101,7 +101,7 @@ case "$*" in
         ;;
     install*) echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2; exit 1 ;;
     root)
-        if [ -e "$STUB_DIR/root-refused" ]; then echo "adbd cannot run as root in production builds"; exit 1; fi
+        if [ -e "$STUB_DIR/root-refused" ]; then echo "adbd cannot run as root in production builds"; exit 0; fi
         if [ -e "$STUB_DIR/device-gone" ]; then touch "$STUB_DIR/link-down"; fi
         if [ -e "$STUB_DIR/reply-lost" ] || [ -e "$STUB_DIR/device-gone" ]; then
             echo "adb: unable to connect for root: closed" >&2
@@ -338,8 +338,10 @@ root_launch late-restart
 root_launch root-refused
 [ "$rc" = 1 ] || fail "a refused adb root exited $rc, not 1: $out"
 grep -qF "id -u answered '2000'" <<<"$last" || fail "a refused adb root saved no uid: $last"
-grep -qF "exit 1: adb root" <<<"$last" || fail "a refused adb root saved no adb root output: $last"
+grep -qF "exit 0: adb root" <<<"$last" || fail "a refused adb root saved no adb root status: $last"
+grep -qF "cannot run as root in production builds" <<<"$last" || fail "a refused adb root saved no reason: $last"
 grep -qF "id -u answered '2000'" <<<"$out" || fail "a refused adb root printed no uid: $out"
+grep -qF "cannot run as root in production builds" <<<"$out" || fail "a refused adb root printed no reason: $out"
 
 root_launch device-gone
 [ "$rc" = 1 ] || fail "a device that never returned exited $rc, not 1: $out"

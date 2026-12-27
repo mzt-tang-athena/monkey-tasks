@@ -121,9 +121,9 @@ start_idle_watch() {
 start_idle_watch
 
 root_shell() {
-  local secs=${ANDROID_VERIFY_WAIT:-180} last="$run/launch-last-adb.txt" said uid
-  adb root >/dev/null || true
-  said=$(<"$last")
+  local secs=${ANDROID_VERIFY_WAIT:-180} last="$run/launch-last-adb.txt" reply said uid
+  reply=$(adb root) || true
+  said=$(printf '%s\n' "$reply"; cat "$last")
   local deadline=$((SECONDS + secs))
   until uid=$(adb_runner="timeout 10" adb shell id -u 2>/dev/null | tr -d '\r') && [[ "$uid" == 0 ]]; do
     if ((SECONDS >= deadline)); then
