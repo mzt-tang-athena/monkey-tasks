@@ -257,16 +257,6 @@ describe("a wait that ends when the note holds what was asked", () => {
     expect(app.writing().toast).toBeNull();
   });
 
-  it("stays while the block is only reworded", async () => {
-    const reworded = before.replace("- milk", "- rice") + theirs;
-    const app = await erase();
-    app.outside(day, reworded);
-    await app.step(() => app.writing().close());
-    await app.resume();
-
-    expect(message(app)).toBe(changed);
-    expect(app.note(day)).toBe(reworded);
-  });
 
   it("stays for an edit the note does not hold", async () => {
     const app = await eraseMoved(before, "oat milk");
@@ -327,6 +317,450 @@ describe("Dismiss on a line to delete by hand", () => {
   });
 });
 
+const reworded = (to: string, from = "milk") =>
+  `"${from}" was changed to "${to}" on another device, so it is still there.`;
+
+describe("a deleted line that another app reworded", () => {
+  const inPlace = before.replace("- milk", "- oat milk");
+  const pair = before.replace("- milk", "- milk\n- honey");
+
+  async function eraseMilk(note: string, text: string) {
+    const app = await startApp({ [dailyPath(day)]: note });
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(text));
+    return app;
+  }
+
+  async function isToldOnce(app: JournalApp, note: string, told: string) {
+    expect(message(app)).toBe(told);
+    expect(app.writing().toast?.waits).toBe(false);
+    expect(app.writing().editor).toBeNull();
+    expect(app.note(day)).toBe(note);
+    expect(appFiles.files.size).toBe(0);
+    await app.resume();
+    expect(message(app)).toBe(told);
+    await app.step(() => app.writing().toast?.dismiss());
+    expect(app.writing().toast).toBeNull();
+    await app.resume();
+    await saveAnotherLine(app);
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(note + tea);
+  }
+
+  const rewordings: [string, string, string][] = [
+    ["put a word before it", inPlace, "oat milk"],
+    ["put a word after it", before.replace("- milk", "- milk 2L"), "milk 2L"],
+    ["put two other lines in its place", before.replace("- milk", "- rice\n- banana"), "rice"],
+    ["reworded it and added a block", inPlace + theirs, "oat milk"],
+    ["reworded it and moved it to another time", inPlace.replace("9:00", "9:30"), "oat milk"],
+    ["reworded it into the block above", gone.replace("- early", "- early\n- oat milk"), "oat milk"],
+  ];
+
+  it.each(rewordings)("is told once when another app %s", async (_how, outside, to) => {
+    const app = await eraseMilk(before, "");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded(to));
+  });
+
+  it.each(rewordings)("is told once when the page already shows that another app %s", async (_how, outside, to) => {
+    const app = await eraseMilk(before, "");
+    app.outside(day, outside);
+    await app.resume();
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded(to));
+  });
+
+  it.each([
+    ["in place", pair.replace("- milk", "- oat milk")],
+    ["below the line that stays", pair.replace("- milk\n- honey", "- honey\n- oat milk")],
+    ["in place, beside a new block", pair.replace("- milk", "- oat milk") + theirs],
+  ])("is told once for one line of a block, reworded %s", async (_where, outside) => {
+    const app = await eraseMilk(pair, "honey");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded("oat milk"));
+  });
+
+  it.each([
+    ["the first", "- oat milk", "oat milk", "milk"],
+    ["the second", "- raw honey", "raw honey", "honey"],
+    ["one, into other words", "- jam", "jam", "milk"],
+  ])("is told once when another app reworded %s of two erased lines and deleted the other", async (_which, line, to, from) => {
+    const outside = before.replace("- milk", line);
+    const app = await eraseMilk(pair, "");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded(to, from));
+  });
+
+  it("is told when the save of the other erased line lands and still reports an error", async () => {
+    const app = await eraseMilk(pair, "");
+    app.outside(day, pair.replace("- milk", "- oat milk"));
+    await app.resume();
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, inPlace, reworded("oat milk"));
+  });
+
+  it("is told when a line beside it at its time went too", async () => {
+    const twoAtNine = before.replace("- milk", "- milk\n\n9:00\n- rice");
+    const outside = inPlace + theirs;
+    const app = await eraseMilk(twoAtNine, "");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded("oat milk"));
+  });
+
+  it("is told for one of two equal lines", async () => {
+    const twins = before.replace("- milk", "- milk\n- milk");
+    const outside = twins.replace("- milk\n- milk", "- milk\n- oat milk");
+    const app = await eraseMilk(twins, "milk");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded("oat milk"));
+  });
+
+  it("is told beside another change to the block, which saves", async () => {
+    const app = await eraseMilk(pair, "honey\nbread");
+    app.outside(day, pair.replace("- milk", "- oat milk"));
+    await app.resume();
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, pair.replace("- milk\n- honey", "- oat milk\n- honey\n- bread"), reworded("oat milk"));
+  });
+
+  it("is told for each line, one at a time", async () => {
+    const outside = pair.replace("- milk\n- honey", "- oat milk\n- raw honey");
+    const app = await eraseMilk(pair, "");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(reworded("oat milk"));
+    await app.step(() => app.writing().toast?.dismiss());
+
+    await isToldOnce(app, outside, reworded("raw honey", "honey"));
+  });
+
+  it.each([
+    ["the app reads the note again", (app: JournalApp) => app.resume()],
+    ["the operator taps Retry", (app: JournalApp) => app.step(() => app.writing().toast?.retry())],
+  ])("is told after a save that failed, once %s", async (_how, readAgain) => {
+    const app = await eraseMilk(before, "");
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    expect(app.writing().toast?.waits).toBe(true);
+    app.outside(day, inPlace);
+    await readAgain(app);
+
+    expect(message(app)).toBe(reworded("oat milk"));
+    expect(app.note(day)).toBe(inPlace);
+  });
+
+  it("is told when another app first moved the line and then reworded it", async () => {
+    const moved = before.replace("9:00", "9:30") + theirs;
+    const app = await eraseMilk(before, "");
+    app.outside(day, moved);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    app.outside(day, moved.replace("- milk", "- oat milk"));
+    await app.resume();
+
+    await isToldOnce(app, moved.replace("- milk", "- oat milk"), reworded("oat milk"));
+  });
+
+  it("is told once the note reads again, for a part erase whose save failed", async () => {
+    const app = await eraseMilk(pair, "honey");
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().close());
+    await waitFor(() => expect(writes.waiting()).toBe(1));
+    const readsWork = app.failReads(99);
+    await writes.next("fails");
+    await writes.release();
+    await app.settle();
+    expect(app.writing().toast?.waits).toBe(true);
+    app.outside(day, pair.replace("- milk", "- oat milk"));
+    readsWork();
+    await app.resume();
+
+    await isToldOnce(app, pair.replace("- milk", "- oat milk"), reworded("oat milk"));
+  });
+
+  it("is told where the app last saw the line, after another line's save read an empty note", async () => {
+    const moved = before.replace("9:00", "9:30") + theirs;
+    const app = await eraseMilk(before, "");
+    app.outside(day, moved);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    app.outside(day, "");
+    vi.setSystemTime(new Date("2026-12-26T08:00:00"));
+    await app.resume();
+    await saveAnotherLine(app);
+    expect(app.writing().toast?.waits).toBe(true);
+    app.outside(day, moved.replace("- milk", "- jam"));
+    await app.resume();
+
+    expect(message(app)).toBe(`On Friday 25, ${reworded("jam")}`);
+  });
+
+  it("names the day of an earlier line", async () => {
+    const app = await eraseMilk(before, "");
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    vi.setSystemTime(new Date("2026-12-26T08:00:00"));
+    app.failWrites(day);
+    await app.resume();
+    app.outside(day, inPlace);
+    await app.resume();
+
+    expect(message(app)).toBe(`On Friday 25, ${reworded("oat milk")}`);
+  });
+
+  it("shows before a line that waits, which stays after Dismiss", async () => {
+    const app = await eraseMilk(before, "");
+    app.outside(day, inPlace);
+    await app.step(() => app.writing().close());
+    app.failWrites(day, 9);
+    await app.step(() => app.writing().startMention());
+    await app.step(() => app.writing().setText("tea"));
+    await app.step(() => app.writing().close());
+    expect(app.writing().toast?.waits).toBe(true);
+    await app.step(() => app.writing().edit(app.page().blocks, 0, 0));
+    await app.step(() => app.writing().setText(""));
+    app.outside(day, inPlace.replace("early", "early walk"));
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(reworded("early walk", "early"));
+    await app.step(() => app.writing().toast?.dismiss());
+
+    expect(app.writing().toast?.waits).toBe(true);
+  });
+
+  it("is told once when another app moved the line and cut a word from it", async () => {
+    const outside = before.replace("9:00", "9:30");
+    const app = await eraseMilk(inPlace, "");
+    app.outside(day, outside + theirs);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside + theirs, reworded("milk", "oat milk"));
+  });
+
+  it("is told once when the operator erased two equal lines", async () => {
+    const app = await eraseMilk(before.replace("- milk", "- milk\n- milk"), "");
+    app.outside(day, inPlace);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, inPlace, reworded("oat milk"));
+  });
+
+  it("is told beside another block that holds the same line", async () => {
+    const start = before.replace("early", "milk");
+    const moved = start.replace("9:00", "9:30") + theirs;
+    const app = await eraseMilk(start, "");
+    app.outside(day, moved);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    const outside = moved.replace("9:30\n- milk", "9:30\n- jam");
+    app.outside(day, outside);
+    await app.resume();
+
+    await isToldOnce(app, outside, reworded("jam"));
+  });
+
+  it("is told once when one new line shares words with two erased lines", async () => {
+    const outside = before.replace("- milk", "- rye oat milk");
+    const app = await eraseMilk(before.replace("- milk", "- milk\n- oat milk"), "");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, reworded("rye oat milk"));
+  });
+
+  it("names the line as the operator last wrote it", async () => {
+    const app = await eraseMilk(before, "bread");
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(""));
+    app.outside(day, before.replace("- milk", "- rye bread"));
+    await app.step(() => app.writing().close());
+
+    expect(message(app)).toBe(reworded("rye bread", "bread"));
+  });
+
+  it("is told about lines that a Retry wrote as a new block, then erased", async () => {
+    const app = await eraseMilk(pair, "bread\nhoney");
+    app.outside(day, gone);
+    await app.step(() => app.writing().close());
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.note(day)).toBe(`${gone}\n9:00\n- bread\n- honey\n`);
+    expect(app.writing().editor?.text).toBe("bread\nhoney");
+    await app.step(() => app.writing().setText(""));
+    const outside = `${gone}\n9:00\n- rye bread\n- honey\n\n9:00\n- theirs\n`;
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    app.outside(day, outside.replace("- honey\n", ""));
+    await app.resume();
+
+    expect(message(app)).toBe(reworded("rye bread", "bread"));
+  });
+
+  it("is not told about a food line that another app gave its tag", async () => {
+    const start = "9:00\n- [[Rice]]\n- honey\n";
+    const app = await startApp({ [dailyPath(day)]: start }, (name) => name === "Rice");
+    await app.step(() => app.writing().edit(app.page().blocks, 0, 0));
+    await app.step(() => app.writing().setText("[[Rice]]"));
+    app.outside(day, "9:00\n- [[Rice]] #food\n");
+    await app.resume();
+    await app.step(() => app.writing().close());
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe("9:00\n- [[Rice]] #food\n");
+  });
+
+  it("is not told when another app wrote what the operator asked for", async () => {
+    const outside = before.replace("- milk", "- bread");
+    const app = await eraseMilk(pair, "bread");
+    app.outside(day, outside);
+    await app.resume();
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("is not told about a line the operator typed in the same save", async () => {
+    const app = await eraseMilk(pair, "honey\nbread");
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().close());
+    await app.resume();
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(pair.replace("- milk\n- honey", "- honey\n- bread"));
+  });
+
+  it("is not told when the line went and another app's line stays beside it", async () => {
+    const app = await eraseMilk(before, "");
+    app.outside(day, before.replace("- milk", "- milk\n- oat milk"));
+    await app.resume();
+    await app.step(() => app.writing().close());
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(inPlace);
+  });
+
+  it("is not told for a new order of two lines", async () => {
+    const app = await eraseMilk(pair, "honey\nmilk");
+    app.outside(day, pair.replace("- milk", "- oat milk"));
+    await app.resume();
+    await app.step(() => app.writing().close());
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(before.replace("- milk", "- oat milk\n- honey\n- milk"));
+  });
+
+  it("is not told about the operator's own edit that landed unseen", async () => {
+    const app = await eraseMilk(before, "oat milk");
+    const writes = app.holdWrites();
+    await app.act(() => app.writing().close());
+    await waitFor(() => expect(writes.waiting()).toBe(1));
+    const readsWork = app.failReads(99);
+    app.outside(day, inPlace);
+    await writes.next("fails");
+    await writes.release();
+    await app.settle();
+    await app.step(() => app.writing().setText(""));
+    readsWork();
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(gone);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("is not told for an edit, which keeps both lines", async () => {
+    const app = await eraseMilk(before, "bread");
+    app.outside(day, inPlace);
+    await app.resume();
+    await app.step(() => app.writing().close());
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(before.replace("- milk", "- bread\n- oat milk"));
+  });
+});
+
+describe("the field of a deletion that another app already made", () => {
+  it.each([
+    ["the block", before, "", gone],
+    ["the block, and added another", before, "", gone + theirs],
+    ["one line of the block", before.replace("- milk", "- milk\n- honey"), "honey", before.replace("- milk", "- honey")],
+  ])("closes when another app deleted %s", async (_what, note, text, outside) => {
+    const app = await erase(note);
+    await app.step(() => app.writing().setText(text));
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    expect(app.writing().editor).toBeNull();
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(outside);
+  });
+
+  it("stays open when the operator typed in it after the close", async () => {
+    const pair = before.replace("- milk", "- milk\n- honey");
+    const app = await erase(pair);
+    await app.step(() => app.writing().setText("honey"));
+    app.outside(day, pair.replace("9:00", "9:30") + theirs);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    await app.step(() => app.writing().setText("honey\n"));
+    app.outside(day, pair.replace("9:00\n- milk", "9:30") + theirs);
+    await app.resume();
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.writing().editor?.text).toBe("honey\n");
+  });
+
+  it("closes when the operator deletes the line by hand", async () => {
+    const app = await erase();
+    app.outside(day, before.replace("9:00", "9:30") + theirs);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    app.outside(day, gone + theirs);
+    await app.resume();
+
+    expect(app.writing().editor).toBeNull();
+  });
+});
+
+it("ends the wait of each of two earlier days once the operator deletes both lines by hand", async () => {
+  const next = "2026-12-26";
+  const moved = (note: string) => note.replace("9:00", "9:30") + theirs;
+  const app = await startApp({ [dailyPath(day)]: before, [dailyPath(next)]: before });
+  for (const now of [day, next]) {
+    vi.setSystemTime(new Date(`${now}T22:00:20`));
+    await app.resume();
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(""));
+    app.outside(now, moved(before));
+    await app.step(() => app.writing().close());
+  }
+  vi.setSystemTime(new Date("2026-12-27T08:00:00"));
+  await app.resume();
+  expect(message(app)).toContain("1 more waits.");
+  app.outside(day, gone + theirs);
+  app.outside(next, gone + theirs);
+  await app.resume();
+
+  expect(app.writing().toast).toBeNull();
+});
+
 describe("a deletion the save refused", () => {
   const holdsMilk: [string, string, string][] = [
     ["added a line to the block and a block", before, before.replace("- milk", "- milk\n- honey") + theirs],
@@ -335,24 +769,14 @@ describe("a deletion the save refused", () => {
     ["changed two lines beside twins", twice, twice.replace("early", "early walk") + theirs],
     ["added a block at the same time", before, before.replace("- milk", "- milk\n- honey").replace("\n12:00", "\n9:00\n- bread\n\n12:00")],
   ];
-  const mayHoldItReworded: [string, string, string][] = [
-    ["put two other lines in its place", before, before.replace("- milk", "- rice\n- banana")],
-    ["reworded the block and added a block", before, before.replace("- milk", "- rice") + theirs],
-  ];
+
   const holdsNoMilk: [string, string, string][] = [
     ["deleted the block and changed two others", before, gone.replace("early", "early walk") + theirs],
     ["deleted one of two blocks at its time", before.replace("milk", "milk\n\n9:00\n- rice"), gone.replace("early", "early walk\n\n9:00\n- rice") + theirs],
     ["deleted the block and reworded the two beside it", before, gone.replace("early", "early walk").replace("noon", "noon nap")],
+    ["deleted the block beside a line that shares its word", before.replace("early", "milk tea"), gone.replace("early", "milk tea\n- jam") + theirs],
   ];
 
-  it.each(mayHoldItReworded)("keeps its toast when another app %s", async (_how, note, outside) => {
-    const app = await erase(note);
-    app.outside(day, outside);
-    await app.step(() => app.writing().close());
-
-    expect(app.note(day)).toBe(outside);
-    expect(message(app)).toBe(changed);
-  });
 
   it.each(holdsNoMilk)("shows no toast when another app %s", async (_how, note, outside) => {
     const app = await erase(note);
@@ -385,15 +809,6 @@ describe("a deletion the save refused", () => {
     expect(message(app)).toBe(stillHolds);
   });
 
-  it.each(mayHoldItReworded)("still waits after a later save when another app %s", async (_how, note, outside) => {
-    const app = await erase(note);
-    app.outside(day, outside);
-    await app.step(() => app.writing().close());
-    await saveAnotherLine(app);
-
-    expect(app.note(day)).toBe(outside + tea);
-    expect(message(app)).toBe(changed);
-  });
 
   it("is over once the operator dismisses the line to delete by hand", async () => {
     const outside = `${gone}\n14:00\n- milk\n`;
@@ -426,15 +841,6 @@ describe("a deletion the save refused", () => {
     expect(next.note(day)).toBe(`${outside}\n9:00\n- porridge\n`);
   });
 
-  it.each(mayHoldItReworded)("is over after a Retry when another app %s", async (_how, note, outside) => {
-    const app = await erase(note);
-    app.outside(day, outside);
-    await app.step(() => app.writing().close());
-    await app.step(() => app.writing().toast?.retry());
-
-    expect(app.note(day)).toBe(outside);
-    expect(app.writing().toast).toBeNull();
-  });
 
   it("is over once the line is deleted by hand", async () => {
     const outside = before.replace("- milk", "- milk\n- honey") + theirs;
@@ -484,9 +890,9 @@ it("does not take a failed deletion for done when the note changed before the ap
 });
 
 it.each([
-  ["reworded the block", before.replace("- milk", "- milk 2L") + theirs],
-  ["moved its line into the block above", gone.replace("- early", "- early\n- milk")],
-])("does not take a failed deletion for done when another app %s meanwhile", async (_how, outside) => {
+  ["waits when another app moved its line into the block above", gone.replace("- early", "- early\n- milk"), "Couldn't save the line. disk full"],
+  ["says so when another app reworded the block", before.replace("- milk", "- milk 2L") + theirs, reworded("milk 2L")],
+])("a deletion whose save fails %s meanwhile", async (_how, outside, told) => {
   const app = await erase();
   const writes = app.holdWrites();
   await app.act(() => app.writing().close());
@@ -497,7 +903,7 @@ it.each([
   await app.settle();
 
   expect(app.note(day)).toBe(outside);
-  expect(app.writing().toast?.waits).toBe(true);
+  expect(message(app)).toBe(told);
 });
 
 describe("a Retry of an edit whose block another app moved", () => {
@@ -627,6 +1033,27 @@ describe("text typed back over a deletion that landed and reported an error", ()
 
     expect(next.note(day)).toBe(milkOnce);
   });
+});
+
+it("waits when one erased line is typed back after its save landed unseen and another app added a line", async () => {
+  const pair = before.replace("- milk", "- milk\n- honey");
+  const app = await erase(pair);
+  await app.step(() => app.writing().setText("honey"));
+  const writes = app.holdWrites();
+  await app.act(() => app.writing().close());
+  await waitFor(() => expect(writes.waiting()).toBe(1));
+  const readsWork = app.failReads(99);
+  app.outside(day, pair.replace("- milk", "- jam"));
+  await writes.next("fails");
+  await writes.release();
+  await app.settle();
+  await app.step(() => app.writing().setText("milk\nhoney"));
+  readsWork();
+  await app.step(() => app.writing().close());
+  expect(app.writing().toast?.waits).toBe(true);
+  await app.step(() => app.writing().toast?.retry());
+
+  expect(app.note(day)).toContain("- milk");
 });
 
 describe("text typed back over a deletion that failed, once another app deleted the block", () => {
