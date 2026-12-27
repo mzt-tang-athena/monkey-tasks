@@ -104,6 +104,7 @@ describe("a kept file that does not hold a whole line", () => {
     "bullets that are not text": { ...failedEdit, base: [1] },
     "a torn attempt": { ...failedEdit, attempt: { time: "12:00" } },
     "a torn tried block": { ...failedEdit, tried: { base: [] } },
+    "a tried block with no address": { ...failedEdit, tried: { ...failedEdit.tried, at: undefined } },
   };
 
   for (const [name, value] of Object.entries(broken)) {

@@ -37,8 +37,10 @@ field holds no text.
 **The app keeps no deletion.** A failed deletion waits only while the
 app runs. After a restart the note still holds the block, and the
 operator deletes it again. The file follows the field, key by key. Text
-typed after an erase makes a new file. A field put back as the note has
-it needs none.
+typed after an erase makes a new file when it differs from the block the
+app opened. The same text makes one too, once a save of that line has
+failed or still runs. The note may no longer hold it. With no such save,
+the note holds that text, and the line needs no file.
 
 **A start hands every kept line to the save queue.** The queue reads the
 note first, so it plans on what another app wrote meanwhile. It saves to
@@ -61,7 +63,8 @@ The other is what the app learned of the last save.
 
 A line that failed follows the same table when the app sends it again
 on its own. Only a tap on Retry skips the question. A failed deletion
-follows it too, but ends once the app cannot tell which block to take.
+follows it too. Once the app cannot tell which block to take, it deletes
+nothing. ADR `20261127-journal-tap-to-write` says when it names the line.
 
 A note alone cannot tell a save that never landed from one that another
 device undid. The two read the same, byte for byte.

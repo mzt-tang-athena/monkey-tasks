@@ -100,7 +100,7 @@ export default function JournalScreen() {
   const { day } = writing;
   useJournalNote(today);
   const read = useJournalNote(day);
-  const refresh = useRefreshJournal(day);
+  const refresh = useRefreshJournal();
   const grantFolder = useGrantFolder(day);
   const bar = useBarSpace();
   const focused = useIsFocused();
@@ -282,6 +282,7 @@ export default function JournalScreen() {
       {writing.toast != null ? (
         <Toast
           message={writing.toast.message}
+          quote={writing.toast.quote}
           bottom={(bar?.height ?? 0) + spacing.s}
           actions={toastActions(writing.toast)}
         />

@@ -228,7 +228,7 @@ it("keeps keys typed before a folder is picked once there is one", async () => {
 });
 
 describe("a start that cannot read the note at first", () => {
-  it("leaves a line that landed as the only one, and asks", async () => {
+  it("leaves a line that landed as the only one, and says so once the note reads", async () => {
     const app = await startApp(seed);
     await typeLine(app, "eggs");
     device.killPoint = { op: device.ops.length + 3, when: "during" };
@@ -237,9 +237,7 @@ describe("a start that cannot read the note at first", () => {
     const next = await restartApp(app, { at: `${nextDay}T08:00:00`, failedReads: [day] });
 
     expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
-    expect(next.writing().toast?.waits).toBe(true);
-    await next.step(() => next.writing().toast?.retry());
-    expect(next.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    expect(next.writing().toast).toMatchObject({ message: "Saved the line you wrote on Friday 25.", waits: false });
     expect(appFiles.files.size).toBe(0);
   });
 

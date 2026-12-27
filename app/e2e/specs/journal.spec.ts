@@ -1005,32 +1005,53 @@ test("a failed line under a dismissed toast saves on the next start, with the Jo
   expect(await noteText(page, journalPath)).not.toContain("kept over a restart");
 });
 
-test("a question about a waiting line shows in full on a narrow phone", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  await openJournalAt(page, 23, 58);
-  await putNote(page, journalPath, "8:00\n- early\n\n9:00\n- milk\n\n12:00\n- noon\n");
-  await returnToTab(page);
-  await page.getByText("milk", { exact: true }).click();
-  const field = page.getByLabel("journal line");
-  await failNextWrite(page, "2026-10-26.md");
-  await field.fill("Buy the long list of things for the trip");
-  await page.getByText("October 2026").click();
-  await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
+const linesPastTheToast = {
+  "latin letters": "Buy the long list of things for the trip",
+  "emoji": "🎉".repeat(40),
+  "wide capitals": "WWWWWW MMMMMM WWWWWW MMMMMM WWWWWW MMMMMM",
+  "Japanese": "今日は朝ごはんを食べてから散歩に行きましたそして本を読みました",
+};
 
-  const theirs = "8:00\n- early walk\n\n9:00\n- milk\n\n12:00\n- noon nap\n";
-  await putNote(page, journalPath, theirs);
-  await page.clock.fastForward("03:00");
-  await expect(page.getByText("Tuesday 27")).toBeVisible();
-  const today = await tapPage(page);
-  await today.pressSequentially("tea");
-  await failNextCreate(page, "2026-10-27.md");
-  await page.getByText("October 2026").click();
+for (const [letters, line] of Object.entries(linesPastTheToast)) {
+  test(`a question about a waiting line of ${letters} shows in full on a narrow phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openJournalAt(page, 23, 58);
+    await putNote(page, journalPath, "8:00\n- early\n\n9:00\n- milk\n\n12:00\n- noon\n");
+    await returnToTab(page);
+    await page.getByText("milk", { exact: true }).click();
+    const field = page.getByLabel("journal line");
+    await failNextWrite(page, "2026-10-26.md");
+    await field.fill(line);
+    await page.getByText("October 2026").click();
+    await expect(page.getByText(/Couldn't save the line\./)).toBeVisible();
 
-  const question = page.getByText(/Retry saves "Buy.*for Monday 26 and 1 more\.$/);
-  await expect(question).toBeVisible();
-  expect(await question.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
-  expect(await noteText(page, journalPath)).toBe(theirs);
-});
+    const theirs = "8:00\n- early walk\n\n9:00\n- milk\n\n12:00\n- noon nap\n";
+    await putNote(page, journalPath, theirs);
+    await page.clock.fastForward("03:00");
+    await expect(page.getByText("Tuesday 27")).toBeVisible();
+    const today = await tapPage(page);
+    await today.pressSequentially("tea");
+    await failNextCreate(page, "2026-10-27.md");
+    await page.getByText("October 2026").click();
+
+    const question = page.getByRole("alert");
+    const lead = question.getByText("Note may have changed. Retry saves", { exact: true });
+    const ending = question.getByText("for Monday 26 and 1 more.", { exact: true });
+    const quote = question.getByText(`"${line}"`, { exact: true });
+    for (const part of [lead, quote, ending]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+    }
+    const hidden = (part: Locator) =>
+      part.evaluate((node) => ({
+        right: node.scrollWidth > node.clientWidth,
+        below: node.scrollHeight > node.clientHeight,
+      }));
+    expect(await hidden(lead)).toEqual({ right: false, below: false });
+    expect(await hidden(ending)).toEqual({ right: false, below: false });
+    expect((await hidden(quote)).right).toBe(true);
+    expect(await noteText(page, journalPath)).toBe(theirs);
+  });
+}
 
 test("keys typed before midnight and never saved land on their day, and a toast names it", async ({
   page,

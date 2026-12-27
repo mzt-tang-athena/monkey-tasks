@@ -149,6 +149,47 @@ export function copiesOf(blocks: readonly BlockKey[], { raw }: BlockKey): number
   return readAsNfc(blocks).filter((held) => held === raw.normalize("NFC")).length;
 }
 
+export function copiesLeftOf(
+  line: string,
+  at: BlockAddress,
+  blocks: readonly BlockKey[],
+  reads: (line: string) => string = (same) => same,
+): number {
+  const isLine = (bullet: string) => reads(bullet).normalize("NFC") === reads(line).normalize("NFC");
+  return moreThanTheOthers(at, blocks, (held) => held.flatMap(({ raw }) => bulletsOfRaw(raw)).filter(isLine).length);
+}
+
+export function blocksInPlaceOf(at: BlockAddress, blocks: readonly BlockKey[]): number[] {
+  const found = findBlock(blocks, at);
+  if (found != null) {
+    return [found];
+  }
+  const known = readAsNfc([...at.above, ...at.below]);
+  return readAsNfc(blocks).flatMap((raw, ordinal) => {
+    const twin = known.indexOf(raw);
+    if (twin >= 0) {
+      known.splice(twin, 1);
+      return [];
+    }
+    return blocks[ordinal].time === at.block.time ? [ordinal] : [];
+  });
+}
+
+function moreThanTheOthers(
+  at: BlockAddress,
+  blocks: readonly BlockKey[],
+  count: (held: BlockKey[]) => number,
+): number {
+  const others = [...at.above, ...at.below];
+  const times = [...new Set(blocks.map(({ time }) => time))];
+  return times
+    .map((time) => {
+      const isThen = (block: BlockKey) => block.time === time;
+      return Math.max(0, count(blocks.filter(isThen)) - count(others.filter(isThen)));
+    })
+    .reduce((total, more) => total + more, 0);
+}
+
 type Neighbours = { above?: string; below?: string };
 
 function neighboursOf(raws: readonly string[], ordinal: number): Neighbours {
@@ -191,7 +232,6 @@ export function findUnchanged(
   return found.length === 1 ? found[0] : null;
 }
 
-
 /**
  * Where each block the layout held sits now. A block is the one with
  * the same lines, so an edit to it still finds it. A block another app
@@ -220,7 +260,7 @@ export function remap(
   return moved;
 }
 
-function bulletsOfRaw(raw: string): string[] {
+export function bulletsOfRaw(raw: string): string[] {
   return raw
     .split("\n")
     .slice(1)
