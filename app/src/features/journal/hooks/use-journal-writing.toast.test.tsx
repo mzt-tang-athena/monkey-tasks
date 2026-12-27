@@ -520,6 +520,20 @@ describe("the operator's own edit of a block whose deletion waits", () => {
     expect(app.writing().toast).toBeNull();
   });
 
+  it("keeps the wait when the edit is to an equal block", async () => {
+    const twins = twice.replaceAll("- milk", "- milk\n- honey") + theirs;
+    const app = await erase(twice);
+    app.outside(day, twins);
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(stillHolds);
+    await app.step(() => app.writing().edit(app.page().blocks, 2, 0));
+    await app.step(() => app.writing().setText("milk\nhoney\nrice"));
+    await app.step(() => app.writing().close());
+
+    expect(app.note(day)).toContain("- rice");
+    expect(message(app)).toBe(stillHolds);
+  });
+
   it("keeps the wait when the edit is to another block", async () => {
     const app = await erase();
     app.outside(day, outside);

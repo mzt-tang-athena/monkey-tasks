@@ -52,7 +52,7 @@ import {
   type LinesToCheck,
   type Standing,
 } from "@/lib/journal/writing";
-import type { BlockAddress } from "@/lib/journal/address";
+import { findBlock, type BlockAddress } from "@/lib/journal/address";
 import { readDailyNote } from "@/lib/journal/daily-note";
 import { dropLine, keepLine, keptLines } from "@/lib/journal/kept-lines";
 import { NoteChangedError, NoteUnreadableError } from "@/lib/vault/notes";
@@ -493,9 +493,10 @@ export function useJournalWriting(
         return null;
       }
       if (plan.outcome === "written" && edit.kind === "block") {
+        const edited = findBlock(blocks, edit.at);
         for (const [id, { day: lineDay, lastStoodAt: stoodAt }] of failing.current) {
-          const isEarlierRequest = id < fixed.id && lineDay === noteDay && stoodAt?.block.raw === edit.at.block.raw;
-          if (isEarlierRequest && standing(id)?.kind === "undeleted") {
+          const isSameBlock = stoodAt != null && lineDay === noteDay && findBlock(blocks, stoodAt) === edited;
+          if (id < fixed.id && isSameBlock && standing(id)?.kind === "undeleted") {
             forget(id, noteDay);
           }
         }

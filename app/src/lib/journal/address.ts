@@ -175,7 +175,6 @@ export function blocksInPlaceOf(at: BlockAddress, blocks: readonly BlockKey[]): 
   });
 }
 
-
 function moreThanTheOthers(
   at: BlockAddress,
   blocks: readonly BlockKey[],
