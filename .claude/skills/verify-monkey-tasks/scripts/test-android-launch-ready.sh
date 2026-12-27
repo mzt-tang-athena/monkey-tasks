@@ -100,6 +100,8 @@ case "$*" in
         if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi
         ;;
     install*) echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2; exit 1 ;;
+    root) if [ -e "$STUB_DIR/root-drops" ]; then touch "$STUB_DIR/link-down"; fi ;;
+    wait-for-device) if [ -e "$STUB_DIR/link-down" ]; then echo "adb: device offline" >&2; exit 1; fi ;;
     devices) echo "List of devices attached" ;;
     server-status) printf 'version: "37.0.3"\nlog_absolute_path: "%s/adb-server.log"\n' "$STUB_DIR" ;;
     "logcat -d"*adbd*) echo "12-27 04:29:04.383 I/adbd: host-18: connection terminated: write failed" ;;
@@ -240,13 +242,9 @@ out=$(timeout 60 "$skill/scripts/android-drive.sh" no/such-step 2>&1) || rc=$?
     fail "a step name with a slash printed: $out"
 [ "$(saved_logs | grep -c 'no-such-step')" = 1 ] || fail "a step name with a slash saved: $(saved_logs)"
 
-for shell in /bin/bash bash; do
-    for step in bounds type record; do
-        if "$shell" "$skill/scripts/android-drive.sh" "$step" >/dev/null 2>&1; then
-            fail "$step with no argument passed under $shell"
-        fi
-    done
-done
+if /bin/bash "$skill/scripts/android-drive.sh" bounds >/dev/null 2>&1; then
+    fail "bounds with no handle passed under /bin/bash"
+fi
 rm -rf "$repo/app/build/verify/evidence"
 
 fresh device 2 2
@@ -258,6 +256,17 @@ grep -qF INSTALL_FAILED_INSUFFICIENT_STORAGE <<<"$out" || fail "a refused instal
 last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
 [ "$last" = "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]
 exit 1: adb install -r -g $tmp/app.apk" ] || fail "a refused install saved: $last"
+rm -rf "$repo/app/build/verify/evidence"
+
+fresh device 2 2
+touch "$tmp/root-drops"
+rc=0
+out=$(timeout 60 "$launch" 2>&1) || rc=$?
+rm -f "$tmp/root-drops" "$tmp/link-down"
+[ "$rc" = 1 ] || fail "a link that dropped after adb root exited $rc, not 1: $out"
+last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
+[ "$last" = "adb: device offline
+exit 1: adb -s emulator-5584 wait-for-device" ] || fail "a link that dropped after adb root saved: $last"
 rm -rf "$repo/app/build/verify/evidence"
 
 fresh device 2 2

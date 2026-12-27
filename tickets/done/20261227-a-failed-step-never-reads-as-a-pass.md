@@ -38,8 +38,8 @@ the folder for the same trap.
       choice.
 - [x] A test fails without the trace filter, and one without the
       launch's tolerance of a refused trace.
-- [x] A launch that an adb command stops keeps that command and its
-      error.
+- [x] A launch that one of its own adb commands stops keeps that
+      command and its error. The wait for the device counts.
 - [x] The failed fresh-AVD launch has a shown cause, or an open ticket.
 
 ## Outcome
@@ -70,7 +70,7 @@ saved log led with the 20 that were larger than one page.
 
 The failed fresh launch has no shown cause. It never reached its
 install. `20261227-a-fresh-launch-stops-before-its-install` has the
-timing, and a launch now keeps its last adb command and error.
+timing, and a launch now keeps its own last adb command and error.
 
 The cleanup test failed when another lane ran a stub emulator under the
 default AVD name. It names its own AVD now.

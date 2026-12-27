@@ -217,8 +217,9 @@ Hypervisor.framework. `android-host.sh` holds the host table, and
 Set up once:
 
 - `brew install --cask android-commandlinetools`
-- `brew install bash coreutils flock`. The Android scripts refuse macOS's
-  own bash 3.2, because its `EXIT` trap can turn a failure into exit 0
+- `brew install bash coreutils flock`. The scripts that source
+  `android-env.sh` refuse macOS's own bash 3.2, because its `EXIT` trap
+  can turn a failure into exit 0
 - `mise install java@temurin-17`, then link it as the JDK:
 
 ```sh
@@ -615,8 +616,9 @@ made, under `app/build/verify/evidence/android-<stamp>/`.
   trace that keeps them. A `has` that finds no node saves nothing, and
   so does a step that a signal ends. A step that a journey expects to
   fail does.
-- `launch-last-adb.txt` holds the launch's last adb command, its error
-  and its status. When an adb command stops a launch, look there.
+- `launch-last-adb.txt` holds the last adb command that launch ran
+  itself, its error and its status. When one stops a launch, look
+  there. The drive steps inside a launch are not in it.
 - `scripts/android-handle.mjs <shot.png> ...` reads a shot and reports
   the text field's insertion handle against the caret. It prints `ok`,
   `no caret`, `no handle` or `stranded`, one line per shot, and exits

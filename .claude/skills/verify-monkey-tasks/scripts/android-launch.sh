@@ -37,7 +37,7 @@ mark_adb_log
 trap save_failed_launch EXIT
 adb() {
   local rc=0 last="${run:-$STATE}/launch-last-adb.txt"
-  command adb "$@" 2>"$last" || rc=$?
+  ${adb_runner:-command} adb "$@" 2>"$last" || rc=$?
   cat "$last" >&2
   echo "exit $rc: adb $*" >>"$last"
   return "$rc"
@@ -90,7 +90,7 @@ run=$(new_run)
 # wait and stop with the emulator's log in hand.
 wait_device() {
   local secs=${1:-180}
-  if ! timeout "$secs" adb -s "$SERIAL" wait-for-device; then
+  if ! adb_runner="timeout $secs" adb -s "$SERIAL" wait-for-device; then
     echo "no device $SERIAL after $secs s. Its log: $LOGFILE" >&2
     exit 1
   fi

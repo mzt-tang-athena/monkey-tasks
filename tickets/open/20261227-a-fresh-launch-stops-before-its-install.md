@@ -30,7 +30,7 @@ this launch to that.
 One booted emulator then ran 124 rounds of `adb unroot`, `adb root` and
 the next four commands. None failed. A fresh boot may still differ.
 
-A launch now keeps its last adb command, the error and the status in
+A launch now keeps its own last adb command, the error and the status in
 `launch-last-adb.txt` in its run folder. Read that file the next time.
 
 ## Acceptance
