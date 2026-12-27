@@ -676,6 +676,19 @@ The toast of rule 2 offers Retry while the app can find the block. If
 not, it names the line and asks the operator to delete it by hand.
 Dismiss ends that wait, unless the field holds text typed since.
 
+That request must never point at a line the operator kept. The toast
+gives no time. One copy anywhere else in the note thus puts the line in
+doubt. The app makes the request only when each of these holds. If one
+fails, rule 3 applies.
+
+- No other copy stood in the note the app last read, at any time of day.
+- The note holds no more copies than the app last saw in that block.
+- Only one block at that time changed, and the others all still stand.
+
+One gap stays. Another app can delete the line and write the same words
+into its block between two reads. The note then reads as if the line
+never went.
+
 The toast of rule 3 names only the line the operator deleted. It never
 names another line or another device. It offers no Retry, and the app
 keeps nothing.

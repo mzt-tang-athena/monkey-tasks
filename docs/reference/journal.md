@@ -78,7 +78,7 @@ It says one of four things.
 | Standing | Meaning | What follows |
 |---|---|---|
 | `done` | The note holds what the operator asked for, or no longer holds the deleted line. | The wait ends. |
-| `undeleted` | The note still holds a deleted line. | The toast names it. |
+| `undeleted` | The note still holds a deleted line, and no other line reads like it. | The toast names it. |
 | `unsure` | The note may hold the change, or may be missing. | The line waits for Retry. |
 | `unsaved` | The note does not hold the change. | A save or Retry writes it. |
 
