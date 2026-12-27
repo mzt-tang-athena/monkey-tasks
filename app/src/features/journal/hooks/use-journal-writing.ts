@@ -452,7 +452,7 @@ export function useJournalWriting(
       const kept = fixed.base;
       const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
-        land(fixed.id, noteDay);
+        land(fixed.id, noteDay, changed);
         store.current(fixed.id, undefined);
         return null;
       }

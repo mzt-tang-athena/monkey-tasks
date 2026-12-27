@@ -345,6 +345,8 @@ describe("a deleted line in a block that another app changed", () => {
   const otherChanges: [string, string][] = [
     ["put a word before it", before.replace("- milk", "- oat milk")],
     ["changed only its case", before.replace("- milk", "- Milk")],
+    ["changed only its bullet", before.replace("- milk", "* milk")],
+    ["left only its time", before.replace("- milk\n", "")],
     ["put two other lines in its place", before.replace("- milk", "- rice\n- banana")],
     ["put a line in its place and added a block", before.replace("- milk", "- jam") + theirs],
     ["moved it to another time and place", `${gone}\n12:30\n- milk\n`],
@@ -516,6 +518,7 @@ describe("the field of a deletion that another app already made", () => {
   it.each([
     ["the block", before, "", gone],
     ["the block, and added another", before, "", gone + theirs],
+
     ["one line of the block", before.replace("- milk", "- milk\n- honey"), "honey", before.replace("- milk", "- honey")],
   ])("closes when another app deleted %s", async (_what, note, text, outside) => {
     const app = await erase(note);

@@ -312,7 +312,7 @@ export function erasedIn(
   const start = without(gone, seen).length === 0 ? seen : base;
   const isAsIfLanded = [without(start, gone), asked].some((lines) =>
     lines.length === 0
-      ? held.flat().length === 0
+      ? places.length === 0
       : held.some((now) => sameLines(now.map(reads), lines.map(reads))),
   );
   const isElsewhere = gone.some(
