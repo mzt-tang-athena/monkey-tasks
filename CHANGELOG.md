@@ -6,6 +6,13 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.2 - unreleased
+
+### Tasks
+
+- The desktop app no longer gives up on a slow task database.
+- It asks for a reload when the task database cannot start.
+
 ## 1.5.1 - unreleased
 
 ### Inbox
