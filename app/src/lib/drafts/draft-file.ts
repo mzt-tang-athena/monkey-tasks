@@ -10,14 +10,24 @@ export type CaptureFields = {
   day: string | null;
 };
 export type NoteFields = { title: string; body: string };
+export type TaskFields = {
+  folder: string | null;
+  uri: string;
+  fileName: string;
+  base: string;
+  text: string;
+};
 
 type FieldsByKind = {
   "capture-lists": CaptureFields;
   "capture-planner": CaptureFields;
   "new-note": NoteFields;
+  "task-name": TaskFields;
+  "task-note": TaskFields;
 };
 export type DraftKind = keyof FieldsByKind;
 export type CaptureKind = "capture-lists" | "capture-planner";
+export type TaskDraftKind = "task-name" | "task-note";
 export type DraftFields<K extends DraftKind> = FieldsByKind[K];
 export type Draft<K extends DraftKind = DraftKind> = {
   kind: K;
@@ -27,6 +37,13 @@ export type Draft<K extends DraftKind = DraftKind> = {
 };
 
 const PREFIX = "monkey-tasks-draft-";
+
+let lastId = 0;
+
+export function nextDraftId(): number {
+  lastId = Math.max(lastId + 1, Date.now());
+  return lastId;
+}
 
 function fileOf({ kind, id }: Pick<Draft, "kind" | "id">): string {
   return `${PREFIX}${kind}-${id}.json`;
@@ -97,10 +114,25 @@ function parseNote({ title, body }: Raw): NoteFields | null {
   };
 }
 
+function parseTaskText({ folder, uri, fileName, base, text }: Raw): TaskFields | null {
+  if (typeof uri !== "string" || typeof text !== "string") {
+    return null;
+  }
+  return {
+    folder: typeof folder === "string" ? folder : null,
+    uri,
+    fileName: typeof fileName === "string" ? fileName : "",
+    base: typeof base === "string" ? base : "",
+    text,
+  };
+}
+
 const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
   "capture-lists": parseCapture,
   "capture-planner": parseCapture,
   "new-note": parseNote,
+  "task-name": parseTaskText,
+  "task-note": parseTaskText,
 };
 
 function parseDraft(value: unknown): Draft | null {

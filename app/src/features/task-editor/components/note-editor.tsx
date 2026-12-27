@@ -24,10 +24,14 @@ import { useSheetClock } from "@/hooks/use-sheet-clock";
 export function NoteEditor({
   open,
   text,
+  unsaved,
+  onType,
   onClose,
 }: {
   open: boolean;
   text: string;
+  unsaved: string | null;
+  onType: (text: string) => void;
   /** The text on close, or null when it did not change. */
   onClose: (text: string | null) => void;
 }) {
@@ -39,7 +43,7 @@ export function NoteEditor({
   const keyboard = useKeyboardState((state) => state.height);
   const { mounted, progress } = useSheetClock(open);
   // The field starts from the saved text each time it opens.
-  const [draft, setDraft] = React.useState(text);
+  const [draft, setDraft] = React.useState(unsaved ?? text);
   const [wasOpen, setWasOpen] = React.useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
@@ -86,7 +90,10 @@ export function NoteEditor({
         </SheetGrab>
         <TextInput
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(typed) => {
+            setDraft(typed);
+            onType(typed);
+          }}
           multiline
           autoFocus
           placeholder="Write a note in markdown"

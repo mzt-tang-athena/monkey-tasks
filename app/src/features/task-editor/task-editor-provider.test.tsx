@@ -6,6 +6,7 @@ import type { TaskItem } from "@/types/task";
 import { dayLabel, formatTime } from "@/utils/dates";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { NoteChangedError } from "@/lib/vault/notes";
+import { keptDrafts } from "@/lib/drafts/draft-file";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { TaskEditorProvider } from "./task-editor-provider";
 
@@ -38,7 +39,7 @@ vi.mock("react-native-keyboard-controller", async () => {
 
 vi.mock("@/stores/tasks/task-state", () => ({
   useTaskList: () => store.tasks,
-  useStoreMeta: () => ({ lists: store.lists, status: "ready" }),
+  useStoreMeta: () => ({ lists: store.lists, status: "ready", stale: false, rootUri: "root" }),
 }));
 
 vi.mock("@/stores/references/use-references", () => ({
@@ -132,6 +133,7 @@ function written(at = 0) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   store.tasks = [task()];
   store.lists = ["Focus", "Work"];
   store.edit.mockReset().mockImplementation(async (row: TaskItem, edit) => ({
@@ -337,6 +339,10 @@ describe("the task editor sheet", () => {
       ) => void;
     };
     anchor.measureInWindow = (callback) => callback(0, 400, 44, 44);
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    expect(keptDrafts()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "task menu" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
@@ -344,6 +350,7 @@ describe("the task editor sheet", () => {
     await waitFor(() => expect(store.remove).toHaveBeenCalledTimes(1));
     expect(store.remove.mock.calls[0][0].id).toBe(task().id);
     expect(await screen.findByText("Task deleted")).toBeTruthy();
+    expect(keptDrafts()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: "undo delete" }));
     await waitFor(() => expect(store.restore).toHaveBeenCalledTimes(1));

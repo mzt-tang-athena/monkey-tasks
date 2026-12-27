@@ -16,7 +16,12 @@ import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { bottomBar, spacing } from "@/theme/tokens";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
+import { LostText } from "./components/lost-text";
+import { holds, useTaskDrafts } from "./hooks/use-task-drafts";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
+import { useStableCallback } from "@/hooks/use-stable-callback";
+import type { Draft, TaskDraftKind } from "@/lib/drafts/draft-file";
+import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
 import { draftOf, findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
@@ -62,7 +67,11 @@ type Notice = {
  */
 export function TaskEditorProvider({ children }: { children: React.ReactNode }) {
   const tasks = useTaskList();
-  const { lists } = useStoreMeta();
+  const { lists, status, stale, readError, rootUri } = useStoreMeta();
+  const readWell = status === "ready" && !stale && readError == null;
+  const drafts = useTaskDrafts(rootUri);
+  const [unsaved, setUnsaved] = React.useState<Partial<Record<TaskDraftKind, string>>>({});
+  const [lost, setLost] = React.useState<Draft<TaskDraftKind>[]>([]);
   const editTask = useEditTask();
   const removeTask = useDeleteTask();
   const restoreTask = useRestoreTask();
@@ -118,17 +127,21 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         renameWarned = true;
         warnRename();
       }
+      const settle = drafts.markSending(id);
       try {
         const written = await editTask(target, edit, expected);
+        drafts.landed(id, edit, written);
         return { type: "written", edit, text: written.text };
       } catch (error) {
         return {
           type: "failed",
           reason: error instanceof NoteChangedError ? "changed" : "failed",
         };
+      } finally {
+        settle();
       }
     },
-    [editTask, tasks],
+    [drafts, editTask, tasks],
   );
 
   const runWrites = React.useCallback(
@@ -173,25 +186,53 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         }
         setNotice(null);
         setStartPicker(options?.picker ?? null);
-        apply({
-          type: "open",
-          id: target.id,
-          draft: draftOf(target),
-          base: target.text,
-        });
+        const { drafts: kept, base } = drafts.open(target);
+        const draft = held.current.sessions[target.id]?.draft ?? draftOf(target);
+        setUnsaved(
+          Object.fromEntries(
+            kept
+              .filter(({ kind, fields }) => !holds(draft, kind, fields.text))
+              .map(({ kind, fields }) => [kind, fields.text]),
+          ),
+        );
+        apply({ type: "open", id: target.id, draft, base });
       },
     }),
-    [apply, session, tasks],
+    [apply, drafts, session, tasks],
   );
 
+  const afterGoodRead = useStableCallback(() => {
+    setLost(drafts.sweep(tasks));
+    const uri = drafts.returned()?.fields.uri;
+    const task = tasks.find((each) => each.uri === uri);
+    if (task != null) {
+      opener.open(task.id);
+    }
+  });
+  React.useEffect(() => {
+    if (readWell) {
+      afterGoodRead();
+    }
+  }, [afterGoodRead, readWell, rootUri]);
+
+  React.useEffect(() => {
+    if (openId == null) {
+      return;
+    }
+    const timer = setTimeout(() => drafts.settle(openId), RETURN_SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [drafts, openId]);
 
   // A task can leave the list while its sheet shows, from another app or
   // the same one. The sheet then has no row to write to, so it closes.
   React.useEffect(() => {
     if (openId != null && row == null) {
       apply({ type: "close" });
+      if (readWell) {
+        afterGoodRead();
+      }
     }
-  }, [apply, openId, row]);
+  }, [afterGoodRead, apply, openId, readWell, row]);
 
   /** Wait for the write in flight, then run the work that follows. */
   const settled = async (): Promise<void> => {
@@ -218,6 +259,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     await settled();
     try {
       const deleted = await removeTask(target);
+      drafts.drop(target.id);
       notify({
         message: "Task deleted",
         action: {
@@ -250,10 +292,13 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       {children}
       {mounted && session != null && row != null ? (
         <EditorSheet
+          key={openId}
           open={session != null}
           progress={progress}
           initialPicker={startPicker}
           draft={session.draft}
+          unsaved={unsaved}
+          onType={(field, text) => drafts.type(row, field, text, session.base)}
           done={row.data != null && taskIsDone(row.data)}
           today={new Date()}
           lists={lists}
@@ -270,6 +315,9 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           onDelete={() => void remove()}
           onToggle={() => void tick()}
         />
+      ) : null}
+      {notice == null && lost.length > 0 ? (
+        <LostText draft={lost[0]} onDone={() => setLost(lost.slice(1))} />
       ) : null}
       {notice == null ? null : (
         <Toast
