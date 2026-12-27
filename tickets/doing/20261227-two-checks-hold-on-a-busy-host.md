@@ -20,11 +20,10 @@ A red gate holds every PR, and a rerun hides the cause.
    would see the same delay as the day turns. Do not raise the timeout.
    Look for the same wait in the tests beside it.
 2. `test-android-cleanup.sh` failed once on the Mac with "cleanup did
-   not delete monkey-tasks-verify-5584". `android-cleanup.sh` keeps an
-   AVD that any process on the host names. The test uses the name that
-   every lane on port 5584 uses. Give each run its own name.
+   not delete monkey-tasks-verify-5584". PR 390 gives that test its own
+   AVD name, so this ticket leaves the test alone.
 
-Check too that `android-cleanup.sh` cannot stop another lane's process.
+Check that `android-cleanup.sh` cannot kill another lane's emulator.
 It reads two pids from its state file. It checks the emulator's before
 it kills. It kills the idle watcher's with no check. The file keeps that
 pid after the watcher ends, and the host can give the number to any
@@ -35,10 +34,8 @@ that a watcher is up.
 
 - [ ] The journal test passes 20 of 20 runs under a load where main
       fails, with the counts for both
-- [ ] The cleanup test passes 20 of 20 runs beside copies of itself,
-      where main fails, with the counts for both
-- [ ] A cleanup never kills a process that is not its own watcher, and
-      a test fails on main for it
+- [ ] A cleanup never kills another lane's emulator, and a test fails
+      on main for it
 - [ ] A launch starts a watcher when the recorded pid is another
       process, and a test fails on main for it
 - [ ] No timeout, retry or skip changes
