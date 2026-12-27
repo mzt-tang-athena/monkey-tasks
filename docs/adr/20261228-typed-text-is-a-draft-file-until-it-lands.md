@@ -47,6 +47,10 @@ process opens on Today, which could date a task typed on Main. The start
 opens Today only for a capture typed there, and the pill's list for any
 other.
 
+**A start counts once the screen commits.** React may throw away the
+first render of the root layout and draw it again. The second render gets
+the same draft and the same tapped alert.
+
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has
 stayed up for one second, or on the next key. A draft that crashes the

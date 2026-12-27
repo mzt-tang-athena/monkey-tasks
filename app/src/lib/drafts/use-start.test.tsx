@@ -1,4 +1,5 @@
-import { renderHook } from "@testing-library/react";
+import * as React from "react";
+import { act, render, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { keepDraft, type CaptureFields, type Draft } from "./draft-file";
 import { selectList, useSelectedList } from "@/lib/selected-list";
@@ -16,7 +17,36 @@ vi.mock("expo-router", () => ({
   usePathname: () => phone.opened,
 }));
 
-vi.mock("@/lib/notifications", () => ({ takeAlertResponse: () => phone.alert }));
+vi.mock("@/lib/notifications", () => ({
+  takeAlertResponse: () => {
+    const taken = phone.alert;
+    phone.alert = null;
+    return taken;
+  },
+}));
+
+async function startWithADiscardedRender() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const alerts: unknown[] = [];
+  const Screen = () => {
+    React.use(promise);
+    return null;
+  };
+  const Root = () => {
+    alerts.push(useStart());
+    return <Screen />;
+  };
+  await act(async () => {
+    render(
+      <React.Suspense>
+        <Root />
+      </React.Suspense>,
+    );
+  });
+  await act(async () => resolve());
+  expect(alerts.length).toBeGreaterThan(1);
+  return alerts.at(-1);
+}
 
 const capture = { text: "Buy milk", references: [], target: null, day: "2026-10-28" };
 const drafts: { draft: Draft; page: string | null }[] = [
@@ -36,6 +66,23 @@ beforeEach(() => {
   phone.alert = null;
   phone.navigate.mockReset();
   endReturn();
+});
+
+describe("a first render that React throws away", () => {
+  it("still brings the draft back", async () => {
+    keepDraft(drafts[2].draft);
+    await startWithADiscardedRender();
+
+    expect(phone.navigate).toHaveBeenCalledWith("/inbox");
+    expect(returnedDraft("new-note")?.fields).toEqual(drafts[2].draft.fields);
+  });
+
+  it("still opens the alert the user tapped", async () => {
+    const tapped = { uri: "memory://vault/Tasks/Call mum.md" };
+    phone.alert = tapped;
+
+    expect(await startWithADiscardedRender()).toBe(tapped);
+  });
 });
 
 describe("the list a capture comes back on", () => {
@@ -82,10 +129,11 @@ describe.each(drafts)("a start with a $draft.kind draft", ({ draft, page }) => {
 
   it("gives way to the alert the user tapped", () => {
     keepDraft(draft);
-    phone.alert = { uri: "memory://vault/Tasks/Call mum.md" };
+    const tapped = { uri: "memory://vault/Tasks/Call mum.md" };
+    phone.alert = tapped;
     const { result } = renderHook(() => useStart());
 
-    expect(result.current).toBe(phone.alert);
+    expect(result.current).toBe(tapped);
     expectWaiting();
   });
 
