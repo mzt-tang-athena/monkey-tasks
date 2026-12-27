@@ -47,11 +47,11 @@ function fakeWorker() {
   return { fake, worker: fake as unknown as Worker };
 }
 
-function answerSync(ask: Ask, answer: { result?: unknown; error?: string }) {
+function answerSync(ask: Ask, answer: { result?: unknown; error?: Error }) {
   sendWorkerResult({
     id: ask.id,
     result: answer.result ?? null,
-    error: answer.error === undefined ? null : new Error(answer.error),
+    error: answer.error ?? null,
     syncTrait: { lockBuffer: ask.lockBuffer, resultBuffer: ask.resultBuffer },
   });
 }
@@ -90,8 +90,10 @@ describe("a synchronous call to the database worker", () => {
 
   it("throws the worker's error", () => {
     const { fake, worker } = fakeWorker();
-    fake.onAsk = (ask) => answerSync(ask, { error: "disk full" });
-    expect(() => invokeWorkerSync(worker, "run", {})).toThrow("disk full");
+    fake.onAsk = (ask) => answerSync(ask, { error: new Error("disk full") });
+    expect(() => invokeWorkerSync(worker, "run", {})).toThrow(/^disk full$/);
+    fake.onAsk = (ask) => answerSync(ask, { error: new RangeError("") });
+    expect(() => invokeWorkerSync(worker, "run", {})).toThrow("RangeError");
   });
 
   it("still answers when the page can get no more shared memory", () => {
@@ -114,15 +116,16 @@ describe("a synchronous call to the database worker", () => {
     expect(invokeWorkerSync(worker, "getAll", {})).toEqual(rows);
   });
 
-  it("names an answer past 64 MiB as too long, then answers the next call", () => {
+  it("names an answer past 64 MiB as too long, then takes one that just fits", () => {
     const { fake, worker } = fakeWorker();
-    const huge = "x".repeat(64 * 1024 * 1024);
-    fake.onAsk = (ask) => answerSync(ask, { result: huge });
+    const lengthAndQuotes = 4 + '{"result":""}'.length;
+    const fits = "x".repeat(64 * 1024 * 1024 - lengthAndQuotes);
+    fake.onAsk = (ask) => answerSync(ask, { result: `${fits}x` });
     expect(() => invokeWorkerSync(worker, "getAll", {})).toThrow(
-      "The task database's answer is too long: 67108877 bytes.",
+      "The task database's answer is too long: 67108861 bytes.",
     );
-    fake.onAsk = (ask) => answerSync(ask, { result: "next" });
-    expect(invokeWorkerSync(worker, "step", {})).toBe("next");
+    fake.onAsk = (ask) => answerSync(ask, { result: fits });
+    expect(invokeWorkerSync(worker, "getAll", {}) === fits).toBe(true);
   });
 
   it("names a long answer as too long where shared memory cannot grow", () => {
