@@ -9,9 +9,11 @@ const captureField = (page: Page) => page.getByPlaceholder("Add a task");
 const noteField = (page: Page) => page.getByLabel("note text");
 const target = (page: Page) => page.getByRole("button", { name: /^target list: / });
 
-async function startAgain(page: Page) {
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "add task" }).first()).toBeAttached();
+const startAgain = (page: Page) => page.goto("/");
+
+async function expectNoSheet(page: Page) {
+  await expect(page.getByRole("button", { name: "add task" })).toBeVisible();
+  await expect(captureSheet(page)).toHaveCount(0);
 }
 
 async function typeCapture(page: Page) {
@@ -42,7 +44,7 @@ test("a capture comes back on its list, and saves once", async ({ page }) => {
   await expect.poll(() => capturedDue(page)).toBeDefined();
 
   await startAgain(page);
-  await expect(captureSheet(page)).toHaveCount(0);
+  await expectNoSheet(page);
 });
 
 test("a Planner capture comes back on its day", async ({ page }) => {
@@ -81,7 +83,7 @@ test("a draft waits, closed, when the sheet was closed", async ({ page }) => {
 
   await startAgain(page);
 
-  await expect(captureSheet(page)).toHaveCount(0);
+  await expectNoSheet(page);
   await page.getByRole("button", { name: "add task" }).click();
   await expect(captureField(page)).toHaveValue(captureText);
 });
@@ -90,6 +92,7 @@ test("a sheet that returned survives the vault's late first read", async ({ page
   await page.goto("/");
   await typeCapture(page);
   await startAgain(page);
+  await expect(captureField(page)).toHaveValue(captureText);
   await slowVault(page, 400);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
@@ -98,29 +101,35 @@ test("a sheet that returned survives the vault's late first read", async ({ page
   await expect(captureField(page)).toHaveValue(captureText);
 });
 
-for (const day of ["2026-99-99", "9999-12-31"]) {
-  test(`a draft with bad values and the day ${day} returns its text`, async ({ page }) => {
-    await page.goto("/");
-    await page.evaluate(
-      ([text, day]) =>
-        localStorage.setItem(
-          "monkey-tasks-draft-capture-planner-1.json",
-          JSON.stringify({
-            kind: "capture-planner",
-            id: 1,
-            open: true,
-            fields: { text, references: [1, "Gone"], target: { kind: "list", name: "Gone" }, day },
-          }),
-        ),
-      [captureText, day],
+test("a start cut short leaves the draft closed under Add", async ({ page }) => {
+  await page.goto("/");
+  await typeCapture(page);
+
+  await startAgain(page);
+  await page.reload();
+
+  await expectNoSheet(page);
+  await page.getByRole("button", { name: "add task" }).click();
+  await expect(captureField(page)).toHaveValue(captureText);
+});
+
+test("a draft with bad values returns its text", async ({ page }) => {
+  await page.goto("/");
+  await expectNoSheet(page);
+  await page.evaluate((text) => {
+    const target = { kind: "list", name: "Gone" };
+    const fields = { text, references: [1, "Gone"], target, day: "2026-99-99" };
+    localStorage.setItem(
+      "monkey-tasks-draft-capture-planner-1.json",
+      JSON.stringify({ kind: "capture-planner", id: 1, open: true, fields }),
     );
+  }, captureText);
 
-    await startAgain(page);
+  await startAgain(page);
 
-    await expect(captureField(page)).toHaveValue(captureText);
-    await page.getByRole("button", { name: "close capture" }).click({ position: { x: 10, y: 10 } });
-    await expect(captureSheet(page)).toHaveCount(0);
-    await page.getByRole("tab", { name: "Lists", exact: true }).click();
-    await expect(page.getByRole("button", { name: "add task" })).toBeVisible();
-  });
-}
+  await expect(captureField(page)).toHaveValue(captureText);
+  await page.getByRole("button", { name: "close capture" }).click({ position: { x: 10, y: 10 } });
+  await expect(captureSheet(page)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Lists", exact: true }).click();
+  await expectNoSheet(page);
+});

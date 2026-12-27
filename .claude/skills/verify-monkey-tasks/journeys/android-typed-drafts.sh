@@ -76,7 +76,7 @@ is_saved() {
   local deadline=$((SECONDS + 20))
   until (($(saved "$1") > 0)); do ((SECONDS < deadline)) || return 1; sleep 1; done
 }
-shown() { "$drive" wait "~$1" 45 >/dev/null 2>&1; }
+shown() { "$drive" wait "~$1" 25 >/dev/null 2>&1; }
 sheet_closed() {
   "$drive" wait "add task" 45 >/dev/null 2>&1 || return 1
   sleep 3
@@ -119,7 +119,7 @@ for n in $(seq 1 "$kills"); do
   sleep 0.5
   adb shell "input text $keys & sleep 0.$((n % 10))$((n * 7 % 10)); am force-stop $package"
   start_app
-  "$drive" wait "~$stamp" 45 >/dev/null 2>&1
+  "$drive" wait "~$stamp" 25 >/dev/null 2>&1
   text=$("$drive" text "~$stamp" 5 2>/dev/null)
   text=${text%$'\r'}
   echo "kill $n while typing: '${text:-nothing}'"
