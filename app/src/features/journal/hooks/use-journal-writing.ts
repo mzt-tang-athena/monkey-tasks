@@ -496,7 +496,7 @@ export function useJournalWriting(
         const edited = findBlock(blocks, edit.at);
         for (const [id, { day: lineDay, lastStoodAt: stoodAt }] of failing.current) {
           const isSameBlock = stoodAt != null && lineDay === noteDay && findBlock(blocks, stoodAt) === edited;
-          if (id < fixed.id && isSameBlock && standing(id)?.kind === "undeleted") {
+          if (isSameBlock && standing(id)?.kind === "undeleted") {
             forget(id, noteDay);
           }
         }

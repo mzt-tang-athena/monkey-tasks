@@ -433,6 +433,20 @@ describe("a deleted line in a block that another app changed", () => {
     await isToldOnce(app, outside, 'Your note changed, so check "milk" and 1 more at 9:00.');
   });
 
+  it("is told about lines that a Retry wrote as a new block, then erased", async () => {
+    const app = await eraseMilk(pair, "bread\nhoney");
+    app.outside(day, gone);
+    await app.step(() => app.writing().close());
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.note(day)).toBe(`${gone}\n9:00\n- bread\n- honey\n`);
+    await app.step(() => app.writing().setText(""));
+    app.outside(day, `${gone}\n9:00\n- rye bread\n${theirs}`);
+    await app.step(() => app.writing().close());
+
+    expect(message(app)).toBe('Your note changed, so check "bread" and 1 more at 9:00.');
+  });
+
   it("never names a line of another block at its time", async () => {
     const start = "9:00\n- bread\n\n9:00\n- milk\n";
     const outside = "9:00\n- bread\n- jam\n";
@@ -543,6 +557,37 @@ describe("the operator's own edit of a block whose deletion waits", () => {
     expect(appFiles.files.size).toBe(0);
     await app.resume();
     expect(app.writing().toast).toBeNull();
+  });
+
+  it("keeps text typed into the line since", async () => {
+    const app = await erase();
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().setText("porridge"));
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText("honey"));
+    await app.step(() => app.writing().close());
+    expect(app.writing().toast?.waits).toBe(true);
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.note(day)).toBe(`${outside.replace("- milk\n", "")}\n9:00\n- porridge\n`);
+  });
+
+  it("keeps the wait of the day before when the edit is to an equal block of today", async () => {
+    const next = "2026-12-26";
+    const app = await startApp({ [dailyPath(day)]: before, [dailyPath(next)]: outside });
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText(""));
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+    vi.setSystemTime(new Date(`${next}T08:00:00`));
+    await app.resume();
+    await app.step(() => app.writing().edit(app.page().blocks, 1, 0));
+    await app.step(() => app.writing().setText("honey"));
+    await app.step(() => app.writing().close());
+
+    expect(app.note(next)).toBe(outside.replace("- milk\n", ""));
+    expect(message(app)).toContain('Your note for Friday 25 changed in another app. It still holds "milk".');
   });
 
   it("keeps the wait when the edit is to an equal block", async () => {
