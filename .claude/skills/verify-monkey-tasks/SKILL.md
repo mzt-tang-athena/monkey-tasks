@@ -241,6 +241,22 @@ A network that re-signs TLS breaks the Gradle download with
 `cacerts`, and point `JAVA_TOOL_OPTIONS` at that copy with
 `-Djavax.net.ssl.trustStore`.
 
+The guest gets 4096 MB here, and Linux asks for 2048 MB. The emulator
+raised 2048 to 2560 MB on the Mac, and that was too small. adb rides a
+virtio socket. The guest kernel sends each 64 KB of it from one
+unbroken 128 KB block of memory. A fresh guest runs low on those in its
+first minutes. When none is free, the send fails with `ENOMEM`. adbd
+logs `connection terminated: write failed` and closes the link. The
+command in flight fails with `adb: device offline`. A guest of 3072 MB
+still dropped under memory pressure, so do not go below 4096. Ticket
+`20261226-the-mac-emulator-keeps-its-adb-link` has the kernel trace and
+the drop rates.
+
+The doctor asks for 5120 MB free: the guest's 4096 MB, and 1024 MB for
+qemu itself. On 2026-12-27 `footprint` showed qemu holding 3.9 GB.
+About 0.7 GB of that was qemu's own. `ps` showed 8.1 GB, because it
+counts the guest's whole 4096 MB once more.
+
 ### The release pass
 
 `android-release-smoke.sh <apk>` is the whole release pass on the
@@ -382,7 +398,7 @@ hooks and slower JavaScript.
 ```
 
 It runs the host checks, creates the AVD when missing, and boots
-it cold (`-no-snapshot`, 2 cores, 2 GB). It stops after 180 s if no
+it cold (`-no-snapshot`, 2 cores). It stops after 180 s if no
 device appears. A launch that never sees an emulator then fails and
 frees the heavy lock. `ANDROID_VERIFY_WAIT` moves that bound. It sets
 the zone to Pacific/Auckland and hides ANR dialogs. It installs the APK when its
@@ -404,6 +420,15 @@ FOLDER` and `ALLOW`. A clear drops the notification permission too, so
 launch grants it back before the app starts. App settings such as the
 sort order also persist between launches. Use `FRESH=1` when a check
 needs them at their defaults.
+
+Launch reads these settings from the environment:
+
+- `ANDROID_VERIFY_PORT`: the console port, 5580.
+- `ANDROID_VERIFY_AVD`: `monkey-tasks-verify-<port>`.
+- `ANDROID_VERIFY_MEMORY`: guest MB, 2048, or 4096 on a Mac.
+- `ANDROID_VERIFY_WAIT`: 180 s for the wait on the device.
+- `MOTION`: on.
+- `FRESH=1`: clear the app data and grant again.
 
 Timings on this host (4 cores) follow. A cold boot took 99 to 150 s and
 the install 19 to 45 s. They run slower when other work loads the host. The picker
@@ -583,6 +608,12 @@ made, under `app/build/verify/evidence/android-<stamp>/`.
 - `$D dump <name>` saves the screen tree as `.xml` and a readable `.txt`.
 - `$D note "Tasks/<name>.md" <tag>` prints a note from the device and keeps it as `note-<tag>.md`.
 - `$D log [name]` saves the React Native and crash log, and the app process log.
+- A launch or step that fails saves `failed-<time>-<step>.adb.log`. It
+  holds the adb server's lines for this emulator, the guest's adbd
+  lines, and the guest memory allocations that failed. Look there first
+  after `adb: device offline`. The kernel log leaves those allocations
+  out, and launch turns on a trace that keeps them. A `has` that finds
+  no node saves nothing. A step that a journey expects to fail does.
 - `scripts/android-handle.mjs <shot.png> ...` reads a shot and reports
   the text field's insertion handle against the caret. It prints `ok`,
   `no caret`, `no handle` or `stranded`, one line per shot, and exits

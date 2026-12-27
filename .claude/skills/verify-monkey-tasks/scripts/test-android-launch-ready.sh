@@ -65,7 +65,7 @@ EOF
 cat >"$tmp/bin/vm_stat" <<'EOF'
 #!/bin/sh
 echo "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
-echo "Pages free:                               500000."
+echo "Pages free:                               ${FREE_PAGES:-500000}."
 EOF
 cat >"$tmp/bin/emulator" <<'EOF'
 #!/bin/sh
@@ -73,6 +73,7 @@ if [ "$1" = -accel-check ]; then
     printf 'accel:\n0\nHypervisor.Framework\naccel\n'
     exit 0
 fi
+echo "$*" >"$STUB_DIR/emulator-args"
 touch "$STUB_DIR/emulator-up"
 exec perl -e 'sleep 120' -- "$@"
 EOF
@@ -89,7 +90,15 @@ cat >"$tmp/bin/adb" <<'EOF'
 #!/bin/sh
 if [ "$1" = -s ]; then shift 2; fi
 case "$*" in
+    "shell uiautomator dump"*) if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi ;;
     devices) echo "List of devices attached" ;;
+    server-status) printf 'version: "37.0.3"\nlog_absolute_path: "%s/adb-server.log"\n' "$STUB_DIR" ;;
+    "logcat -d"*adbd*) echo "12-27 04:29:04.383 I/adbd: host-18: connection terminated: write failed" ;;
+    *events/kmem/mm_page_alloc*) touch "$STUB_DIR/trace-on" ;;
+    *instances/verify/trace*)
+        cat >/dev/null
+        if [ -e "$STUB_DIR/trace-on" ]; then echo "adbd-1604 mm_page_alloc: page=0 pfn=0x0 order=5"; fi
+        ;;
     get-state) cat "$STUB_DIR/state" ;;
     "shell getprop sys.boot_completed") echo 1 ;;
     "shell date +%F") echo 2026-12-26 ;;
@@ -111,12 +120,12 @@ chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" STUB_DIR=$tmp ANDROID_HOME=$tmp/sdk JAVA_HOME=$tmp/jdk
 export ANDROID_AVD_HOME=$tmp/avd ANDROID_VERIFY_PORT=5584 ANDROID_VERIFY_LOAD_WAIT=3
 export MONKEY_EMULATOR_LOCK_FILE=$tmp/emulator.lock
-unset ANDROID_VERIFY_AVD ANDROID_VERIFY_MAX_LOAD MONKEY_HEAVY_LOCK
+unset ANDROID_VERIFY_AVD ANDROID_VERIFY_MAX_LOAD ANDROID_VERIFY_MEMORY MONKEY_HEAVY_LOCK
 launch=$skill/scripts/android-launch.sh
 
 fresh() {
     stop_lane
-    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/avd-calls"
+    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/trace-on"
     : >"$tmp/avd-calls"
     echo "${1:-device}" >"$tmp/state"
     export LOAD_BEFORE_BOOT=${2:-2} LOAD_AFTER_BOOT=${3:-2}
@@ -125,6 +134,22 @@ fresh() {
 fresh device 2 2
 out=$(timeout 60 "$launch" 2>&1) || fail "a launch on a quiet host failed: $out"
 grep -qF "ready: a task row shows" <<<"$out" || fail "a quiet launch did not say ready: $out"
+grep -qE -- '-memory 4096( |$)' "$tmp/emulator-args" ||
+    fail "a Mac guest did not boot with 4096 MB: $(cat "$tmp/emulator-args")"
+
+fresh device 2 2
+out=$(ANDROID_VERIFY_MEMORY=3072 timeout 60 "$launch" 2>&1) || fail "a launch with 3072 MB failed: $out"
+grep -qE -- '-memory 3072( |$)' "$tmp/emulator-args" ||
+    fail "ANDROID_VERIFY_MEMORY=3072 did not reach the emulator: $(cat "$tmp/emulator-args")"
+
+fresh device 2 2
+rc=0
+out=$(FREE_PAGES=200000 timeout 60 "$launch" 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "a Mac with 3125 MB free booted a 4096 MB guest, exit $rc: $out"
+grep -qF "the emulator needs about 5120 MB" <<<"$out" || fail "a full Mac gave no reason: $out"
+grep -qF "android-cleanup.sh in the worktree that started it" <<<"$out" || fail "a full Mac got no way to free memory: $out"
+grep -qF "Keep ANDROID_VERIFY_MEMORY at 4096 or more" <<<"$out" || fail "a full Mac was not told to keep 4096 MB: $out"
+if grep -qF "ANDROID_VERIFY_MEMORY lower" <<<"$out"; then fail "a full Mac was told to shrink the guest: $out"; fi
 
 fresh device 40 40
 rc=0
@@ -145,6 +170,56 @@ out=$(timeout 60 "$launch" 2>&1) || rc=$?
 [ "$rc" = 1 ] || fail "a device offline at the end exited $rc, not 1: $out"
 grep -qF "emulator-5584 is not online and booted" <<<"$out" || fail "an offline device gave no reason: $out"
 if grep -q "ready: a task row shows" <<<"$out"; then fail "an offline device was called ready: $out"; fi
+
+cat >"$tmp/adb-server.log" <<'EOT'
+12-27 04:29:04.329 emulator-5584: connection terminated: read failed
+12-27 04:29:04.400 emulator-5578: another lane
+EOT
+saved_logs() { find "$repo/app/build/verify/evidence" -name 'failed-*.adb.log' 2>/dev/null; }
+check_saved_log() {
+    local line saved
+    saved=$(saved_logs)
+    [ "$(grep -c . <<<"$saved")" = 1 ] || fail "$1 saved these adb logs, not one: $saved"
+    for line in "emulator-5584: connection terminated: read failed" \
+        "host-18: connection terminated: write failed" "mm_page_alloc: page=0 pfn=0x0 order=5"; do
+        grep -qF "$line" "$saved" || fail "the log $1 saved misses '$line': $(cat "$saved")"
+    done
+    if grep -qF "another lane" "$saved"; then fail "the log $1 saved holds another lane's lines: $(cat "$saved")"; fi
+    rm -f "$saved"
+}
+
+rm -rf "$repo/app/build/verify/evidence"
+fresh device 2 2
+out=$(timeout 60 "$launch" 2>&1) || fail "a launch before the log checks failed: $out"
+[ -z "$(saved_logs)" ] || fail "a launch that passed saved an adb log: $(saved_logs)"
+
+rc=0
+timeout 60 "$skill/scripts/android-drive.sh" has "no such node" >/dev/null 2>&1 || rc=$?
+[ "$rc" = 1 ] || fail "has exited $rc for a missing node, not 1"
+[ -z "$(saved_logs)" ] || fail "has saved an adb log for a missing node: $(saved_logs)"
+
+rc=0
+out=$(timeout 60 "$skill/scripts/android-drive.sh" wait "no such node" 1 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "a step that failed exited $rc, not 1: $out"
+[ "$out" = "android-drive: 'no such node' did not show in 1 s" ] || fail "a step that failed printed: $out"
+check_saved_log "a step that failed"
+
+touch "$tmp/adb-drops"
+rc=0
+out=$(timeout 60 "$skill/scripts/android-drive.sh" has "no such node" 2>&1) || rc=$?
+rm -f "$tmp/adb-drops"
+[ "$rc" = 1 ] || fail "has exited $rc when it could not read the screen, not 1: $out"
+check_saved_log "a has that could not read the screen"
+
+rc=0
+out=$(timeout 60 "$skill/scripts/android-drive.sh" no/such-step 2>&1) || rc=$?
+[ "$out" = "android-drive: unknown step 'no/such-step'. See the top of this file." ] ||
+    fail "a step name with a slash printed: $out"
+check_saved_log "a step name with a slash"
+
+fresh offline 2 2
+if timeout 60 "$launch" >/dev/null 2>&1; then fail "a launch with an offline device passed"; fi
+check_saved_log "a launch that failed"
 
 fresh device 2 2
 bash -c 'exec 9>"$1"; flock 9; exec sleep 60' _ "$MONKEY_EMULATOR_LOCK_FILE" &
