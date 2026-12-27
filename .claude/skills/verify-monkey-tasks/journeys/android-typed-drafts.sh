@@ -59,10 +59,11 @@ put_task() {
   adb shell "mkdir -p '$VAULT_DIR/Dock' && printf -- '---\nkind: \"[[tasks]]\"\ncreated: %s\ndue: %s\n---\n' '$(adb shell date +%FT%T | tr -d '\r')' '$(adb shell date +%F | tr -d '\r')' > '$VAULT_DIR/Dock/$1.md'"
 }
 open_task() {
-  target="0task$(date +%H%M%S)"
+  target="target$(date +%H%M%S)"
   put_task "$target"
   force_stop >/dev/null
-  "$drive" wait "$target" 60 >/dev/null && "$drive" tap "$target" >/dev/null && "$drive" wait "Task name" 20 >/dev/null
+  "$drive" wait "~task-row:" 60 >/dev/null && "$drive" scroll-to "task-row:$target" >/dev/null &&
+    "$drive" tap "task-row:$target" >/dev/null && "$drive" wait "Task name" 20 >/dev/null
 }
 open_task_name() {
   open_task && "$drive" tap "Task name" >/dev/null && "$drive" keyboard up 30 >/dev/null &&
