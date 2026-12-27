@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ANSWER_LIMIT_MS,
   invokeWorkerAsync,
   invokeWorkerSync,
   WORKER_NOT_ANSWERING,
@@ -19,6 +18,7 @@ const ANSWERED = 2;
 
 class FakeWorker extends EventTarget {
   asks: Ask[] = [];
+  terminate = vi.fn();
   onAsk: (ask: Ask) => void = () => undefined;
 
   constructor() {
@@ -54,6 +54,15 @@ function answerSync(ask: Ask, answer: object) {
   Atomics.store(new Int32Array(ask.lockBuffer), 0, ANSWERED);
 }
 
+function tickOnEachRead(ms: number, onRead: (now: number) => void = () => undefined) {
+  let now = -ms;
+  return vi.spyOn(performance, "now").mockImplementation(() => {
+    now += ms;
+    onRead(now);
+    return now;
+  });
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -71,26 +80,56 @@ describe("a synchronous call to the database worker", () => {
     expect(() => invokeWorkerSync(worker, "run", {})).toThrow("disk full");
   });
 
-  it("takes an answer that lands just before the limit", () => {
+  it("returns a result of nearly a megabyte", () => {
     const { fake, worker } = fakeWorker();
-    let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => {
-      const [asked] = fake.asks;
-      if (asked) {
-        now += ANSWER_LIMIT_MS / 10;
+    const long = "x".repeat(1_000_000);
+    fake.onAsk = (ask) => answerSync(ask, { result: long });
+    expect(invokeWorkerSync(worker, "getAll", {})).toBe(long);
+  });
+
+  it("takes an answer that lands at 15 seconds", () => {
+    const { fake, worker } = fakeWorker();
+    tickOnEachRead(100, (now) => {
+      if (now === 15_000) {
+        answerSync(fake.asks[0], { result: "late" });
       }
-      if (now === ANSWER_LIMIT_MS) {
-        answerSync(asked, { result: "late" });
-      }
-      return now;
     });
     expect(invokeWorkerSync(worker, "exec", {})).toBe("late");
   });
 
-  it("says so when the worker stops answering", () => {
-    let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
-    expect(() => invokeWorkerSync(fakeWorker().worker, "exec", {})).toThrow(
+  it("gives up just after 15 seconds and ends the worker", () => {
+    const { fake, worker } = fakeWorker();
+    let read = 0;
+    tickOnEachRead(100, (now) => (read = now));
+    expect(() => invokeWorkerSync(worker, "exec", {})).toThrow(
+      WORKER_NOT_ANSWERING,
+    );
+    expect(read).toBe(15_100);
+    expect(fake.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("fails at once after the worker stopped answering", () => {
+    const { fake, worker } = fakeWorker();
+    const clock = tickOnEachRead(1000);
+    expect(() => invokeWorkerSync(worker, "exec", {})).toThrow();
+    clock.mockClear();
+    fake.onAsk = (ask) => answerSync(ask, { result: "too late" });
+    expect(() => invokeWorkerSync(worker, "step", {})).toThrow(
+      WORKER_NOT_ANSWERING,
+    );
+    expect(clock).not.toHaveBeenCalled();
+    expect(fake.asks).toHaveLength(1);
+  });
+});
+
+describe("an asynchronous call to a worker that stopped answering", () => {
+  it("fails, whether it was already waiting or comes later", async () => {
+    const { worker } = fakeWorker();
+    const waiting = invokeWorkerAsync(worker, "exec", {});
+    tickOnEachRead(1000);
+    expect(() => invokeWorkerSync(worker, "exec", {})).toThrow();
+    await expect(waiting).rejects.toThrow(WORKER_NOT_ANSWERING);
+    await expect(invokeWorkerAsync(worker, "close", {})).rejects.toThrow(
       WORKER_NOT_ANSWERING,
     );
   });
@@ -116,6 +155,20 @@ describe("the first call to the database worker", () => {
     fake.answer({ id: fake.asks[1].id, error: "not open" });
     await expect(second).rejects.toThrow("not open");
   });
+
+  it("does not call a worker unstarted after it has answered", async () => {
+    const { fake, worker } = fakeWorker();
+    const first = invokeWorkerAsync(worker, "open", {});
+    fake.answer({ id: fake.asks[0].id, result: "open" });
+    await first;
+    fake.fail("a later error");
+    fake.onAsk = (ask) => answerSync(ask, { result: "still here" });
+    expect(invokeWorkerSync(worker, "step", {})).toBe("still here");
+    fake.onAsk = () => undefined;
+    const second = invokeWorkerAsync(worker, "close", {});
+    fake.answer({ id: fake.asks[2].id, result: "closed" });
+    await expect(second).resolves.toBe("closed");
+  });
 });
 
 describe("the wait this file replaces", () => {
@@ -126,7 +179,7 @@ describe("the wait this file replaces", () => {
     );
     expect(
       source,
-      "expo-sqlite now waits by the clock. Drop invokeWorkerSync from worker-channel.ts and import theirs.",
+      "expo-sqlite now waits by the clock. Replace the wait in worker-channel.ts with theirs, and keep the handling of a lost worker.",
     ).toContain("if (i > 1_000_000)");
   });
 });
