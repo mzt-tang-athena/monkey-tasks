@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { undated } from "../data";
 import { livePage, openMain, press, row } from "../locators";
+import { testHook } from "../test-hooks";
+import { vaultFiles } from "../vault";
 
 /**
  * Ticket 0081: the phone keeps a crash report the operator can read,
@@ -9,10 +11,7 @@ import { livePage, openMain, press, row } from "../locators";
  * nothing leaves the device unless the operator sends it.
  */
 
-type CrashWindow = {
-  __crash?: { report(message: string): void; read(): string; reset(): void };
-  __shared?: string;
-};
+type ShareWindow = { __shared?: string };
 
 async function openSettings(page: Page) {
   await press(page, page.getByRole("button", { name: "list menu" }));
@@ -30,21 +29,18 @@ test.describe("crash log", () => {
       Object.defineProperty(navigator, "share", {
         configurable: true,
         value: async (data: { text?: string }) => {
-          (globalThis as CrashWindow).__shared = data.text;
+          (globalThis as ShareWindow).__shared = data.text;
         },
       });
     });
     await page.goto("/");
     await openMain(page);
     await expect(row(livePage(page), undated.second)).toBeVisible();
-    const vault = await page.evaluate(() => globalThis.__vault?.files() ?? {});
+    const vault = await vaultFiles(page);
 
-    await page.evaluate(() =>
-      (globalThis as CrashWindow).__crash?.report("e2e boom"),
-    );
-    const written = await page.evaluate(
-      () => (globalThis as CrashWindow).__crash?.read() ?? "",
-    );
+    const crash = await testHook(page, "__crash");
+    await crash.evaluate((hook) => hook.report("e2e boom"));
+    const written = await crash.evaluate((hook) => hook.read());
     expect(written).toContain("message: e2e boom");
     expect(written).toContain("app=");
     expect(written).toContain("platform=web");
@@ -61,13 +57,11 @@ test.describe("crash log", () => {
 
     await press(page, page.getByRole("button", { name: "Share crash log" }));
     await expect
-      .poll(() => page.evaluate(() => (globalThis as CrashWindow).__shared ?? ""))
+      .poll(() => page.evaluate(() => (globalThis as ShareWindow).__shared ?? ""))
       .toContain("message: e2e boom");
 
     // App storage only: the vault holds exactly what it held before.
-    expect(await page.evaluate(() => globalThis.__vault?.files() ?? {})).toEqual(
-      vault,
-    );
+    expect(await vaultFiles(page)).toEqual(vault);
 
     // The log survives a reload, so a close after a crash keeps it.
     await page.reload();

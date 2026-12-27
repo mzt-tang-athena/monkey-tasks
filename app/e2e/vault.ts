@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import type { VaultSeed } from "../src/lib/vault/adapters/memory";
+import { testHook } from "./test-hooks";
 
 /**
  * The page's memory vault, through `globalThis.__vault` (ticket 0051).
@@ -10,74 +12,45 @@ import type { Page } from "@playwright/test";
  * `EXPO_PUBLIC_VAULT_TEST_HOOKS=1`, as `npm run web:export` does.
  */
 
-const NO_HOOKS =
-  "the web build has no vault test hooks: build it with npm run web:export";
-
 /** The text of a note, by its path under the vault, or null. */
-export function noteText(page: Page, path: string): Promise<string | null> {
-  return page.evaluate(
-    ({ path, missing }) => {
-      if (globalThis.__vault == null) {
-        throw new Error(missing);
-      }
-      return globalThis.__vault.read(path);
-    },
-    { path, missing: NO_HOOKS },
-  );
+export async function noteText(page: Page, path: string): Promise<string | null> {
+  const vault = await testHook(page, "__vault");
+  return vault.evaluate((hook, path) => hook.read(path), path);
+}
+
+export async function vaultFiles(page: Page): Promise<VaultSeed> {
+  const vault = await testHook(page, "__vault");
+  return vault.evaluate((hook) => hook.files());
 }
 
 /** Write a note into the vault, as another app would. */
 export async function putNote(page: Page, path: string, text: string) {
-  await page.evaluate(
-    ({ path, text, missing }) => {
-      if (globalThis.__vault == null) {
-        throw new Error(missing);
-      }
-      globalThis.__vault.write(path, text);
-    },
-    { path, text, missing: NO_HOOKS },
-  );
+  const vault = await testHook(page, "__vault");
+  await vault.evaluate((hook, { path, text }) => hook.write(path, text), { path, text });
 }
 
 /** The paths of the notes whose path starts with `prefix`, sorted. */
-export function notePaths(page: Page, prefix: string): Promise<string[]> {
-  return page.evaluate(
-    ({ prefix, missing }) => {
-      if (globalThis.__vault == null) {
-        throw new Error(missing);
-      }
-      return Object.keys(globalThis.__vault.files())
-        .filter((path) => path.startsWith(prefix))
-        .sort();
-    },
-    { prefix, missing: NO_HOOKS },
-  );
+export async function notePaths(page: Page, prefix: string): Promise<string[]> {
+  return Object.keys(await vaultFiles(page))
+    .filter((path) => path.startsWith(prefix))
+    .sort();
 }
 
 /** Fail the next `create` of one file. */
 export async function failNextCreate(page: Page, fileName: string) {
-  await page.evaluate(
-    ({ fileName, missing }) => {
-      if (globalThis.__vault == null) {
-        throw new Error(missing);
-      }
-      globalThis.__vault.failNext("create", fileName);
-    },
-    { fileName, missing: NO_HOOKS },
-  );
+  const vault = await testHook(page, "__vault");
+  await vault.evaluate((hook, fileName) => hook.failNext("create", fileName), fileName);
 }
 
 /** Fail the next `write` of one file. */
 export async function failNextWrite(page: Page, fileName: string) {
-  await page.evaluate(
-    ({ fileName, missing }) => {
-      if (globalThis.__vault == null) {
-        throw new Error(missing);
-      }
-      globalThis.__vault.failNext("write", fileName);
-    },
-    { fileName, missing: NO_HOOKS },
-  );
+  const vault = await testHook(page, "__vault");
+  await vault.evaluate((hook, fileName) => hook.failNext("write", fileName), fileName);
+}
+
+export async function slowVault(page: Page, latencyMs: number) {
+  const vault = await testHook(page, "__vault");
+  await vault.evaluate((hook, latencyMs) => hook.setLatency(latencyMs), latencyMs);
 }
 
 /** Slow every vault call, and fail the next `write` of one file. */
@@ -86,16 +59,8 @@ export async function slowVaultAndFailWrite(
   latencyMs: number,
   fileName: string,
 ) {
-  await page.evaluate(
-    ({ latencyMs, fileName, missing }) => {
-      if (globalThis.__vault == null) {
-        throw new Error(missing);
-      }
-      globalThis.__vault.setLatency(latencyMs);
-      globalThis.__vault.failNext("write", fileName);
-    },
-    { latencyMs, fileName, missing: NO_HOOKS },
-  );
+  await slowVault(page, latencyMs);
+  await failNextWrite(page, fileName);
 }
 
 /**
