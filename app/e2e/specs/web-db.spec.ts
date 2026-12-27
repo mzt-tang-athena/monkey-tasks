@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
+import { vaultFiles } from "../vault";
 
 const SERVER = "http://sync.test";
 const TOKEN = "t".repeat(40);
@@ -85,7 +86,7 @@ test("the server and token stay in the browser, not in the vault", async ({
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   const saved = await page.evaluate(() => localStorage.getItem("monkey-tasks.sync"));
   expect(JSON.parse(saved ?? "null")).toEqual({ url: SERVER, token: TOKEN });
-  const files = await page.evaluate(() => Object.keys(globalThis.__vault?.files() ?? {}));
+  const files = Object.keys(await vaultFiles(page));
   expect(files.some((path) => path.includes("monkey-tasks.sync"))).toBe(false);
 });
 

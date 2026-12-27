@@ -1,5 +1,6 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import type { ThemeName } from "../src/theme/palettes";
+import { testHook } from "./test-hooks";
 
 /** jsdom and the browser report colors as rgb(); the palettes hold hex. */
 export function rgb(hex: string): string {
@@ -14,17 +15,6 @@ export function rgb(hex: string): string {
  * does.
  */
 export async function setTheme(page: Page, name: ThemeName) {
-  // The provider installs the hook on its first effect.
-  await expect
-    .poll(() =>
-      page.evaluate(() => typeof (globalThis as { __setTheme?: unknown }).__setTheme),
-    )
-    .toBe("function");
-  await page.evaluate((theme) => {
-    const set = (globalThis as { __setTheme?: (next: string) => void }).__setTheme;
-    if (set == null) {
-      throw new Error("the build has no theme test hook: run npm run web:export");
-    }
-    set(theme);
-  }, name);
+  const setter = await testHook(page, "__setTheme");
+  await setter.evaluate((set, theme) => set(theme), name);
 }

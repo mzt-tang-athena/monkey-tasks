@@ -28,6 +28,34 @@ import {
 // The preview runs the same write path as the phone, on a memory vault
 // (ticket 0051). These specs read the notes it writes.
 
+test("a note written right after a load waits for the app's vault and lands in it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let firstInstalled: unknown;
+    let released = false;
+    Object.defineProperty(globalThis, "__vault", {
+      get: () => (released ? firstInstalled : undefined),
+      set: (vault) => {
+        firstInstalled ??= vault;
+      },
+    });
+    document.addEventListener("release the vault", () => {
+      released = true;
+    });
+  });
+  await page.goto("/");
+
+  await Promise.all([
+    putNote(page, outsideNote.path, outsideNote.text),
+    page.evaluate(() => document.dispatchEvent(new Event("release the vault"))),
+  ]);
+
+  await openMain(page);
+  await returnToTab(page);
+  await expect(row(livePage(page), outsideNote.name)).toBeVisible();
+});
+
 test("a captured name with a colon keeps it after the vault is read again", async ({
   page,
 }) => {
