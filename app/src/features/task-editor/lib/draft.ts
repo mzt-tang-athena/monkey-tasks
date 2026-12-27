@@ -52,11 +52,6 @@ export function decode(value: string): string {
   }
 }
 
-/**
- * The route decodes params, and a SAF uri already carries percent
- * escapes of its own, so the id can arrive once or twice decoded.
- * Compare every form the route may hand back.
- */
 export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
   return (
     tasks.find((task) => task.id === id) ??
