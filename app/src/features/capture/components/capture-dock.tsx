@@ -9,6 +9,7 @@ import {
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
 import { useCaptureRequest } from "@/lib/capture-request";
+import type { CaptureKind } from "@/lib/drafts/draft-file";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { useCaptureSheet } from "@/features/capture/hooks/use-capture-sheet";
 import { spacing } from "@/theme/tokens";
@@ -21,13 +22,13 @@ import { CaptureForm } from "./capture-form";
  * targets, its default target and its default due day, and the dock
  * sends through the capture mutation.
  */
-export function CaptureDock(slot: CaptureSlot) {
+export function CaptureDock({ kind, ...slot }: CaptureSlot & { kind: CaptureKind }) {
   const bar = useBar();
   const focused = useIsFocused();
   // The editor sheet draws over this tab, and its own toast would land
   // on the sheet's edge. The capture toast waits until the sheet goes.
   const { showing } = useTaskEditor();
-  const sheet = useCaptureSheet({ ...slot, bar, focused });
+  const sheet = useCaptureSheet({ kind, ...slot, bar, focused });
   // The command pane's Add task reaches the dock on the focused tab.
   useCaptureRequest(() => {
     if (focused) {
@@ -58,7 +59,7 @@ export function CaptureDock(slot: CaptureSlot) {
         <Sheet
           open={sheet.open}
           progress={sheet.progress}
-          onDismiss={sheet.close}
+          onDismiss={sheet.dismiss}
           rideKeyboard
           scrim
           covered={sheet.referenceOpen}

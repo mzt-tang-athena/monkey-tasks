@@ -6,6 +6,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { keepDraft, keptDrafts, type CaptureFields } from "@/lib/drafts/draft-file";
+import { startReturn } from "@/lib/drafts/returning";
 import { CaptureDock } from "./capture-dock";
 
 // The dock reads the route, the safe area, the keyboard and the capture
@@ -81,6 +83,7 @@ function Screen() {
         <BottomBar
           action={
             <CaptureDock
+              kind="capture-lists"
               targets={targets}
               defaultTargetIndex={1}
               dueDay="2026-10-27"
@@ -91,6 +94,63 @@ function Screen() {
     </GestureHandlerRootView>
   );
 }
+
+const typed: CaptureFields = {
+  text: "Buy milk",
+  references: ["oatmeal"],
+  target: { kind: "main" },
+  day: "2026-12-30",
+};
+
+function returnTo(fields: CaptureFields) {
+  keepDraft({ kind: "capture-lists", id: 1, open: true, fields });
+  startReturn();
+  return render(<Screen />);
+}
+
+describe("a capture that a new activity or a kill cut short", () => {
+  it("comes back open with its text, target, references and day", async () => {
+    returnTo(typed);
+
+    expect(field().value).toBe("Buy milk");
+    expect(screen.getByRole("button", { name: "remove reference oatmeal" })).toBeTruthy();
+    expect(state.capture).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+
+    expect(state.capture).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Buy milk" }),
+      { kind: "main" },
+      "2026-12-30",
+      ["oatmeal"],
+    );
+  });
+
+  it("opens on the next start too, once the sheet has held", async () => {
+    returnTo(typed);
+    expect(keptDrafts()[0].open).toBe(false);
+
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1050)));
+
+    expect(startReturn()?.fields).toEqual(typed);
+  });
+
+  it("stays closed on the next start when the sheet goes before it held", async () => {
+    returnTo(typed).unmount();
+    await new Promise<void>((resolve) => setTimeout(resolve, 1050));
+
+    expect(startReturn()).toBeNull();
+    render(<Screen />);
+    openSheet();
+    expect(field().value).toBe("Buy milk");
+  });
+
+  it("falls back to the screen's target when its own is unreadable", () => {
+    returnTo({ ...typed, target: null });
+
+    expect(screen.getByRole("button", { name: "target list: Work" })).toBeTruthy();
+  });
+});
 
 /** The sheet's exit plays on the clock; run it out. */
 async function finishMotion() {
@@ -111,6 +171,10 @@ function type(text: string) {
   fireEvent.change(screen.getByPlaceholderText("Add a task"), {
     target: { value: text },
   });
+}
+
+function field() {
+  return screen.getByPlaceholderText<HTMLTextAreaElement>("Add a task");
 }
 
 /** An ancestor carries `inert`. */
@@ -385,6 +449,70 @@ describe("CaptureDock", () => {
     view.rerender(<Screen />);
     await finishMotion();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows the text of a failed capture again on Add", async () => {
+    state.capture.mockRejectedValueOnce(new Error("create failed: Buy milk.md"));
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+    await finishMotion();
+
+    openSheet();
+
+    expect(field().value).toBe("Buy milk");
+  });
+
+  it("keeps the text typed while the capture before it lands", async () => {
+    let land = () => {};
+    state.capture.mockReturnValueOnce(new Promise<void>((resolve) => (land = resolve)));
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await finishMotion();
+
+    openSheet();
+    expect(field().value).toBe("");
+    type("Call mum");
+    land();
+    await flush();
+
+    expect(field().value).toBe("Call mum");
+  });
+
+  it("keeps the text when a tap outside closes the sheet", async () => {
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    fireEvent.click(screen.getByRole("button", { name: "close capture" }));
+    await finishMotion();
+
+    openSheet();
+
+    expect(field().value).toBe("Buy milk");
+  });
+
+  it("forgets text the user emptied", async () => {
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    type("");
+
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("forgets a capture once it is saved", async () => {
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    expect(keptDrafts()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+
+    expect(keptDrafts()).toEqual([]);
   });
 
   it("dismisses the toast", async () => {

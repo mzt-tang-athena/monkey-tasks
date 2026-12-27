@@ -12,12 +12,13 @@ let defaultTargetIndex = 0;
 let onSend: (
   parsed: ParsedCapture,
   target: CaptureTarget,
+  dueDay: string | undefined,
   references: string[],
 ) => void | Promise<void> = () => undefined;
 
 function mount() {
   return renderHook(() =>
-    useCaptureDraft({ targets, defaultTargetIndex, onSend }),
+    useCaptureDraft({ kind: "capture-lists", targets, defaultTargetIndex, onSend }),
   );
 }
 
@@ -34,7 +35,7 @@ describe("useCaptureDraft", () => {
       target: CaptureTarget;
       references: string[];
     }[] = [];
-    onSend = (parsed, target, references) => {
+    onSend = (parsed, target, _dueDay, references) => {
       sent.push({ parsed, target, references });
     };
     const { result } = mount();
@@ -52,7 +53,7 @@ describe("useCaptureDraft", () => {
     expect(sent[0].target).toEqual({ kind: "main" });
     expect(sent[0].references).toEqual([]);
     expect(result.current.text).toBe("");
-    expect(result.current.error).toBeNull();
+    expect(result.current.failure).toBeNull();
     expect(result.current.sending).toBe(false);
   });
 
@@ -72,15 +73,15 @@ describe("useCaptureDraft", () => {
     });
 
     expect(result.current.text).toBe("Buy milk");
-    expect(result.current.error).toBe("the vault is read only");
+    expect(result.current.failure?.message).toBe("the vault is read only");
     expect(result.current.sending).toBe(false);
 
-    // Reset clears both the draft and the error.
+    // Opening the sheet again clears the error and keeps the text.
     await act(async () => {
-      result.current.reset();
+      result.current.open();
     });
-    expect(result.current.text).toBe("");
-    expect(result.current.error).toBeNull();
+    expect(result.current.text).toBe("Buy milk");
+    expect(result.current.failure).toBeNull();
   });
 
   it("wraps the target when cycling", async () => {
@@ -152,7 +153,7 @@ describe("useCaptureDraft", () => {
 describe("a capture's references", () => {
   it("carries the attached names to the send and once each", async () => {
     const sent: string[][] = [];
-    onSend = (_parsed, _target, references) => {
+    onSend = (_parsed, _target, _dueDay, references) => {
       sent.push(references);
     };
     const { result } = mount();
