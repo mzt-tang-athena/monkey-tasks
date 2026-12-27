@@ -159,9 +159,24 @@ export function copiesLeftOf(
   return moreThanTheOthers(at, blocks, (held) => held.flatMap(({ raw }) => bulletsOfRaw(raw)).filter(isLine).length);
 }
 
-export function blocksLeftAtItsTime(at: BlockAddress, blocks: readonly BlockKey[]): number {
-  const isThen = ({ time }: BlockKey) => time === at.block.time;
-  return blocks.filter(isThen).length - [...at.above, ...at.below].filter(isThen).length;
+export function blocksInPlaceOf(at: BlockAddress, blocks: readonly BlockKey[]): number[] {
+  const found = findBlock(blocks, at);
+  if (found != null) {
+    return [found];
+  }
+  const known = readAsNfc([...at.above, ...at.below]);
+  return readAsNfc(blocks).flatMap((raw, ordinal) => {
+    const twin = known.indexOf(raw);
+    if (twin >= 0) {
+      known.splice(twin, 1);
+      return [];
+    }
+    return blocks[ordinal].time === at.block.time ? [ordinal] : [];
+  });
+}
+
+export function linesBeside(at: BlockAddress): string[] {
+  return [...at.above, ...at.below].flatMap(({ raw }) => bulletsOfRaw(raw));
 }
 
 function moreThanTheOthers(
@@ -220,7 +235,6 @@ export function findUnchanged(
   const found = keepsBoth.length > 0 ? keepsBoth : keepsOne;
   return found.length === 1 ? found[0] : null;
 }
-
 
 /**
  * Where each block the layout held sits now. A block is the one with

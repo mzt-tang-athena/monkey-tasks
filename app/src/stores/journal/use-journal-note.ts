@@ -41,7 +41,6 @@ export function useJournalNote(day: string): JournalRead {
   };
 }
 
-
 export function useRefreshJournal(): () => Promise<void> {
   const client = useQueryClient();
   const { root } = useVault();

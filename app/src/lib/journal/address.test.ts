@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addressOf, blocksLeftAtItsTime, copiesLeftOf, findBlock, remap } from "@/lib/journal/address";
+import { addressOf, blocksInPlaceOf, copiesLeftOf, findBlock, remap } from "@/lib/journal/address";
 
 import { parseDailyNote, type JournalBlock } from "@/lib/journal/format";
 import {
@@ -196,12 +196,25 @@ describe("the lines a lost block left in the note", () => {
     expect(copiesLeftOf("milk", at, [milk("9:00"), dog, milk("9:00")])).toBe(1);
   });
 
-  it("counts a block that another app may have reworded", () => {
+  it("finds a block that another app may have reworded", () => {
     const at = addressOf([milk("9:00"), dog], 0)!;
     const soyMilk = (time: string) => ({ time, raw: `${time}\n- soy milk` });
-    expect(blocksLeftAtItsTime(at, [dog])).toBe(0);
-    expect(blocksLeftAtItsTime(at, [soyMilk("9:00"), dog])).toBe(1);
-    expect(blocksLeftAtItsTime(at, [soyMilk("9:30"), dog])).toBe(0);
+    const cat = { time: "11:00", raw: "11:00\n- cat" };
+    expect(blocksInPlaceOf(at, [dog])).toEqual([]);
+    expect(blocksInPlaceOf(at, [soyMilk("9:00"), dog])).toEqual([0]);
+    expect(blocksInPlaceOf(at, [cat, soyMilk("9:00"), dog])).toEqual([1]);
+    expect(blocksInPlaceOf(at, [cat, soyMilk("9:30"), dog])).toEqual([]);
+  });
+
+  it("leaves out a neighbour at the same time", () => {
+    const walk = { time: "9:00", raw: "9:00\n- walk" };
+    const rice = { time: "9:00", raw: "9:00\n- rice" };
+    const cat = { time: "11:00", raw: "11:00\n- cat" };
+    const at = addressOf([walk, milk("9:00"), dog], 1)!;
+    expect(blocksInPlaceOf(at, [walk, rice, dog, cat])).toEqual([1]);
+    expect(blocksInPlaceOf(at, [rice, dog, cat])).toEqual([0]);
+    expect(blocksInPlaceOf(at, [walk, walk, dog, cat])).toEqual([1]);
+    expect(blocksInPlaceOf(at, [walk, dog, cat])).toEqual([]);
   });
 
   it("finds a line another app moved to a time that held none, though a copy elsewhere went", () => {

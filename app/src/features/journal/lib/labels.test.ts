@@ -11,12 +11,12 @@ describe("the question about a change the note may have moved past", () => {
 
   it("holds a long line whole and quotes it, so the screen cuts only that part", () => {
     const line = "Buy the long list of things for a trip";
-    const { message, quote } = askMessage(line, 2, "2026-12-30");
+    const { message, quotes } = askMessage(line, 2, "2026-12-30");
     expect(message).toBe(
       `Note may have changed. Retry saves "${line}" for Wednesday 30 and 2 more.`,
     );
-    expect(quote).toBe(`"${line}"`);
-    expect(askMessage(line).quote).toBe(`"${line}".`);
+    expect(quotes).toEqual([`"${line}"`]);
+    expect(askMessage(line).quotes).toEqual([`"${line}".`]);
   });
 });
 
@@ -24,7 +24,7 @@ describe("the message about a line the app could not delete", () => {
   it("names the line, its day and how many others wait", () => {
     expect(undeletedMessage("milk")).toEqual({
       message: 'Your note changed in another app. It still holds "milk". Delete it by hand.',
-      quote: '"milk".',
+      quotes: ['"milk".'],
     });
     expect(undeletedMessage("milk", 1, "2026-12-25").message).toBe(
       'Your note for Friday 25 changed in another app. It still holds "milk". Delete it by hand. 1 more waits.',

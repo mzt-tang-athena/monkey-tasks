@@ -54,7 +54,7 @@ export function savedMessage(days: string[]): string {
   return `Saved the line you wrote on ${dates}.`;
 }
 
-export type ToastText = { message: string; quote?: string };
+export type ToastText = { message: string; quotes?: string[] };
 
 export function askMessage(line: string, others = 0, day?: string): ToastText {
   const onDay = day == null ? "" : ` for ${dayParts(day).date}`;
@@ -63,7 +63,7 @@ export function askMessage(line: string, others = 0, day?: string): ToastText {
   const ending = `${onDay}${more}.`;
   return {
     message: `Note may have changed. Retry saves ${named}${ending}`,
-    quote: ending === "." ? `${named}.` : named,
+    quotes: [ending === "." ? `${named}.` : named],
   };
 }
 
@@ -73,7 +73,16 @@ export function undeletedMessage(line: string, others = 0, day?: string): ToastT
   const quote = `"${line}".`;
   return {
     message: `Your note${forDay} changed in another app. It still holds ${quote} Delete it by hand.${more}`,
-    quote,
+    quotes: [quote],
+  };
+}
+
+export function rewordedMessage(from: string, to: string, day?: string): ToastText {
+  const onDay = day == null ? "" : `On ${dayParts(day).date}, `;
+  const quotes = [`"${from}"`, `"${to}"`];
+  return {
+    message: `${onDay}${quotes[0]} was changed to ${quotes[1]} on another device, so it is still there.`,
+    quotes,
   };
 }
 
