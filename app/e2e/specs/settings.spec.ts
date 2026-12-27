@@ -5,6 +5,7 @@ import { swipeOpen } from "../commands";
 import { supplements, tabs, tomorrow, undated } from "../data";
 import { listTab, livePage, openMain, press, row } from "../locators";
 import { rgb } from "../theme";
+import { vaultFiles } from "../vault";
 import {
   THEMES,
   THEME_NAMES,
@@ -134,7 +135,7 @@ test.describe("the settings persist", () => {
     await page.goto("/");
     await openMain(page);
     await expect(row(livePage(page), undated.second)).toBeVisible();
-    const before = await page.evaluate(() => globalThis.__vault?.files() ?? {});
+    const before = await vaultFiles(page);
 
     await openFromLists(page);
     await press(page, page.getByRole("tab", { name: "My order" }));
@@ -158,9 +159,7 @@ test.describe("the settings persist", () => {
       page.getByTestId("planner-screen").getByTestId(`task-row:${supplements}`),
     ).toHaveCount(0);
 
-    expect(await page.evaluate(() => globalThis.__vault?.files() ?? {})).toEqual(
-      before,
-    );
+    expect(await vaultFiles(page)).toEqual(before);
 
     await page.reload();
     await expect(page.getByTestId("day-heading")).toBeVisible();
