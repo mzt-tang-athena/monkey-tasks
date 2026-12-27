@@ -6,8 +6,14 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
-import { keepDraft, keptDrafts, type CaptureFields } from "@/lib/drafts/draft-file";
+import {
+  keepDraft,
+  keptDrafts,
+  type CaptureFields,
+  type CaptureKind,
+} from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
+import { todayIso } from "@/utils/dates";
 import { CaptureDock } from "./capture-dock";
 
 // The dock reads the route, the safe area, the keyboard and the capture
@@ -64,6 +70,8 @@ vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
 
 const targets: CaptureTarget[] = [{ kind: "main" }, { kind: "list", name: "Work" }];
 
+let kind: CaptureKind = "capture-planner";
+
 // Counts the screen's renders. The sheet's clock must not touch it.
 const screenRender = vi.hoisted(() => vi.fn());
 
@@ -83,7 +91,7 @@ function Screen() {
         <BottomBar
           action={
             <CaptureDock
-              kind="capture-lists"
+              kind={kind}
               targets={targets}
               defaultTargetIndex={1}
               dueDay="2026-10-27"
@@ -103,13 +111,35 @@ const typed: CaptureFields = {
 };
 
 function returnTo(fields: CaptureFields) {
-  keepDraft({ kind: "capture-lists", id: 1, open: true, fields });
+  keepDraft({ kind, id: 1, open: true, fields });
   startReturn();
   return render(<Screen />);
 }
 
 describe("a capture that a new activity or a kill cut short", () => {
-  it("comes back open with its text, target, references and day", async () => {
+  afterEach(() => {
+    kind = "capture-planner";
+  });
+
+  it("is due today when it was typed on Today before midnight", async () => {
+    kind = "capture-lists";
+    returnTo({ ...typed, day: "2026-10-26" });
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+
+    expect(state.capture.mock.calls[0][2]).toBe(todayIso());
+  });
+
+  it("has no due day when it was typed on another list", async () => {
+    kind = "capture-lists";
+    returnTo({ ...typed, day: null });
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+
+    expect(state.capture.mock.calls[0][2]).toBeUndefined();
+  });
+
+  it("comes back open with its text, target, references and Planner day", async () => {
     returnTo(typed);
 
     expect(field().value).toBe("Buy milk");

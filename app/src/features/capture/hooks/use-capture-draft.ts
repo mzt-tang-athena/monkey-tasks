@@ -4,8 +4,14 @@ import { parseCapture } from "@/features/capture/parse";
 import type { CaptureFields, CaptureKind } from "@/lib/drafts/draft-file";
 import { hasText, useDraft, type DraftSession } from "@/lib/drafts/use-draft";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
+import { todayIso } from "@/utils/dates";
 
 const BLANK: CaptureFields = { text: "", references: [], target: null, day: null };
+
+function dayNow(kind: CaptureKind, day: string | null): string | null {
+  const typedOnToday = kind === "capture-lists" && day != null;
+  return typedOnToday ? todayIso() : day;
+}
 
 export type CaptureDraft = Pick<
   DraftSession<CaptureKind>,
@@ -71,7 +77,7 @@ export function useCaptureDraft({
   );
   const kept = hasText(draft.fields) ? draft.fields : null;
   const target = kept?.target ?? targets[targetIndex] ?? targets[0];
-  const day = kept == null ? (dueDay ?? null) : kept.day;
+  const day = kept == null ? (dueDay ?? null) : dayNow(kind, kept.day);
 
   const change = (edit: (held: CaptureFields) => Partial<CaptureFields>) =>
     draft.change((held) => ({ target, day, ...edit(held) }));
