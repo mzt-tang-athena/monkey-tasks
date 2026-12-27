@@ -234,6 +234,56 @@ done_with_name() {
 }
 report "a tick lands on the renamed task" done_with_name
 
+elsewhere=2030-01-02
+from_another_device() {
+  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ndue: $elsewhere\n---\n%s\n' '$1' > '$VAULT_DIR/Dock/$target.md'"
+}
+file_has() {
+  local deadline=$((SECONDS + 15))
+  until adb shell "cat '$VAULT_DIR/Dock/$1.md'" 2>/dev/null | tr -d '\r' | grep -q "$2"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.5
+  done
+}
+unasked() { ! shows "Not saved."; }
+
+start_empty
+word="keepstick$(date +%H%M%S)"
+open_task_name
+from_another_device ""
+adb shell input text "$word"
+sleep 1
+"$drive" tap "mark done" >/dev/null
+report "a due date from another device, then a tick: the name saves" is_saved "$word"
+report "a due date from another device, then a tick: it is done" file_has "$word" "^completed:"
+report "a due date from another device, then a tick: the date stays" file_has "$word" "^due: $elsewhere"
+
+start_empty
+word="keepssave$(date +%H%M%S)"
+open_task_name
+from_another_device ""
+adb shell input text "$word"
+sleep 1
+"$drive" key BACK
+"$drive" keyboard down 10 >/dev/null 2>&1
+report "a due date from another device, then a save: the name saves" is_saved "$word"
+report "a due date from another device, then a save: nothing asks" unasked
+report "a due date from another device, then a save: the date stays" file_has "$word" "^due: $elsewhere"
+
+start_empty
+word="keepsretry$(date +%H%M%S)"
+open_task_note
+from_another_device "Their note."
+adb shell input text "$word"
+sleep 1
+"$drive" tap "done with the note" >/dev/null
+report "a note and a date from another device: the save asks" shown "Not saved."
+report "a note and a date from another device: their note stays" file_has "$target" "Their note."
+"$drive" shot retry-asks >/dev/null
+"$drive" tap Retry >/dev/null
+report "a note and a date from another device: Retry writes the note" file_has "$target" "$word"
+report "a note and a date from another device: Retry keeps the date" file_has "$target" "^due: $elsewhere"
+
 keys=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
 kept=0
 whole=0
