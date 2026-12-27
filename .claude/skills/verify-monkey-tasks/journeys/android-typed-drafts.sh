@@ -76,6 +76,13 @@ is_saved() {
   local deadline=$((SECONDS + 20))
   until (($(saved "$1") > 0)); do ((SECONDS < deadline)) || return 1; sleep 1; done
 }
+draft_gone() {
+  local deadline=$((SECONDS + 10))
+  while adb shell "ls /data/data/$package/files" | grep -q "^monkey-tasks-draft-"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.2
+  done
+}
 shown() { "$drive" wait "~$1" 25 >/dev/null 2>&1; }
 sheet_closed() {
   "$drive" wait "add task" 45 >/dev/null 2>&1 || return 1
@@ -101,12 +108,28 @@ for field in capture note; do
     report "$field after $change: no note was written" never_saved "$word"
     if shows "~$word" && "send_$field"; then
       report "$field after $change: a tap saves it" is_saved "$word"
+      report "$field after $change: the draft goes once it is saved" draft_gone
       force_stop
       report "$field after $change: the next start opens no sheet" sheet_closed
     fi
   done
 done
 adb shell settings put system font_scale 1.0
+
+for field in capture note; do
+  start_empty
+  word="midsave$field$(date +%H%M%S)"
+  "open_$field" || { report "$field opens" false; continue; }
+  adb shell input text "$word"
+  sleep 1
+  "send_$field"
+  force_stop >/dev/null
+  sleep 5
+  on_screen=no
+  sheet_open && shows "~$word" && on_screen=yes
+  echo "$field killed as it saves: $(saved "$word") matches in the vault, sheet with the text: $on_screen"
+  report "$field killed as it saves: the text is not lost" test "$on_screen$(saved "$word")" != no0
+done
 
 keys=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
 kept=0
