@@ -72,10 +72,22 @@ whether that save landed. An edit whose old block still sits in the note
 byte for byte did not land. A retry that wrote nothing keeps what the
 last try knew.
 
-A save that finds no block compares its lines with the note in
-`againstTheNote`. A deleted line the note still holds keeps the toast,
-and `undeletedMessage` names it. A deletion also waits while the note
-holds a block that may be the old one, reworded. Retry ends that wait.
+`standingOf` in `lib/journal/writing.ts` compares a line with the note.
+It says one of four things.
+
+| Standing | Meaning | What follows |
+|---|---|---|
+| `done` | The note holds what the operator asked for. | The wait ends. |
+| `undeleted` | The note still holds a deleted line. | The toast names it. |
+| `unsure` | The note may hold the change, or may be missing. | The line waits for Retry. |
+| `unsaved` | The note does not hold the change. | A save or Retry writes it. |
+
+The hook asks again after each read of a waiting line's day, and stores
+no answer. Those reads come on resume, on pull to refresh and before
+each resend. Each waiting day has its own read, so an earlier day
+stays current. A read that says `done` reads the note once more before
+the wait ends. A failed read changes nothing.
+
 Text typed back as the block first read counts as a change once a save
 of that line has failed.
 

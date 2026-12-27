@@ -42,4 +42,5 @@ the note still holds keeps the toast. The toast says
 `It still holds "milk". Delete it by hand.` A save the app sends again
 on its own says the same.
 
-The operator ends that wait by deleting the line or with Dismiss.
+The operator ends that wait by deleting the line or with Dismiss. A line
+deleted in another app ends it at the next read.

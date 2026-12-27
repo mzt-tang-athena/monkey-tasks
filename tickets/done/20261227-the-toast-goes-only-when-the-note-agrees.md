@@ -53,9 +53,10 @@ deletion that read finds done counts as saved" in
 PR #389 fixes all three paths. The new tests are in
 `use-journal-writing.toast.test.tsx`.
 
-- **A refused deletion** keeps its toast until Retry. After Retry, the
-  toast names a line the note still holds. A block another app reworded
-  stays, because that text is the other app's.
+- **A refused deletion** keeps its toast while the note holds the line,
+  and the toast names it. The toast goes at the next read once the note
+  no longer holds it. A block another app may have reworded keeps the
+  toast until Retry. That text stays, because the other app wrote it.
 - **Text typed back** counts as a change once a save of that line has
   failed. The app keeps it on disk, and Retry writes it.
 - **The question** gives the quoted line a row of its own. The screen
@@ -69,9 +70,10 @@ Each of the five mutations now fails at least one test:
 - `afterReadingBack` that always clears `strayed`.
 - `parseTried` that accepts a missing address.
 
-What the work found beside this went into four open tickets:
+What the work found beside this went into five open tickets:
 
 - `20261227-retry-of-a-lost-edit-leaves-the-old-line`
 - `20261227-a-deleted-line-stays-drawn-after-a-late-error`
 - `20261227-the-journal-question-names-the-erased-line`
 - `20261227-an-erased-new-line-counts-as-gone`
+- `20261227-text-typed-back-meets-a-block-at-its-time`

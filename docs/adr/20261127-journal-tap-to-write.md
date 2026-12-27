@@ -670,10 +670,19 @@ typed since. A block that lost only some of its lines follows the same
 rule.
 
 With no such copy, another app may have reworded the block. The app
-counts the blocks the same way. One block more keeps the toast, and
-nothing the app does on its own ends the wait. Retry ends it, and the
-reworded text stays, because another app wrote it. With no block more,
-the deletion is over.
+counts the blocks at the old time of day the same way. One block more
+keeps the toast, and nothing the app does on its own ends the wait.
+Retry ends it, and the reworded text stays, because another app wrote
+it. With no block more, the deletion is over.
+
+**The note ends a wait without a tap.** The app works the toast out
+again after each read. It stores what the operator asked for, never the
+answer. The wait ends when the note holds that change, whoever wrote it.
+One read can catch a half-written note, and a second read must
+agree first. A note that reads as empty ends no deletion, unless the
+deleted block was the whole note. The app remembers one more fact, that
+the toast told the operator to delete a line. Another app's line can
+stay in that block, and it no longer looks like a reworded one.
 
 **Text typed back can be a change.** An edit can land unseen, and
 another app can then change it. Retry writes the old text again when the
