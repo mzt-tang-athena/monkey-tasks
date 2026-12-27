@@ -127,8 +127,16 @@ reported a healthy database as broken.
 
 - We keep our own wait in `app/src/lib/task-db/worker-channel.ts`. It
   gives up after 15 seconds, as `expo-sqlite` 58.0.18 does.
-- It also reports a worker that never starts. No `expo-sqlite` version
-  up to 59.0.3 does that.
+- It also reports a worker script that fails to load. None
+  of the 12 releases from 58.0.13 to 59.0.3 does. We searched each one
+  for a listener on the worker's `error` event. Newer releases do report
+  WebAssembly that fails to load. Ours already returns that error.
+- After one timeout the page ends the worker, and every later call fails
+  at once with the same message. A late answer could otherwise land a
+  statement the page had given up on.
+- The page asks for a reload, because `expo-sqlite` keeps its worker
+  private and cannot start a second one. The file is free about 2
+  seconds after the worker ends. A hung worker left alone keeps it.
 - `app/metro.config.js` swaps the file in on the web only. The phone
   calls SQLite directly and has no such wait.
 - We rejected the upgrade alone for now. From 58.0.15, the Android
@@ -137,5 +145,5 @@ reported a healthy database as broken.
 - We rejected `patch-package`. A linked worktree shares its
   `node_modules` files, and its setup reinstalls only when the lockfile
   moves. A changed patch would go unapplied.
-- When the SDK moves, a unit test fails and says to delete our wait.
-  The report of a worker that never starts stays.
+- When the SDK moves, a unit test fails and says to use their wait. Our
+  handling of a lost worker stays.

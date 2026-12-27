@@ -48,8 +48,9 @@ the error.
 A desktop user can meet it. A phone can't, because Android calls SQLite
 directly.
 
-The page now waits by the clock, up to 15 seconds. It also reports a
-worker that never starts, and a failed commit keeps its own error. The
+The page now waits by the clock, up to 15 seconds. After one timeout it
+ends the worker, and later calls fail at once. It also reports a worker
+script that fails to load, and a failed commit keeps its own error. The
 amendment of 2026-12-28 in `20261214-tasks-live-in-sqlite` has the
 options we rejected.
 
@@ -66,4 +67,8 @@ At main's short rate, 40 clean runs by luck have a chance near 1 in
 cold start with many pages at once shows it best.
 
 Two new specs fail every time on main. One delays the worker's first
-answer by a second, and the other blocks the worker script.
+answer by a second, and the other blocks the worker script. Two more
+hang the worker, during the open and after it.
+
+A worker that hangs in its first, asynchronous call still shows no
+error. `20261228-a-database-that-never-opens-says-so` has that.
