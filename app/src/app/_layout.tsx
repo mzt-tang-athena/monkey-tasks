@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Stack, router } from "expo-router";
+import { memo, useEffect, useState } from "react";
+import { Stack } from "expo-router";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -15,15 +15,11 @@ import { CommandPaneProvider } from "@/features/command/command-pane-provider";
 import { TaskEditorProvider } from "@/features/task-editor/task-editor-provider";
 import { ThemedStatusBar } from "@/theme/status-bar";
 import { ThemeProvider } from "@/theme/theme-provider";
-import { routeOf, startReturn } from "@/lib/drafts/returning";
+import { useStart } from "@/lib/drafts/use-start";
 import { installErrorAlert } from "@/lib/errors";
 import { installCrashTestHooks } from "@/lib/crash-test-hooks";
 import { openTask } from "@/lib/task-route";
-import {
-  addAlertResponseListener,
-  takeAlertResponse,
-  type AlertResponse,
-} from "@/lib/notifications";
+import { addAlertResponseListener, type AlertResponse } from "@/lib/notifications";
 import { acknowledgeRing } from "@/stores/tasks/reminder-sync";
 import { SNOOZE_BUTTON } from "@/lib/alerts/actions";
 import { requestSnooze } from "@/lib/alerts/snooze-request";
@@ -86,26 +82,16 @@ function useAlertResponses(queryClient: QueryClient, first: AlertResponse | null
   }, [first, queryClient]);
 }
 
-function useReturningDraft(alerted: boolean): void {
-  const [route] = useState(() => {
-    const draft = alerted ? null : startReturn();
-    return draft == null ? null : routeOf(draft);
-  });
-  useEffect(() => {
-    if (route != null) {
-      router.navigate(route);
-    }
-  }, [route]);
+export default function RootLayout() {
+  return <App firstAlert={useStart()} />;
 }
 
-export default function RootLayout() {
+const App = memo(function App({ firstAlert }: { firstAlert: AlertResponse | null }) {
   markOnce("root-render");
   // One client per app instance. Building it during render would throw the
   // cache away on every render, and every mounted query would refetch.
   const [queryClient] = useState(() => makeQueryClient());
-  const [firstAlert] = useState(takeAlertResponse);
   useAlertResponses(queryClient, firstAlert);
-  useReturningDraft(firstAlert != null);
   useEffect(() => {
     void probeTaskDb("screen");
   }, []);
@@ -173,7 +159,7 @@ export default function RootLayout() {
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
