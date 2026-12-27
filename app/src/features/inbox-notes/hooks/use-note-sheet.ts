@@ -92,7 +92,6 @@ export function useNoteSheet({
     setOpenState(true);
   };
 
-
   return {
     open,
     mounted,

@@ -107,7 +107,6 @@ export function useCaptureSheet({
     setOpen(true);
   };
 
-
   return {
     open,
     mounted,
