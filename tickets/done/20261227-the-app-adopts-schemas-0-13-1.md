@@ -60,20 +60,51 @@ This change leaves the journal alone. PR #386 owns those files.
 
 ## Acceptance
 
-- [ ] `app/package.json` pins `^0.13.1`, the lockfile resolves 0.13.1,
+- [x] `app/package.json` pins `^0.13.1`, the lockfile resolves 0.13.1,
   and no other package moves.
-- [ ] A 0.13.0 and a 0.10.0 database upgrade with every unsent, held
+- [x] A 0.13.0 and a 0.10.0 database upgrade with every unsent, held
   back and dropped change kept.
-- [ ] A kill at each step of the upgrade loses nothing on the reopen.
-- [ ] The full pull after the upgrade works on the 0.11.0 fake server.
-- [ ] A pull of more than 500 changes ends in one sync.
-- [ ] A Drop of a refused push puts the server's value back, offline
+- [x] A kill at each step of the upgrade loses nothing on the reopen.
+- [x] The full pull after the upgrade works on the 0.11.0 fake server.
+- [x] A pull of more than 500 changes ends in one sync.
+- [x] A Drop of a refused push puts the server's value back, offline
   too, through the real sync client.
-- [ ] The held back text matches what Retry and Drop do.
-- [ ] That text reads well at 360 px.
-- [ ] A push that the phone refuses on Retry does not blame the server.
-- [ ] `TaskSync.tla` models refusals, Retry and Drop. The old Drop
+- [x] The held back text matches what Retry and Drop do.
+- [x] That text reads well at 360 px.
+- [x] A push that the phone refuses on Retry does not blame the server.
+- [x] `TaskSync.tla` models refusals, Retry and Drop. The old Drop
   fails, and `check.sh --deep` matches.
-- [ ] An emulator run shows the Held back card on an upgraded database.
+- [x] An emulator run shows the Held back card on an upgraded database.
 
 ## Outcome
+
+Only schemas moved, to 0.13.1. The app keeps every unsent, held back and
+dropped change through the upgrade. A Drop puts the server's value back,
+offline too.
+
+- **Kills.** SIGKILL before each write of the upgrade lost nothing.
+  That was 11 kills on a 0.13.0 database and 19 on a 0.10.0 one.
+- **Full pull.** It works against the published 0.11.0 core. A blanked
+  cell heals, because the app takes a new node id at each start.
+- **Emulator.** A release build opened a 0.13.0 database at 360 dp. It
+  showed three held back changes and dropped one offline. One sync with
+  athena's own server code then brought it to change 626.
+- **Pages.** The app stopped at 500 changes per sync. #320 fixed that
+  on the task epic only, so the loop is new on `main`.
+- **Text.** A dropped change that this app cannot read never lands
+  later, so it has a third text.
+- **Model.** It catches the old Drop. `check.sh --deep` went from 205 s
+  to 370 s. The set that CI runs went from 57 s to 92 s.
+
+Three limits stay open:
+
+- Before the first sync after the upgrade, the phone knows only the
+  values it sent. A Drop of another device's cell clears it until then.
+- A rule that needs a cell from the next page holds back a good change.
+  Retry lands it.
+- The server stores an old change that breaks a rule, and names no
+  refusal. Contracts `20261226-a-pull-takes-what-the-server-holds` has
+  it, and `finding-stale-rule-change-splits-the-replicas` shows it.
+
+athena must wait for an app release before its tasks server moves. The
+PR lists what the server needs.
