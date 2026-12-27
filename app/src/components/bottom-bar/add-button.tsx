@@ -1,5 +1,7 @@
 import * as React from "react";
-import { StyleSheet, Text } from "react-native";
+import { Platform, StyleSheet, Text } from "react-native";
+import { useIsFocused } from "expo-router";
+import { useBarSpace } from "@/components/bottom-bar/bar-space";
 import { useBar } from "@/components/bottom-bar/bottom-bar";
 import { SwipePress, type SwipePressRef } from "@/components/motion/swipe-press";
 import { Icon } from "@/components/ui/icon";
@@ -41,6 +43,18 @@ export function AddButton({
   const { show } = useCommandPane();
   const bar = useBar();
   const { stepTab } = bar;
+  const button = React.useRef<AddButtonRef | null>(null);
+  React.useImperativeHandle<AddButtonRef | null, AddButtonRef | null>(
+    ref,
+    () => button.current,
+  );
+  const endStep = useBarSpace()?.endStep;
+  const onScreen = useIsFocused();
+  React.useEffect(() => {
+    if (Platform.OS === "web" && onScreen && endStep?.()) {
+      button.current?.focus();
+    }
+  }, [onScreen, endStep]);
 
   const step = React.useCallback(
     (action: Exclude<SwipeAction, "none">) => {
@@ -59,7 +73,7 @@ export function AddButton({
 
   return (
     <SwipePress
-      ref={ref}
+      ref={button}
       testID="add-button"
       label={label}
       at={bar.tab}

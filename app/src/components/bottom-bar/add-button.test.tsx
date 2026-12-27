@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 vi.mock("expo-router", () => ({
   router: { navigate: state.navigate },
   usePathname: () => state.pathname,
+  useIsFocused: () => true,
 }));
 
 vi.mock("react-native-safe-area-context", () => ({

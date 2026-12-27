@@ -18,6 +18,7 @@ VAULT=/sdcard/Documents/obsidian-vault
 PKG=dev.monkey.monkeytasks
 cleanup() {
   echo "== cleanup"
+  adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null 2>&1
   adb -s $SERIAL shell settings put secure show_ime_with_hard_keyboard 0 >/dev/null 2>&1
   adb -s $SERIAL shell cmd overlay enable com.android.internal.systemui.navbar.gestural >/dev/null 2>&1
   $S/android-cleanup.sh 2>&1 | tail -1
@@ -184,6 +185,37 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
 else
   echo "SKIP: no Inbox Notes tab in this build"
 fi
+
+step "a font size change keeps the tabs working"
+recreate_with_font_scale() {
+  adb -s $SERIAL logcat -b events -c >/dev/null 2>&1
+  adb -s $SERIAL shell settings put system font_scale "$1" >/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    adb -s $SERIAL logcat -b events -d 2>/dev/null | grep wm_on_create_called | grep -q "$PKG.MainActivity" && return 0
+    sleep 1
+  done
+  return 1
+}
+journal_opens_after_font_scale() {
+  recreate_with_font_scale "$1" || { fail "font size $1 did not recreate the activity"; return 1; }
+  $D wait "~task-row:" 60 >/dev/null || { fail "no task row after font size $1"; return 1; }
+  $D tap Journal >/dev/null
+  $D wait "Tap to write" 20 >/dev/null || { fail "the Journal tab did not open after font size $1"; return 1; }
+}
+adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null
+$D restart >/dev/null 2>&1
+tabs_survive_relaunches=yes
+for scale in 1.15 1.0 1.15 1.0 1.15 1.0; do
+  journal_opens_after_font_scale $scale || { tabs_survive_relaunches=no; break; }
+done
+$D shot s07d-font-size >/dev/null
+if [ "$tabs_survive_relaunches" = yes ]; then
+  pass "the Journal tab opens after each of 6 font size changes"
+else
+  adb -s $SERIAL shell settings put system font_scale 1.0 >/dev/null
+  $D restart >/dev/null 2>&1
+fi
+alive "font size change"
 
 step "planner day split reaches both edges"
 $D tap Planner >/dev/null && sleep 2

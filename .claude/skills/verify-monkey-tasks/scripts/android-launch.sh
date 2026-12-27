@@ -33,7 +33,15 @@ save_failed_launch() {
   if ((rc != 0)); then save_adb_log "$run" launch; fi
   exit "$rc"
 }
+mark_adb_log
 trap save_failed_launch EXIT
+adb() {
+  local rc=0 last="${run:-$STATE}/launch-last-adb.txt"
+  ${adb_runner:-command} adb "$@" 2>"$last" || rc=$?
+  cat "$last" >&2
+  echo "exit $rc: adb $*" >>"$last"
+  return "$rc"
+}
 drive="$SKILL_DIR/scripts/android-drive.sh"
 apk=${1:-}
 t0=$SECONDS
@@ -82,7 +90,7 @@ run=$(new_run)
 # wait and stop with the emulator's log in hand.
 wait_device() {
   local secs=${1:-180}
-  if ! timeout "$secs" adb -s "$SERIAL" wait-for-device; then
+  if ! adb_runner="timeout $secs" adb -s "$SERIAL" wait-for-device; then
     echo "no device $SERIAL after $secs s. Its log: $LOGFILE" >&2
     exit 1
   fi
@@ -102,11 +110,11 @@ lap "booted"
 start_idle_watch() {
   local watcher
   watcher=$(state_get watcher)
-  if [[ -n "$watcher" ]] && kill -0 "$watcher" 2>/dev/null; then
+  if our_watcher "$watcher"; then
     lap "idle watcher $watcher is up"
     return 0
   fi
-  host_detach "$SKILL_DIR/scripts/android-idle-watch.sh" >>"$LOGFILE" 2>&1 </dev/null &
+  host_detach "$SKILL_DIR/scripts/android-idle-watch.sh" "$EMU_PORT" >>"$LOGFILE" 2>&1 </dev/null &
   state_set watcher "$!"
   lap "idle watcher $! stops the emulator after ${IDLE_SECS}s of no use"
 }
