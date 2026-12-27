@@ -10,6 +10,7 @@ import { createFakeAthena, type FakeAthena } from "@/testing/fake-athena";
 import {
   describeSyncError,
   HELD_BACK_BY_THE_SERVER,
+  PULL_PAGE,
   pullChanges,
   pushPending,
   ServerUnreachable,
@@ -44,6 +45,38 @@ function client(url = "http://athena.test") {
     },
   };
 }
+
+async function seedMoreThanOnePage(): Promise<number> {
+  const desk = openSqlite(":memory:");
+  const clock = new Clock(desk, "desk-bbbbbbbb");
+  const tasks = Math.ceil((PULL_PAGE + 1) / 3);
+  for (let i = 1; i <= tasks; i++) {
+    writeCells(desk, clock, "tasks", i.toString(16).padStart(20, "0") as RowId, {
+      kind: "tasks",
+      name: `Task ${i}`,
+      created: "2026-12-15",
+    });
+  }
+  await pushPending({
+    db: desk,
+    clock,
+    config: { url: "http://athena.test", token: athena!.token },
+    fetch: athena!.fetch,
+  });
+  desk.close();
+  athena!.requests.length = 0;
+  return tasks;
+}
+
+describe("a pull longer than one page", () => {
+  it("asks again until a page is short", async () => {
+    const { db, deps } = client();
+    const tasks = await seedMoreThanOnePage();
+    expect(await pullChanges(deps)).toBe(tasks * 3);
+    expect(athena!.requests).toEqual(["GET /pull", "GET /pull"]);
+    expect(db.get("SELECT COUNT(*) AS n FROM tasks")).toEqual({ n: tasks + 1 });
+  });
+});
 
 describe("a call", () => {
   it("gives up on a server that never answers", async () => {

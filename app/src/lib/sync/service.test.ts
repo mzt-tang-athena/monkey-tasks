@@ -455,15 +455,39 @@ describe("the server's answers", () => {
     expect(pushed).toMatchObject({ reason: "rule", field: "kind" });
     expect(serverTitle(TASK)).toBe("a task with the same id");
 
-    expect(await a.service.settle(pushed!.id, "drop")).toMatchObject({ kind: "ok" });
-    expect(a.service.status().parked.filter((entry) => entry.source === "push")).toEqual([]);
-    expect(a.db.get("SELECT kind FROM tasks WHERE id=?", TASK)).toEqual({ kind: "deeds" });
-
     const pulled = a.service.status().parked.find((entry) => entry.source === "pull");
     expect(pulled).toMatchObject({ reason: "rule", field: "status" });
-    expect(await a.service.settle(pulled!.id, "retry")).toMatchObject({ kind: "ok" });
+
+    athena.offline = true;
+    expect(await a.service.settle(pushed!.id, "drop")).toMatchObject({ kind: "failed" });
     expect(a.service.status().parked).toEqual([]);
-    expect(a.db.get("SELECT status FROM tasks WHERE id=?", TASK)).toEqual({ status: "active" });
+    expect(a.db.get("SELECT kind, status FROM tasks WHERE id=?", TASK)).toEqual({
+      kind: "deeds",
+      status: "active",
+    });
+  });
+
+  it("gives a cell back this phone's own earlier value when a refused edit is dropped", async () => {
+    const desk = phone("desk-bbbbbbbb");
+    desk.write(TASK, { name: "Water plants", created: "2026-12-15" });
+    await desk.service.sync();
+    const a = phone("phone-aaaaaaaa");
+    await a.service.sync();
+    a.write(TASK, { due: "2027-01-01" });
+    await a.service.sync();
+    desk.write(TASK, { kind: "quests" });
+    await desk.service.sync();
+    time.advance(1000);
+    a.write(TASK, { due: null });
+    await a.service.sync();
+    const [refused] = a.service.status().parked;
+    expect(refused).toMatchObject({ source: "push", field: "due", message: "a quest needs due" });
+
+    await a.service.settle(refused!.id, "drop");
+
+    const due = "SELECT due FROM tasks WHERE id=?";
+    expect(athena.db.get(due, TASK)).toEqual({ due: "2027-01-01" });
+    expect(a.db.get(due, TASK)).toEqual({ due: "2027-01-01" });
   });
 
   it("loses no edit when a server on 0.11 refuses a batch for a broken rule", async () => {

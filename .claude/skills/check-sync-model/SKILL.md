@@ -23,6 +23,9 @@ make check-sync-model
 - The first line is what CI runs, in the `code` job.
 - `--deep` adds wider bounds. Run it on any change to a
   covered file. It takes a few minutes.
+- TLC works out a `LET` again at each use when it asks if a
+  fair step can run. `PullArrives` binds its values with
+  `\E x \in {value}` instead, so TLC works them out once.
 - `--keep DIR` keeps each TLC output. Name checks to run
   only those.
 - The script fetches `tla2tools.jar` 1.7.4 and checks its
@@ -51,6 +54,7 @@ stays as a regression test.
 | `CellsNeverGoBack` | No replica takes an older value, even on a replay |
 | `NoChangeRecordedTwice` | The feed holds each change once |
 | `ReplicasConverge` | Phone, desk and server agree once writes stop |
+| `CellShowsItsNewestChange` | A cell shows its newest acked or unsent change, or a newer refused edit until you drop it |
 | `NoRefusedPushHoldsBackOthers` | A refused change never holds back good ones |
 | `NoRefusedPushStopsThePull` | A refused push never stops the pull |
 | `NoUnreadableChangeHoldsBackOthers` | One unreadable change never stops a pull |
@@ -118,9 +122,9 @@ the code:
 
 | Repo | Commit | Note |
 | --- | --- | --- |
-| monkey-tasks | `f6deb2bb` | `app/src` as of this commit |
-| contracts | `013b58e` | Sync core, schemas 0.13.0 |
-| app's schemas | 0.13.0 | Same push, pull and clock code |
+| monkey-tasks | `6ceed067` | `app/src` as of this commit |
+| contracts | `3c3145e` | Sync core, schemas 0.13.1 |
+| app's schemas | 0.13.1 | Same push, pull, Retry, Drop and clock code |
 | athena tasks server | schemas 0.11.0 | `oldServer` in the model |
 | LiveSync | 1.0.54 | commonlib 0.9.1, per `livesync.md` |
 
@@ -131,15 +135,18 @@ task cell through the server. The phone runs the older app.
 
 | Action | Code |
 | --- | --- |
-| `YouEditATask` | `writeCells`, `Clock.tick` in contracts `sync.ts` |
+| `YouEditATask` | `writeCells`, `landPulls`, `Clock.tick` in contracts `sync.ts` |
 | `AClockJumpsAhead` | `Clock.tick` keeps the larger ms |
 | `NewerAppWritesANewField` | A change the old phone cannot read |
+| `YouBreakARuleTheServerKeeps` | `writeCells` takes an edit that only the server can see breaks a rule |
 | `SyncStarts` | `execute`, `pushPending` in `lib/sync` |
 | `ServerTakesAPush` | `recordPush` judges each change |
 | `ServerAnswersAPull` | `centralChangesSince` |
-| `PushAccepted` | `applyPushResponse`, `markPushedIn`, `restampPastGuard` |
+| `PushAccepted` | `applyPushResponse`, `markPushedIn`, `keepAcked`, `keepRejected`, `restampPastGuard` |
 | `PushRefused` | `pushThenPull` still pulls after a refusal |
-| `PullArrives` | `pullChanges`, `applyPull`, `takeRemote`, `Clock.seen`, `restampPastGuard` |
+| `PullArrives` | `pullChanges`, `applyPull`, `takeRemote`, `landPulls`, `Clock.seen`, `restampPastGuard` |
+| `YouRetryAPush`, `YouRetryAPull` | `settle` with `retry`, `retryRejected`, `queueAgain`, `takeRemote` |
+| `YouDropAPush`, `YouDropAPull` | `settle` with `drop`, `dropRejected`, `restoreCell`, `landPulls` |
 | `TimesOut...` | `call`'s timeout and abort signal |
 | `AppIsKilled` | The JS runtime dies, SQLite keeps its data. The next open's `clockOf` takes a new node id |
 | `NetworkLosesAMessage` | A request or reply that never lands |
@@ -165,6 +172,26 @@ its schema does not know. Schemas 0.13.0 parks it in the `rejected`
 table and lands the rest of the pull. The model then leaves it out,
 since the phone never applies it. `wholePull` keeps the old path,
 where one such change stops the whole pull.
+
+A `rule` change is one the server refuses for a broken rule, such as
+a cleared `due` on a quest. The phone cannot see the rule yet, so it
+takes the edit. `parked` holds what Settings lists for each device:
+refused pushes, refused pulls, and `gone`, the pulls you dropped.
+`acked` holds the newest change the server took for each cell. The
+row's rules join its cells in the code. The model has one cell, so
+`Clashes` stands for them. A cell that shows a device's own refused
+edit takes no other device's change. A Retry the device refuses
+changes nothing, so the model has no step for it.
+
+`SettledSpec` adds that the user drops every parked change in the end.
+The replicas then agree. `mutant-drop-clears-the-cell` keeps the Drop
+of schemas 0.13.0, which blanks the cell and lands no dropped pull.
+
+The core has one hole here. The server judges a change stale before it
+judges the rule. It then stores an old change that breaks a rule, and
+never names it. The phone keeps its value and refuses the server's.
+`staleRuleIsStored` models that, and the replicas never agree. The
+other checks refuse every `rule` change, so they can check the rest.
 
 The model takes each server request and each SQLite transaction
 as one step, as the code runs them. A stamp is a Lamport counter
@@ -283,6 +310,9 @@ faults.
   faults, or three edits.
 - `task-sync-ahead-heals` checks every rule with one clock
   jump ahead and no compaction.
+- `task-sync-refused-edit` allows three edits, two of them
+  refused, two Retries and no fault. `--deep` adds a check
+  with two edits, one refused, and one fault. Neither compacts.
 - Cells merge on their own in the code, so one cell covers
   every cell's order.
 - Each fault draws from one budget: a lost message, a
@@ -295,8 +325,12 @@ faults.
   it, and it beats later edits until real time catches up.
 - A batch holds every unsent change. The code sends 500 at
   a time. A refused change costs only itself.
-- Also out: a change the server parks for a broken rule,
-  and the user's Retry or Drop in Settings.
+- A pull brings every change in one step. The code asks for
+  pages of 500, and each page moves the cursor. A rule that
+  needs a cell from the next page parks a good change. Retry
+  lands it.
+- Also out: Retry or Drop of a change the phone cannot read,
+  and the migration that fills `acked`.
 - A pass covers these bounds only, not every number of
   edits.
 
@@ -308,11 +342,13 @@ faults.
 | `finding-old-server-holds-back-the-batch` | Open until athena's tasks server takes schemas 0.13.0 |
 | `finding-ahead-stamp-stops-the-pull` | Fixed by `20261224-a-refused-push-still-pulls`, checked on `oldServer`. `mutant-refusal-skips-the-pull` keeps the old path |
 | `finding-newer-field-stops-the-pull` | Fixed by `20261226-the-app-adopts-schemas-0-13`. `mutant-unreadable-stops-the-pull` keeps the old path |
+| `task-sync-refused-edit` | Fixed by `20261227-the-app-adopts-schemas-0-13-1`. `mutant-drop-clears-the-cell` keeps the old Drop |
 | `finding-torn-note-stays-torn` | Fixed by `20261224-a-torn-note-write-heals`, now a regression check. `mutant-blind-heal` keeps its heal with no check |
 | `finding-livesync-saves-a-half-written-note` | Same ticket. The next save heals it |
 | `finding-untick-removes-an-edited-next` | `20261224-untick-keeps-an-edited-next-row` |
 | `finding-restored-phone-never-catches-up` | Fixed by `20261224-a-restored-phone-catches-up`. `mutant-node-kept-on-open` keeps the old node id |
 | `finding-server-restore-loses-pushed-edits` | `20261224-a-server-restore-resends-edits` |
+| `finding-stale-rule-change-splits-the-replicas` | Contracts `20261226-a-pull-takes-what-the-server-holds`, cause 2 |
 | `finding-note-check-write-gap` | ADR `20261210-how-the-app-writes-the-vault` accepts it |
 | `finding-livesync-replay-gap` | Inside LiveSync, see below |
 | `finding-old-text-back-beside-a-rewritten-block` | ADR `20261227-a-journal-line-is-kept-until-it-lands` accepts it. It takes three outside changes |

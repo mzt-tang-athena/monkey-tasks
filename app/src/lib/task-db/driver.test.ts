@@ -1,4 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,20 +9,8 @@ import {
   writeCells,
   type RowId,
 } from "@mzt-tang-athena/schemas";
-import { dbFromExpo, OPEN_PRAGMAS, type ExpoHandle } from "./driver";
-
-function expoLike(file: string): { handle: ExpoHandle; raw: DatabaseSync } {
-  const raw = new DatabaseSync(file);
-  const handle: ExpoHandle = {
-    execSync: (source) => raw.exec(source),
-    runSync: (source, ...params) => raw.prepare(source).run(...params),
-    getFirstSync: <T>(source: string, ...params: (string | number | null)[]) =>
-      (raw.prepare(source).get(...params) as T | undefined) ?? null,
-    getAllSync: <T>(source: string, ...params: (string | number | null)[]) =>
-      raw.prepare(source).all(...params) as T[],
-  };
-  return { handle, raw };
-}
+import { expoHandle } from "@/testing/expo-handle";
+import { dbFromExpo, OPEN_PRAGMAS } from "./driver";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -35,7 +22,7 @@ afterEach(() => {
 function openFile() {
   const folder = mkdtempSync(join(tmpdir(), "task-db-"));
   folders.push(folder);
-  const opened = expoLike(join(folder, "tasks.db"));
+  const opened = expoHandle(join(folder, "tasks.db"));
   opened.handle.execSync(OPEN_PRAGMAS);
   return opened;
 }
@@ -155,7 +142,7 @@ describe("dbFromExpo", () => {
     const folderFile = first.raw.prepare("PRAGMA database_list").get() as {
       file: string;
     };
-    const second = expoLike(folderFile.file);
+    const second = expoHandle(folderFile.file);
     second.handle.execSync(OPEN_PRAGMAS);
     second.handle.execSync("PRAGMA busy_timeout=50");
     const a = dbFromExpo(first.handle);

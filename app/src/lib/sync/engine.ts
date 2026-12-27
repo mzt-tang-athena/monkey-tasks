@@ -35,6 +35,7 @@ export type SyncDeps = {
 };
 
 export const PUSH_BATCH = 500;
+export const PULL_PAGE = 500;
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
 export const HELD_BACK_BY_THE_SERVER =
@@ -148,14 +149,20 @@ function cursorOf(db: Db): number {
 }
 
 export async function pullChanges(deps: SyncDeps): Promise<number> {
-  const since = cursorOf(deps.db);
-  const reply = pullResponse.parse(
-    await call(
-      deps,
-      "GET",
-      `/pull?since=${since}&node=${encodeURIComponent(deps.clock.node)}`,
-    ),
-  );
-  applyPull(deps.db, deps.clock, reply);
-  return reply.changes.length;
+  let received = 0;
+  for (;;) {
+    const since = cursorOf(deps.db);
+    const reply = pullResponse.parse(
+      await call(
+        deps,
+        "GET",
+        `/pull?since=${since}&node=${encodeURIComponent(deps.clock.node)}`,
+      ),
+    );
+    applyPull(deps.db, deps.clock, reply);
+    received += reply.changes.length;
+    if (reply.changes.length < PULL_PAGE) {
+      return received;
+    }
+  }
 }
