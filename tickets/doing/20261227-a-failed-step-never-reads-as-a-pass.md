@@ -2,7 +2,7 @@
 title: A failed emulator step never reads as a pass
 created: 2026-12-27
 priority: normal
-assignee: unassigned
+assignee: work-laptop
 pr:
 depends: []
 ---
