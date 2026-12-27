@@ -36,9 +36,8 @@ smoke runs printed 0.07 s to 0.44 s.
 
 ## Measurements
 
-The raw data is in `~/Personal/.scratch/tick/` on the work laptop. It has
-the `.tsv` results, the session scripts, the logs and both APKs. Git has
-none of it.
+The laptop session that measured this kept the raw results, the session
+scripts, the logs and both APKs. Git has none of it.
 
 One smoke run failed its tick check, which read the note 2 s after the
 tap. Its app log puts the write 2.8 s after the tap. PR 396 since made the
