@@ -50,6 +50,27 @@ alive() {
   if adb -s $SERIAL shell pidof $PKG >/dev/null 2>&1; then pass "app alive after $1"; else fail "app died after $1"; fi
 }
 note() { adb -s $SERIAL shell "cat '$VAULT/$1'" 2>/dev/null; }
+. "$S/smoke-wait.sh"
+note_has() {
+  local path=$1
+  shift
+  note "$path" | grep "$@" >/dev/null
+}
+task_count() { adb -s $SERIAL shell "ls $VAULT/Tasks/ | wc -l" | tr -d '\r'; }
+ticked_note_deleted() {
+  [ "$(task_count)" -lt "$1" ] && adb -s $SERIAL shell "[ ! -e '$VAULT/$2' ]"
+}
+inbox_holds() { adb -s $SERIAL shell "grep -l '$1' $VAULT/Inbox/*" 2>/dev/null | grep . >/dev/null; }
+tick_time() {
+  local logged written
+  logged=$(adb -s $SERIAL logcat -v epoch -d -s ReactNativeJS:I | awk -v line="breadcrumb tick $1" 'index($0, line) { at = $1 } END { print at }')
+  written=$(adb -s $SERIAL shell "date -r '$VAULT/$2' +%s.%3N" 2>/dev/null | tr -d '\r')
+  if [ -n "$logged" ] && [ -n "$written" ]; then
+    awk -v a="$logged" -v b="$written" 'BEGIN { printf "INFO: the tick reached the file %.2fs after the app logged it\n", b - a }'
+  else
+    echo "INFO: the tick's time to the file is unknown"
+  fi
+}
 
 step "launch"
 launch_out=$(FRESH=1 $S/android-launch.sh "$APK" 2>&1) && launch_rc=0 || launch_rc=$?
@@ -68,9 +89,10 @@ grep -q 'desc="Lists"' "$RUN/s01-lists.txt" && grep -q 'desc="Planner"' "$RUN/s0
 grep -q 'desc="Inbox Notes"' "$RUN/s01-lists.txt" && pass "bar names Inbox Notes" || echo "INFO: no Inbox Notes tab"
 
 step "tick a task"
+ticked="Tasks/Groceries milk, eggs, oats.md"
 $D tap "task-row:Groceries: milk, eggs, oats>>~Groceries" >/dev/null
-sleep 2
-note "Tasks/Groceries milk, eggs, oats.md" | grep -q "^completed: " && pass "tick wrote completed" || fail "tick did not write completed"
+expect_file "tick wrote completed" "tick did not write completed" note_has "$ticked" "^completed: "
+tick_time "Groceries: milk, eggs, oats" "$ticked"
 alive "tick"
 
 step "open Completed and delete all completed"
@@ -81,14 +103,13 @@ $D scroll-to "~Completed" >/dev/null 2>&1
 $D tap "~Completed" >/dev/null && sleep 1
 $D scroll-to "task-row:Groceries: milk, eggs, oats" >/dev/null 2>&1 && pass "Completed opens and shows the tick" || fail "Completed did not open"
 $D shot s02-completed >/dev/null
-before=$(adb -s $SERIAL shell "ls $VAULT/Tasks/ | wc -l" | tr -d '\r')
+before=$(task_count)
 $D tap "list menu" >/dev/null && sleep 1
 $D tap "Delete all completed tasks" >/dev/null && sleep 1
 $D shot s03-confirm >/dev/null
-$D tap "Delete" >/dev/null && sleep 2
-after=$(adb -s $SERIAL shell "ls $VAULT/Tasks/ | wc -l" | tr -d '\r')
-echo "task notes: $before before, $after after"
-[ "$after" -lt "$before" ] && pass "delete removed done notes" || fail "delete removed nothing"
+$D tap "Delete" >/dev/null
+expect_file "delete removed done notes" "delete removed nothing" ticked_note_deleted "$before" "$ticked"
+echo "task notes: $before before, $(task_count) after"
 alive "delete"
 
 step "task sheet opens, drag closes it"
@@ -122,9 +143,8 @@ if $D wait "Tap to write" 20 >/dev/null; then
   $D keyboard up 5 >/dev/null && pass "Return keeps the keyboard up" || fail "the keyboard went down after Return"
   $D key BACK >/dev/null
   $D keyboard down 20 >/dev/null || fail "the journal keyboard did not go down"
-  sleep 1
+  expect_file "journal entry written" "journal entry missing" note_has "Journal/Daily/$day.md" -xF -- "- $line"
   $D shot s06-journal >/dev/null
-  note "Journal/Daily/$day.md" | grep -qxF -- "- $line" && pass "journal entry written" || fail "journal entry missing"
   $D wait "add entry" 10 >/dev/null && $D tap "add entry" >/dev/null || fail "no add entry on the Journal"
   if $D wait "insert reference oatmeal" 20 >/dev/null; then
     pass "Add opens the reference list"
@@ -134,8 +154,7 @@ if $D wait "Tap to write" 20 >/dev/null; then
     typed " with milk $stamp"
     $D key BACK >/dev/null
     $D keyboard down 20 >/dev/null || fail "the food keyboard did not go down"
-    sleep 1
-    note "Journal/Daily/$day.md" | grep -qxF -- "- $food #food" && pass "food line written with #food" || fail "food entry missing"
+    expect_file "food line written with #food" "food entry missing" note_has "Journal/Daily/$day.md" -xF -- "- $food #food"
   else
     fail "Add listed no references"
   fi
@@ -159,12 +178,11 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
   $D tap "add note" >/dev/null && sleep 1
   $D tap "note text" >/dev/null 2>&1
   typed "Release smoke note"
-  sleep 1
   $D shot s07b-composer >/dev/null
-  $D tap "save note" >/dev/null && sleep 2
+  $D tap "save note" >/dev/null
+  expect_file "captured note lands in Inbox/" "captured note missing" inbox_holds "Release smoke note"
   n1=$(adb -s $SERIAL shell "ls $VAULT/Inbox/ | wc -l" | tr -d '\r')
   echo "inbox notes: $n0 before, $n1 after"
-  adb -s $SERIAL shell "grep -l 'Release smoke note' $VAULT/Inbox/*" 2>/dev/null | grep -q . && pass "captured note lands in Inbox/" || fail "captured note missing"
   $D shot s07c-inbox-after >/dev/null
   captured=$(adb -s $SERIAL shell "grep -l 'Release smoke note' $VAULT/Inbox/*" 2>/dev/null | tr -d '\r' | head -1)
   captured=${captured##*/}

@@ -120,8 +120,21 @@ start_idle_watch() {
 }
 start_idle_watch
 
-adb root >/dev/null
-wait_device "${ANDROID_VERIFY_WAIT:-180}"
+root_shell() {
+  local secs=${ANDROID_VERIFY_WAIT:-180} last="$run/launch-last-adb.txt" reply said uid
+  reply=$(adb root) || true
+  said=$(printf '%s\n' "$reply"; cat "$last")
+  local deadline=$((SECONDS + secs))
+  until uid=$(adb_runner="timeout 10" adb shell id -u 2>/dev/null | tr -d '\r') && [[ "$uid" == 0 ]]; do
+    if ((SECONDS >= deadline)); then
+      printf "no root shell after %s s: id -u answered '%s'. adb root said:\n%s\n" "$secs" "$uid" "$said" |
+        tee "$last" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+}
+root_shell
 until booted; do sleep 1; done
 trace_failed_allocations
 adb shell setprop persist.sys.timezone "$DEVICE_TZ"
