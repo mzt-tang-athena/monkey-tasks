@@ -3,8 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dailyPath } from "@/lib/journal/daily-note";
-import { createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
+import { createMemoryVault, MEMORY_ROOT, type MemoryVault } from "@/lib/vault/adapters/memory";
 import { resetLane } from "@/lib/vault/lane";
+import { journalKey } from "@/stores/journal/query";
 import JournalScreen from "./journal-screen";
 
 const held = vi.hoisted(() => ({ vault: null as MemoryVault | null }));
@@ -55,17 +56,19 @@ afterEach(() => {
 
 describe("Add on a page that a line holds past midnight", () => {
   it("keeps the field on the page as it moves to the new day", async () => {
-    const vault = createMemoryVault({ [dailyPath("2026-12-25")]: "9:00\n- breakfast\n" });
+    const friday = "9:00\n- breakfast\n";
+    const vault = createMemoryVault({ [dailyPath("2026-12-25")]: friday });
     held.vault = vault;
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } },
     });
+    client.setQueryData(journalKey(MEMORY_ROOT, "2026-12-25"), friday);
     render(
       <QueryClientProvider client={client}>
         <JournalScreen />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Tap to write" }));
+    fireEvent.click(screen.getByLabelText("Tap to write"));
     const field = screen.getByLabelText("journal line");
     fireEvent.change(field, { target: { value: "late" } });
     await act(async () => {
