@@ -54,7 +54,7 @@ ours() {
 }
 
 our_watcher() {
-  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -qF -- "$SKILL_DIR/scripts/android-idle-watch.sh"
+  [[ -n "${1:-}" && "$(host_cmdline "$1") " == *"$SKILL_DIR/scripts/android-idle-watch.sh $EMU_PORT "* ]]
 }
 
 booted() {

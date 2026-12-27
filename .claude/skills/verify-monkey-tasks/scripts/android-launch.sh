@@ -114,7 +114,7 @@ start_idle_watch() {
     lap "idle watcher $watcher is up"
     return 0
   fi
-  host_detach "$SKILL_DIR/scripts/android-idle-watch.sh" >>"$LOGFILE" 2>&1 </dev/null &
+  host_detach "$SKILL_DIR/scripts/android-idle-watch.sh" "$EMU_PORT" >>"$LOGFILE" 2>&1 </dev/null &
   state_set watcher "$!"
   lap "idle watcher $! stops the emulator after ${IDLE_SECS}s of no use"
 }

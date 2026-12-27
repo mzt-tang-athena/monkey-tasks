@@ -185,7 +185,13 @@ for key in pid watcher; do
     out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on an old $key: $out"
     if ended_by_cleanup "$other_emulator"; then fail "cleanup killed another lane's emulator by its old $key: $out"; fi
 done
-perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" &
+perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" 5582 &
+other_watcher=$!
+pids+=("$other_watcher")
+echo "watcher=$other_watcher" >"$state"
+out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on another port's watcher: $out"
+if ended_by_cleanup "$other_watcher"; then fail "cleanup killed the watcher of another port: $out"; fi
+perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" 5584 &
 own_watcher=$!
 pids+=("$own_watcher")
 echo "watcher=$own_watcher" >"$state"
