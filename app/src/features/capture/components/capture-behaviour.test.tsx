@@ -8,7 +8,7 @@ import { OverlayHost } from "@/components/ui/overlay-host";
 import { requestCapture } from "@/lib/capture-request";
 import { CaptureDock } from "./capture-dock";
 
-const state = vi.hoisted(() => ({ capture: vi.fn(), focused: true }));
+const state = vi.hoisted(() => ({ capture: vi.fn(), focused: true, taskSheet: false }));
 const oatmeal = vi.hoisted(() => ({
   name: "oatmeal",
   uri: "memory://vault/References/oatmeal.md",
@@ -38,6 +38,9 @@ vi.mock("react-native-keyboard-controller", async () => {
     useKeyboardState: () => 0,
   };
 });
+vi.mock("@/hooks/use-task-editor", () => ({
+  useTaskEditor: () => ({ showing: state.taskSheet }),
+}));
 vi.mock("@/stores/references/use-references", () => ({
   useReferenceNotes: () => ({ notes: [oatmeal], error: null }),
 }));
@@ -123,6 +126,7 @@ const filed = () =>
 beforeEach(() => {
   localStorage.clear();
   state.focused = true;
+  state.taskSheet = false;
   state.capture.mockReset().mockResolvedValue(undefined);
 });
 
@@ -276,6 +280,18 @@ describe.each(kinds)("capture on $tab", ({ kind, day }) => {
     await add("One");
 
     expect(screen.getByRole("alert").textContent).toContain("no vault");
+  });
+
+  it("holds the failure toast back while a task sheet shows", async () => {
+    state.capture.mockRejectedValueOnce(new Error("no space"));
+    await add("One");
+    state.taskSheet = true;
+    show({});
+    expect(screen.queryByRole("alert")).toBeNull();
+    state.taskSheet = false;
+    show({});
+
+    expect(screen.getByRole("alert").textContent).toContain("no space");
   });
 
   it("opens from the command pane, and clears an old failure", async () => {
