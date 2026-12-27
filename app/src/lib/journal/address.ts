@@ -159,8 +159,9 @@ export function copiesLeftOf(
   return moreThanTheOthers(at, blocks, (held) => held.flatMap(({ raw }) => bulletsOfRaw(raw)).filter(isLine).length);
 }
 
-export function blocksLeftOf(at: BlockAddress, blocks: readonly BlockKey[]): number {
-  return moreThanTheOthers(at, blocks, (held) => held.length);
+export function blocksLeftAtItsTime(at: BlockAddress, blocks: readonly BlockKey[]): number {
+  const isThen = ({ time }: BlockKey) => time === at.block.time;
+  return blocks.filter(isThen).length - [...at.above, ...at.below].filter(isThen).length;
 }
 
 function moreThanTheOthers(

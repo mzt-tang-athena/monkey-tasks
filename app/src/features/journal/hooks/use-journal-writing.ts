@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   parseDailyNote,
   planEdit,
@@ -10,6 +10,7 @@ import {
 import {
   afterReadingBack,
   againstTheNote,
+  answered,
   blockAt,
   blockText,
   caretAtBullet,
@@ -29,7 +30,6 @@ import {
   locate,
   locateOnPage,
   lostBlock,
-  mayHoldTheBlock,
   mayHaveLanded,
   mayUndoAnotherWriter,
   openBlock,
@@ -37,6 +37,7 @@ import {
   pruned,
   sameBullets,
   settled,
+  standingOf,
   strayedFrom,
   takesALineOut,
   typed,
@@ -47,6 +48,7 @@ import {
   type DrawnBlock,
   type EditorState,
   type FoodCheck,
+  type Standing,
 } from "@/lib/journal/writing";
 import { readDailyNote } from "@/lib/journal/daily-note";
 import { dropLine, keepLine, keptLines } from "@/lib/journal/kept-lines";
@@ -54,7 +56,7 @@ import { NoteChangedError, NoteUnreadableError } from "@/lib/vault/notes";
 import { deferRead, vaultIdle } from "@/lib/vault/read-gate";
 import { useVault } from "@/lib/vault/vault-provider";
 import { useSaveJournal } from "@/stores/journal/mutations/use-save-journal";
-import { cachedNote, journalKey } from "@/stores/journal/query";
+import { cachedNote, journalKey, journalQueryOptions } from "@/stores/journal/query";
 import { isoOf } from "@/utils/dates";
 import {
   askMessage,
@@ -72,6 +74,10 @@ const CLOSE_GUARD_MS = 400;
 /** A page with no reference list tags nothing. */
 const NO_FOOD: FoodCheck = () => false;
 
+function readsOf(notes: { data: string | undefined; fetchStatus: string }[]) {
+  return notes.map(({ data, fetchStatus }) => ({ data, fetchStatus }));
+}
+
 function track(turns: Map<number, number>, id: number, step: number) {
   const count = (turns.get(id) ?? 0) + step;
   if (count > 0) {
@@ -86,17 +92,14 @@ function typedNow(state: EditorState, text: string): EditorState {
   return typed(state, text, timeLine(now), isoOf(now));
 }
 
-class NamedLineError extends Error {
-  constructor(
-    readonly line: string,
-    readonly toastText: typeof askMessage,
-    readonly fieldText: string,
-  ) {
-    super("The app needs an answer about a line.");
+class UnsureChangeError extends Error {
+  constructor() {
+    super("The note may have changed since.");
   }
 }
 
-type WaitingLine = { day: string; error: unknown };
+type FailedLine = { day: string; error: unknown; toldToDelete?: boolean };
+type WaitingLine = FailedLine & { id: number; asksAbout?: string; undeleted?: string };
 
 let pageInCharge: object | null = null;
 
@@ -123,11 +126,19 @@ type Flight = {
   unlanded: (state: EditorState) => EditorState;
 };
 
+function namedIn(waiting: WaitingLine[]): WaitingLine | undefined {
+  return waiting.find(({ asksAbout, undeleted }) => (undeleted ?? asksAbout) != null);
+}
+
 function toastText(waiting: WaitingLine[], today: string): ToastText {
-  for (const { day, error } of waiting) {
-    if (error instanceof NamedLineError) {
-      return error.toastText(error.line, waiting.length - 1, day === today ? undefined : day);
-    }
+  const named = namedIn(waiting);
+  const others = waiting.length - 1;
+  const day = named == null || named.day === today ? undefined : named.day;
+  if (named?.undeleted != null) {
+    return undeletedMessage(named.undeleted, others, day);
+  }
+  if (named?.asksAbout != null) {
+    return askMessage(named.asksAbout, others, day);
   }
   return { message: failedMessage(waiting, today) };
 }
@@ -204,7 +215,7 @@ export function useJournalWriting(
   const current = React.useRef<EditorState | null>(null);
   const [editor, setEditor] = React.useState<EditorState | null>(null);
   const day = editor?.day ?? today;
-  const failing = React.useRef(new Map<number, WaitingLine>());
+  const failing = React.useRef(new Map<number, FailedLine>());
   const left = React.useRef(new Map<number, EditorState>());
   const turns = React.useRef(new Map<number, number>());
   const [waiting, setWaiting] = React.useState<WaitingLine[]>([]);
@@ -220,10 +231,34 @@ export function useJournalWriting(
   const vault = React.useRef({ root, isFood });
   const reopened = React.useRef(new Set<number>());
   const [savedDays, setSavedDays] = React.useState<string[]>([]);
+  const live = React.useRef((id: number): EditorState | undefined =>
+    current.current?.id === id ? current.current : left.current.get(id),
+  );
+  const standing = React.useCallback(
+    (id: number): Standing | null => {
+      const state = live.current(id);
+      const line = failing.current.get(id);
+      const note = line == null ? undefined : cachedNote(client, vault.current.root, line.day);
+      return state == null || line == null || note == null
+        ? null
+        : standingOf(state, note, vault.current.isFood, { toldToDelete: line.toldToDelete });
+    },
+    [client],
+  );
   const showWaiting = React.useCallback(() => {
-    const lines = [...failing.current.values()];
+    const lines = [...failing.current].map(([id, line]): WaitingLine => {
+      const now = standing(id);
+      const state = live.current(id);
+      if (now?.kind === "undeleted") {
+        line.toldToDelete = true;
+        return { ...line, id, undeleted: now.line };
+      }
+      const asksAbout =
+        line.error instanceof UnsureChangeError && state != null ? lineToName(state) : undefined;
+      return { ...line, id, asksAbout };
+    });
     setWaiting((shown) => (shown.length === 0 && lines.length === 0 ? shown : lines));
-  }, []);
+  }, [standing]);
   const hideToastOfOpenLine = React.useCallback(() => {
     setSavedDays((days) => (days.length === 0 ? days : []));
     if ([...failing.current.keys()].every((id) => !left.current.has(id))) {
@@ -244,9 +279,6 @@ export function useJournalWriting(
     setEditor(next);
     showAway();
   }, [showAway]);
-  const live = React.useRef((id: number): EditorState | undefined =>
-    current.current?.id === id ? current.current : left.current.get(id),
-  );
   /** A change to one session, dropped when another has taken its place. */
   const update = React.useCallback(
     (id: number, change: (state: EditorState) => EditorState | null) => {
@@ -303,8 +335,9 @@ export function useJournalWriting(
   });
   const wait = React.useCallback(
     (error: unknown, noteDay: string, id: number) => {
+      const toldToDelete = failing.current.get(id)?.toldToDelete;
       failing.current.delete(id);
-      failing.current.set(id, { day: noteDay, error });
+      failing.current.set(id, { day: noteDay, error, toldToDelete });
       showWaiting();
       setToastHidden(false);
     },
@@ -317,8 +350,8 @@ export function useJournalWriting(
       id: number,
       step: (state: EditorState) => EditorState,
     ) => {
-      wait(error, noteDay, id);
       change(id, step);
+      wait(error, noteDay, id);
     },
     [change, wait],
   );
@@ -359,28 +392,24 @@ export function useJournalWriting(
         store.current(placed.id, undefined);
         return null;
       }
-      const waitForAnswer = (error: Error) => {
+      const ask = () => {
+        const error = isDeletion(state) ? new NoteChangedError(noteDay) : new UnsureChangeError();
         fail(error, noteDay, state.id, (now) => ({ ...now, strayed: true }));
         keep.current(state.id);
         return null;
       };
-      const ask = () =>
-        waitForAnswer(
-          isDeletion(state)
-            ? new NoteChangedError(noteDay)
-            : new NamedLineError(lineToName(state), askMessage, state.text),
-        );
-      if (!retrying && mayHaveLanded(state, placed, blocks)) {
+      const { toldToDelete } = failing.current.get(state.id) ?? {};
+      const { kind } = standingOf(state, base, isFood, { retrying, toldToDelete });
+      if (kind === "unsure" || kind === "undeleted") {
         return ask();
       }
-      const { missing, undeleted, holdsTheText } = againstTheNote(placed, blocks, isFood);
-      if (lost && holdsTheText && undeleted.length > 0) {
-        return waitForAnswer(new NamedLineError(undeleted[0], undeletedMessage, state.text));
+      if (lost && kind === "done") {
+        change(state.id, answered);
+        land(state.id, noteDay);
+        store.current(state.id, undefined);
+        return null;
       }
-      const wasNamed = failing.current.get(state.id)?.error instanceof NamedLineError;
-      if (lost && !retrying && !wasNamed && isDeletion(placed) && mayHoldTheBlock(placed, blocks)) {
-        return ask();
-      }
+      const { missing } = againstTheNote(placed, blocks, isFood);
       const isTextGone =
         untouched(placed, isFood) && missing.length > 0 && mayHaveLanded(state, placed, blocks);
       const fixed =
@@ -393,7 +422,7 @@ export function useJournalWriting(
         change(state.id, () => fixed);
       }
       const kept = fixed.base;
-      const edit = lost && holdsTheText && retrying ? null : editOf(fixed, clock, blocks, isFood);
+      const edit = editOf(fixed, clock, blocks, isFood);
       if (edit == null) {
         land(fixed.id, noteDay);
         store.current(fixed.id, undefined);
@@ -481,9 +510,8 @@ export function useJournalWriting(
           }
           if (text != null) {
             const now = parseDailyNote(text);
-            const isDeleted = landed.kind === "new" && lostBlock(fixed, now);
             const isGone =
-              isDeleted && !mayHoldTheBlock(fixed, now) && againstTheNote(fixed, now).undeleted.length === 0;
+              landed.kind === "new" && lostBlock(fixed, now) && standingOf(fixed, text, isFood).kind === "done";
             if (!wroteNothing && isGone) {
               change(fixed.id, (line) => settled(line, landed, edit, plan.text));
               return lands();
@@ -492,6 +520,7 @@ export function useJournalWriting(
             if (live.current(fixed.id)?.tried?.readBack === "landed") {
               othersFollow.current(fixed.id, noteDay, base, text);
             }
+            showWaiting();
           }
           keep.current(fixed.id);
           return false;
@@ -500,7 +529,7 @@ export function useJournalWriting(
       inFlight.current = { id: fixed.id, text: fixed.text, from: fixed.target, ended, unlanded };
       return ended;
     },
-    [change, client, clock, fail, isFood, land, root, save, today],
+    [change, client, clock, fail, isFood, land, root, save, showWaiting, today],
   );
 
   const readWhenIdle = async (noteDay: string): Promise<string | null> => {
@@ -603,6 +632,36 @@ export function useJournalWriting(
       }
     }
   });
+  const endAnsweredWaits = React.useRef(() => {
+    for (const [id, { day: lineDay }] of failing.current) {
+      if (standing(id)?.kind !== "done") {
+        continue;
+      }
+      const before = lastTurn.current;
+      const readThenEnd = async () => {
+        await before;
+        if (!failing.current.has(id) || pageInCharge !== page.current) {
+          return false;
+        }
+        const key = journalKey(vault.current.root, lineDay);
+        const text = await readNote.current(lineDay).catch(() => null);
+        if (text == null) {
+          return false;
+        }
+        client.setQueryData<string>(key, text);
+        const state = live.current(id);
+        return state != null && standing(id)?.kind === "done" ? latest.current(state) : false;
+      };
+      void holdTurn.current(id, readThenEnd());
+    }
+  });
+  const waitingDays = [...new Set(waiting.map((line) => line.day))];
+  const readsOfWaiting = useQueries({
+    queries: waitingDays.map((lineDay) => journalQueryOptions(adapter, root, lineDay, client)),
+    combine: readsOf,
+  });
+  React.useEffect(() => showWaiting(), [showWaiting, readsOfWaiting]);
+  React.useEffect(() => endAnsweredWaits.current(), [waiting]);
   const retryRef = React.useRef(() => {
     setToastHidden(true);
     resave.current(true);
@@ -830,22 +889,17 @@ export function useJournalWriting(
   );
 
   const dismiss = React.useCallback(() => {
-    for (const [id, { error }] of failing.current) {
-      if (error instanceof NamedLineError) {
-        if (error.toastText === undeletedMessage && live.current(id)?.text === error.fieldText) {
-          failing.current.delete(id);
-          update(id, () => null);
-          left.current.delete(id);
-          dropLine(id);
-          showWaiting();
-          showAway();
-        }
-        break;
-      }
+    const named = namedIn(waiting);
+    if (named?.undeleted != null && standing(named.id)?.kind === "undeleted") {
+      land(named.id, named.day);
+      update(named.id, () => null);
+      left.current.delete(named.id);
+      dropLine(named.id);
+      showAway();
     }
     setToastHidden(true);
     setSavedDays([]);
-  }, [showAway, showWaiting, update]);
+  }, [land, showAway, standing, update, waiting]);
   const toast = React.useMemo<JournalToast | null>(() => {
     const retry = () => retryRef.current();
     if (!toastHidden && waiting.length > 0) {

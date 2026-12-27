@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVault } from "@/lib/vault/vault-provider";
-import { journalKey, journalQueryOptions } from "./query";
+import { JOURNAL_KEY, journalKey, journalQueryOptions } from "./query";
 
 /** The read's state, flattened for the screen. */
 export type JournalRead = {
@@ -41,16 +41,16 @@ export function useJournalNote(day: string): JournalRead {
   };
 }
 
-/** Read the day again, as the pane's Reload vault does. */
-export function useRefreshJournal(day: string): () => Promise<void> {
+
+export function useRefreshJournal(): () => Promise<void> {
   const client = useQueryClient();
   const { root } = useVault();
   return React.useCallback(async () => {
     if (root == null) {
       return;
     }
-    await client.refetchQueries({ queryKey: journalKey(root, day), exact: true });
-  }, [client, root, day]);
+    await client.refetchQueries({ queryKey: [JOURNAL_KEY, root], type: "active" });
+  }, [client, root]);
 }
 
 /**

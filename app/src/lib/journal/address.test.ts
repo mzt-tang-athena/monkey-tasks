@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addressOf, blocksLeftOf, copiesLeftOf, findBlock, remap } from "@/lib/journal/address";
+import { addressOf, blocksLeftAtItsTime, copiesLeftOf, findBlock, remap } from "@/lib/journal/address";
 
 import { parseDailyNote, type JournalBlock } from "@/lib/journal/format";
 import {
@@ -198,8 +198,10 @@ describe("the lines a lost block left in the note", () => {
 
   it("counts a block that another app may have reworded", () => {
     const at = addressOf([milk("9:00"), dog], 0)!;
-    expect(blocksLeftOf(at, [dog])).toBe(0);
-    expect(blocksLeftOf(at, [{ time: "9:00", raw: "9:00\n- soy milk" }, dog])).toBe(1);
+    const soyMilk = (time: string) => ({ time, raw: `${time}\n- soy milk` });
+    expect(blocksLeftAtItsTime(at, [dog])).toBe(0);
+    expect(blocksLeftAtItsTime(at, [soyMilk("9:00"), dog])).toBe(1);
+    expect(blocksLeftAtItsTime(at, [soyMilk("9:30"), dog])).toBe(0);
   });
 
   it("finds a line another app moved to a time that held none, though a copy elsewhere went", () => {

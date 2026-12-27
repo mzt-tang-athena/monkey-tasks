@@ -100,7 +100,7 @@ export default function JournalScreen() {
   const { day } = writing;
   useJournalNote(today);
   const read = useJournalNote(day);
-  const refresh = useRefreshJournal(day);
+  const refresh = useRefreshJournal();
   const grantFolder = useGrantFolder(day);
   const bar = useBarSpace();
   const focused = useIsFocused();

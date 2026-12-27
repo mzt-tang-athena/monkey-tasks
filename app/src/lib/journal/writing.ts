@@ -1,7 +1,7 @@
 import {
   addressOf,
   findBlock,
-  blocksLeftOf,
+  blocksLeftAtItsTime,
   copiesLeftOf,
   copiesOf,
   findUnchanged,
@@ -281,10 +281,52 @@ export function againstTheNote(
   };
 }
 
-export function mayHoldTheBlock({ target }: EditorState, blocks: JournalBlock[]): boolean {
-  return target.kind === "block" && blocksLeftOf(target.at, blocks) > 0;
+function mayHoldTheBlock({ target }: EditorState, blocks: JournalBlock[]): boolean {
+  return target.kind === "block" && blocksLeftAtItsTime(target.at, blocks) > 0;
 }
 
+export type Standing =
+  | { kind: "done" }
+  | { kind: "undeleted"; line: string }
+  | { kind: "unsure" }
+  | { kind: "unsaved" };
+
+export function standingOf(
+  state: EditorState,
+  note: string,
+  isFood: FoodCheck = NEVER_FOOD,
+  { retrying = false, toldToDelete = false } = {},
+): Standing {
+  const blocks = parseDailyNote(note);
+  const placed = locate(state, blocks);
+  if (!retrying && mayHaveLanded(state, placed, blocks)) {
+    return { kind: "unsure" };
+  }
+  if (!lostBlock(placed, blocks)) {
+    const edit = editOf(placed, "", blocks, isFood);
+    const isDone = edit == null || planEdit(note, edit).outcome === "unchanged";
+    return { kind: isDone ? "done" : "unsaved" };
+  }
+  const { undeleted, holdsTheText } = againstTheNote(placed, blocks, isFood);
+  if (!holdsTheText) {
+    return { kind: "unsaved" };
+  }
+  if (undeleted.length > 0) {
+    return { kind: "undeleted", line: undeleted[0] };
+  }
+  const mayBeMissing = blocks.length === 0 && hadOtherBlocks(placed);
+  const mayBeReworded = !toldToDelete && isDeletion(placed) && mayHoldTheBlock(placed, blocks);
+  return { kind: !retrying && (mayBeMissing || mayBeReworded) ? "unsure" : "done" };
+}
+
+function hadOtherBlocks({ target }: EditorState): boolean {
+  return target.kind === "block" && target.at.above.length + target.at.below.length > 0;
+}
+
+export function answered(state: EditorState): EditorState {
+  const base = bulletsOf(state.text.split("\n"));
+  return { ...state, base, baseLines: undefined, attempt: null, tried: undefined, strayed: undefined };
+}
 
 export function withFoodTags(state: EditorState, isFood: FoodCheck): EditorState {
   return { ...state, text: savedForm(state, isFood).join("\n") };
