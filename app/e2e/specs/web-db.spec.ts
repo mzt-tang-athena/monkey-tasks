@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { formatStamp, type Change } from "@mzt-tang-athena/schemas";
 import { expect, test } from "../fixtures";
 import { vaultFiles } from "../vault";
 
@@ -6,8 +7,30 @@ const SERVER = "http://sync.test";
 const TOKEN = "t".repeat(40);
 const NOT_ANSWERING = "The task database stopped answering. Reload the page.";
 const STATUS_REFRESH_MS = 10_000;
+const PULL_PAGE = 500;
+const DESK = "desk-bbbbbbbb";
+const WRITTEN_AT = Date.UTC(2026, 11, 1);
 
-async function serveEmptyPull(page: Page) {
+function madeUpTasks(count: number): Change[] {
+  return Array.from({ length: count }, (_, at) => {
+    const cells = {
+      name: `task ${at}`,
+      title: `Made-up task ${at}`,
+      created: "2026-12-01",
+      body: "A made-up note",
+    };
+    return Object.entries(cells).map(([column, value], cell) => ({
+      stamp: formatStamp({ ms: WRITTEN_AT + at, counter: cell, node: DESK }),
+      table: "tasks" as const,
+      row: at.toString(16).padStart(20, "0"),
+      column,
+      value,
+      node: DESK,
+    }));
+  }).flat() as Change[];
+}
+
+async function serveFeed(page: Page, feed: unknown[] = []) {
   const now = await page.evaluate(() => Date.now());
   await page.route(`${SERVER}/**`, async (route) => {
     const cors = {
@@ -19,11 +42,13 @@ async function serveEmptyPull(page: Page) {
       await route.fulfill({ status: 204, headers: cors });
       return;
     }
+    const since = Number(new URL(route.request().url()).searchParams.get("since"));
+    const changes = feed.slice(since, since + PULL_PAGE);
     await route.fulfill({
       status: 200,
       headers: cors,
       contentType: "application/json",
-      body: JSON.stringify({ changes: [], seq: 0, now }),
+      body: JSON.stringify({ changes, seq: since + changes.length, now }),
     });
   });
 }
@@ -154,7 +179,7 @@ test("a good pull is remembered after the page reloads with no server saved", as
 }) => {
   await page.goto("/settings");
   await expect(page.getByTestId("sync-last")).toHaveText("Never");
-  await serveEmptyPull(page);
+  await serveFeed(page);
   await saveServer(page, SERVER);
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   await expect(page.getByTestId("sync-error")).toHaveText("None");
@@ -163,11 +188,43 @@ test("a good pull is remembered after the page reloads with no server saved", as
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
 });
 
+test("a first pull longer than one page lands and stays after a reload", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(150);
+  expect(feed.length).toBeGreaterThan(PULL_PAGE);
+  await serveFeed(page, feed);
+  await saveServer(page, SERVER);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+  const asked = page.waitForRequest(`${SERVER}/pull?**`);
+  await page.reload();
+  expect(new URL((await asked).url()).searchParams.get("since")).toBe(
+    String(feed.length),
+  );
+});
+
+test("the card shows held back changes of more than a megabyte", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const unreadable = madeUpTasks(3)
+    .filter((change) => change.column === "body")
+    .map((change) => ({ ...change, column: "colour", value: "x".repeat(600_000) }));
+  await serveFeed(page, unreadable);
+  await saveServer(page, SERVER);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  await expect(page.getByRole("button", { name: /^Drop / })).toHaveCount(3);
+});
+
 test("the server and token stay in the browser, not in the vault", async ({
   page,
 }) => {
   await page.goto("/settings");
-  await serveEmptyPull(page);
+  await serveFeed(page);
   await saveServer(page, SERVER);
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   const saved = await page.evaluate(() => localStorage.getItem("monkey-tasks.sync"));
@@ -178,7 +235,7 @@ test("the server and token stay in the browser, not in the vault", async ({
 
 test("a bare address takes the page's scheme", async ({ page }) => {
   await page.goto("/settings");
-  await serveEmptyPull(page);
+  await serveFeed(page);
   await page.getByLabel("Server").fill("sync.test");
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Save sync settings" }).click();
