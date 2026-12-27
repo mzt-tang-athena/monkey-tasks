@@ -369,18 +369,21 @@ export function useJournalWriting(
     },
     [change, wait],
   );
+  const tell = React.useCallback((noteDay: string, changed: LinesToCheck | null) => {
+    if (changed != null) {
+      setToCheck((earlier) => [...earlier, { ...changed, day: noteDay }]);
+    }
+  }, []);
   const land = React.useCallback(
     (id: number, noteDay: string, changed: LinesToCheck | null = null) => {
       failing.current.delete(id);
       showWaiting();
-      if (changed != null) {
-        setToCheck((earlier) => [...earlier, { ...changed, day: noteDay }]);
-      }
+      tell(noteDay, changed);
       if (reopened.current.delete(id) && noteDay !== calendar.current) {
         setSavedDays((days) => [...new Set([...days, noteDay])].sort());
       }
     },
-    [showWaiting],
+    [showWaiting, tell],
   );
   const forget = React.useCallback(
     (id: number, noteDay: string) => {
@@ -555,6 +558,7 @@ export function useJournalWriting(
             }
             change(fixed.id, (line) => strayedFrom(afterReadingBack(line, now), now));
             if (live.current(fixed.id)?.tried?.readBack === "landed") {
+              tell(noteDay, changed);
               othersFollow.current(fixed.id, noteDay, base, text);
             }
           }
@@ -565,7 +569,7 @@ export function useJournalWriting(
       inFlight.current = { id: fixed.id, text: fixed.text, from: fixed.target, ended, unlanded };
       return ended;
     },
-    [change, client, clock, fail, forget, isFood, land, root, save, standing, today],
+    [change, client, clock, fail, forget, isFood, land, root, save, standing, tell, today],
   );
 
   const readWhenIdle = async (noteDay: string): Promise<string | null> => {

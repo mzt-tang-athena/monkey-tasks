@@ -424,6 +424,25 @@ describe("a deleted line in a block that another app changed", () => {
     await isToldOnce(app, before.replace("- milk", "- oat milk"));
   });
 
+  it("is told once when the save of the other line lands and still reports an error", async () => {
+    const app = await eraseMilk(pair, "");
+    app.outside(day, pair.replace("- milk", "- oat milk"));
+    await app.resume();
+    app.failSilentlyAfterLanding();
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, before.replace("- milk", "- oat milk"));
+  });
+
+  it("is told once for one of two equal lines", async () => {
+    const outside = before.replace("- milk", "- milk\n- oat milk");
+    const app = await eraseMilk(before.replace("- milk", "- milk\n- milk"), "milk");
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside);
+  });
+
   it("is told once for both lines of a block", async () => {
     const outside = before.replace("- milk", "- jam");
     const app = await eraseMilk(pair, "");
@@ -491,6 +510,7 @@ describe("a deleted line in a block that another app changed", () => {
   it.each<[string, string, string, string]>([
     ["wrote what the operator asked for", pair, "bread", before.replace("- milk", "- bread")],
     ["left another line beside it", before, "", before.replace("- milk", "- milk\n- oat milk")],
+    ["deleted one of two equal lines too", before.replace("- milk", "- milk\n- milk"), "milk", before],
     ["changed the line that the operator edited", before, "bread", before.replace("- milk", "- oat milk")],
     ["changed a line that the operator only moved", pair, "honey\nmilk", pair.replace("- honey", "- raw honey")],
   ])("shows nothing when another app %s", async (_how, note, text, outside) => {
@@ -520,6 +540,29 @@ describe("a deleted line in a block that another app changed", () => {
 
     expect(app.note(day)).toBe(before.replace("- milk", "- rice"));
     expect(app.writing().toast).toBeNull();
+  });
+
+  it("shows nothing when another app wrote the line that the operator typed after a save that failed", async () => {
+    const app = await eraseMilk(pair, "bread");
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    await app.step(() => app.writing().setText("rice"));
+    app.outside(day, before.replace("- milk", "- rice"));
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(before.replace("- milk", "- rice"));
+  });
+
+  it("shows nothing when a Retry deletes the line beside another app's new one", async () => {
+    const app = await eraseMilk(pair, "honey");
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    app.outside(day, pair.replace("- honey", "- honey\n- jam"));
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(app.writing().toast).toBeNull();
+    expect(app.note(day)).toBe(before.replace("- milk", "- honey\n- jam"));
   });
 
   it("shows nothing about a food line that another app gave its tag", async () => {
