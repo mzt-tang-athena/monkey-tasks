@@ -313,7 +313,7 @@ export function erasedIn(
     const copiesIn = (lines: string[]) => lines.filter((other) => reads(other) === reads(line)).length;
     const lastSeen = copiesIn(seen);
     return (
-      copiesIn([...linesOf(others), ...asked]) === 0 &&
+      copiesIn(linesOf(others)) === 0 &&
       lastSeen <= copiesIn(erased) &&
       copiesIn(linesOf(blocks)) <= lastSeen
     );

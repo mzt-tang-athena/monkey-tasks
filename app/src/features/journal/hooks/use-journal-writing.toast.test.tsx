@@ -741,6 +741,7 @@ describe("a deleted line that may stand in more than one place", () => {
     ["changed the block and added the same line at its time", before, "", at9("- milk\n- jam", "- milk\n- rice")],
     ["changed the block and added the same line at another time", before, "", at9("- milk\n- jam") + theirs.replace("theirs", "milk")],
     ["changed the block and the line also stands at another time", before.replace("noon", "milk"), "", grown(before.replace("noon", "milk"))],
+    ["changed the block and deleted the same line at another time", before.replace("noon", "milk"), "", at9("- milk\n- jam").replace("\n12:00\n- noon\n", "") + theirs],
     ["moved the line into another block at its time", at9("- milk", "- bread"), "", at9("- bread\n- milk")],
     ["changed the block and added another at its time", before, "", at9("- milk\n- jam", "- rice")],
     ["changed the block and another at its time", at9("- milk", "- bread"), "", at9("- milk\n- jam", "- bread\n- rice")],
@@ -807,6 +808,15 @@ describe("a deleted line that may stand in more than one place", () => {
     await app.resume();
 
     await isToldOnce(app, later);
+  });
+
+  it("ends the wait for both deleted lines when one of them also stands at another time", async () => {
+    const outside = at9("- milk\n- honey\n- jam").replace("noon", "honey") + theirs;
+    const app = await erase(at9("- milk\n- honey").replace("noon", "honey"));
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, 'Your note changed, so check "milk" and 1 more at 9:00.');
   });
 
   it("waits when the operator deleted every copy", async () => {
