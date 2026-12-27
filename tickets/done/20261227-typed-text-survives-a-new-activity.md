@@ -3,7 +3,7 @@ title: Typed text survives a new activity
 created: 2026-12-27
 priority: normal
 assignee: work-laptop
-pr:
+pr: 394
 depends: []
 ---
 
@@ -178,10 +178,30 @@ which changes the same file. No PR touches the Journal.
 
 ## Acceptance
 
-- [ ] Type in capture, change the font size, and the text is still
+Narrowed on 2026-12-28 to the first PR. The task's name and note moved
+to `20261228-a-task-edit-survives-a-new-activity`. The Inbox note editor
+moved to `20261228-an-inbox-edit-survives-a-new-activity`.
+
+- [x] Type in capture, change the font size, and the text is still
   there to send.
-- [ ] The same holds for a task's name and its note.
-- [ ] The same holds after Android kills the app in the background.
-- [ ] A sent or dismissed draft does not come back.
+- [x] The same holds for the Inbox add-note sheet.
+- [x] The same holds after Android kills the app in the background.
+- [x] A sent or emptied draft does not come back.
 
 ## Outcome
+
+`app/src/lib/drafts` keeps each unsaved capture and new Inbox note in
+its own file. A start opens the sheet that was open, with its text. ADR
+`20261228-typed-text-is-a-draft-file-until-it-lands` has the rules.
+
+The code differs from the design in three ways. Closing the capture
+sheet keeps the text, as the add-note sheet does. A draft marks itself
+closed before a start opens it, so a draft that crashes the app opens
+once. A file with no readable text stays on disk.
+
+The tests found three ways that main loses text with no kill at all.
+Each has a test that fails on main:
+
+- Add after a failed capture clears its text.
+- A capture that saves takes the text typed after it.
+- A note that saves takes the text typed after it.
