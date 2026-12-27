@@ -466,6 +466,35 @@ describe("a deleted line in a block that another app changed", () => {
     expect(message(app)).toBe('Your note changed, so check "bread" and 1 more at 9:00.');
   });
 
+  it("is told for two blocks, one toast after the other", async () => {
+    const app = await startApp({ [dailyPath(day)]: before });
+    app.failWrites(day, 9);
+    for (const block of [1, 0]) {
+      await app.step(() => app.writing().edit(app.page().blocks, block, 0));
+      await app.step(() => app.writing().setText(""));
+      await app.step(() => app.writing().close());
+    }
+    app.outside(day, before.replace("- milk", "- jam").replace("- early", "- rice"));
+    await app.resume();
+    const told = [message(app)];
+    await app.step(() => app.writing().toast?.dismiss());
+    told.push(message(app));
+    await app.step(() => app.writing().toast?.dismiss());
+
+    expect(told.sort()).toEqual(['Your note changed, so check "early" at 8:00.', check]);
+    expect(app.writing().toast).toBeNull();
+  });
+
+  it("is over once the operator starts another line", async () => {
+    const app = await eraseMilk(before, "");
+    app.outside(day, before.replace("- milk", "- jam"));
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(check);
+    await app.step(() => app.writing().startMention());
+
+    expect(app.writing().toast).toBeNull();
+  });
+
   it("never names a line of another block at its time", async () => {
     const start = "9:00\n- bread\n\n9:00\n- milk\n";
     const outside = "9:00\n- bread\n- jam\n";
