@@ -174,6 +174,19 @@ const readAgain = async () => {
 };
 const openIfShut = async () =>
   void (screen.queryByRole("dialog", { name: "Task" }) ?? (await press("open task")));
+const holdWrites = () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const { write } = vault;
+  vault.write = async (uri, text) => {
+    await promise;
+    return write(uri, text);
+  };
+  return async () => {
+    vault.write = write;
+    resolve();
+    await flush();
+  };
+};
 const setVault = async (files: Record<string, string>) => {
   vault.hooks.reset(files);
   await readAgain();
@@ -354,7 +367,7 @@ describe("a typed name", () => {
 
   it("stays when its task reopens during an earlier save", async () => {
     await typeName("Call Dad");
-    vault.hooks.setLatency(100);
+    const release = holdWrites();
     fireEvent.blur(nameField());
     type(nameField(), "Call");
     await press("close the task");
@@ -362,6 +375,7 @@ describe("a typed name", () => {
     expect(file()).toBe(titled);
 
     expect(keptDrafts().map(({ fields }) => "text" in fields && fields.text)).toEqual(["Call"]);
+    await release();
     await waitFor(() => expect(keptDrafts()).toEqual([]));
     expect(file()).toBe(titled);
   });
@@ -384,13 +398,13 @@ describe("a typed name", () => {
     if (failing) {
       vault.hooks.failNext("write", "Call.md");
     }
-    vault.hooks.setLatency(150);
+    const release = holdWrites();
     await press("close the task");
-    vault.hooks.setLatency(0);
     await start();
     expect(file()).toBe(titled);
     expect(screen.queryByRole("dialog")).toBeNull();
-    await wait(300);
+    await release();
+    await wait(100);
   };
 
   it("stays saved when the app starts again during its save", async () => {
@@ -519,13 +533,13 @@ describe("a typed note", () => {
 
   it("comes back when it was typed back to the saved note during a save", async () => {
     await typeNote("Ask about Sunday");
-    vault.hooks.setLatency(250);
+    const release = holdWrites();
     await saveNote();
     fireEvent.click(screen.getByRole("button", { name: /note/ }));
     type(noteField(), "Body.");
     expect(file()).toBe(titled);
+    await release();
     await waitFor(() => expect(file()).toContain("Ask about Sunday"));
-    vault.hooks.setLatency(0);
     await flush();
     await start();
 
@@ -949,12 +963,12 @@ describe("every way out of a draft, then every way back to the sheet", () => {
       await openIfShut();
       await finishNote();
       const before = file();
-      vault.hooks.setLatency(100);
+      const release = holdWrites();
       await field.changeAnother();
       await press("close the task");
       await press("open task");
       expect(file()).toBe(before);
-      vault.hooks.setLatency(0);
+      await release();
       await waitFor(() => expect(file()).not.toBe(before));
       await flush();
     },
@@ -1372,11 +1386,12 @@ describe("a change from another device", () => {
 
   const mergeDuringSave = async (theirs: string, during: () => void | Promise<void>) => {
     vault.hooks.write(PATH, theirs);
-    vault.hooks.setLatency(60);
+    const release = holdWrites();
     await pick("change list, Main", "Work");
     await during();
+    expect(file()).toBe(theirs);
+    await release();
     await waitFor(() => expect(file()).toContain("[[Work]]"));
-    vault.hooks.setLatency(0);
     await flush();
   };
   const openListed = async () => {
