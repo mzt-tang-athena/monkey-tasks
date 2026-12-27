@@ -4,7 +4,7 @@ include template.mk
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
 	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
 	test-lock-holder test-android-cleanup test-android-ready test-android-launch-ready \
-	check-sync-model
+	check-sync-model test-smoke-wait
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
@@ -19,7 +19,8 @@ lint-docs:
 # lane still needs it when CI is down.
 ci: check-modules typecheck eslint vitest lint test-pre-commit test-release test-heavy \
 	test-pc-gate test-check-modules test-android-port test-android-apk test-lock-holder \
-	test-android-cleanup test-android-ready test-android-launch-ready
+	test-android-cleanup test-android-ready test-android-launch-ready \
+	test-smoke-wait
 
 check-modules:
 	@node scripts/check-modules.mjs app
@@ -61,6 +62,9 @@ test-check-modules:
 test-release:
 	@bash scripts/test-check-release-notes.sh
 	@bash scripts/test-release.sh
+
+test-smoke-wait:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-smoke-wait.sh
 
 # heavy.sh and heavy-emulator.sh decide whether a caller already holds
 # their lock, so a regression here hangs every heavy job instead of
