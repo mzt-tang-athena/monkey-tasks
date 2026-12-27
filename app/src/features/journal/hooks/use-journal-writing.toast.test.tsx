@@ -141,6 +141,33 @@ describe("a wait that ends when the note holds what was asked", () => {
     expect(app.writing().toast).toBeNull();
   });
 
+  const triesAgain: [string, string, (app: JournalApp) => Promise<void>][] = [
+    ["the day turns", "Couldn't save the line for Friday 25.", (app) => {
+      vi.setSystemTime(new Date("2026-12-26T00:01:00"));
+      return app.act(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    }],
+    ["the operator taps Retry", "Couldn't save the line.", (app) => app.act(() => app.writing().toast?.retry())],
+  ];
+
+  it.each(triesAgain)("writes nothing more when %s and the write fails again", async (_how, words, tryAgain) => {
+    const app = await startApp({ [dailyPath(day)]: before });
+    app.failWrites(day);
+    await app.step(() => app.writing().startMention());
+    await app.step(() => app.writing().setText("late"));
+    await app.step(() => app.writing().close());
+    expect(message(app)).toContain("Couldn't save the line.");
+    const writes = app.holdWrites();
+    await tryAgain(app);
+    await writes.next("fails");
+    await writes.release();
+    await app.settle();
+
+    expect(app.note(day)).toBe(before);
+    expect(message(app)).toContain(words);
+    await app.step(() => app.writing().toast?.retry());
+    expect(app.note(day)).toBe(`${before}\n22:00\n- late\n`);
+  });
+
   it("goes when the operator writes the failed edit in another app", async () => {
     const app = await startApp({ [dailyPath(day)]: before });
     await app.step(() => app.writing().edit(app.page().blocks, 1, 0));

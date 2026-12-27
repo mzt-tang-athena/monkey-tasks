@@ -647,7 +647,7 @@ export function useJournalWriting(
           return false;
         }
         client.setQueryData<string>(key, text);
-        return writeLive.current(id);
+        return standing(id)?.kind === "done" ? writeLive.current(id) : false;
       };
       void holdTurn.current(id, readThenEnd());
     }
