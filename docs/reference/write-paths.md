@@ -83,7 +83,7 @@ in a file until the user saves it. It uses the same JSON store.
 - The file goes once the note lands. A failed save keeps it.
 - A start puts the text back in its field and writes no note. After a
   tap on a link or an alert, the text waits under Add.
-- A capture goes to the target on its pill. When the kept list no longer
+- A capture goes to the list on its pill. When the kept list no longer
   exists, the pill shows the screen's own.
 - A start marks the draft closed before it opens the sheet. A sheet that
   crashes the app opens once.

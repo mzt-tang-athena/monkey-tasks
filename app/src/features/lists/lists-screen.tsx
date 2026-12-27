@@ -42,6 +42,7 @@ import {
   type Palette,
 } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { todayIso } from "@/utils/dates";
 import { ListPagePreview } from "./components/list-page-preview";
 import { ListSectionHeader } from "./components/list-section-header";
 import { FailureBanner, RepairNotice } from "./components/list-notices";
@@ -400,6 +401,7 @@ export default function ListsScreen({ dock }: { dock: DockSlot }) {
         action={dock({
           targets: tabState.targets,
           defaultTargetIndex: tabState.defaultTargetIndex,
+          dueDay: tab === TODAY_LIST ? todayIso() : undefined,
         })}
       />
     </View>

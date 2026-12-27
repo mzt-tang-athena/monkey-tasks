@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { keepDraft, type Draft } from "./draft-file";
+import { keepDraft, type CaptureFields, type Draft } from "./draft-file";
+import { selectList, useSelectedList } from "@/lib/selected-list";
 import { endReturn, returnedDraft, waitingDraft } from "./returning";
 import { useStart } from "./use-start";
 
@@ -35,6 +36,33 @@ beforeEach(() => {
   phone.alert = null;
   phone.navigate.mockReset();
   endReturn();
+});
+
+describe("the list a capture comes back on", () => {
+  const openedOn = (fields: Partial<CaptureFields>) => {
+    selectList("Finance");
+    keepDraft({ ...drafts[0].draft, fields: { ...capture, ...fields } } as Draft);
+    renderHook(() => useStart());
+    return renderHook(() => useSelectedList()).result.current;
+  };
+
+  it.each([
+    [{ kind: "main" }, "Main"],
+    [{ kind: "board" }, "Board"],
+    [{ kind: "today" }, "Today"],
+    [{ kind: "list", name: "Work" }, "Work"],
+  ] as const)("is the one on its pill: %o", (target, tab) => {
+    expect(openedOn({ target, day: null })).toBe(tab);
+  });
+
+  it("is Today when it was typed there, whatever its pill", () => {
+    expect(openedOn({ target: { kind: "main" }, day: "2026-10-26" })).toBe("Today");
+  });
+
+  it("stays as it was when a link wins", () => {
+    phone.opened = "/journal";
+    expect(openedOn({ target: { kind: "main" }, day: null })).toBe("Finance");
+  });
 });
 
 describe.each(drafts)("a start with a $draft.kind draft", ({ draft, page }) => {

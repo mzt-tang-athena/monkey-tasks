@@ -169,31 +169,32 @@ const work: CaptureTarget = { kind: "list", name: "Work" };
 const focus: CaptureTarget = { kind: "list", name: "Focus" };
 const gone: CaptureTarget = { kind: "list", name: "Gone" };
 
-type Screen = { kind: CaptureKind; offered: CaptureTarget[]; screenDays: (string | undefined)[] };
+type Screen = { kind: CaptureKind; offered: CaptureTarget[]; plannerDays: (string | undefined)[] };
 
 const screens: Screen[] = [
-  { kind: "capture-lists", offered: [today, board, main, work], screenDays: [undefined] },
-  { kind: "capture-lists", offered: [main, work, focus], screenDays: [undefined] },
-  { kind: "capture-lists", offered: [today, main], screenDays: [undefined] },
+  { kind: "capture-lists", offered: [today, board, main, work], plannerDays: [undefined] },
+  { kind: "capture-lists", offered: [main, work, focus], plannerDays: [undefined] },
+  { kind: "capture-lists", offered: [today, main], plannerDays: [undefined] },
   {
     kind: "capture-planner",
     offered: [focus, main],
-    screenDays: ["2026-10-26", "2026-10-27", "2026-12-30"],
+    plannerDays: ["2026-10-26", "2026-10-27", "2026-12-30"],
   },
 ];
 
 const typedOn = "2026-10-26";
 
 function everyDraft() {
-  return screens.flatMap(({ kind, offered, screenDays }) =>
-    screenDays.flatMap((screenDay) =>
-      offered.flatMap((_, defaultIndex) =>
+  return screens.flatMap(({ kind, offered, plannerDays }) =>
+    plannerDays.flatMap((plannerDay) =>
+      offered.flatMap((screen, defaultIndex) =>
         [null, today, main, board, work, focus, gone].flatMap((kept) =>
           [typedOn, "2026-10-27"].flatMap((now) =>
             [true, false].map((open) => ({
               kind,
               offered,
-              screenDay,
+              screenDay: screen === today ? now : plannerDay,
+              onToday: screen === today,
               defaultIndex,
               kept,
               now,
@@ -214,9 +215,13 @@ describe("where a kept capture goes", () => {
     vi.useRealTimers();
   });
 
-  it("saves what the pill shows, for every target, screen and day", async () => {
+  it("saves to the list on the pill, on its screen's day, for every draft", async () => {
     const drafts = everyDraft();
     expect(drafts.length).toBeGreaterThan(300);
+    const covers = (screen: CaptureTarget, kept: CaptureTarget) =>
+      drafts.some((each) => each.offered[each.defaultIndex] === screen && each.kept === kept);
+    expect(covers(today, work)).toBe(true);
+    expect(covers(main, today)).toBe(true);
     for (const each of drafts) {
       vi.setSystemTime(`${each.now}T09:00:00`);
       keepDraft({
@@ -248,7 +253,8 @@ describe("where a kept capture goes", () => {
       const offers = each.offered.map(targetLabel);
       const expected =
         keptLabel != null && offers.includes(keptLabel) ? keptLabel : offers[each.defaultIndex];
-      const day = pill === "Today" ? each.now : each.screenDay;
+      const onPlanner = each.kind === "capture-planner" ? each.screenDay : undefined;
+      const day = each.onToday || pill === "Today" ? each.now : onPlanner;
       expect({ each, pill }).toEqual({ each, pill: expected });
       expect({ each, saved: saved.map(([target, due]) => [targetLabel(target), due]) }).toEqual({
         each,

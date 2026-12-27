@@ -34,12 +34,18 @@ draft, on its own tab, and on its own day for the Planner. An alert or a
 link that started the app wins, and the draft waits under Add. A link
 means any start that the router opens on a page other than Lists.
 
-**The pill says where a capture goes.** Each draw works out the target.
+**The pill names the list a capture goes to.** Each draw works out the target.
 The kept list holds while the screen offers it. After that, the screen's
 own list takes over. The file keeps the user's pick, because the first read
 of the vault may not have found that list yet. The save uses the target
-on the pill. Today on the pill dates the task today, on every tab, and
-another list does not. The Planner dates it on the day it shows.
+on the pill.
+
+**The screen gives the day.** Capture from Today still dates the task
+today, whatever its list (ADR `20261125-today-list`). Today on the pill
+does the same from any tab. The Planner gives the day it shows. A new
+process opens on Today, which could date a task typed on Main. The start
+opens Today only for a capture typed there, and the pill's list for any
+other.
 
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has

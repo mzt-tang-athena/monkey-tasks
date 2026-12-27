@@ -1,3 +1,4 @@
+import { TODAY_LIST, tabOf } from "@/lib/list-tabs";
 import { keepDraft, keptDrafts, type Draft, type DraftKind } from "./draft-file";
 
 const sending = new Set<number>();
@@ -36,6 +37,16 @@ export function returnedDraft<K extends DraftKind>(kind: K): Draft<K> | null {
 
 export function endReturn(): void {
   returning = null;
+}
+
+export function listOf({ kind, fields }: Draft): string | null {
+  if (kind !== "capture-lists" || !("target" in fields)) {
+    return null;
+  }
+  if (fields.day != null) {
+    return TODAY_LIST;
+  }
+  return fields.target == null ? null : tabOf(fields.target);
 }
 
 export function routeOf({ kind, fields }: Draft): string | null {

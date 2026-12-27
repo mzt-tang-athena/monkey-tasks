@@ -199,8 +199,8 @@ sheet keeps the text, as the add-note sheet does. A draft marks itself
 closed before a start opens it, so a draft that crashes the app opens
 once. A file with no readable text stays on disk.
 
-The review of PR 394 added three rules. The pill says where a capture
-goes. A link the user tapped wins, as an alert does. The app log never
+The review of PR 394 added three rules. The pill names the list a capture
+goes to. A link the user tapped wins, as an alert does. The app log never
 holds the name of a new note. It also opened four tickets:
 `20261228-an-old-link-does-not-open-again`,
 `20261228-a-draft-that-crashes-its-sheet-steps-aside`,

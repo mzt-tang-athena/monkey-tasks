@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { livePage, openMain, row } from "../locators";
+import { listTab, livePage, openMain, row } from "../locators";
 import { notePaths, noteText, putNote, returnToTab, slowVault } from "../vault";
 
 const captureText = "Buy oat milk";
@@ -56,12 +56,25 @@ test("a capture comes back on its list, and saves once", async ({ page }) => {
   await expect(target(page)).toHaveAttribute("aria-label", picked);
   expect(await captured(page)).toEqual([]);
 
-  expect(await sendAndReadDue(page)).toBeUndefined();
+  expect(await sendAndReadDue(page)).toBe("2026-10-26");
   await expect(captureSheet(page)).toHaveCount(0);
   await expect.poll(() => draftFiles(page)).toEqual([]);
 
   await startAgain(page);
   await expectNoSheet(page);
+});
+
+test("a capture typed on Main comes back on Main, with no due day", async ({ page }) => {
+  await page.goto("/");
+  await openMain(page);
+  await typeCapture(page);
+
+  await startAgain(page);
+
+  await expect(target(page)).toHaveAttribute("aria-label", "target list: Main");
+  expect(await sendAndReadDue(page)).toBeUndefined();
+  await expect(captureSheet(page)).toHaveCount(0);
+  await expect(listTab(livePage(page), "Main")).toHaveAttribute("aria-selected", "true");
 });
 
 test("a capture typed on Today is due today when Main sends it", async ({ page }) => {
