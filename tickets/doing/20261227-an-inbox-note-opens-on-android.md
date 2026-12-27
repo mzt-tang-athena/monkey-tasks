@@ -3,7 +3,7 @@ title: An Inbox note opens on Android
 created: 2026-12-27
 priority: high
 assignee: work-laptop
-pr:
+pr: 392
 depends: []
 ---
 
