@@ -1432,4 +1432,41 @@ describe("a change from another device", () => {
     expect(file()).toContain("Ask about Monday");
     expect(screen.queryByText("Not saved.")).toBeNull();
   });
+
+  it("to the note shows when the note editor opens again after a save here", async () => {
+    await openListed();
+    await press("edit note");
+    type(noteField(), "Ask about Sunday");
+    await saveNote();
+    await mergeDuringSave(file().replace("Ask about Sunday", "Ask about Monday"), () => {});
+    await press("edit note");
+
+    expect(noteField().value).toBe("Ask about Monday");
+  });
+
+  it("to the blank lines around a note asks nothing of a returned one", async () => {
+    vault = createMemoryVault({ [PATH]: titled });
+    await start();
+    await press("open task");
+    await press("edit note");
+    type(noteField(), "Ask about Sunday");
+    vault.hooks.write(PATH, titled.replace("Body.", "Body.\n\n"));
+    await settle();
+    await start();
+    await saveNote();
+
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(file()).toContain("Ask about Sunday");
+  });
+
+  it("keeps the note's own blank lines when the note editor closes with nothing typed", async () => {
+    const spaced = titled.replace("Body.", "\n\nBody.\n\n");
+    vault = createMemoryVault({ [PATH]: spaced });
+    await start();
+    await press("open task");
+    await press("edit note");
+    await saveNote();
+
+    expect(file()).toBe(spaced);
+  });
 });

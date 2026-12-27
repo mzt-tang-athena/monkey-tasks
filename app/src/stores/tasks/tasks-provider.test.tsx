@@ -678,6 +678,25 @@ describe("TasksProvider", () => {
     expect(row().text).toBe(vault.hooks.read("Tasks/Call.md"));
   });
 
+  it("shows an edit on its row while a tick on another task still waits", async () => {
+    await mount({ "Tasks/Call.md": CALL_TEXT, "Tasks/Bread.md": CALL_TEXT });
+    holdWrites = true;
+    let shown: TaskItem | undefined;
+    await act(async () => {
+      const saved = store().edit(row(), { ...draftOf(row()), alertWeight: "harsh" });
+      void saved.then(() => {
+        shown = cachedList()?.tasks.find((task) => task.fileName === "Call.md");
+      });
+      void store().toggle(byFile("Bread.md"));
+    });
+    await flush();
+    await release();
+
+    expect(shown?.data?.["alert weight"]).toBe("harsh");
+    expect(row().data?.["alert weight"]).toBe("harsh");
+    expect(byFile("Bread.md").data?.completed).toBeDefined();
+  });
+
   it("leaves the row in place when an edit fails", async () => {
     await mount();
     const before = row();

@@ -763,6 +763,14 @@ describe("saveTaskEdit over a change from another device", () => {
     expect(vault.hooks.read(PATH)).toBe(text("2027-01-31", "FREQ=MONTHLY;BYMONTHDAY=-1"));
   });
 
+  it("keeps the last-day rule when the date only gets a time", async () => {
+    const opened = row("2027-02-28", "FREQ=MONTHLY;BYMONTHDAY=-1");
+    const vault = createMemoryVault({ [PATH]: opened.text });
+    await saveTaskEdit(vault, opened, typed(opened, { due: "2027-02-28T09:00" }));
+
+    expect(vault.hooks.read(PATH)).toBe(text("2027-02-28T09:00", "FREQ=MONTHLY;BYMONTHDAY=-1"));
+  });
+
   it("leaves a rule alone when the user changed neither the rule nor the date", async () => {
     const opened = row("2027-01-31", "FREQ=MONTHLY");
     const vault = createMemoryVault({ [PATH]: opened.text });
