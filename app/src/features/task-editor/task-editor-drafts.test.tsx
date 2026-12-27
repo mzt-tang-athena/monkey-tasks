@@ -9,7 +9,7 @@ import {
   type MemoryVault,
 } from "@/lib/vault/adapters/memory";
 import { VaultProvider } from "@/lib/vault/vault-provider";
-import { keptDrafts } from "@/lib/drafts/draft-file";
+import { keepDraft, keptDrafts, type Draft } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { makeQueryClient } from "@/lib/react-query";
 import { OverlayHost } from "@/components/ui/overlay-host";
@@ -268,6 +268,22 @@ describe("a typed name", () => {
     expect(nameField().value).toBe("Call Dad");
   });
 
+  it("saves over the app's own earlier save, typed while that one ran", async () => {
+    await typeName("Call Dad");
+    vault.hooks.setLatency(40);
+    fireEvent.blur(nameField());
+    type(nameField(), "Call Gran");
+    await waitFor(() => expect(file()).toContain("title: Call Dad"));
+    vault.hooks.setLatency(0);
+    await flush();
+    await start();
+    expect(nameField().value).toBe("Call Gran");
+    await press("close the task");
+
+    await waitFor(() => expect(file()).toContain("title: Call Gran"));
+    expect(keptDrafts()).toEqual([]);
+  });
+
   it("does not come back over its own save", async () => {
     await typeName("Call Dad");
     vault.hooks.setLatency(40);
@@ -395,7 +411,10 @@ describe("a task that is gone", () => {
 
   it("waits while another vault folder is open", async () => {
     await typeName("Call Dad");
-    vault.savedRoot = async () => "memory://other";
+    cleanup();
+    const [draft] = keptDrafts() as Draft<"task-name">[];
+    const elsewhere = { folder: "memory://other", uri: "memory://other/Tasks/Call.md" };
+    keepDraft({ ...draft, fields: { ...draft.fields, ...elsewhere } });
     await start();
 
     expect(screen.queryByRole("button", { name: "copy the unsaved text" })).toBeNull();
