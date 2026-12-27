@@ -89,15 +89,41 @@ EOF
 cat >"$tmp/bin/adb" <<'EOF'
 #!/bin/sh
 if [ "$1" = -s ]; then shift 2; fi
+in_guest() {
+    sh -c "$(printf '%s\n' "$1" | sed "s#/sys/kernel/tracing#$STUB_DIR/tracing#g")"
+    exit $?
+}
 case "$*" in
+    "shell input keyevent KEYCODE_HANG" | wait-for-device)
+        if [ -e "$STUB_DIR/adb-hangs" ]; then
+            echo $$ >"$STUB_DIR/hung-adb"
+            exec sleep 60
+        fi
+        ;;
+    root) if [ -e "$STUB_DIR/root-refused" ]; then echo "adb: unable to connect for root: closed" >&2; exit 1; fi ;;
+    install*)
+        if [ -e "$STUB_DIR/install-refused" ]; then
+            echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2
+            exit 1
+        fi
+        ;;
     "shell uiautomator dump"*) if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi ;;
     devices) echo "List of devices attached" ;;
     server-status) printf 'version: "37.0.3"\nlog_absolute_path: "%s/adb-server.log"\n' "$STUB_DIR" ;;
     "logcat -d"*adbd*) echo "12-27 04:29:04.383 I/adbd: host-18: connection terminated: write failed" ;;
-    *events/kmem/mm_page_alloc*) touch "$STUB_DIR/trace-on" ;;
+    *events/kmem/mm_page_alloc*) in_guest "$2" ;;
     *instances/verify/trace*)
         cat >/dev/null
-        if [ -e "$STUB_DIR/trace-on" ]; then echo "adbd-1604 mm_page_alloc: page=0 pfn=0x0 order=5"; fi
+        trace=$STUB_DIR/tracing/instances/verify
+        event=$trace/events/kmem/mm_page_alloc
+        if [ "$(cat "$event/enable")" = 1 ]; then
+            if grep -qx 'pfn == 18446744073709551615' "$event/filter"; then
+                cat "$STUB_DIR/failed-allocations"
+            else
+                cat "$STUB_DIR/failed-allocations" "$STUB_DIR/good-allocations"
+            fi >"$trace/trace"
+        fi
+        in_guest "$2"
         ;;
     get-state) cat "$STUB_DIR/state" ;;
     "shell getprop sys.boot_completed") echo 1 ;;
@@ -125,7 +151,8 @@ launch=$skill/scripts/android-launch.sh
 
 fresh() {
     stop_lane
-    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/trace-on"
+    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/tracing"
+    mkdir -p "$tmp/tracing/instances/verify/events/kmem/mm_page_alloc"
     : >"$tmp/avd-calls"
     echo "${1:-device}" >"$tmp/state"
     export LOAD_BEFORE_BOOT=${2:-2} LOAD_AFTER_BOOT=${3:-2}
@@ -171,19 +198,31 @@ out=$(timeout 60 "$launch" 2>&1) || rc=$?
 grep -qF "emulator-5584 is not online and booted" <<<"$out" || fail "an offline device gave no reason: $out"
 if grep -q "ready: a task row shows" <<<"$out"; then fail "an offline device was called ready: $out"; fi
 
+{
+    echo "# entries-in-buffer/entries-written: 502/502   #P:2"
+    echo "   adbd-1604    [001] ..... 40.1: mm_page_alloc: page=0 pfn=0x0 order=5"
+    for i in $(seq 1 250); do echo "   kswapd0-57   [000] ..... 41.$i: mm_page_alloc: page=0 pfn=0x0 order=0"; done
+    echo "   adbd-1604    [001] ..... 42.1: mm_page_alloc: page=0 pfn=0x0 order=10"
+    for i in $(seq 1 250); do echo "   kswapd0-57   [000] ..... 43.$i: mm_page_alloc: page=0 pfn=0x0 order=0"; done
+} >"$tmp/failed-allocations"
+echo "   init-1       [000] ..... 44.1: mm_page_alloc: page=0 pfn=0x8a2f1 order=5" >"$tmp/good-allocations"
 cat >"$tmp/adb-server.log" <<'EOT'
 12-27 04:29:04.329 emulator-5584: connection terminated: read failed
 12-27 04:29:04.400 emulator-5578: another lane
 EOT
 saved_logs() { find "$repo/app/build/verify/evidence" -name 'failed-*.adb.log' 2>/dev/null; }
 check_saved_log() {
-    local line saved
+    local line saved orders
     saved=$(saved_logs)
     [ "$(grep -c . <<<"$saved")" = 1 ] || fail "$1 saved these adb logs, not one: $saved"
     for line in "emulator-5584: connection terminated: read failed" \
-        "host-18: connection terminated: write failed" "mm_page_alloc: page=0 pfn=0x0 order=5"; do
-        grep -qF "$line" "$saved" || fail "the log $1 saved misses '$line': $(cat "$saved")"
+        "host-18: connection terminated: write failed" "entries-in-buffer/entries-written: 502/502" "${@:2}"; do
+        grep -qF -- "$line" "$saved" || fail "the log $1 saved misses '$line': $(cat "$saved")"
     done
+    if grep -qF "pfn=0x8a2f1" "$saved"; then fail "the log $1 saved holds an allocation that worked: $(cat "$saved")"; fi
+    orders=$(sed -n 's/.*mm_page_alloc: .*pfn=0x0 order=//p' "$saved")
+    [ "$(head -3 <<<"$orders" | tr '\n' ' ')" = "10 5 0 " ] || fail "the log $1 saved starts with these sizes: $(head -3 <<<"$orders")"
+    [ "$(grep -c . <<<"$orders")" = 200 ] || fail "the log $1 saved holds $(grep -c . <<<"$orders") allocations, not 200"
     if grep -qF "another lane" "$saved"; then fail "the log $1 saved holds another lane's lines: $(cat "$saved")"; fi
     rm -f "$saved"
 }
@@ -216,6 +255,99 @@ out=$(timeout 60 "$skill/scripts/android-drive.sh" no/such-step 2>&1) || rc=$?
 [ "$out" = "android-drive: unknown step 'no/such-step'. See the top of this file." ] ||
     fail "a step name with a slash printed: $out"
 check_saved_log "a step name with a slash"
+
+signal_a_hung() {
+    local signal=$1 target=$2 want=$3 pid rc=0
+    shift 3
+    rm -f "$tmp/hung-adb"
+    touch "$tmp/adb-hangs"
+    perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT} = $SIG{HUP} = "DEFAULT"; exec @ARGV' "$@" >/dev/null 2>&1 &
+    pid=$!
+    pids+=("$pid")
+    for _ in $(seq 1 600); do
+        [ ! -s "$tmp/hung-adb" ] || break
+        sleep 0.1
+    done
+    [ -s "$tmp/hung-adb" ] || fail "$* never called adb"
+    rm -f "$tmp/adb-hangs"
+    if [ "$target" = group ]; then kill -s "$signal" -- "-$pid"; else kill -s "$signal" "$pid"; fi
+    for _ in $(seq 1 300); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then fail "$* outlived a $signal to its $target"; fi
+    wait "$pid" 2>/dev/null || rc=$?
+    kill "$(cat "$tmp/hung-adb")" 2>/dev/null || true
+    [ "$rc" = "$want" ] || fail "$* exited $rc after a $signal to its $target, not $want"
+}
+
+mkdir -p "$tmp/system-bash"
+ln -s /bin/bash "$tmp/system-bash/bash"
+for shell in /bin/bash "$(command -v bash)"; do
+    for step in has bounds type record; do
+        rc=0
+        out=$(timeout 60 "$shell" "$skill/scripts/android-drive.sh" "$step" 2>&1) || rc=$?
+        [ "$rc" != 0 ] || fail "$step with no argument exited 0 under $shell: $out"
+        check_saved_log "$step with no argument, under $shell,"
+    done
+
+    for step in "text ~task-row:" "scroll-to ~task-row:"; do
+        rc=0
+        out=$(timeout 60 "$shell" "$skill/scripts/android-drive.sh" $step 2>&1) || rc=$?
+        [ "$rc" = 0 ] || fail "$step exited $rc under $shell: $out"
+        [ -z "$(saved_logs)" ] || fail "$step passed under $shell and saved a log: $(saved_logs)"
+    done
+
+    for how in "HUP pid 129" "INT pid 130" "TERM pid 143" "TERM group 143"; do
+        signal_a_hung $how "$shell" "$skill/scripts/android-drive.sh" key HANG
+        check_saved_log "a step that got $how, under $shell,"
+    done
+done
+
+for path in "$tmp/system-bash:$PATH" "$PATH"; do
+    version=$(PATH=$path bash -c 'echo "$BASH_VERSION"')
+    fresh device 2 2
+    rc=0
+    out=$(PATH=$path ANDROID_VERIFY_LOAD_WAIT=soon timeout 60 "$launch" 2>&1) || rc=$?
+    [ "$rc" != 0 ] || fail "a launch that stopped on an unset name exited 0 under bash $version: $out"
+
+    fresh device 2 2
+    signal_a_hung TERM group 143 env PATH="$path" "$launch"
+    for _ in $(seq 1 300); do
+        pgrep -f "$launch" >/dev/null || break
+        sleep 0.1
+    done
+    if pgrep -f "$launch" >/dev/null; then fail "a launch outlived a TERM under bash $version: $(pgrep -fl "$launch")"; fi
+    saved=$(saved_logs)
+    grep -qF "host-18: connection terminated: write failed" "$saved" ||
+        fail "a launch that got a TERM under bash $version saved this, not one log: $saved"
+    rm -f "$saved"
+done
+
+fresh device 2 2
+echo apk >"$tmp/app.apk"
+touch "$tmp/install-refused"
+rc=0
+out=$(timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
+rm -f "$tmp/install-refused"
+[ "$rc" = 1 ] || fail "a launch with a refused install exited $rc, not 1: $out"
+grep -qF "INSTALL_FAILED_INSUFFICIENT_STORAGE" <<<"$out" || fail "a refused install printed no reason: $out"
+check_saved_log "a refused install" "exit 1: adb install -r -g $tmp/app.apk" "INSTALL_FAILED_INSUFFICIENT_STORAGE"
+
+fresh device 2 2
+touch "$tmp/root-refused"
+rc=0
+out=$(timeout 60 "$launch" 2>&1) || rc=$?
+rm -f "$tmp/root-refused"
+[ "$rc" = 1 ] || fail "a launch with a refused root exited $rc, not 1: $out"
+saved=$(saved_logs)
+grep -qF "adb: unable to connect for root: closed" "$saved" || fail "a refused root left no reason: $(cat "$saved")"
+rm -f "$saved"
+
+fresh device 2 2
+rm -rf "$tmp/tracing"
+out=$(timeout 60 "$launch" 2>&1) || fail "an image that refuses the trace stopped the launch: $out"
+grep -qF "ready: a task row shows" <<<"$out" || fail "an image that refuses the trace kept the launch from ready: $out"
 
 fresh offline 2 2
 if timeout 60 "$launch" >/dev/null 2>&1; then fail "a launch with an offline device passed"; fi
