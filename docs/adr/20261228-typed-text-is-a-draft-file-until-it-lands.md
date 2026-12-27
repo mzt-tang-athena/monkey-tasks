@@ -33,8 +33,8 @@ failed save keeps it too. No draft expires.
 draft, on its own tab, and on its own day for the Planner. An alert or a
 link that started the app wins, and the draft waits under Add. A link
 means any start that the router opens on a page other than Lists. An
-alert also marks the draft closed. A font change just after it would
-otherwise open the sheet over the task.
+alert also marks every draft closed. A font change just after it would
+otherwise open a sheet over the task.
 
 **The pill names the list a capture goes to.** Each draw works out the target.
 The kept list holds while the screen offers it. After that, the screen's

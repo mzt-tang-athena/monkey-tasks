@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, render, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { keepDraft, type CaptureFields, type Draft } from "./draft-file";
+import { keepDraft, keptDrafts, type CaptureFields, type Draft } from "./draft-file";
 import { selectList, useSelectedList } from "@/lib/selected-list";
 import { endReturn, returnedDraft, waitingDraft } from "./returning";
 import { useStart } from "./use-start";
@@ -83,6 +83,17 @@ describe("a first render that React throws away", () => {
 
     expect(await startWithADiscardedRender()).toBe(tapped);
   });
+});
+
+it("leaves every open draft closed after an alert", () => {
+  drafts.forEach(({ draft }, index) => keepDraft({ ...draft, id: index + 1 }));
+  phone.alert = { uri: "memory://vault/Tasks/Call mum.md" };
+  renderHook(() => useStart()).unmount();
+  renderHook(() => useStart());
+
+  expect(phone.navigate).not.toHaveBeenCalled();
+  expect(drafts.map(({ draft }) => returnedDraft(draft.kind))).toEqual([null, null, null]);
+  expect(keptDrafts().map(({ open }) => open)).toEqual([false, false, false]);
 });
 
 describe("the list a capture comes back on", () => {

@@ -324,6 +324,24 @@ describe("where a kept capture goes", () => {
     expect(result.current.target).toEqual(work);
   });
 
+  it("gives way to the list of an older draft that Add shows", async () => {
+    keepDraft({
+      kind: "capture-lists",
+      id: 7,
+      open: false,
+      fields: { text: "Buy milk", references: [], target: focus, day: null },
+    });
+    targets = [main, work, focus];
+    const { result } = mount();
+    await act(async () => result.current.cycleTarget());
+    expect(result.current.target).toEqual(work);
+    await act(async () => result.current.putAway());
+    await act(async () => result.current.open());
+
+    expect(result.current.text).toBe("Buy milk");
+    expect(result.current.target).toEqual(focus);
+  });
+
   it("waits for a list the first read has not found yet", async () => {
     keepDraft({
       kind: "capture-lists",

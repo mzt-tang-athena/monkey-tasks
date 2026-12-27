@@ -41,6 +41,13 @@ export function endReturn(): void {
   returning = null;
 }
 
+export function putDraftsAway(): void {
+  endReturn();
+  waitingDrafts()
+    .filter(({ open }) => open)
+    .forEach((draft) => keepDraft({ ...draft, open: false }));
+}
+
 export function listOf({ kind, fields }: Draft): string | null {
   if (kind !== "capture-lists" || !("target" in fields)) {
     return null;
