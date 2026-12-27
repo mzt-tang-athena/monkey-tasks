@@ -26,7 +26,8 @@ vi.mock("expo-router", () => ({
     replace: (href: string) => state.nav.push(`replace ${href}`),
   },
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: "content://vault/Notes/Garden.md" }),
+  useLocalSearchParams: () => ({}),
+  useRoute: () => ({ params: { id: "content://vault/Notes/Garden.md" } }),
 }));
 
 vi.mock("@/stores/tasks/task-state", () => ({

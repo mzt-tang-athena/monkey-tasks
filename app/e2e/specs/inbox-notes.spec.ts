@@ -190,6 +190,17 @@ test("the first capture makes the Inbox folder", async ({ page }) => {
   expect(await notePaths(page, "Inbox/")).not.toEqual([]);
 });
 
+test("a note named with url characters opens on a tap", async ({ page }) => {
+  const name = "50%25 off & #1 + 日本.md";
+  await openInbox(page);
+  await putNote(page, `Inbox/${name}`, "half price");
+  await returnToTab(page);
+
+  await page.getByTestId(`note-card:${name}`).click();
+
+  await expect(page.getByLabel("note body")).toHaveValue("half price");
+});
+
 test("open and save keeps the frontmatter byte for byte", async ({ page }) => {
   await openInbox(page);
   await expect(
