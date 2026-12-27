@@ -8,7 +8,8 @@
  * readable from a release APK. `lane` is one vault write, numbered in
  * order, `press` is who ran a reminder press, `read` says a read
  * waited for a write or ran again after one, and `write` names a note
- * file the app wrote.
+ * file the app changed. It never names a new note, because the user
+ * typed that name.
  */
 export type BreadcrumbKind =
   | "tick"

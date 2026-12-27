@@ -148,13 +148,13 @@ export async function createNote(
 ): Promise<{ uri: string; fileName: string; text: string }> {
   const asked =
     title == null ? content : keepTypedName(content, fileName, title);
-  recordBreadcrumb("write", fileName);
+  recordBreadcrumb("write", "a new note");
   const created = await adapter.create(folderUri, fileName, asked);
   const text =
     title == null ? content : keepTypedName(content, created.fileName, title);
   if (text !== asked) {
     try {
-      recordBreadcrumb("write", created.fileName);
+      recordBreadcrumb("write", "a new note");
       await adapter.write(created.uri, text);
     } catch (error) {
       await adapter.remove(created.uri).catch(() => undefined);
