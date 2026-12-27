@@ -8,11 +8,12 @@ import {
   type TextStyle,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
+import { useRouteId } from "@/hooks/use-route-id";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { splitNote } from "@/lib/inbox-notes/model";
 import type { InboxNote } from "@/lib/inbox-notes/model";
@@ -55,9 +56,7 @@ function closeEditor() {
 export default function NoteEditorScreen() {
   const { styles } = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams();
-  const raw = Array.isArray(params.id) ? params.id[0] : params.id;
-  const uri = raw == null ? "" : decodeURIComponent(raw);
+  const uri = useRouteId();
   const inbox = useInboxNotes();
   const note = inbox.notes.find((held) => held.uri === uri) ?? null;
 
