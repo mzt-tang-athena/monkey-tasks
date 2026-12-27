@@ -743,6 +743,7 @@ describe("a deleted line that may stand in more than one place", () => {
     ["changed the block and the line also stands at another time", before.replace("noon", "milk"), "", grown(before.replace("noon", "milk"))],
     ["changed the block and deleted the same line at another time", before.replace("noon", "milk"), "", at9("- milk\n- jam").replace("\n12:00\n- noon\n", "") + theirs],
     ["moved the line into another block at its time", at9("- milk", "- bread"), "", at9("- bread\n- milk")],
+    ["reworded the block to read like the one beside it", at9("- milk", "- bread"), "", at9("- bread", "- bread") + theirs],
     ["changed the block and added another at its time", before, "", at9("- milk\n- jam", "- rice")],
     ["changed the block and another at its time", at9("- milk", "- bread"), "", at9("- milk\n- jam", "- bread\n- rice")],
 
