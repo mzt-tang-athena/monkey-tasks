@@ -49,6 +49,10 @@ ours() {
   [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -q -- "-avd $AVD -port $EMU_PORT "
 }
 
+our_watcher() {
+  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -qF -- "$SKILL_DIR/scripts/android-idle-watch.sh"
+}
+
 booted() {
   [[ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]
 }
