@@ -104,6 +104,31 @@ describe("a wait that ends when the note holds what was asked", () => {
     expect(app.writing().toast).toBeNull();
   });
 
+  it("stays, through a Retry too, when another app then moves the block to another time", async () => {
+    const app = await eraseGrown();
+    const later = outside.replace("9:00", "9:30");
+    app.outside(day, later);
+    await app.resume();
+    expect(message(app)).toBe(stillHolds);
+    await app.step(() => app.writing().toast?.retry());
+
+    expect(message(app)).toBe(stillHolds);
+    expect(app.note(day)).toBe(later);
+  });
+
+  it("goes when only another app's line stays, after another line's save read an empty note", async () => {
+    const app = await eraseGrown();
+    app.outside(day, "");
+    vi.setSystemTime(new Date("2026-12-26T08:00:00"));
+    await app.resume();
+    await saveAnotherLine(app);
+    expect(app.writing().toast?.waits).toBe(true);
+    app.outside(day, outside.replace("- milk\n", ""));
+    await app.resume();
+
+    expect(app.writing().toast).toBeNull();
+  });
+
   it("goes for one line of a block, and leaves nothing on disk", async () => {
     const pair = before.replace("- milk", "- milk\n- bread");
     const app = await eraseGrown(pair, "bread");
