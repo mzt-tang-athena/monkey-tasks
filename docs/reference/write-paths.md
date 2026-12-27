@@ -76,8 +76,9 @@ ADR `20261227-a-journal-line-is-kept-until-it-lands` holds the reasons.
 
 ## Typed text is a draft file
 
-`app/src/lib/drafts` keeps the text of a capture and of a new Inbox note
-in a file until the user saves it. It uses the same JSON store.
+`app/src/lib/drafts` keeps unsaved text in a file until the user saves
+it. That covers a capture, a new Inbox note, and a task's name and note.
+It uses the same JSON store.
 
 - Each key writes the file. An empty field removes it.
 - The file goes once the note lands. A failed save keeps it.
@@ -85,6 +86,10 @@ in a file until the user saves it. It uses the same JSON store.
   tap on a link or an alert, the text waits under Add.
 - A capture goes to the list on its pill. When the kept list no longer
   exists, the pill shows the screen's own.
+- A task's draft names its vault folder and its uri. It moves with a
+  rename in the app, and goes with a delete.
+- A task's draft holds the note's text when the edit began. The first
+  save asks only when another device changed the same field.
 - A start marks the draft closed before it opens the sheet. A sheet that
   crashes the app opens once.
 
@@ -221,8 +226,8 @@ Each path reads and writes inside the lane.
 | Untick | `reopen` | note, fresh | checked patch | three tries |
 | Field change | `usePatchTask` | note, fresh | checked patch | three tries |
 | Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
-| Editor save | `saveTaskEdit` | editor's text | text check | editor shows it |
-| Rename | `renameNote` | editor's text | check, then create | editor shows it |
+| Editor save | `saveTaskEdit` | editor's text | text check | editor shows it, draft file |
+| Rename | `renameNote` | editor's text | check, then create | editor shows it, draft file |
 | Capture | `createNote` | nothing | provider adds `(1)` | draft file |
 | Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
 | Delete | `useDeleteTask` | note, for Undo | none | toast |

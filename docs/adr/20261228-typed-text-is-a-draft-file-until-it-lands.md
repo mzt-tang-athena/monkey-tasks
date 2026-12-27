@@ -51,6 +51,23 @@ other.
 first render of the root layout and draw it again. The second render gets
 the same draft and the same tapped alert.
 
+**A task's draft belongs to its task.** The name and the note have one
+file each. A file holds the vault folder, the task's uri, and the note's
+text from the start of the edit. Opening the task shows the draft, and opens the note
+editor when the note has one. A rename in the app moves the draft. A
+delete drops it. A draft of another vault folder waits for that folder.
+
+**Another device may change the task.** The app compares the draft's own
+field with the note. When only other fields moved, the save lands on the
+new note. When the same field moved, the first save refuses and offers
+Retry. After a good read of the vault, a toast names the text of a task
+that the app cannot find. It offers Copy text and Discard, and stays
+until a tap.
+
+**Closing the task sheet does not close its draft.** Closing saves the
+text. A draft that outlives the close holds a save that failed. The next
+start opens that sheet again, which shows the user the text.
+
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has
 stayed up for one second, or on the next key. A draft that crashes the
@@ -91,6 +108,9 @@ that, because the other order can lose the task.
 
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
+
+**A task that another device renamed counts as gone.** A task has no
+identity apart from its file. The toast then offers the text to copy.
 
 **An old link can hold a draft back.** Android gives the link that
 started the app to each later activity. The app then opens that page

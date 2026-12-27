@@ -32,10 +32,25 @@ The design is in `20261227-typed-text-survives-a-new-activity`.
 
 ## Acceptance
 
-- [ ] A typed name and a typed note come back after a font size change.
-- [ ] They come back after a killed process and a force-stop.
-- [ ] A task that changed elsewhere refuses the first save.
-- [ ] A deleted task shows the toast, and Copy text copies the draft.
-- [ ] The tick keeps a typed name.
+- [x] A typed name and a typed note come back after a font size change.
+- [x] They come back after a killed process and a force-stop.
+- [x] A task that changed elsewhere refuses the first save.
+- [x] A deleted task shows the toast, and Copy text copies the draft.
+- [x] The tick keeps a typed name.
 
 ## Outcome
+
+`use-task-drafts.ts` keeps the name and the note of the open task. The
+task sheet opens with them after a start. ADR
+`20261228-typed-text-is-a-draft-file-until-it-lands` has the rules.
+
+A save refuses only when another device changed the same field. A new due
+date on another device asks nothing, as the design said.
+
+The work found a second loss, with no restart in it. The editor dropped
+any change that the user made while an earlier one saved. It now writes
+each one in turn. The tick waits for them, and stays off when a save
+fails.
+
+`20261228-a-failed-save-shows-after-the-sheet-closes` covers a gap that
+this left open.
