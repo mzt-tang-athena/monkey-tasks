@@ -810,6 +810,28 @@ describe("a deleted line that may stand in more than one place", () => {
     await isToldOnce(app, later);
   });
 
+  it("is asked about once when a copy writes its accent as a letter of its own", async () => {
+    const note = at9("- cafe\u0301").replace("noon", "caf\u00e9");
+    const outside = grown(note);
+    const app = await erase(note);
+    app.outside(day, outside);
+    await app.step(() => app.writing().close());
+
+    await isToldOnce(app, outside, check.replace("milk", "cafe\u0301"));
+  });
+
+  it("is asked about when the operator wrote another line in its place", async () => {
+    const outside = at9("- tea\n- jam", "- milk\n- bread\n- rice");
+    const app = await erase(at9("- milk", "- milk\n- bread"));
+    await app.step(() => app.writing().setText("tea"));
+    app.failWrites(day);
+    await app.step(() => app.writing().close());
+    app.outside(day, outside);
+    await app.resume();
+
+    await isToldOnce(app, outside);
+  });
+
   it("ends the wait for both deleted lines when one of them also stands at another time", async () => {
     const outside = at9("- milk\n- honey\n- jam").replace("noon", "honey") + theirs;
     const app = await erase(at9("- milk\n- honey").replace("noon", "honey"));
