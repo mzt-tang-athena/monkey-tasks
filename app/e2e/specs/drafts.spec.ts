@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { notePaths, noteText, slowVault } from "../vault";
+import { livePage, openMain, row } from "../locators";
+import { notePaths, noteText, putNote, returnToTab, slowVault } from "../vault";
 
 const captureText = "Buy oat milk";
 
@@ -21,10 +22,20 @@ async function typeCapture(page: Page) {
   await captureField(page).fill(captureText);
 }
 
-async function capturedDue(page: Page): Promise<string | undefined> {
-  const paths = (await notePaths(page, "")).filter((path) => path.includes(captureText));
-  expect(paths).toHaveLength(1);
-  return /^due: "?([\d-]+)/m.exec((await noteText(page, paths[0])) ?? "")?.[1];
+async function closeCapture(page: Page) {
+  await page.getByRole("button", { name: "close capture" }).click({ position: { x: 10, y: 10 } });
+  await expect(captureSheet(page)).toHaveCount(0);
+}
+
+async function captured(page: Page): Promise<string[]> {
+  return (await notePaths(page, "")).filter((path) => path.includes(captureText));
+}
+
+async function sendAndReadDue(page: Page): Promise<string | undefined> {
+  await page.getByRole("button", { name: "send task" }).click();
+  await expect.poll(() => captured(page)).toHaveLength(1);
+  const [path] = await captured(page);
+  return /^due: "?([\d-]+)/m.exec((await noteText(page, path)) ?? "")?.[1];
 }
 
 test("a capture comes back on its list, and saves once", async ({ page }) => {
@@ -32,19 +43,44 @@ test("a capture comes back on its list, and saves once", async ({ page }) => {
   await typeCapture(page);
   await target(page).click();
   const picked = (await target(page).getAttribute("aria-label")) ?? "";
+  expect(picked).not.toBe("target list: Today");
 
   await startAgain(page);
 
   await expect(captureField(page)).toHaveValue(captureText);
   await expect(target(page)).toHaveAttribute("aria-label", picked);
-  expect((await notePaths(page, "")).filter((path) => path.includes(captureText))).toEqual([]);
+  expect(await captured(page)).toEqual([]);
 
-  await page.getByRole("button", { name: "send task" }).click();
+  expect(await sendAndReadDue(page)).toBeUndefined();
   await expect(captureSheet(page)).toHaveCount(0);
-  await expect.poll(() => capturedDue(page)).toBeDefined();
 
   await startAgain(page);
   await expectNoSheet(page);
+});
+
+test("a capture typed on Today is due today when Main sends it", async ({ page }) => {
+  await page.goto("/");
+  await typeCapture(page);
+  await closeCapture(page);
+  await openMain(page);
+
+  await page.getByRole("button", { name: "add task" }).click();
+
+  await expect(target(page)).toHaveAttribute("aria-label", "target list: Today");
+  expect(await sendAndReadDue(page)).toBe("2026-10-26");
+});
+
+test("a link wins, and the draft waits under Add", async ({ page }) => {
+  await page.goto("/");
+  await typeCapture(page);
+
+  await page.goto("/planner?day=2026-10-28");
+
+  await expect(page.getByTestId("day-heading")).toContainText("Wednesday 28");
+  await page.getByRole("tab", { name: "Lists", exact: true }).click();
+  await expectNoSheet(page);
+  await page.getByRole("button", { name: "add task" }).click();
+  await expect(captureField(page)).toHaveValue(captureText);
 });
 
 test("a Planner capture comes back on its day", async ({ page }) => {
@@ -57,8 +93,7 @@ test("a Planner capture comes back on its day", async ({ page }) => {
 
   await expect(captureField(page)).toHaveValue(captureText);
   await expect(page.getByTestId("day-heading")).toContainText("Wednesday 28");
-  await page.getByRole("button", { name: "send task" }).click();
-  await expect.poll(() => capturedDue(page)).toBe("2026-10-28");
+  expect(await sendAndReadDue(page)).toBe("2026-10-28");
 });
 
 test("a new note comes back on the Inbox with its title", async ({ page }) => {
@@ -78,8 +113,7 @@ test("a new note comes back on the Inbox with its title", async ({ page }) => {
 test("a draft waits, closed, when the sheet was closed", async ({ page }) => {
   await page.goto("/");
   await typeCapture(page);
-  await page.getByRole("button", { name: "close capture" }).click({ position: { x: 10, y: 10 } });
-  await expect(captureSheet(page)).toHaveCount(0);
+  await closeCapture(page);
 
   await startAgain(page);
 
@@ -93,11 +127,11 @@ test("a sheet that returned survives the vault's late first read", async ({ page
   await typeCapture(page);
   await startAgain(page);
   await expect(captureField(page)).toHaveValue(captureText);
+  await putNote(page, "Dock/Arrived late.md", '---\nkind: "[[tasks]]"\ndue: 2026-10-26\n---\n');
   await slowVault(page, 400);
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await returnToTab(page);
 
-  await page.waitForTimeout(1_500);
-
+  await expect(row(livePage(page), "Arrived late")).toBeVisible();
   await expect(captureField(page)).toHaveValue(captureText);
 });
 
@@ -128,8 +162,7 @@ test("a draft with bad values returns its text", async ({ page }) => {
   await startAgain(page);
 
   await expect(captureField(page)).toHaveValue(captureText);
-  await page.getByRole("button", { name: "close capture" }).click({ position: { x: 10, y: 10 } });
-  await expect(captureSheet(page)).toHaveCount(0);
+  await closeCapture(page);
   await page.getByRole("tab", { name: "Lists", exact: true }).click();
   await expectNoSheet(page);
 });
