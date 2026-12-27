@@ -519,7 +519,7 @@ describe("a typed note", () => {
 
   it("comes back when it was typed back to the saved note during a save", async () => {
     await typeNote("Ask about Sunday");
-    vault.hooks.setLatency(400);
+    vault.hooks.setLatency(250);
     await saveNote();
     fireEvent.click(screen.getByRole("button", { name: /note/ }));
     type(noteField(), "Body.");
@@ -973,7 +973,7 @@ describe("every way out of a draft, then every way back to the sheet", () => {
   const pairs = [name, note].flatMap((field) =>
     Object.keys(ends).flatMap((end) => Object.keys(mounts).map((mount) => ({ field, end, mount }))),
   );
-  it.each(pairs)("$field.kind $end, then $mount", async ({ field, end, mount }) => {
+  const openCall = async () => {
     failing = false;
     folder = MEMORY_ROOT;
     const memory = createMemoryVault(
@@ -983,6 +983,10 @@ describe("every way out of a draft, then every way back to the sheet", () => {
     vault = { ...memory, requestRoot: async () => folder };
     await start();
     await press("open task");
+  };
+
+  it.each(pairs)("$field.kind $end, then $mount", async ({ field, end, mount }) => {
+    await openCall();
     await field.type(field.typed);
     await start();
     expect(await field.shown()).toBe(field.typed);
@@ -1242,6 +1246,9 @@ describe("a change from another device", () => {
     await flush();
 
     expect(screen.getByRole("button", { name: "change due date" })).toBeTruthy();
+    await press("close the task");
+    await press("open task");
+    expect(screen.getByRole("button", { name: "change due date" })).toBeTruthy();
   });
 
   it("to parts the editor does not know stays byte for byte", async () => {
@@ -1343,9 +1350,8 @@ describe("a change from another device", () => {
     await flush();
     const named = theirs.replace("title: Call", "title: Call Dad");
     expect(file()).toBe(named);
+    await settle();
     await start();
-    await openIfShut();
-    await press(/note/);
     expect(noteField().value).toBe("Ask about Sunday");
     await saveNote();
 

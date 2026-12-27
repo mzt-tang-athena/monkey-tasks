@@ -1,4 +1,5 @@
-import type { TaskEdit } from "@/types/task";
+import { changedFields, draftOf, isEmptyEdit, pickFields } from "@/lib/task-edit";
+import type { TaskEdit, TaskItem } from "@/types/task";
 
 /**
  * Why a write failed, as the sheet explains it: the note changed on
@@ -11,51 +12,33 @@ export type WriteFailure = "changed" | "gone" | "failed";
 export type WriteState =
   | { kind: "idle" }
   | { kind: "writing" }
-  | { kind: "failed"; reason: WriteFailure };
+  | { kind: "failed"; reason: WriteFailure; found: Partial<TaskEdit> };
 
-/**
- * One open task in the editor. The draft is what the sheet shows. The
- * base is the file text the next write expects, so a write never lands
- * over a change it did not see (ADR 0017). One write runs at a time;
- * `queued` says a newer draft waits behind it.
- */
+export type WriteJob = {
+  edit: TaskEdit;
+  base: TaskItem;
+  expected: Partial<TaskEdit>;
+};
+
 export type Session = {
   draft: TaskEdit;
-  base: string;
+  base: TaskItem;
+  expected: Partial<TaskEdit>;
   write: WriteState;
   queued: boolean;
 };
 
-/** A write to start: this draft, against this file text. */
-export type WriteJob = { edit: TaskEdit; expected: string };
-
 export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
-  /** The write of `edit` landed, and the file now holds `text`. */
-  | { type: "written"; edit: TaskEdit; text: string }
-  | { type: "failed"; reason: WriteFailure }
-  /** Write the draft again, against the latest text the store holds. */
-  | { type: "retry"; base: string };
-
-export function sameEdit(a: TaskEdit, b: TaskEdit): boolean {
-  return (
-    a.name === b.name &&
-    (a.kind ?? null) === (b.kind ?? null) &&
-    (a.status ?? null) === (b.status ?? null) &&
-    a.due === b.due &&
-    a.recurrence === b.recurrence &&
-    a.list === b.list &&
-    a.alertWeight === b.alertWeight &&
-    a.body === b.body &&
-    a.reminders.length === b.reminders.length &&
-    a.reminders.every((value, at) => value === b.reminders[at])
-  );
-}
+  | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<TaskEdit> }
+  | { type: "failed"; reason: WriteFailure; found?: Partial<TaskEdit> }
+  | { type: "retry" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
+  const { draft: edit, base, expected } = session;
   return {
     session: { ...session, write: { kind: "writing" }, queued: false },
-    job: { edit: session.draft, expected: session.base },
+    job: { edit, base, expected },
   };
 }
 
@@ -71,7 +54,7 @@ export function step(
   switch (event.type) {
     case "change": {
       const draft = { ...session.draft, ...event.patch };
-      if (sameEdit(draft, session.draft)) {
+      if (isEmptyEdit(changedFields(draft, session.draft))) {
         return { session, job: null };
       }
       const next = { ...session, draft };
@@ -81,8 +64,20 @@ export function step(
       return writing(next);
     }
     case "written": {
-      const next = { ...session, base: event.text };
-      if (session.queued && !sameEdit(session.draft, event.edit)) {
+      const opened = draftOf(session.base);
+      const saved = changedFields(event.edit, opened);
+      const newer = changedFields(session.draft, event.edit);
+      const started = pickFields(
+        { ...opened, ...session.expected },
+        (field) => field in newer && !(field in saved),
+      );
+      const next = {
+        ...session,
+        draft: { ...draftOf(event.task), ...newer },
+        base: event.task,
+        expected: { ...started, ...event.expected },
+      };
+      if (session.queued && !isEmptyEdit(newer)) {
         return writing(next);
       }
       return {
@@ -94,7 +89,7 @@ export function step(
       return {
         session: {
           ...session,
-          write: { kind: "failed", reason: event.reason },
+          write: { kind: "failed", reason: event.reason, found: event.found ?? {} },
           queued: false,
         },
         job: null,
@@ -103,7 +98,10 @@ export function step(
       if (session.write.kind !== "failed") {
         return { session, job: null };
       }
-      return writing({ ...session, base: event.base });
+      return writing({
+        ...session,
+        expected: { ...session.expected, ...session.write.found },
+      });
   }
 }
 
@@ -118,7 +116,7 @@ export type EditorState = {
 };
 
 export type EditorEvent =
-  | { type: "open"; id: string; draft: TaskEdit; base: string }
+  | { type: "open"; task: TaskItem; expected: Partial<TaskEdit> }
   | { type: "close" }
   /** Forget a task: it was deleted, ticked, or its failure dismissed. */
   | { type: "drop"; id: string }
@@ -150,16 +148,17 @@ export function reduce(
     case "open": {
       // A task reopened while its write runs or after it failed shows
       // the draft it left with.
-      const kept = state.sessions[event.id];
-      const session: Session = kept ?? {
-        draft: event.draft,
-        base: event.base,
+      const { task, expected } = event;
+      const session: Session = state.sessions[task.id] ?? {
+        draft: draftOf(task),
+        base: task,
+        expected,
         write: { kind: "idle" },
         queued: false,
       };
       let next: EditorState = {
-        openId: event.id,
-        sessions: { ...state.sessions, [event.id]: session },
+        openId: task.id,
+        sessions: { ...state.sessions, [task.id]: session },
       };
       if (state.openId != null && settled(next, state.openId)) {
         next = without(next, state.openId);

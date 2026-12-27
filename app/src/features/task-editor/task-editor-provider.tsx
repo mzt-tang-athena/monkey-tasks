@@ -5,6 +5,7 @@ import { Toast } from "@/components/ui/toast";
 import { TaskEditorContext, type TaskEditorValue } from "@/hooks/use-task-editor";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
+import { FieldsChangedError } from "@/lib/vault/save-task-edit";
 import {
   useDeleteTask,
   type DeletedTask,
@@ -23,7 +24,7 @@ import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import type { Draft, TaskDraftKind } from "@/lib/drafts/draft-file";
 import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
-import { draftOf, findTask, isWorkNote } from "./lib/draft";
+import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
   reduce,
@@ -112,7 +113,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   }, [notice]);
 
   const attempt = React.useCallback(
-    async (id: string, { edit, expected }: WriteJob): Promise<SessionEvent> => {
+    async (id: string, { edit, base, expected }: WriteJob): Promise<SessionEvent> => {
       const target = findTask(tasks, id);
       if (target == null) {
         return { type: "failed", reason: "gone" };
@@ -128,13 +129,13 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         warnRename();
       }
       try {
-        const written = await editTask(target, edit, expected);
-        drafts.landed(id, edit, written);
-        return { type: "written", edit, text: written.text };
+        const task = await editTask(target, edit, base, expected);
+        return { type: "written", edit, task, expected: drafts.landed(id, edit, base, task) };
       } catch (error) {
         return {
           type: "failed",
           reason: error instanceof NoteChangedError ? "changed" : "failed",
+          found: error instanceof FieldsChangedError ? error.found : {},
         };
       }
     },
@@ -175,8 +176,8 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     (target: TaskItem, picker: "due" | null = null) => {
       setNotice(null);
       setStartPicker(picker);
-      const base = held.current.sessions[target.id]?.base ?? drafts.open(target);
-      apply({ type: "open", id: target.id, draft: draftOf(target), base });
+      const kept = held.current.sessions[target.id]?.expected;
+      apply({ type: "open", task: target, expected: kept ?? drafts.open(target) });
     },
     [apply, drafts],
   );
@@ -209,7 +210,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   );
   const finishLost = (draft: Draft<TaskDraftKind>): void => {
     const id = drafts.end(draft);
-    if (id != null && held.current.sessions[id]?.write.kind === "failed") {
+    if (id != null) {
       apply({ type: "drop", id });
     }
     setLost(lost.filter((each) => each !== draft));
@@ -309,13 +310,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           lists={lists}
           write={session.write}
           onChange={(patch) => apply({ type: "session", id: row.id, event: { type: "change", patch } })}
-          onRetry={() =>
-            apply({
-              type: "session",
-              id: row.id,
-              event: { type: "retry", base: row.text },
-            })
-          }
+          onRetry={() => apply({ type: "session", id: row.id, event: { type: "retry" } })}
           onClose={() => apply({ type: "close" })}
           onDelete={() => void remove()}
           onToggle={() => void tick()}

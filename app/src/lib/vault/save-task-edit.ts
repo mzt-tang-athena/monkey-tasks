@@ -1,161 +1,201 @@
 import type { VaultWriter } from "@/lib/vault/adapter";
-import { keepTypedName, writeNoteIfUnchanged } from "@/lib/vault/notes";
-import {
-  replaceBody,
-  setBlockList,
-  updateProperty,
-} from "@/lib/vault/frontmatter";
+import { NoteChangedError, keepTypedName, writeNoteIfUnchanged } from "@/lib/vault/notes";
+import { replaceBody, setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { monthEndRule } from "@/lib/recurrence";
+import { changedFields, draftOf, isEmptyEdit, pickFields } from "@/lib/task-edit";
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
 import { healDeedKind, parseWorkNote } from "@/lib/work-note";
 import { nowStamp } from "@/utils/dates";
-import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
+import type { TaskEdit, TaskItem, WorkData } from "@/types/task";
 
-/** The day part of a stored due, or null with no due. */
-function dayOf(due: string | null | undefined): string | null {
+const SAVE_TRIES = 3;
+
+const NOT_ON_AN_EVERGREEN = {
+  status: null,
+  due: null,
+  recurrence: null,
+  reminders: [],
+  list: null,
+  alertWeight: "quiet",
+} satisfies Partial<TaskEdit>;
+
+export class FieldsChangedError extends NoteChangedError {
+  readonly found: Partial<TaskEdit>;
+
+  constructor(uri: string, found: Partial<TaskEdit>) {
+    super(uri);
+    this.name = "FieldsChangedError";
+    this.found = found;
+  }
+}
+
+function dayOf(due: string | null): string | null {
   return due == null || due === "" ? null : due.slice(0, 10);
 }
 
-/**
- * The rule the editor writes. A month-end task keeps a rule that fits
- * its due day (ADR 0042), so a new due day writes the rule again.
- */
-function recurrenceToWrite(item: TaskItem, edit: TaskEdit): string | null {
-  if (edit.recurrence == null || edit.due == null) {
-    return edit.recurrence;
-  }
-  const moved = dayOf(edit.due) !== dayOf(item.data?.due);
-  return monthEndRule(edit.recurrence, edit.due, moved);
+function rowFrom(item: TaskItem, uri: string, fileName: string, text: string): TaskItem {
+  const { data, body, warnings } = parseWorkNote(fileName, text);
+  return {
+    id: item.id,
+    uri,
+    fileName,
+    name: data?.title ?? fileName.replace(/\.md$/, ""),
+    text,
+    data,
+    body,
+    ...(item.folder == null ? {} : { folder: item.folder }),
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }
 
-/**
- * Write one editor submission to the note and return the row it
- * produces. Property edits are surgical, so unknown frontmatter
- * survives; only the body is replaced wholesale.
- */
+function fitsKind(kind: TaskEdit["kind"], typed: Partial<TaskEdit>): boolean {
+  if (kind === "[[series]]") {
+    const kept = { ...NOT_ON_AN_EVERGREEN, ...typed };
+    return isEmptyEdit(changedFields(NOT_ON_AN_EVERGREEN, kept));
+  }
+  if (kind === "[[quests]]" && typed.due === null) {
+    return false;
+  }
+  return kind === "[[deeds]]" || typed.status == null;
+}
+
+function fieldsToSave(edit: TaskEdit, opened: TaskEdit, now: TaskEdit): Partial<TaskEdit> {
+  const typed = changedFields(edit, opened);
+  if (typed.kind === "[[quests]]" && edit.due == null) {
+    return pickFields(typed, (field) => field !== "kind");
+  }
+  if (typed.kind == null && fitsKind(now.kind, typed)) {
+    return typed;
+  }
+  const { kind } = edit;
+  switch (kind) {
+    case "[[series]]":
+      return { ...typed, kind, ...NOT_ON_AN_EVERGREEN };
+    case "[[deeds]]":
+      return { ...typed, kind, status: edit.status ?? "[[backlog]]" };
+    case "[[quests]]":
+      return { ...typed, kind, status: null, ...(now.due == null ? { due: edit.due } : {}) };
+    default:
+      return { ...typed, kind, status: null };
+  }
+}
+
+function repeatFor(changes: Partial<TaskEdit>, opened: TaskEdit, now: TaskEdit): string | null {
+  const due = changes.due === undefined ? now.due : changes.due;
+  const typed = changes.recurrence !== undefined;
+  const rule = typed ? (changes.recurrence ?? null) : now.recurrence;
+  const madeFor = typed ? opened.due : now.due;
+  return rule == null || due == null
+    ? rule
+    : monthEndRule(rule, due, dayOf(due) !== dayOf(madeFor));
+}
+
+function withChanges(
+  text: string,
+  data: WorkData,
+  changes: Partial<TaskEdit>,
+  opened: TaskEdit,
+  now: TaskEdit,
+): string {
+  const { due, recurrence, kind, status, alertWeight, reminders, list, body } = changes;
+  let next = text;
+  const set = (key: string, value: string | null) => {
+    next = updateProperty(next, key, value);
+  };
+  if (due !== undefined) {
+    set("due", due);
+  }
+  if (due !== undefined || recurrence !== undefined) {
+    const repeat = repeatFor(changes, opened, now);
+    if (repeat !== now.recurrence) {
+      set("recurrence", repeat);
+    }
+  }
+  if (kind != null) {
+    set("kind", kind);
+    if (kind === "[[series]]") {
+      set("makes", "[[tasks]]");
+    } else if (now.kind === "[[series]]") {
+      set("makes", null);
+    }
+  }
+  if (status !== undefined) {
+    set("status", status);
+    if (status === "[[done]]" && data.completed == null) {
+      set("completed", nowStamp());
+    } else if (status != null && status !== "[[done]]" && data.completed != null) {
+      set("completed", null);
+    }
+  }
+  if (alertWeight !== undefined) {
+    set("alert weight", alertWeight === "harsh" ? "harsh" : null);
+  }
+  if (reminders !== undefined) {
+    next = setBlockList(next, "reminders", reminders);
+  }
+  if (list !== undefined) {
+    set("lists", null);
+    set("list", list == null || list === "" ? null : `[[${list}]]`);
+  }
+  return body === undefined ? next : replaceBody(next, body);
+}
+
+async function write(
+  adapter: VaultWriter,
+  note: TaskItem,
+  disk: string,
+  text: string,
+  name: string | undefined,
+): Promise<{ uri: string; fileName: string; text: string }> {
+  const { uri, fileName } = note;
+  const titled = note.data?.title != null;
+  const requested = name === undefined ? fileName : `${safeFileName(name)}.md`;
+  if (name !== undefined && !titled && requested !== fileName) {
+    return renameNote(adapter, uri, requested, text, disk, name);
+  }
+  const named =
+    name === undefined
+      ? text
+      : titled
+        ? updateProperty(text, "title", name)
+        : keepTypedName(text, fileName, name);
+  if (named !== disk) {
+    await writeNoteIfUnchanged(adapter, uri, disk, named);
+  }
+  return { uri, fileName, text: named };
+}
+
 export async function saveTaskEdit(
   adapter: VaultWriter,
   item: TaskItem,
   edit: TaskEdit,
-  expected: string = item.text,
+  base: TaskItem = item,
+  expected: Partial<TaskEdit> = {},
 ): Promise<TaskItem> {
-  // The draft was built from `expected`, so the property edits apply to
-  // that text, not to whatever the store last read.
-  let text = expected;
-  // A quest needs a due date, an evergreen has none, and only a deed
-  // carries a status. The picker opens the due picker before it writes
-  // a quest with none, so this guard is the last line before a note
-  // vault-check would refuse.
-  const current = (item.data?.kind ?? null) as WorkKindLink | null;
-  const requested = edit.kind ?? current;
-  const target =
-    requested === "[[quests]]" && edit.due == null ? current : requested;
-  const evergreen = target === "[[series]]";
-  text = updateProperty(text, "due", evergreen ? null : edit.due);
-  text = updateProperty(
-    text,
-    "recurrence",
-    evergreen ? null : recurrenceToWrite(item, edit),
-  );
-  if (target != null && target !== current) {
-    text = updateProperty(text, "kind", target);
+  const opened = draftOf(base);
+  const from = { ...opened, ...expected };
+  for (let attempt = 1; ; attempt += 1) {
+    const disk = await adapter.read(item.uri);
+    const note = rowFrom(item, item.uri, item.fileName, healDeedKind(disk));
+    if (note.data == null) {
+      throw new Error(`${item.fileName} has no readable frontmatter`);
+    }
+    const now = draftOf(note);
+    const changes = changedFields(fieldsToSave(edit, opened, now), now);
+    const moved = changedFields(now, from);
+    const found = pickFields(moved, (field) => field in changes);
+    if (!isEmptyEdit(found)) {
+      throw new FieldsChangedError(item.uri, found);
+    }
+    const text = withChanges(note.text, note.data, changes, opened, now);
+    try {
+      const written = await write(adapter, note, disk, text, changes.name);
+      return rowFrom(item, written.uri, written.fileName, written.text);
+    } catch (error) {
+      if (!(error instanceof NoteChangedError) || attempt === SAVE_TRIES) {
+        throw error;
+      }
+    }
   }
-  // An evergreen names what it makes. A note that leaves the kind
-  // takes the line with it, since only a series has one.
-  if (evergreen && current !== "[[series]]") {
-    text = updateProperty(text, "makes", "[[tasks]]");
-  } else if (!evergreen && current === "[[series]]") {
-    text = updateProperty(text, "makes", null);
-  }
-  // A deed's status moves with `completed`, which is the one done flag:
-  // setting Done writes a date, and leaving Done removes it. A task or
-  // a quest ends with its tick, so it never writes a status. A deed
-  // that arrives with none takes the lowest claim.
-  const endsWithStatus = target === "[[deeds]]";
-  const status = !endsWithStatus
-    ? null
-    : edit.status === undefined
-      ? (item.data?.status ?? "[[backlog]]")
-      : (edit.status ?? "[[backlog]]");
-  text = updateProperty(text, "status", status);
-  if (status === "[[done]]" && item.data?.completed == null) {
-    text = updateProperty(text, "completed", nowStamp());
-  } else if (
-    status != null &&
-    status !== "[[done]]" &&
-    item.data?.completed != null
-  ) {
-    text = updateProperty(text, "completed", null);
-  }
-  // An unknown value reads as quiet, so an unchanged weight keeps its
-  // line and its warning.
-  const weight = item.data?.["alert weight"] ?? "quiet";
-  if (edit.alertWeight !== weight) {
-    text = updateProperty(
-      text,
-      "alert weight",
-      edit.alertWeight === "harsh" ? "harsh" : null,
-    );
-  }
-  text = setBlockList(text, "reminders", edit.reminders);
-  // A note that still carries the old `lists` would promote its first
-  // link on the next read and put the task back on its old tab, so a
-  // save drops it before writing the one list.
-  text = updateProperty(text, "lists", null);
-  text = updateProperty(
-    text,
-    "list",
-    edit.list == null || edit.list === "" ? null : `[[${edit.list}]]`,
-  );
-  text = replaceBody(text, edit.body);
-  text = healDeedKind(text);
-
-  // A titled note uses its file name as an address, so a rename edits
-  // the title instead of creating a new file. An untitled note keeps
-  // the old behaviour, where the name is the file name.
-  const titled = item.data?.title != null;
-  const requestedName = `${safeFileName(edit.name)}.md`;
-  const renaming = !titled && requestedName !== item.fileName;
-  let uri = item.uri;
-  let fileName = item.fileName;
-  let written: string;
-  if (renaming) {
-    // The provider may adjust the file name it was handed, so the row
-    // reads the name the file really has.
-    const renamed = await renameNote(
-      adapter,
-      item.uri,
-      requestedName,
-      text,
-      expected,
-      edit.name,
-    );
-    uri = renamed.uri;
-    fileName = renamed.fileName;
-    written = renamed.text;
-  } else {
-    // An untitled note with no rename can still need a title: the
-    // cleaned name matches the file, but the typed name does not, as
-    // with "Pay bill: water" in "Pay bill water.md".
-    written = titled
-      ? updateProperty(text, "title", edit.name)
-      : keepTypedName(text, item.fileName, edit.name);
-    await writeNoteIfUnchanged(adapter, item.uri, expected, written);
-  }
-
-  const note = parseWorkNote(fileName, written);
-  return {
-    // The row keeps its identity: a rename changes the uri, not which
-    // row the list is showing.
-    id: item.id,
-    uri,
-    fileName,
-    name: edit.name,
-    text: written,
-    data: note.data,
-    body: note.body,
-    ...(item.folder == null ? {} : { folder: item.folder }),
-    ...(note.warnings.length > 0 ? { warnings: note.warnings } : {}),
-  };
 }

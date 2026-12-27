@@ -103,6 +103,7 @@ vi.mock("@/lib/notifications", () => ({
 }));
 
 import { makeQueryClient } from "@/lib/react-query";
+import { draftOf } from "@/lib/task-edit";
 import type { VaultWriter } from "@/lib/vault/adapter";
 import {
   MEMORY_ROOT,
@@ -638,6 +639,43 @@ describe("TasksProvider", () => {
     const cached = cachedList();
     expect(cached?.lists.map((item) => item.name)).toEqual(["Focus"]);
     expect(loadCalls).toBe(1);
+  });
+
+  it("shows a change from another device once an edit lands on it", async () => {
+    await mount();
+    const text = CALL_TEXT.replace("---\n\n", "due: 2026-11-02\n---\n\n");
+    vault.hooks.write("Tasks/Call.md", text);
+    await act(async () => {
+      await store().edit(row(), { ...draftOf(row()), alertWeight: "harsh" });
+    });
+    await flush();
+
+    expect(row().data?.due).toBe("2026-11-02");
+    expect(row().data?.["alert weight"]).toBe("harsh");
+    expect(row().text).toBe(vault.hooks.read("Tasks/Call.md"));
+  });
+
+  it("keeps a later tap on the row while an edit writes, and lands both", async () => {
+    await mount();
+    holdWrites = true;
+    let saved: Promise<unknown> | undefined;
+    await act(async () => {
+      saved = store().edit(row(), { ...draftOf(row()), alertWeight: "harsh" });
+    });
+    await flush();
+    await act(async () => {
+      void store().patch(row(), { due: "2026-11-01" });
+    });
+    await flush();
+    expect(row().data?.due).toBe("2026-11-01");
+
+    await release();
+    await act(async () => void (await saved));
+    await flush();
+
+    expect(row().data?.due).toBe("2026-11-01");
+    expect(row().data?.["alert weight"]).toBe("harsh");
+    expect(row().text).toBe(vault.hooks.read("Tasks/Call.md"));
   });
 
   it("leaves the row in place when an edit fails", async () => {

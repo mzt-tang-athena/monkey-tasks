@@ -1,7 +1,7 @@
 import * as React from "react";
 import { saveTaskEdit } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
-import { settleRow } from "../rows";
+import { rowById, settleRow } from "../rows";
 import {
   requireRow,
   useVaultMutation,
@@ -12,27 +12,24 @@ import type { Written } from "./use-patch-task";
 export type EditVariables = {
   id: string;
   edit: TaskEdit;
-  /**
-   * The note text the editor opened. A save built on a stale draft
-   * refuses instead of overwriting a change that landed after the
-   * editor seeded (ADR 0017).
-   */
-  expected: string;
+  base: TaskItem;
+  expected: Partial<TaskEdit>;
 };
 
-const spec: VaultMutationSpec<EditVariables, Written, undefined> = {
+const spec: VaultMutationSpec<EditVariables, Written, string | undefined> = {
   label: "edit",
   // The editor waits for the save and shows a refusal itself.
   listed: false,
-  async run({ id, edit, expected }, io) {
+  optimistic: (rows, { id }) => ({ rows, context: rowById(rows, id)?.text }),
+  async run({ id, edit, base, expected }, io) {
     const before = requireRow(io.rows(), id);
-    const after = await saveTaskEdit(io.adapter, before, edit, expected);
+    const after = await saveTaskEdit(io.adapter, before, edit, base, expected);
     return { before, after };
   },
-  // The save checked that the file held `expected`. A row that holds
-  // other text took a later tap, which settles it. A rename changes the
-  // uri and keeps the id either way.
-  settle: (rows, { id, expected }, r) => settleRow(rows, id, expected, r.after),
+  settle: (rows, { id }, r, shown, isLastWrite) => {
+    const text = isLastWrite ? rowById(rows, id)?.text : shown;
+    return text == null ? rows : settleRow(rows, id, text, r.after);
+  },
   // The alarm ids are keyed by uri, so a renamed note drops its old
   // alarms before the new uri schedules its own.
   alarms: (r) =>
@@ -52,16 +49,13 @@ const spec: VaultMutationSpec<EditVariables, Written, undefined> = {
 export function useEditTask(): (
   task: TaskItem,
   edit: TaskEdit,
-  expected?: string,
+  base?: TaskItem,
+  expected?: Partial<TaskEdit>,
 ) => Promise<TaskItem> {
   const { mutateAsync } = useVaultMutation(spec);
   return React.useCallback(
-    async (task, edit, expected) => {
-      const { after } = await mutateAsync({
-        id: task.id,
-        edit,
-        expected: expected ?? task.text,
-      });
+    async (task, edit, base = task, expected = {}) => {
+      const { after } = await mutateAsync({ id: task.id, edit, base, expected });
       return after;
     },
     [mutateAsync],

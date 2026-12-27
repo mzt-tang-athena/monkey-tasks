@@ -135,7 +135,7 @@ afterEach(async () => {
 });
 
 describe("the task editor and a press", () => {
-  it("refuses a stale save and keeps the press", async () => {
+  it("saves a date over a press, and keeps the press", async () => {
     await mount();
 
     fireEvent.click(screen.getByRole("button", { name: "open task" }));
@@ -154,15 +154,11 @@ describe("the task editor and a press", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "add due date" }));
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+    await flush();
 
-    expect(
-      await screen.findByText(
-        "The note changed on disk. Retry writes this change onto it.",
-        undefined,
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText("Not saved.")).toBeNull();
     const text = vault.hooks.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
-    expect(text).not.toContain("due:");
+    expect(text).toContain("due:");
   });
 });

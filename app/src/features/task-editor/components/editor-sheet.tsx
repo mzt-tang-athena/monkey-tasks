@@ -142,13 +142,6 @@ export function EditorSheet({
   const body = useClampedHeight(cap);
   const menuAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
 
-  // A draft name that changed elsewhere, such as a retried write, reads
-  // back into the field.
-  const [shownName, setShownName] = React.useState(draft.name);
-  if (shownName !== draft.name) {
-    setShownName(draft.name);
-    setTitle(null);
-  }
   React.useEffect(() => {
     typed.current = title;
   }, [title]);

@@ -154,8 +154,17 @@ beforeEach(() => {
   store.status = "ready";
   store.edit.mockReset().mockImplementation(async (row: TaskItem, edit) => ({
     ...row,
+    name: edit.name,
     text: `${row.text}\n`,
-    data: { ...row.data, due: edit.due ?? undefined },
+    data: {
+      ...row.data,
+      due: edit.due ?? undefined,
+      recurrence: edit.recurrence ?? undefined,
+      reminders: edit.reminders,
+      list: edit.list == null ? undefined : `[[${edit.list}]]`,
+      "alert weight": edit.alertWeight,
+    },
+    body: edit.body,
   }));
   store.remove.mockReset().mockResolvedValue({ row: task(), text: TEXT });
   store.restore.mockReset().mockResolvedValue(task());
@@ -196,7 +205,7 @@ describe("the task editor sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
 
     await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(1));
-    const [, edit, expected] = store.edit.mock.calls[0];
+    const [, edit, base] = store.edit.mock.calls[0];
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const iso = [
@@ -205,7 +214,7 @@ describe("the task editor sheet", () => {
       String(tomorrow.getDate()).padStart(2, "0"),
     ].join("-");
     expect(edit.due).toBe(iso);
-    expect(expected).toBe(TEXT);
+    expect(base).toEqual(task());
   });
 
   it("shows a set value as a tile and clears it from the tile", async () => {
@@ -315,7 +324,7 @@ describe("the task editor sheet", () => {
     ).toBeTruthy();
   });
 
-  it("sends the same draft again on Retry, against the latest text", async () => {
+  it("sends the same draft again on Retry, from the note it opened", async () => {
     store.edit.mockRejectedValueOnce(new Error("disk full"));
     mount();
     openTask();
@@ -327,7 +336,7 @@ describe("the task editor sheet", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
     expect(written(1)).toEqual(written(0));
-    expect(store.edit.mock.calls[1][2]).toBe(TEXT);
+    expect(store.edit.mock.calls[1][2]).toEqual(task());
   });
 
   it("writes a note from the note editor", async () => {
@@ -456,11 +465,12 @@ describe("the task editor sheet", () => {
     fireEvent.blur(title);
     fireEvent.change(title, { target: { value: "Call Gran" } });
     fireEvent.blur(title);
-    await act(async () => first.resolve(task({ text: "file v2" })));
+    const v2 = task({ name: "Call Dad", text: "file v2" });
+    await act(async () => first.resolve(v2));
 
     await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
     expect(written(1)).toMatchObject({ name: "Call Gran" });
-    expect(store.edit.mock.calls[1]?.[2]).toBe("file v2");
+    expect(store.edit.mock.calls[1]?.[2]).toBe(v2);
   });
 
   it("writes a new title on blur, not on every keystroke", async () => {
