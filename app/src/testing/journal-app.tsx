@@ -8,7 +8,7 @@ import { dailyPath } from "@/lib/journal/daily-note";
 import { journalPage } from "@/lib/journal/format";
 import { drawWaiting, type FoodCheck } from "@/lib/journal/writing";
 import { resetLane } from "@/lib/vault/lane";
-import { useJournalNote } from "@/stores/journal/use-journal-note";
+import { useJournalNote, useRefreshJournal } from "@/stores/journal/use-journal-note";
 import { isoOf } from "@/utils/dates";
 import { boot, bootFromDisk, device, kill, type Notes } from "@/lib/vault/killable-device";
 
@@ -37,7 +37,7 @@ export async function openJournal(isFood: FoodCheck = noFood) {
         () => drawWaiting(page, read.text, waiting, isFood),
         [page, read.text, waiting],
       );
-      return { writing, read, page: shown };
+      return { writing, read, page: shown, pullToRefresh: useRefreshJournal() };
     },
     { wrapper },
   );
@@ -51,6 +51,22 @@ export async function openJournal(isFood: FoodCheck = noFood) {
       ),
     note: (day: string) => memory.hooks.read(dailyPath(day)) ?? "",
     outside: (day: string, text: string) => memory.hooks.write(dailyPath(day), text),
+    refresh: () => app.step(() => void result.current.pullToRefresh()),
+    resume: () =>
+      app.step(() => {
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      }),
+    nextReads: (...answers: (string | Error)[]) => {
+      const vault = device.vault!;
+      const read = vault.read;
+      vault.read = async (...args) => {
+        const answer = answers.shift() ?? (await read(...args));
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        return answer;
+      };
+    },
     failWrites: (day: string, times = 1) => {
       for (let count = 0; count < times; count += 1) {
         memory.hooks.failNext("write", `${day}.md`);

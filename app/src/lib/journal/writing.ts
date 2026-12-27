@@ -1,13 +1,16 @@
 import {
   addressOf,
   findBlock,
+  blocksInPlaceOf,
+  bulletsOfRaw,
+  copiesLeftOf,
   copiesOf,
   findUnchanged,
   remap,
   type BlockAddress,
   type BlockKey,
 } from "@/lib/journal/address";
-import { bulletText } from "@/lib/journal/bullet";
+import { bulletText, readsAs } from "@/lib/journal/bullet";
 import {
   bulletsOf,
   diffLines,
@@ -234,15 +237,156 @@ export function editOf(
   };
 }
 
-export function hasUnsavedText(state: EditorState, isFood: FoodCheck = NEVER_FOOD): boolean {
+export function hasUnsavedText(
+  state: EditorState,
+  isFood: FoodCheck = NEVER_FOOD,
+  isWaiting = false,
+): boolean {
   const isNew = state.target.kind === "new";
   const lines = state.text.split("\n");
   const holdsText = bulletsOf(isNew ? lines.map(withoutIdleMention) : lines).length > 0;
-  return holdsText && (isNew || hasFailedTry(state) || !untouched(state, isFood));
+  return holdsText && (isNew || isWaiting || hasFailedTry(state) || !untouched(state, isFood));
 }
 
 export function isDeletion({ target, text }: EditorState): boolean {
   return target.kind === "block" && bulletsOf(text.split("\n")).length === 0;
+}
+
+export function againstTheNote(
+  state: EditorState,
+  blocks: JournalBlock[],
+  isFood: FoodCheck = NEVER_FOOD,
+): { missing: string[]; holdsTheText: boolean } {
+  const { target, base, tried } = state;
+  const tag = (line: string) => withFoodTag(line, isFood);
+  const asked = bulletsOf(savedForm(state, isFood));
+  const known = [base, tried?.base ?? []].map((lines) => counts(lines.map(tag)));
+  const mostKnown = (line: string) => Math.max(...known.map((lines) => lines.get(line) ?? 0));
+  const held = (line: string) =>
+    target.kind === "block" && mostKnown(line) > 0 ? copiesLeftOf(line, target.at, blocks, tag) : 0;
+  const askedCopies = counts(asked);
+  const missing = [...askedCopies].flatMap(([line, copies]) =>
+    new Array<string>(Math.max(0, copies - held(line))).fill(line),
+  );
+  const isInOrder = ({ entries }: JournalBlock) =>
+    entries.reduce((at, { text }) => (tag(text) === asked[at] ? at + 1 : at), 0) === asked.length;
+  return {
+    missing,
+    holdsTheText: missing.length === 0 && (asked.length === 0 || blocks.some(isInOrder)),
+  };
+}
+
+export type LinesToCheck = { lines: string[]; time: string };
+
+type Erased = { standing: string[]; standsAt: BlockAddress | null; toCheck: LinesToCheck | null };
+
+export function erasedIn(
+  state: EditorState,
+  blocks: JournalBlock[],
+  isFood: FoodCheck = NEVER_FOOD,
+  lastStoodAt?: BlockAddress,
+): Erased {
+  const placed = locate(state, blocks);
+  const { target, base } = state.tried?.readBack === "landed" ? placed : state;
+  if (target.kind !== "block") {
+    return { standing: [], standsAt: null, toCheck: null };
+  }
+  const reads = (line: string) => readsAs(withFoodTag(line, isFood));
+  const without = (lines: string[], taken: string[]) => {
+    const left = counts(taken.map(reads));
+    return lines.filter((line) => {
+      const copies = left.get(reads(line)) ?? 0;
+      left.set(reads(line), copies - 1);
+      return copies <= 0;
+    });
+  };
+  const at = lastStoodAt ?? target.at;
+  const asked = bulletsOf(state.text.split("\n"));
+  const erased = without(base, asked);
+  const places = blocksInPlaceOf(at, blocks);
+  const held = places.map((ordinal) => blocks[ordinal].entries.map(({ text }) => text));
+  const seen = bulletsOfRaw(at.block.raw);
+  const found = without(erased, without(erased, without(held.flat(), asked)));
+  const others = [...at.above, ...at.below];
+  const linesOf = (list: BlockKey[]) => list.flatMap(({ raw }) => bulletsOfRaw(raw));
+  const isOnlyCopy = (line: string) => {
+    const copiesIn = (lines: string[]) => lines.filter((other) => reads(other) === reads(line)).length;
+    const lastSeen = copiesIn(seen);
+    return (
+      copiesIn(linesOf(others)) === 0 &&
+      lastSeen <= copiesIn(erased) &&
+      copiesIn(linesOf(blocks)) <= lastSeen
+    );
+  };
+  const atItsTime = (list: BlockKey[]) => list.filter(({ time }) => time === at.block.time).length;
+  const isInItsBlock =
+    places.length === 1 && (findBlock(blocks, at) != null || atItsTime(blocks) === atItsTime(others) + 1);
+  const isUnclear = found.length > 0 && lostBlock(placed, blocks) && !(isInItsBlock && found.every(isOnlyCopy));
+  const standing = isUnclear ? [] : found;
+  const gone = without(erased, standing);
+  const place = held.findIndex((lines) => without(standing, lines).length < standing.length);
+  const start = without(gone, seen).length === 0 ? seen : base;
+  const isAsIfLanded = [without(start, gone), asked, state.tried?.base ?? asked].some((lines) =>
+    lines.length === 0
+      ? places.length === 0
+      : held.some((now) => sameLines(now.map(reads), lines.map(reads))),
+  );
+  const isElsewhere = gone.some(
+    (line) => copiesLeftOf(line, at, blocks, reads) > asked.filter((other) => reads(other) === reads(line)).length,
+  );
+  const isEdit = asked.length >= base.length && !isUnclear;
+  const isToCheck = gone.length > 0 && (isElsewhere || (!isEdit && !isAsIfLanded));
+  return {
+    standing,
+    standsAt: place < 0 ? null : addressOf(blocks, places[place]),
+    toCheck: isToCheck ? { lines: gone, time: at.block.time } : null,
+  };
+}
+
+export type Standing =
+  | { kind: "done" }
+  | { kind: "undeleted"; line: string }
+  | { kind: "unsure" }
+  | { kind: "unsaved" };
+
+export function standingOf(
+  state: EditorState,
+  note: string,
+  isFood: FoodCheck = NEVER_FOOD,
+  retrying = false,
+  lastStoodAt?: BlockAddress,
+): Standing {
+  const blocks = parseDailyNote(note);
+  const placed = locate(state, blocks);
+  const { missing, holdsTheText } = againstTheNote(placed, blocks, isFood);
+  const isLost = lostBlock(placed, blocks);
+  const edit = isLost ? null : editOf(placed, "", blocks, isFood);
+  const writesNothing = !isLost && (edit == null || planEdit(note, edit).outcome === "unchanged");
+  const isHeld = writesNothing && placed.target.kind === "block" && missing.length === 0;
+  if (!retrying && !isHeld && mayHaveLanded(state, placed, blocks)) {
+    return { kind: "unsure" };
+  }
+  if (!isLost) {
+    return { kind: writesNothing ? "done" : "unsaved" };
+  }
+  if (!holdsTheText) {
+    return { kind: "unsaved" };
+  }
+  const [line] = erasedIn(state, blocks, isFood, lastStoodAt).standing;
+  if (line != null) {
+    return { kind: "undeleted", line };
+  }
+  const mayBeMissing = blocks.length === 0 && hadOtherBlocks(placed);
+  return { kind: !retrying && mayBeMissing ? "unsure" : "done" };
+}
+
+function hadOtherBlocks({ target }: EditorState): boolean {
+  return target.kind === "block" && target.at.above.length + target.at.below.length > 0;
+}
+
+export function answered(state: EditorState): EditorState {
+  const base = bulletsOf(state.text.split("\n"));
+  return { ...state, base, baseLines: undefined, attempt: null, tried: undefined, strayed: undefined };
 }
 
 export function withFoodTags(state: EditorState, isFood: FoodCheck): EditorState {
@@ -394,8 +538,8 @@ function locateNew(state: EditorState, blocks: JournalBlock[]): EditorState {
   return onWrittenBlock(state, blocks, holders[before]) ?? state;
 }
 
-export function hasFailedTry({ attempt, tried }: EditorState): boolean {
-  return attempt != null || tried != null;
+export function hasFailedTry({ attempt, tried, strayed }: EditorState): boolean {
+  return attempt != null || tried != null || strayed === true;
 }
 
 export function lineToName({ text, base }: EditorState): string {
@@ -404,8 +548,8 @@ export function lineToName({ text, base }: EditorState): string {
 }
 
 export function withLastTry(state: EditorState, last: EditorState): EditorState {
-  const { target, base, baseLines, attempt, tried } = last;
-  return { ...state, target, base, baseLines, attempt, tried };
+  const { target, base, baseLines, attempt, tried, strayed } = last;
+  return { ...state, target, base, baseLines, attempt, tried, strayed };
 }
 
 export function mayHaveLanded(
@@ -528,6 +672,10 @@ export function asNewBlock(state: EditorState): EditorState {
   return { ...state, target: { kind: "new", time: state.target.at.block.time } };
 }
 
+export function asNewLines(state: EditorState, lines: string[]): EditorState {
+  return { ...asNewBlock(state), text: lines.join("\n"), attempt: null, tried: undefined };
+}
+
 /**
  * The session placed on the note as it is now, before a save plans. A
  * new line whose earlier save failed takes the block that save made, if
@@ -598,7 +746,8 @@ export function drawWaiting(
         ? drawnOrdinal(opens, findBlock(note, placed.target.at) ?? -1)
         : null;
     const target = at == null ? placed.target : blockTarget(blocks, at);
-    if (target == null || (target.kind === "block" && at == null) || (lost && untouched(located, isFood))) {
+    const isUnchanged = !hasFailedTry(line) && untouched(located, isFood);
+    if (target == null || (target.kind === "block" && at == null) || (lost && isUnchanged)) {
       continue;
     }
     const edit = editOf({ ...placed, target }, "", blocks, isFood);

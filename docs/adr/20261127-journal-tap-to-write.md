@@ -654,5 +654,68 @@ another app added a block that read like its result. A failed edit now
 counts as not landed while the note holds its old block byte for byte.
 The app also reads the note right after a save fails. The session keeps
 the answer, so a later change by another app cannot blur it. A deletion
-that read finds done counts as saved. That read leaves the page alone.
-A resend waits when the app cannot read a page that shows the landing.
+counts as saved when that read finds the block and its lines gone. A
+save that refused to write proves nothing, and a second read must agree
+first. That read leaves the page alone. A resend waits when the app cannot read a
+page that shows the landing.
+
+**A deletion follows four exact rules.** The app cannot see who changed
+a line, or which line replaced it, so it never guesses. It compares only
+what it knows exactly.
+
+1. The block equals what the deletion would leave: done, and nothing shows.
+2. The exact line still stands in its block: it waits, with its toast.
+3. Anything else: the wait ends, and one toast asks for a look.
+4. The operator edits that block again: the wait ends in silence.
+
+The same rules hold for one line of a block and for the whole block.
+Rule 1 also covers a block that equals the app's own last write. A field
+that holds as many lines as before counts as an edit.
+
+The toast of rule 2 offers Retry while the app can find the block. If
+not, it names the line and asks the operator to delete it by hand.
+Dismiss ends that wait, unless the field holds text typed since.
+
+That request must never point at a line the operator kept. The toast
+gives no time. One copy anywhere else in the note thus puts the line in
+doubt. The app makes the request only when each of these holds. If one
+fails, rule 3 applies.
+
+- No other copy stood in the note the app last read, at any time of day.
+- The note holds no more copies than the app last saw in that block.
+- Only one block at that time changed, and the others all still stand.
+
+One gap stays. Another app can delete the line and write the same words
+into its block between two reads. The note then reads as if the line
+never went.
+
+The toast of rule 3 names only the line the operator deleted. It never
+names another line or another device. It offers no Retry, and the app
+keeps nothing.
+
+The app finds the block by its address. When that fails, it takes the
+blocks at the same time that the page did not show. A line that moved to
+another time thus falls under rule 3. One case stays silent. Another app
+moves the block to a new time and also rewords the line.
+
+**The note ends a wait without a tap.** The app works the toast out
+again after each read. It stores what the operator asked for, never the
+answer. The wait ends when the note holds that change, whoever wrote it.
+One read can catch a half-written note, and a second read must
+agree first. A note that reads as empty ends no deletion, unless the
+deleted block was the whole note. An open field that a close left empty
+closes when its wait ends.
+
+The app remembers one more fact, the block that last held the line.
+Another app can add a line to that block during the wait. Rule 1 needs
+that line to know what the deletion would leave. Rule 4 needs the block
+to know that the operator edits the same one.
+
+**Text typed back can be a change.** An edit can land unseen, and
+another app can then change it. Retry writes the old text again when the
+operator typed it back.
+
+**The screen cuts only the quoted lines.** The toast gives each line it
+names one row. The screen cuts it at the width the letters take. The
+words around it show in full. A limit by characters hid the end of the
+question behind emoji, wide capitals and Japanese.
