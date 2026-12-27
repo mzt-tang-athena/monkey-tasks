@@ -272,10 +272,10 @@ signal_a_hung() {
     rm -f "$tmp/adb-hangs"
     if [ "$target" = group ]; then kill -s "$signal" -- "-$pid"; else kill -s "$signal" "$pid"; fi
     for _ in $(seq 1 300); do
-        kill -0 "$pid" 2>/dev/null || break
+        pgrep -f "$skill/scripts/android-(drive|launch).sh" >/dev/null || break
         sleep 0.1
     done
-    if kill -0 "$pid" 2>/dev/null; then fail "$* outlived a $signal to its $target"; fi
+    if pgrep -f "$skill/scripts/android-(drive|launch).sh" >/dev/null; then fail "$* outlived a $signal to its $target"; fi
     wait "$pid" 2>/dev/null || rc=$?
     kill "$(cat "$tmp/hung-adb")" 2>/dev/null || true
     [ "$rc" = "$want" ] || fail "$* exited $rc after a $signal to its $target, not $want"
@@ -313,11 +313,6 @@ for path in "$tmp/system-bash:$PATH" "$PATH"; do
 
     fresh device 2 2
     signal_a_hung TERM group 143 env PATH="$path" "$launch"
-    for _ in $(seq 1 300); do
-        pgrep -f "$launch" >/dev/null || break
-        sleep 0.1
-    done
-    if pgrep -f "$launch" >/dev/null; then fail "a launch outlived a TERM under bash $version: $(pgrep -fl "$launch")"; fi
     saved=$(saved_logs)
     grep -qF "host-18: connection terminated: write failed" "$saved" ||
         fail "a launch that got a TERM under bash $version saved this, not one log: $saved"
