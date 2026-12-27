@@ -58,6 +58,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A task or note you were typing comes back after a closed app.
 - Closing the Add sheet keeps your text for the next Add.
 - Text typed while the last task or note saves is not lost.
+- On Lists, only the Today pill dates a new task today.
 
 ### Reminders
 

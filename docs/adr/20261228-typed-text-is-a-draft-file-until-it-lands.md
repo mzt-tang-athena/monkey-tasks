@@ -30,8 +30,16 @@ field.** Closing the sheet keeps the text, and Add shows it again. A
 failed save keeps it too. No draft expires.
 
 **A start opens the sheet that was open.** It opens the newest such
-draft, on its own tab, and on its own day for the Planner. An alert that
-started the app wins.
+draft, on its own tab, and on its own day for the Planner. An alert or a
+link that started the app wins, and the draft waits under Add. A link
+means any start that the router opens on a page other than Lists.
+
+**The pill says where a capture goes.** Each draw works out the target.
+The kept list holds while the screen offers it. After that, the screen's
+own list takes over. The file keeps the user's pick, because the first read
+of the vault may not have found that list yet. The save uses the target
+on the pill. Today on the pill dates the task today, on every tab, and
+another list does not. The Planner dates it on the day it shows.
 
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has
@@ -42,6 +50,9 @@ Add.
 **Only the text must be readable.** A bad list, day or reference falls
 back to the screen's own. A file with no readable text stays on disk and
 leaves a breadcrumb.
+
+**The app log never holds the text.** A new note's name is the text the
+user typed, so the log says "a new note" in its place.
 
 **Each draft has its own file.** Add during a save starts a second
 draft, so the first save clears the first draft only.
@@ -56,6 +67,8 @@ We rejected these options:
   Two paths need two sets of tests, and the file covers both.
 - A write after a pause in typing. A kill gives no warning, so the last
   words would go.
+- A due day kept with the text. The pill then said Today while the task
+  saved with no day.
 
 ## Consequences
 

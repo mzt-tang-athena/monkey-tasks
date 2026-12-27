@@ -26,7 +26,7 @@ on and off, and it starts on.
 Today holds the open tasks the planner's day rule puts on today. It
 also holds the overdue ones, in a Past group above them. A tick leaves
 the tab. A reminder alone does not count: the due date decides.
-Capture from Today dates the task today.
+A capture with Today on its pill dates the task today.
 
 When Today is off, the tabs run Main first. A fresh start lands on the
 first tab, so it lands on Today while Today is on.

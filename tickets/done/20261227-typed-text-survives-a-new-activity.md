@@ -199,6 +199,13 @@ sheet keeps the text, as the add-note sheet does. A draft marks itself
 closed before a start opens it, so a draft that crashes the app opens
 once. A file with no readable text stays on disk.
 
+The review of PR 394 added three rules. The pill says where a capture
+goes. A link the user tapped wins, as an alert does. The app log never
+holds the name of a new note. It also opened three tickets:
+`20261228-a-draft-that-crashes-its-sheet-steps-aside`,
+`20261228-the-app-log-names-no-task` and
+`20261228-a-full-disk-warns-while-you-type`.
+
 The tests found three ways that main loses text with no kill at all.
 Each has a test that fails on main:
 
