@@ -28,7 +28,7 @@ import {
   createMemoryVault,
   type MemoryVault,
 } from "@/lib/vault/adapters/memory";
-import { defaultAdapter as browserVault } from "@/lib/vault/default-adapter.web";
+import { createBrowserVault } from "@/lib/vault/default-adapter.web";
 import { VaultProvider } from "@/lib/vault/vault-provider";
 import { makeQueryClient } from "@/lib/react-query";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
@@ -268,7 +268,7 @@ async function mount(): Promise<void> {
 
 /** The browser preview: the vault the web build makes, sample and all. */
 async function mountPreview(): Promise<void> {
-  vault = browserVault() as MemoryVault;
+  vault = createBrowserVault();
   await mount();
   await wait(300);
   await flush();
