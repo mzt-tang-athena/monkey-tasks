@@ -17,7 +17,7 @@ function newDraft<K extends DraftKind>(kind: K, fields: DraftFields<K>): Draft<K
   return { kind, id: lastId, open: false, fields };
 }
 
-export function hasText(fields: DraftFields<DraftKind>): boolean {
+function hasText(fields: DraftFields<DraftKind>): boolean {
   const typed = "body" in fields ? fields.title + fields.body : fields.text;
   return typed.trim() !== "";
 }

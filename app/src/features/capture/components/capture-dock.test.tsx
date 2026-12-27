@@ -6,14 +6,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
-import {
-  keepDraft,
-  keptDrafts,
-  type CaptureFields,
-  type CaptureKind,
-} from "@/lib/drafts/draft-file";
+import { keepDraft, keptDrafts, type CaptureFields } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
-import { todayIso } from "@/utils/dates";
 import { CaptureDock } from "./capture-dock";
 
 // The dock reads the route, the safe area, the keyboard and the capture
@@ -70,8 +64,6 @@ vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
 
 const targets: CaptureTarget[] = [{ kind: "main" }, { kind: "list", name: "Work" }];
 
-let kind: CaptureKind = "capture-planner";
-
 // Counts the screen's renders. The sheet's clock must not touch it.
 const screenRender = vi.hoisted(() => vi.fn());
 
@@ -91,7 +83,7 @@ function Screen() {
         <BottomBar
           action={
             <CaptureDock
-              kind={kind}
+              kind="capture-planner"
               targets={targets}
               defaultTargetIndex={1}
               dueDay="2026-10-27"
@@ -107,39 +99,17 @@ const typed: CaptureFields = {
   text: "Buy milk",
   references: ["oatmeal"],
   target: { kind: "main" },
-  day: "2026-12-30",
+  day: "2026-10-27",
 };
 
 function returnTo(fields: CaptureFields) {
-  keepDraft({ kind, id: 1, open: true, fields });
+  keepDraft({ kind: "capture-planner", id: 1, open: true, fields });
   startReturn();
   return render(<Screen />);
 }
 
 describe("a capture that a new activity or a kill cut short", () => {
-  afterEach(() => {
-    kind = "capture-planner";
-  });
-
-  it("is due today when it was typed on Today before midnight", async () => {
-    kind = "capture-lists";
-    returnTo({ ...typed, day: "2026-10-26" });
-    fireEvent.click(screen.getByRole("button", { name: "send task" }));
-    await flush();
-
-    expect(state.capture.mock.calls[0][2]).toBe(todayIso());
-  });
-
-  it("has no due day when it was typed on another list", async () => {
-    kind = "capture-lists";
-    returnTo({ ...typed, day: null });
-    fireEvent.click(screen.getByRole("button", { name: "send task" }));
-    await flush();
-
-    expect(state.capture.mock.calls[0][2]).toBeUndefined();
-  });
-
-  it("comes back open with its text, target, references and Planner day", async () => {
+  it("comes back open with its text, target and references", async () => {
     returnTo(typed);
 
     expect(field().value).toBe("Buy milk");
@@ -151,7 +121,7 @@ describe("a capture that a new activity or a kill cut short", () => {
     expect(state.capture).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Buy milk" }),
       { kind: "main" },
-      "2026-12-30",
+      "2026-10-27",
       ["oatmeal"],
     );
   });
@@ -191,6 +161,12 @@ async function flush() {
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+async function keptByAKill() {
+  vi.resetModules();
+  const next = await import("@/lib/drafts/draft-file");
+  return next.keptDrafts().map(({ fields }) => "text" in fields && fields.text);
 }
 
 function openSheet() {
@@ -479,6 +455,57 @@ describe("CaptureDock", () => {
     view.rerender(<Screen />);
     await finishMotion();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the draft file until the save lands", async () => {
+    let land = () => {};
+    state.capture.mockReturnValueOnce(new Promise<void>((resolve) => (land = resolve)));
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+
+    expect(state.capture).toHaveBeenCalledTimes(1);
+    expect(await keptByAKill()).toEqual(["Buy milk"]);
+    land();
+    await flush();
+
+    expect(await keptByAKill()).toEqual([]);
+  });
+
+  it("keeps the draft file of a save that failed until Retry saves it", async () => {
+    state.capture.mockRejectedValueOnce(new Error("create failed: Buy milk.md"));
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+
+    expect(await keptByAKill()).toEqual(["Buy milk"]);
+    fireEvent.click(screen.getByRole("button", { name: "retry capture" }));
+    await flush();
+
+    expect(await keptByAKill()).toEqual([]);
+  });
+
+  it("saves once when Retry is tapped twice", async () => {
+    let land = () => {};
+    state.capture.mockRejectedValueOnce(new Error("create failed: Buy milk.md"));
+    state.capture.mockReturnValueOnce(new Promise<void>((resolve) => (land = resolve)));
+    render(<Screen />);
+    openSheet();
+    type("Buy milk");
+    fireEvent.click(screen.getByRole("button", { name: "send task" }));
+    await flush();
+    const retry = screen.getByRole("button", { name: "retry capture" });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await flush();
+
+    expect(state.capture).toHaveBeenCalledTimes(2);
+    land();
+    await flush();
   });
 
   it("shows the text of a failed capture again on Add", async () => {

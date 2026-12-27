@@ -1,5 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { targetLabel } from "@/features/capture/lib/chip-labels";
+import {
+  dropDraft,
+  keepDraft,
+  keptDrafts,
+  type CaptureKind,
+} from "@/lib/drafts/draft-file";
+import { startReturn } from "@/lib/drafts/returning";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { useCaptureDraft } from "./use-capture-draft";
 
@@ -110,6 +118,7 @@ describe("useCaptureDraft", () => {
 
     // Cycle away from the default: Home, two steps on.
     await act(async () => {
+      result.current.open();
       result.current.cycleTarget();
     });
     await act(async () => {
@@ -117,9 +126,12 @@ describe("useCaptureDraft", () => {
     });
     expect(result.current.target).toEqual({ kind: "list", name: "Home" });
 
-    // A new screen default lands in the render, not an effect.
     defaultTargetIndex = 1;
     rerender();
+    await act(async () => {
+      result.current.putAway();
+      result.current.open();
+    });
     expect(result.current.target).toEqual({ kind: "list", name: "Work" });
   });
 
@@ -147,6 +159,144 @@ describe("useCaptureDraft", () => {
       await Promise.resolve();
     });
     expect(result.current.sending).toBe(false);
+  });
+});
+
+const today: CaptureTarget = { kind: "today" };
+const main: CaptureTarget = { kind: "main" };
+const board: CaptureTarget = { kind: "board" };
+const work: CaptureTarget = { kind: "list", name: "Work" };
+const focus: CaptureTarget = { kind: "list", name: "Focus" };
+const gone: CaptureTarget = { kind: "list", name: "Gone" };
+
+type Screen = { kind: CaptureKind; offered: CaptureTarget[]; screenDays: (string | undefined)[] };
+
+const screens: Screen[] = [
+  { kind: "capture-lists", offered: [today, board, main, work], screenDays: [undefined] },
+  { kind: "capture-lists", offered: [main, work, focus], screenDays: [undefined] },
+  { kind: "capture-lists", offered: [today, main], screenDays: [undefined] },
+  {
+    kind: "capture-planner",
+    offered: [focus, main],
+    screenDays: ["2026-10-26", "2026-10-27", "2026-12-30"],
+  },
+];
+
+const typedOn = "2026-10-26";
+
+function everyDraft() {
+  return screens.flatMap(({ kind, offered, screenDays }) =>
+    screenDays.flatMap((screenDay) =>
+      offered.flatMap((_, defaultIndex) =>
+        [null, today, main, board, work, focus, gone].flatMap((kept) =>
+          [typedOn, "2026-10-27"].flatMap((now) =>
+            [true, false].map((open) => ({
+              kind,
+              offered,
+              screenDay,
+              defaultIndex,
+              kept,
+              now,
+              open,
+            })),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+describe("where a kept capture goes", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("saves what the pill shows, for every target, screen and day", async () => {
+    const drafts = everyDraft();
+    expect(drafts.length).toBeGreaterThan(300);
+    for (const each of drafts) {
+      vi.setSystemTime(`${each.now}T09:00:00`);
+      keepDraft({
+        kind: each.kind,
+        id: 1,
+        open: each.open,
+        fields: { text: "Buy milk", references: [], target: each.kept, day: typedOn },
+      });
+      startReturn();
+      const saved: [CaptureTarget, string | undefined][] = [];
+      const { result, unmount } = renderHook(() =>
+        useCaptureDraft({
+          kind: each.kind,
+          targets: each.offered,
+          defaultTargetIndex: each.defaultIndex,
+          dueDay: each.screenDay,
+          onSend: (_parsed, target, dueDay) => {
+            saved.push([target, dueDay]);
+          },
+        }),
+      );
+      if (!each.open) {
+        await act(async () => result.current.open());
+      }
+      const pill = targetLabel(result.current.target);
+      await act(async () => result.current.send());
+
+      const keptLabel = each.kept == null ? null : targetLabel(each.kept);
+      const offers = each.offered.map(targetLabel);
+      const expected =
+        keptLabel != null && offers.includes(keptLabel) ? keptLabel : offers[each.defaultIndex];
+      const day = pill === "Today" ? each.now : each.screenDay;
+      expect({ each, pill }).toEqual({ each, pill: expected });
+      expect({ each, saved: saved.map(([target, due]) => [targetLabel(target), due]) }).toEqual({
+        each,
+        saved: [[pill, day]],
+      });
+      unmount();
+      keptDrafts().forEach(dropDraft);
+    }
+  });
+
+  it("waits for a list the first read has not found yet", async () => {
+    keepDraft({
+      kind: "capture-lists",
+      id: 1,
+      open: true,
+      fields: { text: "Buy milk", references: [], target: work, day: null },
+    });
+    startReturn();
+    targets = [main];
+    const { result, rerender } = mount();
+    expect(result.current.target).toEqual(main);
+    await act(async () => result.current.setText("Buy oat milk"));
+
+    targets = [main, work];
+    rerender();
+
+    expect(result.current.target).toEqual(work);
+  });
+
+  it("comes back on the Planner day that Add opened it on last", async () => {
+    const onDay = (dueDay: string) =>
+      renderHook(() =>
+        useCaptureDraft({
+          kind: "capture-planner",
+          targets: [focus, main],
+          defaultTargetIndex: 1,
+          dueDay,
+          onSend: () => undefined,
+        }),
+      );
+    const wednesday = onDay("2026-10-28");
+    await act(async () => wednesday.result.current.setText("Buy milk"));
+    await act(async () => wednesday.result.current.putAway());
+    wednesday.unmount();
+    const thursday = onDay("2026-10-29");
+    await act(async () => thursday.result.current.open());
+
+    expect(startReturn()?.fields).toMatchObject({ text: "Buy milk", day: "2026-10-29" });
   });
 });
 

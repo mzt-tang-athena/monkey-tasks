@@ -2,15 +2,14 @@ import * as React from "react";
 import { targetLabel } from "@/features/capture/lib/chip-labels";
 import { parseCapture } from "@/features/capture/parse";
 import type { CaptureFields, CaptureKind } from "@/lib/drafts/draft-file";
-import { hasText, useDraft, type DraftSession } from "@/lib/drafts/use-draft";
+import { useDraft, type DraftSession } from "@/lib/drafts/use-draft";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { todayIso } from "@/utils/dates";
 
 const BLANK: CaptureFields = { text: "", references: [], target: null, day: null };
 
-function dayNow(kind: CaptureKind, day: string | null): string | null {
-  const typedOnToday = kind === "capture-lists" && day != null;
-  return typedOnToday ? todayIso() : day;
+function isSame(a: CaptureTarget, b: CaptureTarget | null): boolean {
+  return b != null && a.kind === b.kind && targetLabel(a) === targetLabel(b);
 }
 
 export type CaptureDraft = Pick<
@@ -59,15 +58,10 @@ export function useCaptureDraft({
 }): CaptureDraft {
   const draft = useDraft(kind, BLANK);
   const { text, references } = draft.fields;
-  const [targetIndex, setTargetIndex] = React.useState(defaultTargetIndex);
-
-  // The target pill follows the screen's list tab. The bar itself
-  // never remounts, so switching tabs does not make it jump.
-  const [lastDefault, setLastDefault] = React.useState(defaultTargetIndex);
-  if (lastDefault !== defaultTargetIndex) {
-    setLastDefault(defaultTargetIndex);
-    setTargetIndex(defaultTargetIndex);
-  }
+  const target =
+    targets.find((each) => isSame(each, draft.fields.target)) ??
+    targets[defaultTargetIndex] ??
+    targets[0];
 
   // The chips follow the text; parsing is the one expensive step in
   // this sheet, so it is memoized.
@@ -75,17 +69,16 @@ export function useCaptureDraft({
     () => (text.trim() ? parseCapture(text) : null),
     [text],
   );
-  const kept = hasText(draft.fields) ? draft.fields : null;
-  const target = kept?.target ?? targets[targetIndex] ?? targets[0];
-  const day = kept == null ? (dueDay ?? null) : dayNow(kind, kept.day);
+  const day = dueDay ?? null;
 
   const change = (edit: (held: CaptureFields) => Partial<CaptureFields>) =>
-    draft.change((held) => ({ target, day, ...edit(held) }));
+    draft.change((held) => ({ target: held.target ?? target, day, ...edit(held) }));
 
   const send = () => {
     // The latch only stops a second tap on the same draft.
     if (draft.canSend && parsed != null) {
-      draft.send(() => onSend(parsed, target, day ?? undefined, references));
+      const due = target.kind === "today" ? todayIso() : dueDay;
+      draft.send(() => onSend(parsed, target, due, references));
     }
   };
 
@@ -96,11 +89,7 @@ export function useCaptureDraft({
     change((held) => ({ references: held.references.filter((each) => each !== name) }));
 
   const cycleTarget = () => {
-    const at = targets.findIndex(
-      (each) => each.kind === target.kind && targetLabel(each) === targetLabel(target),
-    );
-    const next = (at + 1) % targets.length;
-    setTargetIndex(next);
+    const next = (targets.indexOf(target) + 1) % targets.length;
     change(() => ({ target: targets[next] }));
   };
 
@@ -120,6 +109,6 @@ export function useCaptureDraft({
     addReference,
     removeReference,
     send,
-    open: () => draft.open(() => ({ day: dueDay ?? null })),
+    open: () => draft.open(() => ({ day })),
   };
 }
