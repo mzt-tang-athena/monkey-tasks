@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+drive="$here/../scripts/android-drive.sh"
+source "$here/../scripts/android-env.sh"
+
+kills=${1:-10}
+package=dev.monkey.monkeytasks
+fail=0
+if ! timeout 30 adb wait-for-device; then
+  echo "fail: $SERIAL did not answer, so nothing was checked" >&2
+  exit 1
+fi
+run=$("$drive" new-run)
+echo "run: $run"
+adb shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null
+
+report() {
+  if "${@:2}"; then
+    echo "ok: $1"
+  else
+    echo "fail: $1" >&2
+    fail=1
+  fi
+}
+
+start_app() { adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
+
+shows() { "$drive" has "$1" >/dev/null 2>&1; }
+sheet_open() { shows "send task" || shows "save note"; }
+start_empty() {
+  adb shell am force-stop "$package"
+  sleep 1
+  start_app
+  local deadline=$((SECONDS + 90))
+  until sheet_open || shows "add task" || shows "add note"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 1
+  done
+  if sheet_open; then
+    adb shell input keycombination CTRL_LEFT A
+    adb shell input keyevent DEL
+    "$drive" key BACK
+    "$drive" keyboard down 10 >/dev/null 2>&1
+    sheet_open && "$drive" key BACK
+    sleep 1
+  fi
+}
+
+open_capture() {
+  "$drive" tap Lists >/dev/null && "$drive" tap "add task" >/dev/null && "$drive" keyboard up 30 >/dev/null
+}
+open_note() {
+  "$drive" tap "Inbox Notes" >/dev/null && "$drive" tap "add note" >/dev/null && "$drive" keyboard up 30 >/dev/null
+}
+send_capture() { "$drive" tap "send task" >/dev/null; }
+send_note() { "$drive" tap "save note" >/dev/null; }
+
+change_font_size() { adb shell settings put system font_scale 1.15; }
+kill_in_background() {
+  "$drive" key HOME >/dev/null
+  sleep 2
+  adb shell am kill "$package"
+  sleep 2
+  [[ -z $(adb shell pidof "$package") ]] || echo "the app is still running" >&2
+  start_app
+}
+force_stop() {
+  adb shell am force-stop "$package"
+  start_app
+}
+
+saved() { adb shell "grep -rlF '$1' '$VAULT_DIR'; ls -R '$VAULT_DIR' | grep -F '$1'" 2>/dev/null | grep -c .; }
+never_saved() { [[ $(saved "$1") == 0 ]]; }
+is_saved() {
+  local deadline=$((SECONDS + 20))
+  until (($(saved "$1") > 0)); do ((SECONDS < deadline)) || return 1; sleep 1; done
+}
+shown() { "$drive" wait "~$1" 45 >/dev/null 2>&1; }
+sheet_closed() {
+  "$drive" wait "add task" 45 >/dev/null 2>&1 || return 1
+  sleep 3
+  ! sheet_open
+}
+
+for field in capture note; do
+  for change in change_font_size kill_in_background force_stop; do
+    adb shell settings put system font_scale 1.0
+    start_empty
+    word="draft$field$(date +%H%M%S)"
+    if ! "open_$field"; then
+      report "$field opens" false
+      continue
+    fi
+    adb shell input text "$word"
+    sleep 1
+    "$change" >/dev/null
+    sleep 5
+    report "$field after $change: the text is on screen" shown "$word"
+    "$drive" shot "$field-$change" >/dev/null
+    report "$field after $change: no note was written" never_saved "$word"
+    if shows "~$word" && "send_$field"; then
+      report "$field after $change: a tap saves it" is_saved "$word"
+      force_stop
+      report "$field after $change: the next start opens no sheet" sheet_closed
+    fi
+  done
+done
+adb shell settings put system font_scale 1.0
+
+keys=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
+kept=0
+whole=0
+for n in $(seq 1 "$kills"); do
+  start_empty
+  open_capture
+  stamp="k$(date +%H%M%S)"
+  adb shell input text "$stamp"
+  sleep 0.5
+  adb shell "input text $keys & sleep 0.$((n % 10))$((n * 7 % 10)); am force-stop $package"
+  start_app
+  "$drive" wait "~$stamp" 45 >/dev/null 2>&1
+  text=$("$drive" text "~$stamp" 5 2>/dev/null)
+  text=${text%$'\r'}
+  echo "kill $n while typing: '${text:-nothing}'"
+  [[ -n $text ]] && kept=$((kept + 1))
+  [[ -n $text && "$stamp$keys" == "$text"* ]] && whole=$((whole + 1))
+done
+"$drive" shot kill-while-typing >/dev/null
+start_empty
+report "$kept of $kills kills while typing kept a text" test "$kept" = "$kills"
+report "$whole of $kills came back as the keys typed so far" test "$whole" = "$kills"
+
+echo "evidence: $run"
+((fail == 0)) || exit 1
+echo "pass: typed text comes back after a new activity and after a kill"
