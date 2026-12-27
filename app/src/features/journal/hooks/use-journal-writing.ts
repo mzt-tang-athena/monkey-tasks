@@ -335,9 +335,8 @@ export function useJournalWriting(
   });
   const wait = React.useCallback(
     (error: unknown, noteDay: string, id: number) => {
-      const toldToDelete = failing.current.get(id)?.toldToDelete;
       failing.current.delete(id);
-      failing.current.set(id, { day: noteDay, error, toldToDelete });
+      failing.current.set(id, { day: noteDay, error });
       showWaiting();
       setToastHidden(false);
     },
@@ -520,7 +519,6 @@ export function useJournalWriting(
             if (live.current(fixed.id)?.tried?.readBack === "landed") {
               othersFollow.current(fixed.id, noteDay, base, text);
             }
-            showWaiting();
           }
           keep.current(fixed.id);
           return false;
@@ -529,7 +527,7 @@ export function useJournalWriting(
       inFlight.current = { id: fixed.id, text: fixed.text, from: fixed.target, ended, unlanded };
       return ended;
     },
-    [change, client, clock, fail, isFood, land, root, save, showWaiting, today],
+    [change, client, clock, fail, isFood, land, root, save, today],
   );
 
   const readWhenIdle = async (noteDay: string): Promise<string | null> => {
@@ -578,18 +576,18 @@ export function useJournalWriting(
   React.useEffect(() => {
     latestLostOnPage.current = lostOnPage;
   });
+  const writeLive = React.useRef((id: number, retrying = false): Promise<boolean> | null => {
+    const state = live.current(id);
+    if (state == null || pageInCharge !== page.current) {
+      return null;
+    }
+    try {
+      return latest.current(state, retrying);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  });
   const send = React.useRef((id: number, retrying = false): Promise<boolean | null> | null => {
-    const writeLive = () => {
-      const state = live.current(id);
-      if (state == null || pageInCharge !== page.current) {
-        return null;
-      }
-      try {
-        return latest.current(state, retrying);
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    };
     const refreshNote = async () => {
       const line = live.current(id);
       const key = journalKey(vault.current.root, line?.day ?? calendar.current);
@@ -614,14 +612,14 @@ export function useJournalWriting(
     const stopsOnPage =
       !retrying && state != null && state === current.current && latestLostOnPage.current(state);
     if (turns.current.size === 0 && (!failing.current.has(id) || stopsOnPage)) {
-      const writing = writeLive();
+      const writing = writeLive.current(id, retrying);
       return writing == null ? null : holdTurn.current(id, writing);
     }
     const before = lastTurn.current;
     const readThenWrite = async () => {
       await before;
       await refreshNote();
-      return writeLive();
+      return writeLive.current(id, retrying);
     };
     return holdTurn.current(id, readThenWrite());
   });
@@ -640,7 +638,7 @@ export function useJournalWriting(
       const before = lastTurn.current;
       const readThenEnd = async () => {
         await before;
-        if (!failing.current.has(id) || pageInCharge !== page.current) {
+        if (!failing.current.has(id)) {
           return false;
         }
         const key = journalKey(vault.current.root, lineDay);
@@ -649,8 +647,7 @@ export function useJournalWriting(
           return false;
         }
         client.setQueryData<string>(key, text);
-        const state = live.current(id);
-        return state != null && standing(id)?.kind === "done" ? latest.current(state) : false;
+        return writeLive.current(id);
       };
       void holdTurn.current(id, readThenEnd());
     }

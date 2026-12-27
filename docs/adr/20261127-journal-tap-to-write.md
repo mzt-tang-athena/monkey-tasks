@@ -655,8 +655,8 @@ counts as not landed while the note holds its old block byte for byte.
 The app also reads the note right after a save fails. The session keeps
 the answer, so a later change by another app cannot blur it. A deletion
 counts as saved when that read finds the block and its lines gone. A
-save that refused to write never counts, whatever the read finds. That
-read leaves the page alone. A resend waits when the app cannot read a
+save that refused to write proves nothing, and a second read must agree
+first. That read leaves the page alone. A resend waits when the app cannot read a
 page that shows the landing.
 
 **A deletion the app cannot place waits.** Another app can change the

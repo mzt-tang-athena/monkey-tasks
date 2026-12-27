@@ -130,13 +130,13 @@ describe("a wait that ends when the note holds what was asked", () => {
     expect(message(app)).toBe(stillHolds.replace("milk", "bread"));
   });
 
-  it("goes for a line of the day before", async () => {
+  it.each(readsAgain.slice(0, 2))("goes for a line of the day before once %s", async (_how, readAgain) => {
     const app = await eraseMoved();
     vi.setSystemTime(new Date("2026-12-26T08:00:00"));
     await app.resume();
     expect(message(app)).toContain("Your note for Friday 25 changed in another app. It still holds");
     app.outside(day, gone + theirs);
-    await app.resume();
+    await readAgain(app);
 
     expect(app.writing().toast).toBeNull();
   });
@@ -207,6 +207,16 @@ describe("a wait that ends when the note holds what was asked", () => {
     await app.resume();
 
     expect(app.writing().toast).toBeNull();
+  });
+
+  it("stays when the read after a refused save gives half the note", async () => {
+    const app = await erase();
+    app.outside(day, moved);
+    app.nextReads(moved, moved, gone);
+    await app.step(() => app.writing().close());
+
+    expect(message(app)).toBe(stillHolds);
+    expect(app.note(day)).toBe(moved);
   });
 
   it("stays when the read that confirms it fails", async () => {
@@ -282,6 +292,11 @@ describe("Dismiss on a line to delete by hand", () => {
     expect(appFiles.files.size).toBe(1);
     await saveAnotherLine(app);
     expect(app.writing().toast).toBeNull();
+    app.failWrites(day);
+    await app.step(() => app.writing().startMention());
+    await app.step(() => app.writing().setText("rice"));
+    await app.step(() => app.writing().close());
+    expect(message(app)).toBe(`Couldn't save the line. write failed: ${day}.md`);
   });
 });
 
@@ -299,6 +314,7 @@ describe("a deletion the save refused", () => {
   ];
   const holdsNoMilk: [string, string, string][] = [
     ["deleted the block and changed two others", before, gone.replace("early", "early walk") + theirs],
+    ["deleted one of two blocks at its time", before.replace("milk", "milk\n\n9:00\n- rice"), gone.replace("early", "early walk\n\n9:00\n- rice") + theirs],
     ["deleted the block and reworded the two beside it", before, gone.replace("early", "early walk").replace("noon", "noon nap")],
   ];
 
