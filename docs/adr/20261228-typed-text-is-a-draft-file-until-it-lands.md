@@ -66,7 +66,8 @@ before the draft file goes. The next start then shows the text again,
 beside the task it already made. The user empties the field. We accept
 that, because the other order can lose the task.
 
-Each key writes a small file before the next frame.
+Each key writes a small file before the next frame. On an emulator that
+adds about 4 ms to a key.
 
 The caret and the scroll position do not come back. Two web tabs share
 one draft.
