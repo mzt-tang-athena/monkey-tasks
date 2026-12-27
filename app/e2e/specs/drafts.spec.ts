@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
-import { listTab, livePage, openMain, row } from "../locators";
+import { undated } from "../data";
+import { listTab, livePage, openMain, press, row } from "../locators";
 import { notePaths, noteText, putNote, returnToTab, slowVault } from "../vault";
 
 const captureText = "Buy oat milk";
@@ -9,6 +10,16 @@ const captureSheet = (page: Page) => page.getByRole("dialog", { name: "Add a tas
 const captureField = (page: Page) => page.getByPlaceholder("Add a task");
 const noteField = (page: Page) => page.getByLabel("note text");
 const target = (page: Page) => page.getByRole("button", { name: /^target list: / });
+
+const taskName = (page: Page) => page.getByRole("textbox", { name: "Task name" });
+const taskNote = (page: Page) => page.getByRole("textbox", { name: "Note", exact: true });
+
+async function openTask(page: Page) {
+  const name = undated.first;
+  await openMain(page);
+  await press(page, row(livePage(page), name).getByRole("button", { name }));
+  await expect(taskName(page)).toHaveValue(name);
+}
 
 const startAgain = (page: Page) => page.goto("/");
 
@@ -170,6 +181,84 @@ test("a start cut short leaves the draft closed under Add", async ({ page }) => 
   await expectNoSheet(page);
   await page.getByRole("button", { name: "add task" }).click();
   await expect(captureField(page)).toHaveValue(captureText);
+});
+
+test("a task's name comes back over Lists, and saves when the sheet closes", async ({ page }) => {
+  await page.goto("/");
+  await openTask(page);
+  await taskName(page).fill("Book the ferry");
+  await startAgain(page);
+  await expect(taskName(page)).toHaveValue("Book the ferry");
+  expect(await noteText(page, undated.firstPath)).not.toBeNull();
+
+  await page.getByRole("button", { name: "close the task" }).click({ position: { x: 10, y: 10 } });
+  await openMain(page);
+  await expect(row(livePage(page), "Book the ferry")).toBeVisible();
+  await expect.poll(() => draftFiles(page)).toEqual([]);
+});
+
+test("a task's note comes back over its sheet, and saves on Done", async ({ page }) => {
+  await page.goto("/");
+  await openTask(page);
+  await page.getByRole("dialog", { name: "Task" }).getByRole("button", { name: "add note" }).click();
+  await taskNote(page).fill("Ask about bikes");
+
+  await startAgain(page);
+
+  await expect(taskNote(page)).toHaveValue("Ask about bikes");
+  expect(await noteText(page, undated.firstPath)).not.toContain("Ask about bikes");
+  await page.getByRole("button", { name: "done with the note" }).click();
+  await expect.poll(() => noteText(page, undated.firstPath)).toContain("Ask about bikes");
+  await expect.poll(() => draftFiles(page)).toEqual([]);
+});
+
+test("a task that is gone offers its text", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await openTask(page);
+  await taskName(page).fill("Book the ferry");
+  const [draft] = await draftFiles(page);
+  await page.evaluate((key) => {
+    const kept = JSON.parse(localStorage.getItem(key) ?? "");
+    kept.fields.uri += ".gone.md";
+    kept.fields.base = "";
+    localStorage.setItem(key, JSON.stringify(kept));
+  }, draft);
+
+  await startAgain(page);
+
+  const copy = page.getByRole("button", { name: "copy the unsaved text" });
+  await expect(copy).toBeVisible();
+  await expect(taskName(page)).toHaveCount(0);
+  await copy.click();
+  await expect(copy).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Book the ferry");
+  expect(await draftFiles(page)).toEqual([]);
+});
+
+test("a tick saves the name typed before it", async ({ page }) => {
+  await page.goto("/");
+  await openTask(page);
+  await taskName(page).fill("Book the ferry");
+
+  await page.getByRole("button", { name: "mark done" }).click();
+
+  await expect
+    .poll(async () => (await noteText(page, "Tasks/Book the ferry.md")) ?? "")
+    .toContain("completed: 2026-10-26");
+  await expect(taskName(page)).toHaveCount(0);
+  await expect.poll(() => draftFiles(page)).toEqual([]);
+});
+
+test("a second change saves while the first is still on its way", async ({ page }) => {
+  await page.goto("/");
+  await openTask(page);
+  await slowVault(page, 400);
+  await page.getByRole("button", { name: "add due date" }).click();
+  await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+
+  await expect.poll(() => noteText(page, undated.firstPath)).toContain("due: 2026-10-26");
 });
 
 test("a draft with bad values returns its text", async ({ page }) => {
