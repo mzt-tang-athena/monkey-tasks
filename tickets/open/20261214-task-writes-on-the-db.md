@@ -13,6 +13,8 @@ untick, field change, reorder and undo, delete, restore, capture,
 editor save and clear done.
 
 - A write names an end state, as today.
+- An editor save writes only the changed fields
+  (`20261228-a-pushed-task-edit-carries-only-the-changed-fields`).
 - No lane, no checked patch, no re-read for tasks.
 - Fast taps still give way in the vault queue. The queue stays for
   the rows on screen and the failure list.

@@ -94,6 +94,13 @@ hold. An evergreen holds no date. A new date on a note that turned into
 one brings the sheet's kind back, and the save asks first. A note and its
 reference links share the body, and count as one field.
 
+**A button on a reminder counts as another device.** Done on a repeating
+task leaves its date alone and makes the next note. A date picked in the
+open sheet then lands on the closed note, and the next note keeps the
+schedule. ADR 0027 sets the next date from the schedule. Done on a quest
+moves the quest's date to today, and Later moves the date too. A date
+picked in the sheet then asks first.
+
 **A lost task offers its text.** After a good read of the vault, a toast
 names the text of a task that the app cannot find. It offers Copy text
 and Discard. It stays until a tap, or until the task comes back.
