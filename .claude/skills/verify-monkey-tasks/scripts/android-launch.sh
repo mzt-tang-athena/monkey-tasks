@@ -24,25 +24,22 @@ for fd in "/dev/fd/"*; do
   fi
 done
 source "$(dirname "$0")/android-env.sh"
-ADB_FAILURES="$STATE/android-$EMU_PORT.adb-failures"
-if [[ -z "${STEP_CHILD:-}" ]]; then
-  earlier_run=$(state_get run)
-  step_run() { state_get run | grep -vxF -- "${earlier_run:-none}"; }
-  : >"$ADB_FAILURES"
-  run_step_and_exit launch "$@"
-fi
-unset STEP_CHILD
 trap 'echo "android-launch: stopped at line $LINENO. See $UIXML for the last screen." >&2' ERR
-
-adb_stderr="$STATE/android-$EMU_PORT.adb-stderr"
+run=""
+save_failed_launch() {
+  local rc=$?
+  trap - ERR
+  set +e
+  if ((rc != 0)); then save_adb_log "$run" launch; fi
+  exit "$rc"
+}
+mark_adb_log
+trap save_failed_launch EXIT
 adb() {
-  local rc=0
-  command adb "$@" 2>"$adb_stderr" || rc=$?
-  cat "$adb_stderr" >&2
-  if ((rc != 0)); then
-    echo "$(date +%T) exit $rc: adb $*" >>"$ADB_FAILURES"
-    cat "$adb_stderr" >>"$ADB_FAILURES"
-  fi
+  local rc=0 last="${run:-$STATE}/launch-last-adb.txt"
+  command adb "$@" 2>"$last" || rc=$?
+  cat "$last" >&2
+  echo "exit $rc: adb $*" >>"$last"
   return "$rc"
 }
 drive="$SKILL_DIR/scripts/android-drive.sh"
@@ -94,7 +91,7 @@ run=$(new_run)
 wait_device() {
   local secs=${1:-180}
   if ! timeout "$secs" adb -s "$SERIAL" wait-for-device; then
-    echo "no device $SERIAL after $secs s. Its log: $LOGFILE" | tee -a "$ADB_FAILURES" >&2
+    echo "no device $SERIAL after $secs s. Its log: $LOGFILE" >&2
     exit 1
   fi
 }

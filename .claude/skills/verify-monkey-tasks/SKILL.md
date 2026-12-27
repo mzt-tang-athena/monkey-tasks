@@ -217,8 +217,8 @@ Hypervisor.framework. `android-host.sh` holds the host table, and
 Set up once:
 
 - `brew install --cask android-commandlinetools`
-- `brew install coreutils flock` for `timeout` and `flock`
-- `brew install bash`, because `android-apk.sh` stops on macOS's own 3.2
+- `brew install bash coreutils flock`. The Android scripts refuse macOS's
+  own bash 3.2, because its `EXIT` trap can turn a failure into exit 0
 - `mise install java@temurin-17`, then link it as the JDK:
 
 ```sh
@@ -607,15 +607,16 @@ made, under `app/build/verify/evidence/android-<stamp>/`.
 - `$D dump <name>` saves the screen tree as `.xml` and a readable `.txt`.
 - `$D note "Tasks/<name>.md" <tag>` prints a note from the device and keeps it as `note-<tag>.md`.
 - `$D log [name]` saves the React Native and crash log, and the app process log.
-- A launch or step that fails, or that a signal ends, saves
-  `failed-<time>-<step>.adb.log`. It holds the adb server's lines for
-  this emulator and the guest's adbd lines. The guest memory allocations
-  that failed follow, largest first. Look there first after
-  `adb: device offline`. The kernel log leaves those allocations out,
-  and launch turns on a trace that keeps them. A failed launch also
-  lists its own adb commands that failed, with their errors. A `has`
-  that finds no node saves nothing. A step that a journey expects to
+- A launch or step that fails saves `failed-<time>-<step>.adb.log`. It
+  holds the adb server's lines for this emulator since the step began,
+  and the guest's adbd lines. The guest memory allocations that failed
+  follow, largest first. Look there first after `adb: device offline`.
+  The kernel log leaves those allocations out, and launch turns on a
+  trace that keeps them. A `has` that finds no node saves nothing, and
+  so does a step that a signal ends. A step that a journey expects to
   fail does.
+- `launch-last-adb.txt` holds the launch's last adb command, its error
+  and its status. When an adb command stops a launch, look there.
 - `scripts/android-handle.mjs <shot.png> ...` reads a shot and reports
   the text field's insertion handle against the caret. It prints `ok`,
   `no caret`, `no handle` or `stranded`, one line per shot, and exits

@@ -30,12 +30,12 @@ this launch to that.
 One booted emulator then ran 124 rounds of `adb unroot`, `adb root` and
 the next four commands. None failed. A fresh boot may still differ.
 
-A failed launch now saves its failed adb commands and their errors in
-`failed-<time>-launch.adb.log`. Read that log the next time.
+A launch now keeps its last adb command, the error and the status in
+`launch-last-adb.txt` in its run folder. Read that file the next time.
 
 ## Acceptance
 
-- [ ] A saved log names the command that failed and its error.
+- [ ] A saved file names the command that failed and its error.
 - [ ] The launch no longer fails that way, with the cause fixed and no
       blind retry.
 

@@ -1,5 +1,9 @@
 # Sourced by the android-* scripts. Names, paths and the state of one
 # emulator instance. One instance per console port.
+if ((BASH_VERSINFO[0] < 5)); then
+  echo "$0 needs bash 5, and this is $BASH_VERSION. On a Mac: brew install bash" >&2
+  exit 1
+fi
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -114,64 +118,25 @@ adb_server_log() {
   echo "${log:-${TMPDIR:-/tmp}/adb.$(id -u).log}"
 }
 
-NOT_ON_SCREEN=77
-step_run() { state_get run; }
-
-run_step_and_exit() {
-  local signal rc=0
-  step=$1 step_child=""
-  shift
-  set +e
-  for signal in HUP INT TERM; do
-    trap "die_with_step $signal" "$signal"
-  done
-  (
-    trap - INT
-    STEP_CHILD=1 exec "$BASH" "$0" "$@"
-  ) <&0 &
-  step_child=$!
-  wait "$step_child" || rc=$?
-  if ((rc == NOT_ON_SCREEN)); then exit 1; fi
-  if ((rc != 0)); then save_adb_log "$(step_run)" "$step" 20; fi
-  exit "$rc"
-}
-
-die_with_step() {
-  trap : HUP INT TERM
-  if [[ -n "$step_child" ]]; then kill "$step_child" 2>/dev/null; fi
-  save_adb_log "$(step_run)" "$step" 4
-  trap - "$1"
-  kill -s "$1" "$$"
-}
-
-largest_allocations_first() {
-  cat <<'GUEST'
-grep entries-in-buffer "$trace"
-awk 'match($0, /order=[0-9]+/) { print substr($0, RSTART + 6, RLENGTH - 6), NR, $0 }' "$trace" |
-  sort -k1,1nr -k2,2nr | head -n 200 | cut -d ' ' -f 3-
-GUEST
+mark_adb_log() {
+  host_adb_log=$(adb_server_log)
+  host_adb_log_start=$(($(wc -l 2>/dev/null <"$host_adb_log" || echo 0) + 1))
 }
 
 save_adb_log() {
-  local run=$1 step=$2 secs=$3 log
+  local run=$1 step=$2
   [[ -d "$run" ]] || return 0
-  log=$(adb_server_log)
   {
-    echo "== host adb server, $log"
-    grep -F "$SERIAL" "$log" | tail -200
-    if [[ -s "${ADB_FAILURES:-}" ]]; then
-      echo "== adb commands of this $step that failed"
-      tail -200 "$ADB_FAILURES"
-    fi
+    echo "== host adb server, $host_adb_log"
+    tail -n "+$host_adb_log_start" "$host_adb_log" | grep -F "$SERIAL"
     if ours "$(state_get pid)"; then
-      timeout "$((secs / 2))" adb -s "$SERIAL" wait-for-device
+      timeout 10 adb -s "$SERIAL" wait-for-device
       echo "== guest adbd"
-      timeout "$secs" adb -s "$SERIAL" logcat -d -v threadtime -s adbd | tail -200
+      timeout 20 adb -s "$SERIAL" logcat -d -v threadtime -s adbd | tail -200
       echo "== guest memory allocations that failed, largest first"
-      timeout "$secs" adb -s "$SERIAL" shell \
+      timeout 20 adb -s "$SERIAL" shell \
         "echo \"uptime \$(cut -d' ' -f1 /proc/uptime) is \$(date '+%F %T.%N')\"
-        trace=$GUEST_TRACE/trace
-        $(largest_allocations_first)"
+        sed -n 's/.*order=\([0-9]*\).*/\1 &/p' $GUEST_TRACE/trace | sort -rn | head -n 200 | cut -d' ' -f2-"
     fi
   } >"$run/failed-$(date +%H%M%S)-${step//\//-}.adb.log" 2>&1 </dev/null
 }

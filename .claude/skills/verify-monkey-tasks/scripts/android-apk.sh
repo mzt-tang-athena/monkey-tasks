@@ -19,7 +19,7 @@ set -euo pipefail
 source "$(dirname "$0")/android-env.sh"
 
 usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-case "${1:-}" in ""|-h|--help) usage ;; esac
+case "${1:-}" in "") usage 1 >&2 ;; -h|--help) usage ;; esac
 
 src=$(cd "$1" && pwd)
 app=$src/app
@@ -50,14 +50,7 @@ if [ "$mode" = swap ] && [ -z "${SWAP_ON_TAG:-}" ] && tag=$(git -C "$src" descri
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/android-apk.XXXXXX")
-apk_is_ready=0
-drop_work() {
-  local rc=$1
-  rm -rf "$work"
-  if ((rc == 0 && ! apk_is_ready)); then rc=1; fi
-  exit "$rc"
-}
-trap 'drop_work "$?"' EXIT
+trap 'rm -rf "$work"' EXIT
 
 say "fingerprinting $app"
 fp=$(cd "$app" && node -e 'require("@expo/fingerprint").createProjectHashAsync(process.cwd()).then((h) => process.stdout.write(h))')
@@ -155,4 +148,3 @@ echo "assets: $asset_digest"
 if [ -f "$keydir/base.apk" ]; then echo "base: $keydir/base.apk"; fi
 echo "apk: $out"
 echo "seconds: $((SECONDS - t0))"
-apk_is_ready=1

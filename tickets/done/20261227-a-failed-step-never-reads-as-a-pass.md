@@ -29,33 +29,48 @@ the folder for the same trap.
 
 ## Acceptance
 
-- [x] A missing argument exits nonzero under `/bin/bash` 3.2 and bash 5.
+- [x] A missing or empty argument exits nonzero under `/bin/bash` 3.2
+      and bash 5.
 - [x] Every script in the folder with an `EXIT` trap got a check.
 - [x] A saved log lists the largest failed allocations first.
-- [x] A step that a signal kills saves a log and still dies of it.
+- [x] A saved log holds only the failed step's host adb lines.
+- [x] A step that a signal kills still dies of it. It saves no log, by
+      choice.
 - [x] A test fails without the trace filter, and one without the
       launch's tolerance of a refused trace.
-- [x] A failed launch saves the adb command that failed and its error.
+- [x] A launch that an adb command stops keeps that command and its
+      error.
 - [x] The failed fresh-AVD launch has a shown cause, or an open ticket.
 
 ## Outcome
 
-Each drive step and each launch now runs as a child process with no
-`EXIT` trap. The parent waits, saves the log and passes the status on.
-That keeps the status on bash 3.2 and 5.3. A signal also ends the step
-at once. A trap in the step itself would wait for a hung `adb`.
+`android-env.sh` now refuses a bash older than 5. Version 5.3 gives an
+`EXIT` trap the true status, so the traps stay as they were. One guard
+covers each script that sources the file, `android-apk.sh` included.
 
-`android-apk.sh` had the same trap. Its lock line needs bash 4, and
-under 3.2 it exited 0 with no APK. It exits 1 now. The release smoke
-and `heavy.sh` keep their failures. The `test-*.sh` files share the
-trap, but the Makefile runs them with the `bash` on the `PATH`.
+Three behaviours decided it. The exit status is true. No second process
+can outlive the script and its lock. An ordinary failure saves a log.
+
+Two earlier designs also saved a log when a signal ended a step. A trap
+for signals waited for a hung `adb`. A parent and child freed the lock
+under a launch when `KILL` hit the parent. This one drops that log.
+
+A signal to the outer `flock` still frees the lock while the launch
+runs on. A signal to the script alone can leave a hung `adb` behind.
+Both were so before this ticket.
+
+`android-apk.sh` also printed its usage and exited 0 with no argument
+or an empty one. It exits 1 now. The release smoke and `heavy.sh` do
+not source the file, and they keep their failures. The `test-*.sh`
+files share the trap, but the Makefile runs them with the `bash` on the
+`PATH`.
 
 On a real guest under memory pressure, 17,691 allocations failed. The
 saved log led with the 20 that were larger than one page.
 
 The failed fresh launch has no shown cause. It never reached its
 install. `20261227-a-fresh-launch-stops-before-its-install` has the
-timing, and a failed launch now saves the error.
+timing, and a launch now keeps its last adb command and error.
 
 The cleanup test failed when another lane ran a stub emulator under the
 default AVD name. It names its own AVD now.

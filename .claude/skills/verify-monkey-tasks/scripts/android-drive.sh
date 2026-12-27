@@ -166,8 +166,14 @@ start_app() {
 
 cmd=${1:-}
 [[ -n "$cmd" ]] || die "no step given. See the top of this file."
-if [[ -z "${STEP_CHILD:-}" ]]; then run_step_and_exit "$cmd" "$@"; fi
-unset STEP_CHILD
+save_failed_step() {
+  local rc=$?
+  set +e
+  if ((rc != 0)); then save_adb_log "$(state_get run)" "$cmd"; fi
+  exit "$rc"
+}
+mark_adb_log
+trap save_failed_step EXIT
 shift
 
 case "$cmd" in
@@ -190,7 +196,7 @@ case "$cmd" in
     ;;
   has)
     dump_ui
-    node "$UI" "$UIXML" find "${1:?handle}" >/dev/null || exit "$NOT_ON_SCREEN"
+    node "$UI" "$UIXML" find "${1:?handle}" >/dev/null || { trap - EXIT; exit 1; }
     ;;
   bounds)
     find_node "${1:?handle}" 20 || die "no node '$1' on screen"
