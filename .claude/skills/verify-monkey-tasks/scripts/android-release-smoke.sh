@@ -170,7 +170,7 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
   captured=${captured##*/}
   if $D tap "note-card:$captured" >/dev/null && $D wait "note body" 20 >/dev/null; then
     pass "a tap on a card opens the note"
-    $D tap "note body" >/dev/null && sleep 1
+    $D tap "note body" >/dev/null
     typed " and edit $stamp"
     $D shot s07d-note >/dev/null
     $D tap "save note" >/dev/null
