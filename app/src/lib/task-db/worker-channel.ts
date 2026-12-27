@@ -12,41 +12,59 @@ export const WORKER_NOT_STARTED =
 export const WORKER_NOT_ANSWERING =
   "The task database stopped answering. Reload the page.";
 
-export const ANSWER_LIMIT_MS = 15_000;
-
+const ANSWER_LIMIT_MS = 15_000;
 const PENDING = 1;
 const SPINS_PER_CLOCK_READ = 4096;
 const LENGTH_BYTES = 4;
 const RESULT_BYTES = 1024 * 1024;
 
-const starts = new WeakMap<Worker, Promise<void>>();
+type Link = {
+  lost?: Error;
+  whenLost: Promise<never>;
+  lose: (reason: Error) => Error;
+};
 
-function workerStarted(worker: Worker): Promise<void> {
-  let started = starts.get(worker);
-  if (started === undefined) {
-    started = new Promise<void>((resolve, reject) => {
-      worker.addEventListener("message", () => resolve(), { once: true });
-      worker.addEventListener(
-        "error",
-        (event) =>
-          reject(new Error(WORKER_NOT_STARTED, { cause: event.message })),
-        { once: true },
-      );
-    });
-    starts.set(worker, started);
+const links = new WeakMap<Worker, Link>();
+
+function linkTo(worker: Worker): Link {
+  const known = links.get(worker);
+  if (known !== undefined) {
+    return known;
   }
-  return started;
+  let reject: (reason: Error) => void;
+  const whenLost = new Promise<never>((_, rejectPromise) => {
+    reject = rejectPromise;
+  });
+  whenLost.catch(() => undefined);
+  const link: Link = {
+    whenLost,
+    lose(reason) {
+      link.lost = reason;
+      worker.terminate();
+      reject(reason);
+      return reason;
+    },
+  };
+  const failStart = (event: ErrorEvent) => {
+    link.lose(new Error(WORKER_NOT_STARTED, { cause: event.message }));
+  };
+  worker.addEventListener("error", failStart, { once: true });
+  worker.addEventListener(
+    "message",
+    () => worker.removeEventListener("error", failStart),
+    { once: true },
+  );
+  links.set(worker, link);
+  return link;
 }
 
-export async function invokeWorkerAsync(
+export function invokeWorkerAsync(
   worker: Worker,
   type: string,
   data: unknown,
 ): Promise<unknown> {
-  const started = workerStarted(worker);
-  const answer = askWorker(worker, type, data);
-  await Promise.race([answer, started]);
-  return answer;
+  const { whenLost } = linkTo(worker);
+  return Promise.race([whenLost, askWorker(worker, type, data)]);
 }
 
 export function invokeWorkerSync(
@@ -54,6 +72,10 @@ export function invokeWorkerSync(
   type: string,
   data: unknown,
 ): unknown {
+  const link = linkTo(worker);
+  if (link.lost !== undefined) {
+    throw link.lost;
+  }
   const lock = new Int32Array(new SharedArrayBuffer(4));
   const resultBuffer = new SharedArrayBuffer(RESULT_BYTES);
   Atomics.store(lock, 0, PENDING);
@@ -65,7 +87,9 @@ export function invokeWorkerSync(
     lockBuffer: lock.buffer,
     resultBuffer,
   });
-  waitForAnswer(lock);
+  if (!answered(lock)) {
+    throw link.lose(new Error(WORKER_NOT_ANSWERING));
+  }
   const length = new Uint32Array(resultBuffer, 0, 1)[0];
   const bytes = new Uint8Array(resultBuffer, LENGTH_BYTES, length).slice();
   const { result, error } = deserialize<{ result: unknown; error?: string }>(
@@ -77,12 +101,13 @@ export function invokeWorkerSync(
   return result;
 }
 
-function waitForAnswer(lock: Int32Array): void {
+function answered(lock: Int32Array): boolean {
   const deadline = performance.now() + ANSWER_LIMIT_MS;
   for (let spins = 1; Atomics.load(lock, 0) === PENDING; spins++) {
     if (spins % SPINS_PER_CLOCK_READ === 0 && performance.now() > deadline) {
-      throw new Error(WORKER_NOT_ANSWERING);
+      return false;
     }
     Atomics.pause?.();
   }
+  return true;
 }
