@@ -245,11 +245,7 @@ $D wait "send task" 60 >/dev/null && $D wait "~$draft" 10 >/dev/null \
   && pass "the capture came back with its text" || fail "the capture text is gone"
 $D shot s07e-draft >/dev/null
 $D tap "send task" >/dev/null
-sent=$SECONDS
-until landed=$(adb -s $SERIAL shell "ls '$VAULT/Dock/'" 2>/dev/null | grep -F -- "$draft") \
-  || [ $((SECONDS - sent)) -ge 20 ]; do sleep 1; done
-[ -n "$landed" ] && pass "the capture saved within $((SECONDS - sent)) s" \
-  || fail "the capture did not save in $((SECONDS - sent)) s"
+expect_file "the capture saved" "the capture did not save" note_has "Dock/$draft.md" .
 recreate_with_font_scale 1.0 || fail "font size 1.0 did not recreate the activity"
 $D wait "~task-row:" 60 >/dev/null
 $D has "send task" >/dev/null 2>&1 && fail "a sent capture came back" || pass "a sent capture stays gone"
