@@ -347,6 +347,20 @@ describe("a typed name", () => {
     expect(keptDrafts()).toEqual([]);
   });
 
+  it("stays when its task reopens during an earlier save", async () => {
+    await typeName("Call Dad");
+    vault.hooks.setLatency(100);
+    fireEvent.blur(nameField());
+    type(nameField(), "Call");
+    await press("close the task");
+    await press("open task");
+    expect(file()).toBe(titled);
+
+    expect(keptDrafts().map(({ fields }) => "text" in fields && fields.text)).toEqual(["Call"]);
+    await waitFor(() => expect(keptDrafts()).toEqual([]));
+    expect(file()).toBe(titled);
+  });
+
   it("survives an emptied field when its save failed", async () => {
     await typeName("Call Dad");
     vault.hooks.failNext("write", "Call.md");
