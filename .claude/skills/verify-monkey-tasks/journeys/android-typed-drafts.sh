@@ -5,6 +5,7 @@ drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
 
 kills=${1:-10}
+fields=${2:-capture note task_name task_note}
 package=dev.monkey.monkeytasks
 fail=0
 if ! timeout 30 adb wait-for-device; then
@@ -58,7 +59,7 @@ put_task() {
   adb shell "mkdir -p '$VAULT_DIR/Dock' && printf -- '---\nkind: \"[[tasks]]\"\ncreated: %s\ndue: %s\n---\n' '$(adb shell date +%FT%T | tr -d '\r')' '$(adb shell date +%F | tr -d '\r')' > '$VAULT_DIR/Dock/$1.md'"
 }
 open_task() {
-  target="target$(date +%H%M%S)"
+  target="0task$(date +%H%M%S)"
   put_task "$target"
   force_stop >/dev/null
   "$drive" wait "$target" 60 >/dev/null && "$drive" tap "$target" >/dev/null && "$drive" wait "Task name" 20 >/dev/null
@@ -113,7 +114,7 @@ sheet_closed() {
   ! sheet_open
 }
 
-for field in capture note task_name task_note; do
+for field in $fields; do
   for change in change_font_size kill_in_background force_stop; do
     adb shell settings put system font_scale 1.0
     start_empty

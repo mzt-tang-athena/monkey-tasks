@@ -69,7 +69,8 @@ Preconditions: a fresh page on `/`.
   `e2e/specs/drafts.spec.ts` covers it. On the emulator,
   `journeys/android-typed-drafts.sh` does the same after a font change, a
   background kill and a force-stop. It also deletes a task that holds
-  unsaved text, and ticks one.
+  unsaved text, and ticks one. Pass `2 "task_name task_note"` for two
+  kills and the task fields only, which fits a short slot.
 - **Delete.** `task menu`, then the menuitem `Delete`. The alert
   `Task deleted` holds `undo delete`.
 - **Drag to close.** `pullDown(page, input, target, sheetPx.close)` from
