@@ -2,8 +2,8 @@
 title: A fresh launch stops before its install
 created: 2026-12-27
 priority: normal
-assignee: unassigned
-pr:
+assignee: work-laptop
+pr: 396
 depends: []
 ---
 
@@ -35,10 +35,19 @@ A launch now keeps its own last adb command, the error and the status in
 
 ## Acceptance
 
-- [ ] A saved file names the command that failed and its error.
-- [ ] The launch no longer fails that way, with the cause fixed and no
+- [x] A saved file names the command that failed and its error.
+- [x] The launch no longer fails that way, with the cause fixed and no
       blind retry.
 
 ## Outcome
 
-(filled in before moving to done/)
+`launch-last-adb.txt` named it on 2026-12-28: `adb root` exited 1 with
+`unable to connect for root: closed`. `adbd` had restarted as root, and
+the link closed before the reply arrived. A launch in the PR 390 review
+saved the same two lines. The launch in the PR 383 review has the same
+shape, but its error line was not kept.
+
+The launch now ignores that one exit status. It polls `id -u` until the
+shell answers 0, within the existing launch wait. If the shell never
+turns root, it fails with the uid and the `adb root` output. No command
+runs `adb root` twice. No other launch command restarts `adbd`.

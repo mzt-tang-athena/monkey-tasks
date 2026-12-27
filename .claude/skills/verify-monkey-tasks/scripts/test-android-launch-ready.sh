@@ -100,7 +100,27 @@ case "$*" in
         if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi
         ;;
     install*) echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2; exit 1 ;;
-    root) if [ -e "$STUB_DIR/root-drops" ]; then touch "$STUB_DIR/link-down"; fi ;;
+    root)
+        if [ -e "$STUB_DIR/root-refused" ]; then echo "adbd cannot run as root in production builds"; exit 0; fi
+        if [ -e "$STUB_DIR/device-gone" ]; then touch "$STUB_DIR/link-down"; fi
+        if [ -e "$STUB_DIR/reply-lost" ] || [ -e "$STUB_DIR/device-gone" ]; then
+            echo "adb: unable to connect for root: closed" >&2
+            exit 1
+        fi
+        ;;
+    "shell id -u")
+        if [ -e "$STUB_DIR/link-down" ]; then echo "adb: device offline" >&2; exit 1; fi
+        if [ -e "$STUB_DIR/root-refused" ]; then echo 2000; exit 0; fi
+        if [ -e "$STUB_DIR/late-restart" ]; then
+            asks=$(($(cat "$STUB_DIR/late-restart") + 1))
+            echo "$asks" >"$STUB_DIR/late-restart"
+            case $asks in
+                1) echo 2000; exit 0 ;;
+                2) echo "adb: device offline" >&2; exit 1 ;;
+            esac
+        fi
+        echo 0
+        ;;
     wait-for-device) if [ -e "$STUB_DIR/link-down" ]; then echo "adb: device offline" >&2; exit 1; fi ;;
     devices) echo "List of devices attached" ;;
     server-status) printf 'version: "37.0.3"\nlog_absolute_path: "%s/adb-server.log"\n' "$STUB_DIR" ;;
@@ -297,15 +317,36 @@ last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
 exit 1: adb install -r -g $tmp/app.apk" ] || fail "a refused install saved: $last"
 rm -rf "$repo/app/build/verify/evidence"
 
-fresh device 2 2
-touch "$tmp/root-drops"
-rc=0
-out=$(timeout 60 "$launch" 2>&1) || rc=$?
-rm -f "$tmp/root-drops" "$tmp/link-down"
-[ "$rc" = 1 ] || fail "a link that dropped after adb root exited $rc, not 1: $out"
-last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
-[ "$last" = "adb: device offline
-exit 1: adb -s emulator-5584 wait-for-device" ] || fail "a link that dropped after adb root saved: $last"
+root_launch() {
+    fresh device 2 2
+    rm -rf "$repo/app/build/verify/evidence"
+    touch "$tmp/$1"
+    [ "$1" != late-restart ] || echo 0 >"$tmp/$1"
+    rc=0
+    out=$(ANDROID_VERIFY_WAIT=3 timeout 60 "$launch" 2>&1) || rc=$?
+    rm -f "$tmp/$1" "$tmp/link-down"
+    last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
+}
+
+root_launch reply-lost
+[ "$rc" = 0 ] || fail "a lost adb root reply with root granted exited $rc: $out"
+grep -qF "unable to connect for root: closed" <<<"$out" || fail "a lost adb root reply went unprinted: $out"
+
+root_launch late-restart
+[ "$rc" = 0 ] || fail "an adbd that restarted after the first id -u exited $rc: $out"
+
+root_launch root-refused
+[ "$rc" = 1 ] || fail "a refused adb root exited $rc, not 1: $out"
+grep -qF "id -u answered '2000'" <<<"$last" || fail "a refused adb root saved no uid: $last"
+grep -qF "exit 0: adb root" <<<"$last" || fail "a refused adb root saved no adb root status: $last"
+grep -qF "cannot run as root in production builds" <<<"$last" || fail "a refused adb root saved no reason: $last"
+grep -qF "id -u answered '2000'" <<<"$out" || fail "a refused adb root printed no uid: $out"
+grep -qF "cannot run as root in production builds" <<<"$out" || fail "a refused adb root printed no reason: $out"
+
+root_launch device-gone
+[ "$rc" = 1 ] || fail "a device that never returned exited $rc, not 1: $out"
+grep -qF "id -u answered ''" <<<"$last" || fail "a device that never returned saved: $last"
+grep -qF "unable to connect for root: closed" <<<"$last" || fail "a device that never returned lost the adb root output: $last"
 rm -rf "$repo/app/build/verify/evidence"
 
 fresh device 2 2
