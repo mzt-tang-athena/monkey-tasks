@@ -6,6 +6,11 @@ const {
 
 const config = getDefaultConfig(__dirname);
 const projectRoot = __dirname;
+const sqliteWebAlias = "expo-sqlite-web/";
+const sqliteWeb = path.join(
+  path.dirname(require.resolve("expo-sqlite/package.json")),
+  "web",
+);
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   // The alarm-access native module lives in the project. A build that
@@ -22,6 +27,22 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       ),
       platform,
     );
+  }
+  if (platform === "web" && moduleName.startsWith(sqliteWebAlias)) {
+    return {
+      type: "sourceFile",
+      filePath: path.join(sqliteWeb, `${moduleName.slice(sqliteWebAlias.length)}.ts`),
+    };
+  }
+  if (
+    platform === "web" &&
+    moduleName === "./WorkerChannel" &&
+    path.dirname(context.originModulePath) === sqliteWeb
+  ) {
+    return {
+      type: "sourceFile",
+      filePath: path.join(projectRoot, "src/lib/task-db/worker-channel.ts"),
+    };
   }
   return context.resolveRequest(context, moduleName, platform);
 };
