@@ -8,6 +8,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.1 - unreleased
 
+### Inbox
+
+- A tap or a link opens an Inbox note on Android again.
+
 ### Journal
 
 - The Journal opens at its end, no slide as Done today loads.

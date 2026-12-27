@@ -268,7 +268,8 @@ checks:
 
 - Lists: the tabs, a tick, Completed and delete all done.
 - The task sheet's drag, a Journal line, a food line picked with @, and
-  Inbox Notes.
+  Inbox Notes. The Inbox step captures a note and opens its card. It
+  types a line, saves, and reads the line back from the file.
 - The planner split and the theme switch.
 - A swipe down on the bar's Add button opens the command pane. The
   button sits at the window's edge. The finger has about 30 dp of room

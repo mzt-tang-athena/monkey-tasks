@@ -165,6 +165,22 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
   echo "inbox notes: $n0 before, $n1 after"
   adb -s $SERIAL shell "grep -l 'Release smoke note' $VAULT/Inbox/*" 2>/dev/null | grep -q . && pass "captured note lands in Inbox/" || fail "captured note missing"
   $D shot s07c-inbox-after >/dev/null
+  captured=$(adb -s $SERIAL shell "grep -l 'Release smoke note' $VAULT/Inbox/*" 2>/dev/null | tr -d '\r' | head -1)
+  captured=${captured##*/}
+  if $D tap "note-card:$captured" >/dev/null && $D wait "note body" 20 >/dev/null; then
+    pass "a tap on a card opens the note"
+    $D tap "note body" >/dev/null && sleep 1
+    $D key ENTER >/dev/null
+    typed "Release smoke edit $stamp"
+    $D shot s07d-note >/dev/null
+    $D tap "save note" >/dev/null
+    $D wait "add note" 20 >/dev/null && pass "save goes back to the Inbox" || fail "save did not go back to the Inbox"
+    note "Inbox/$captured" | grep -qF "Release smoke edit $stamp" && pass "the note file holds the typed line" || fail "the typed line is not in the note file"
+  else
+    fail "a tap on a card did not open the note"
+    $D shot s07d-note >/dev/null
+    $D tap "cancel editing" >/dev/null 2>&1 || true
+  fi
   alive "inbox"
 else
   echo "SKIP: no Inbox Notes tab in this build"
