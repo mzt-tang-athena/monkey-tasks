@@ -3,7 +3,7 @@ title: Two checks hold on a busy host
 created: 2026-12-27
 priority: high
 assignee: work-laptop
-pr:
+pr: 391
 depends: []
 ---
 
@@ -32,14 +32,34 @@ that a watcher is up.
 
 ## Acceptance
 
-- [ ] The journal test passes 20 of 20 runs under a load where main
+- [x] The journal test passes 20 of 20 runs under a load where main
       fails, with the counts for both
-- [ ] A cleanup never kills another lane's emulator, and a test fails
+- [x] A cleanup never kills another lane's emulator, and a test fails
       on main for it
-- [ ] A launch starts a watcher when the recorded pid is another
+- [x] A launch starts a watcher when the recorded pid is another
       process, and a test fails on main for it
-- [ ] No timeout, retry or skip changes
+- [x] No timeout, retry or skip changes
 
 ## Outcome
 
-(filled in before moving to done/)
+The journal test waited on itself. Its first role query is the slowest
+step in the test. It ran while the page still read the note, and the
+read cannot land while a query runs. Under load that query took 0.7 to
+1.9 s, and the wait around it ends after 1 s. A 1.1 s pause added to the
+query alone fails main 20 of 20.
+
+The app was not slow. The note's read ended a few milliseconds after
+that query. The turn of the day took 27 to 101 ms under load. No user
+waits a second there.
+
+The test now starts on a page whose note is already read, and finds it
+by label. The new day still reads from the vault. Seeding the note alone
+was not enough. In 2 of 48 runs the whole test then ran past its 5 s
+limit. The role query took over half of the test's CPU time. With both
+changes the test passed 48 of 48. Main passed 41 of 48 in the same
+batches.
+
+`android-cleanup.sh` could kill another lane's emulator. It killed
+whatever process now held its old watcher's pid. The cleanup and the
+launch now read the process's command first. The emulator's own pid
+already had that check.
