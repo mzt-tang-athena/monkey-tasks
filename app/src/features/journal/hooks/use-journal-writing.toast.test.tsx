@@ -129,6 +129,14 @@ describe("a wait that ends when the note holds what was asked", () => {
     expect(app.writing().toast).toBeNull();
   });
 
+  it("stays when another app writes the line's accent as a letter of its own", async () => {
+    const app = await erase(before.replace("milk", "caf\u00e9"));
+    app.outside(day, grown(before).replace("milk", "cafe\u0301"));
+    await app.step(() => app.writing().close());
+
+    expect(message(app)?.normalize("NFC")).toBe(stillHolds.replace("milk", "caf\u00e9"));
+  });
+
   it("goes for one line of a block, and leaves nothing on disk", async () => {
     const pair = before.replace("- milk", "- milk\n- bread");
     const app = await eraseGrown(pair, "bread");
@@ -496,14 +504,12 @@ describe("a deleted line in a block that another app changed", () => {
   });
 
   it("never names a line of another block at its time", async () => {
-    const start = "9:00\n- bread\n\n9:00\n- milk\n";
     const outside = "9:00\n- bread\n- jam\n";
-    const app = await eraseMilk(start, "");
+    const app = await eraseMilk("9:00\n- bread\n\n9:00\n- milk\n", "");
     app.outside(day, outside);
     await app.step(() => app.writing().close());
 
-    expect(app.note(day)).toBe(outside);
-    expect(message(app) ?? check).toBe(check);
+    await isToldOnce(app, outside);
   });
 
   it("names the day of an earlier line", async () => {
