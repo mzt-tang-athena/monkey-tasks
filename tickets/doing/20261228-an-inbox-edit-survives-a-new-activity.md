@@ -3,7 +3,7 @@ title: An Inbox note's edit survives a new activity
 created: 2026-12-28
 priority: normal
 assignee: work-laptop
-pr:
+pr: 401
 depends: [20261228-a-task-edit-survives-a-new-activity]
 ---
 
@@ -32,3 +32,15 @@ The design is in `20261227-typed-text-survives-a-new-activity`.
 - [ ] Back saves a changed note, and leaves an unchanged one alone.
 
 ## Outcome
+
+The Inbox note editor holds no copy of its text. `NoteEditsProvider`
+owns each note's draft and its save. ADR
+`20261228-typed-text-is-a-draft-file-until-it-lands` has the rules.
+
+A start opens the Inbox tab, then the note with its text. Back saves,
+and stays on the page when the save clashes or fails. A save that fails
+after a link left the page says so in a toast.
+
+The work found one more loss. A save on the web rewrote each Windows
+line ending in the note. A save now changes only the lines the user
+typed.
