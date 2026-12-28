@@ -2,13 +2,13 @@ import * as React from "react";
 import {
   Platform,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
   type TextStyle,
 } from "react-native";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
+import { TextInput } from "@/components/ui/text-input";
 import {
   captureText,
   sheetMaxShare,

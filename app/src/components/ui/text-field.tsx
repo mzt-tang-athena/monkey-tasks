@@ -2,12 +2,12 @@ import * as React from "react";
 import {
   StyleSheet,
   Text,
-  TextInput,
   View,
   type TextInputProps,
 } from "react-native";
 import { radius, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { TextInput } from "./text-input";
 
 /**
  * A labelled text input: the label above, the input, then a hint or

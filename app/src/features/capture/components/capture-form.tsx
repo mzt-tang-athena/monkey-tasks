@@ -2,7 +2,6 @@ import * as React from "react";
 import {
   Platform,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
   type TextStyle,
@@ -13,6 +12,7 @@ import { CaptureChips } from "./capture-chips";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
+import { TextInput } from "@/components/ui/text-input";
 import {
   captureText,
   fonts,

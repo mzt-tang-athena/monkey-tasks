@@ -3,7 +3,6 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type TextStyle,
 } from "react-native";
@@ -13,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
+import { TextInput } from "@/components/ui/text-input";
 import { useRouteId } from "@/hooks/use-route-id";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";

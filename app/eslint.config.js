@@ -109,6 +109,12 @@ const oldMotionPaths = [
   },
   { name: '@/lib/swipe', importNames: ['swipeProps'], message: motionMessage('The swipe tripwire is retired.') },
 ];
+const textInputPath = {
+  name: 'react-native',
+  importNames: ['TextInput'],
+  message:
+    'Use TextInput from @/components/ui/text-input. In a sheet, this one puts typed letters out of order on Android (ADR 20261229-one-text-input-for-the-app).',
+};
 const gestureBuilderPath = {
   name: 'react-native-gesture-handler',
   importNames: ['Gesture'],
@@ -157,10 +163,14 @@ function importBans({
   worklets = true,
   feature = null,
   writer = true,
+  textInput = true,
 }) {
   const paths = [colorsPath, ...oldMotionPaths];
   if (fileSystem) {
     paths.push(fileSystemPath);
+  }
+  if (textInput) {
+    paths.push(textInputPath);
   }
   const patterns = [];
   if (writer) {
@@ -370,6 +380,21 @@ module.exports = defineConfig([
     rules: {
       'no-restricted-imports': importBans({
         feature: { allowGestures: ['GestureHandlerRootView'] },
+      }),
+    },
+  },
+  {
+    files: ['src/components/ui/text-input.tsx', 'src/theme/theme-provider.test.tsx'],
+    rules: {
+      'no-restricted-imports': importBans({ textInput: false }),
+    },
+  },
+  {
+    files: ['src/features/journal/components/block-editor.tsx'],
+    rules: {
+      'no-restricted-imports': importBans({
+        feature: { allowGestures: [] },
+        textInput: false,
       }),
     },
   },
