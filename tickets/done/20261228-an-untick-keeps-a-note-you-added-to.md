@@ -3,7 +3,7 @@ title: An untick keeps a next note you added to
 created: 2026-12-28
 priority: high
 assignee: work-laptop
-pr:
+pr: 406
 depends: []
 ---
 
