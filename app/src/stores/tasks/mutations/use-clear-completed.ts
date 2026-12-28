@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { TaskItem } from "@/types/task";
+import { forgetNote } from "../made-notes";
 import { insertRow, rowById } from "../rows";
 import { taskFromText } from "../task-notes";
 import { useRefreshTasks } from "../use-vault-read";
@@ -86,6 +87,7 @@ const spec: VaultMutationSpec<
       deleteAttempts += 1;
       try {
         await io.adapter.remove(task.uri);
+        forgetNote(task.uri);
         removed.push(task);
       } catch (error) {
         kept.push({ task, message: messageOf(error) });

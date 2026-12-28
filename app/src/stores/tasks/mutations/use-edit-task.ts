@@ -2,6 +2,7 @@ import * as React from "react";
 import type { SeenTask } from "@/lib/task-edit";
 import { saveTaskEdit } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
+import { forgetNote } from "../made-notes";
 import { rowById, settleRow } from "../rows";
 import { findNextNotes } from "../task-actions";
 import {
@@ -27,9 +28,12 @@ const spec: VaultMutationSpec<EditVariables, Written, string | undefined> = {
     const before = requireRow(io.rows(), id);
     const nextNamesIt = async (note: TaskItem) => {
       const look = { rows: io.rows(), at: new Date() };
-      return (await findNextNotes(io.adapter, note, look)).notes.length > 0;
+      return (await findNextNotes(io.adapter, note, look)).proven.length > 0;
     };
     const after = await saveTaskEdit(io.adapter, before, edit, base, expected, nextNamesIt);
+    if (after.uri !== before.uri) {
+      forgetNote(before.uri);
+    }
     return { before, after };
   },
   settle: (rows, { id }, r, shown, isLastWrite) => {

@@ -8,10 +8,10 @@ import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/date
 import { endOf, isOptional, kindOf, rulesOf } from "@/lib/work-rules";
 import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
-import { dropMadeNote, followMadeNote, keepMadeNote } from "./made-notes";
-import { nextNotesOf, type NextNotes } from "./next-notes";
+import { followMadeNote, forgetNote, keepMadeNote } from "./made-notes";
+import { isNamedAs, nextNotesOf, type Expected, type NextNotes } from "./next-notes";
 import { applyPatchText } from "./patch";
-import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
+import { contentHash, spawnContent, spawnFileName, type SpawnInput } from "./spawn";
 import { taskFromText } from "./task-notes";
 
 /**
@@ -322,16 +322,25 @@ export function endedAt(task: TaskItem): Date | null {
   return completed == null ? null : (parseStoredDate(completed)?.date ?? null);
 }
 
+export function expectedNext(task: TaskItem, at: Date): Expected | null {
+  const when = endedAt(task) ?? at;
+  const due = nextDue(task, when);
+  if (due == null) {
+    return null;
+  }
+  const input = spawnInput(task, due, when);
+  return {
+    fileName: spawnFileName(input.title, due, new Set()),
+    text: spawnContent(input, nowStamp()),
+  };
+}
+
 export async function findNextNotes(
   adapter: VaultReader,
   task: TaskItem,
   { rows, at }: Look,
 ): Promise<NextNotes> {
-  const when = endedAt(task) ?? at;
-  const due = nextDue(task, when);
-  const name =
-    due == null ? null : spawnFileName(spawnInput(task, due, when).title, due, new Set());
-  return nextNotesOf(adapter, task, rows, name);
+  return nextNotesOf(adapter, task, rows, expectedNext(task, at));
 }
 
 async function seriesGoesOn(
@@ -346,7 +355,7 @@ async function seriesGoesOn(
   }
   const walked = new Set([...seen, ...fresh.map(({ uri }) => uri)]);
   for (const note of fresh) {
-    const { notes: after } = await findNextNotes(adapter, note, look);
+    const { proven: after } = await findNextNotes(adapter, note, look);
     if (await seriesGoesOn(adapter, after, look, walked)) {
       return true;
     }
@@ -359,12 +368,15 @@ async function findNextNote(
   task: TaskItem,
   look: Look,
 ): Promise<{ found: TaskItem | null; names: ReadonlySet<string> }> {
-  const { notes, named, names } = await findNextNotes(adapter, task, look);
-  const found = notes.find((note) => endOf(note) === "open") ?? named;
-  if (found != null || notes.length === 0) {
-    return { found, names };
+  const { proven, names } = await findNextNotes(adapter, task, look);
+  const expected = expectedNext(task, look.at);
+  const found =
+    proven.find((note) => endOf(note) === "open") ??
+    proven.find((note) => expected != null && isNamedAs(note, expected.fileName));
+  if (found != null || proven.length === 0) {
+    return { found: found ?? null, names };
   }
-  return { found: (await seriesGoesOn(adapter, notes, look)) ? notes[0] : null, names };
+  return { found: (await seriesGoesOn(adapter, proven, look)) ? proven[0] : null, names };
 }
 
 export async function findSuccessor(
@@ -421,7 +433,6 @@ async function settleTask(
     spawnContent(input, nowStamp()),
     input.title,
   );
-  keepMadeNote({ previous: before.uri, uri: created.uri, text: created.text });
   const successor = taskFromText(
     {
       id: options.successorId ?? created.uri,
@@ -434,6 +445,7 @@ async function settleTask(
   if (successor == null) {
     throw new Error("the next occurrence did not read as a task");
   }
+  keepMadeNote(before, successor, contentHash(created.text));
   await holdBeforeCompletion();
   try {
     const written = await patchEnd(adapter, before, patch);
@@ -441,7 +453,7 @@ async function settleTask(
   } catch (error) {
     try {
       await adapter.remove(created.uri);
-      dropMadeNote(created.uri);
+      forgetNote(created.uri);
     } catch (removal) {
       throw new SuccessorKeptError(error, removal, successor);
     }

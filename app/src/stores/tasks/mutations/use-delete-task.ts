@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { TaskItem } from "@/types/task";
+import { forgetNote } from "../made-notes";
 import { insertRow, removeRow, rowById } from "../rows";
 import { taskFromText } from "../task-notes";
 import { useVaultMutation, type VaultMutationSpec } from "./use-vault-mutation";
@@ -25,6 +26,7 @@ const spec: VaultMutationSpec<DeleteVariables, DeletedTask, TaskItem | undefined
     // bytes the vault held, even what another app wrote since the read.
     const text = await io.adapter.read(row.uri);
     await io.adapter.remove(row.uri);
+    forgetNote(row.uri);
     return { row: taskFromText(row, text) ?? row, text };
   },
   rollback(rows, _v, previous) {

@@ -19,13 +19,13 @@ import {
   rowById,
   settleRow,
 } from "../rows";
-import { dropMadeNote, keepMadeNote, madeNote } from "../made-notes";
+import { forgetNote, keepMadeNote, recordOf } from "../made-notes";
 import { strayNextOf } from "../next-notes";
-import { sameNote, spawnContent, spawnFileName } from "../spawn";
+import { contentHash, sameNote, spawnContent, spawnFileName } from "../spawn";
 import {
   SuccessorKeptError,
   completeTask,
-  endedAt,
+  expectedNext,
   findNextNotes,
   messageOf,
   nextDue,
@@ -66,7 +66,7 @@ type Ticked = {
   /** The next occurrence a tick made. */
   successor?: TaskItem;
   /** The next occurrence an untick took back. */
-  removed?: TaskItem[];
+  removed?: TaskItem;
   /** Shown in the failure list, though the write landed. */
   notice?: string;
 };
@@ -229,7 +229,7 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
     if (successorId != null) {
       next = placeSuccessor(next, successorId, c.successorText, r.successor);
     }
-    return (r.removed ?? []).reduce((left, { id: gone }) => removeRow(left, gone), next);
+    return r.removed == null ? next : removeRow(next, r.removed.id);
   },
   rollback(rows, { id: tapped, successorId }, c, error) {
     if (c == null) {
@@ -248,14 +248,13 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
     return next;
   },
   alarms(r): AlarmMove[] {
-
     const moves: AlarmMove[] =
       r.after === r.before ? [] : [[r.before, r.after]];
     if (r.successor != null) {
       moves.push([null, r.successor]);
     }
-    for (const gone of r.removed ?? []) {
-      moves.push([gone, null]);
+    if (r.removed != null) {
+      moves.push([r.removed, null]);
     }
     return moves;
   },
@@ -268,40 +267,33 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
   },
 };
 
-function wouldMake(task: TaskItem, next: TaskItem, at: Date): string | null {
-  const when = endedAt(task) ?? at;
-  const due = nextDue(task, when);
-  return due == null
-    ? null
-    : spawnContent(spawnInput(task, due, when), next.data?.created ?? "");
-}
-
 const EDITED = "the next occurrence was edited, so both notes stay";
+const isOpen = (note: TaskItem) => endOf(note) === "open";
 
-function whyItStays(
-  next: TaskItem,
-  task: TaskItem,
-  at: Date,
-  tookBackAnother: boolean,
-): string | null {
-  const end = endOf(next);
-  if (end !== "open") {
-    return `the next occurrence is already ${end}, so it stays`;
+function whyItStays(next: TaskItem, task: TaskItem, at: Date): string | null {
+  if (!isOpen(next)) {
+    return `the next occurrence is already ${endOf(next)}, so it stays`;
   }
   if (!task.data?.recurrence) {
     return "this task no longer repeats, so the next occurrence stays";
   }
-  const made = madeNote(next.uri)?.text;
-  if (made != null) {
-    return sameNote(next.text, made) ? null : EDITED;
+  const hash = recordOf(next)?.hash;
+  if (hash != null) {
+    return hash === contentHash(next.text) ? null : EDITED;
   }
-  if (tookBackAnother) {
-    return "another note follows this task, so it stays";
-  }
-  const expected = wouldMake(task, next, at);
-  return expected != null && sameNote(next.text, expected)
+  const expected = expectedNext(task, at);
+  return expected != null && sameNote(next.text, expected.text)
     ? null
     : "the next occurrence may have been edited, so both notes stay";
+}
+
+function mayFollow(task: TaskItem, notes: readonly TaskItem[]): string | undefined {
+  if (!task.data?.recurrence || notes.length === 0) {
+    return undefined;
+  }
+  return notes.length === 1
+    ? `${notes[0].fileName} may be the next occurrence, so both notes stay`
+    : `${notes.length} notes may be the next occurrence, so they all stay`;
 }
 
 async function takeBackNext(
@@ -310,39 +302,33 @@ async function takeBackNext(
   at: Date,
 ): Promise<Pick<Ticked, "removed" | "notice">> {
   const rows = io.rows();
-  const { notes, names } = await findNextNotes(io.adapter, task, { rows, at });
-  if (notes.length === 0) {
+  const { proven, doubtful, names } = await findNextNotes(io.adapter, task, { rows, at });
+  const others = doubtful.filter(isOpen);
+  if (proven.length === 0) {
     const stray = strayNextOf(task, rows, names);
-    return stray == null
-      ? {}
-      : { notice: `${stray.fileName} may be the next occurrence, so both notes stay` };
+    return { notice: mayFollow(task, others.length === 0 && stray != null ? [stray] : others) };
   }
-  const removed: TaskItem[] = [];
-  let notice: string | undefined;
-  const isMade = (next: TaskItem) => madeNote(next.uri)?.text != null;
-  const madeFirst = [...notes.filter(isMade), ...notes.filter((next) => !isMade(next))];
-  for (const next of madeFirst) {
-    const reason = whyItStays(next, task, at, removed.length > 0);
-    if (reason != null) {
-      if (madeNote(next.uri) == null) {
-        keepMadeNote({ previous: task.uri, uri: next.uri, text: null });
-      }
-      notice ??= reason;
-      continue;
-    }
-    try {
-      if ((await io.adapter.read(next.uri)) !== next.text) {
-        notice ??= EDITED;
-        continue;
-      }
-      await io.adapter.remove(next.uri);
-      dropMadeNote(next.uri);
-      removed.push(next);
-    } catch (error) {
-      notice ??= notTakenBack(error);
-    }
+  const open = proven.filter(isOpen);
+  if (open.length > 1) {
+    return { notice: mayFollow(task, open) };
   }
-  return { removed, notice };
+  const next = open[0] ?? proven[0];
+  const reason = whyItStays(next, task, at);
+  if (reason != null) {
+    if (recordOf(next) == null) {
+      keepMadeNote(task, next, null);
+    }
+    return { notice: others.length === 0 ? reason : mayFollow(task, [next, ...others]) };
+  }
+  if ((await io.adapter.read(next.uri)) !== next.text) {
+    return { notice: EDITED };
+  }
+  await io.adapter.remove(next.uri);
+  forgetNote(next.uri);
+  return {
+    removed: next,
+    notice: others.length === 0 ? undefined : "another note follows this task, so it stays",
+  };
 }
 
 const notTakenBack = (error: unknown) =>

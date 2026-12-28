@@ -2,6 +2,7 @@ import { parseFrontmatter, type AlertWeight } from "@mzt-tang-athena/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
 import type { WorkKindLink } from "@/types/task";
+import { fingerprint } from "@/utils/fingerprint";
 
 /** Everything the next occurrence of a recurring task keeps. */
 export type SpawnInput = {
@@ -73,7 +74,6 @@ export function spawnContent(input: SpawnInput, created: string): string {
 
 const KEYS_THE_TICK_WRITES = new Set([
   "kind",
-  "created",
   "title",
   "due",
   "recurrence",
@@ -83,7 +83,7 @@ const KEYS_THE_TICK_WRITES = new Set([
   "series",
 ]);
 
-const KEYS_NO_EDIT_CHANGES = new Set(["recurrence previous", "order"]);
+const KEYS_NO_EDIT_CHANGES = new Set(["created", "recurrence previous", "order"]);
 
 function contentOf(text: string): string {
   const { values, body } = parseFrontmatter("", text);
@@ -102,4 +102,9 @@ function contentOf(text: string): string {
 
 export function sameNote(a: string, b: string): boolean {
   return contentOf(a) === contentOf(b);
+}
+
+export function contentHash(text: string): string {
+  const content = contentOf(text);
+  return `${content.length}-${fingerprint(content)}`;
 }
