@@ -12,6 +12,7 @@ import { NoteDock } from "@/features/inbox-notes/components/note-dock";
 import NoteEditorScreen from "@/features/inbox-notes/note-editor-screen";
 import { NoteEditsProvider } from "@/features/inbox-notes/note-edits-provider";
 import JournalScreen from "@/features/journal/journal-screen";
+import { SendsProvider } from "@/features/capture/sends-provider";
 import { TaskEditorProvider } from "@/features/task-editor/task-editor-provider";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { keptDrafts } from "@/lib/drafts/draft-file";
@@ -89,6 +90,7 @@ const IDEA = `${MEMORY_ROOT}/Inbox/Idea.md`;
 const TARGETS = [{ kind: "main" as const }];
 
 let vault: MemoryVault;
+let mend: () => void;
 let queries: QueryClient;
 
 const flush = (turns = 12) =>
@@ -136,7 +138,7 @@ function Tab({ on, children }: { on: boolean; children: React.ReactNode }) {
 const draw = (path: string) =>
   path.startsWith("/note/") ? (
     <NoteEditorScreen />
-  ) : (
+  ) : path === "/settings" ? null : (
     <>
       <Tab on={path === "/"}>
         <Rows />
@@ -153,9 +155,9 @@ const draw = (path: string) =>
     </>
   );
 
-async function start(): Promise<void> {
+async function start(at = "/"): Promise<void> {
   cleanup();
-  fakeRouter.reset("/");
+  fakeRouter.reset(at);
   queries = makeQueryClient();
   await act(async () => {
     render(
@@ -167,7 +169,9 @@ async function start(): Promise<void> {
                 <UnsavedProvider>
                   <TaskEditorProvider>
                     <NoteEditsProvider>
-                      <FakeScreens draw={draw} />
+                      <SendsProvider>
+                        <FakeScreens draw={draw} />
+                      </SendsProvider>
                     </NoteEditsProvider>
                   </TaskEditorProvider>
                 </UnsavedProvider>
@@ -321,6 +325,8 @@ beforeEach(async () => {
     "Tasks/Bins.md": noteOf("Bins"),
     "Inbox/Idea.md": "An idea",
   });
+  const { write, create } = vault;
+  mend = () => Object.assign(vault, { write, create });
   vault.write = vault.create = async () => {
     throw new Error("disk full");
   };
@@ -397,6 +403,20 @@ describe("one save that fails, after a restart", () => {
   });
 
   it.each(names.filter((name) => name !== "a Journal line"))(
+    "stays quiet for %s once the user ends its message, and keeps what it kept",
+    async (name) => {
+      await owners[name].fail();
+      await press(owners[name].end);
+      expect(said()).toBe("");
+      putDraftsAway();
+      await start();
+
+      expect(said()).toBe("");
+      await owners[name].comesBack();
+    },
+  );
+
+  it.each(names.filter((name) => name !== "a Journal line"))(
     "says nothing for %s that was typed and never sent",
     async (name) => {
       await owners[name].fail();
@@ -412,6 +432,174 @@ describe("one save that fails, after a restart", () => {
       expect(said()).toBe("");
     },
   );
+});
+
+describe("a start on a page with no tabs", () => {
+  it.each(names.filter((name) => name !== "a Journal line"))("tells of %s", async (name) => {
+    await owners[name].fail();
+    putDraftsAway();
+    await start("/settings");
+
+    expect(said()).toContain(owners[name].tells);
+  });
+
+  it("tells of the last to fail first, and Retry works there", async () => {
+    await owners["a new note"].fail();
+    await owners["a capture"].fail();
+    await start("/settings");
+    expect(said()).toContain("Buy milkis not saved.");
+    expect(said()).toContain("1 more not saved.");
+    mend();
+    await press("retry capture");
+    expect(said()).toContain("Pack socksis not saved.");
+    await press("retry note capture");
+
+    expect(said()).toBe("");
+    const texts = Object.entries(vault.hooks.files());
+    expect(texts.filter(([path]) => path.endsWith("/Buy milk.md"))).toHaveLength(1);
+    expect(texts.filter(([, text]) => text.includes("Pack socks"))).toHaveLength(1);
+    expect(keptDrafts()).toEqual([]);
+  });
+});
+
+describe("text typed over a text that failed, and never sent", () => {
+  const sheets = {
+    "a capture": { tab: "/", add: "add task", field: "Add a task", close: "close capture" },
+    "a new note": {
+      tab: "/inbox",
+      add: "add note",
+      field: "Write a note",
+      close: "close note capture",
+    },
+  };
+  const retries = { "a capture": "retry capture", "a new note": "retry note capture" };
+  const cases = (["a capture", "a new note"] as const).flatMap((name) =>
+    (["on the same run", "after a restart"] as const).map((when) => [name, when] as const),
+  );
+
+  it.each(cases)("is kept beside the text of %s, %s", async (name, when) => {
+    const { tab, add, field, close } = sheets[name];
+    const { fail, tells } = owners[name];
+    await fail();
+    const files = Object.keys(vault.hooks.files());
+    await go(tab);
+    await tap(add);
+    expect(valueOf(screen.getByPlaceholderText(field))).toBe(tells);
+    type(screen.getByPlaceholderText(field), "Ring the vet");
+    await tap(close);
+    await sheetsGone();
+    if (when === "after a restart") {
+      putDraftsAway();
+      await start();
+    }
+
+    expect(said()).toContain(`${tells}is not saved.`);
+    expect(said()).not.toContain("Ring the vet");
+    expect(said()).not.toContain("more not saved.");
+    mend();
+    await press(retries[name]);
+    expect(said()).toBe("");
+    const made = Object.entries(vault.hooks.files()).filter(([path]) => !files.includes(path));
+    expect(made).toHaveLength(1);
+    expect(made[0].join()).toContain(tells);
+    expect(made[0].join()).not.toContain("Ring the vet");
+    await go(tab);
+    await tap(add);
+    expect(valueOf(screen.getByPlaceholderText(field))).toBe("Ring the vet");
+  });
+
+  it.each(["a capture", "a new note"] as const)(
+    "goes in on its own, and leaves the text of %s to its message",
+    async (name) => {
+      const { tab, add, field, close } = sheets[name];
+      const { fail, tells, end } = owners[name];
+      await fail();
+      mend();
+      await go(tab);
+      await tap(add);
+      type(screen.getByPlaceholderText(field), "Ring the vet");
+      await tap(name === "a capture" ? "send task" : "save note");
+      await sheetsGone();
+
+      expect(said()).toContain(`${tells}is not saved.`);
+      expect(said()).not.toContain("more not saved.");
+      await press(end);
+      expect(said()).toBe("");
+      await tap(add);
+      expect(valueOf(screen.getByPlaceholderText(field))).toBe(tells);
+      await tap(close);
+    },
+  );
+
+  it.each(["a capture", "a new note"] as const)(
+    "shows nothing under Add once Retry lands the text of %s",
+    async (name) => {
+      const { tab, add, field, close } = sheets[name];
+      await owners[name].fail();
+      await go(tab);
+      await tap(add);
+      await tap(close);
+      await sheetsGone();
+      mend();
+      await press(retries[name]);
+      await tap(add);
+
+      expect(valueOf(screen.getByPlaceholderText(field))).toBe("");
+      expect(keptDrafts()).toEqual([]);
+    },
+  );
+
+  it("is not named for a task, and comes back in its field", async () => {
+    await owners["a task"].fail();
+    await tap("row Call");
+    type(screen.getByRole("textbox", { name: "Task name" }), "Ring the vet");
+    putDraftsAway();
+    await start();
+
+    expect(said()).toContain("Call Dadis not saved.");
+    expect(said()).not.toContain("Ring the vet");
+    await tap("row Call");
+    expect(valueOf(screen.getByRole("textbox", { name: "Task name" }))).toBe("Ring the vet");
+  });
+
+  it("stays when the user discards what failed on its task", async () => {
+    await owners["a task"].fail();
+    await tap("row Call");
+    type(screen.getByRole("textbox", { name: "Task name" }), "Ring the vet");
+    putDraftsAway();
+    await start();
+    await press("discard the unsaved change");
+
+    expect(said()).toBe("");
+    await tap("row Call");
+    expect(valueOf(screen.getByRole("textbox", { name: "Task name" }))).toBe("Ring the vet");
+  });
+
+  it("is not claimed as saved or failed for an Inbox note", async () => {
+    await owners["an Inbox note edit"].fail();
+    await go(noteRoute(IDEA));
+    type(screen.getByLabelText("note body"), "Ring the vet");
+    await go("/inbox");
+    const before = said();
+    putDraftsAway();
+    await start();
+
+    expect(before).toContain("“Idea”did not save. You typed more since, and it is still here.");
+    expect(said()).toBe(before);
+    await go(noteRoute(IDEA));
+    expect(valueOf(screen.getByLabelText("note body"))).toBe("Ring the vet");
+  });
+});
+
+it("a failed Journal line stays told while the user writes on the page", async () => {
+  await owners["a Journal line"].fail();
+  fireEvent.click(screen.getByLabelText("Tap to write"));
+  await flush();
+  expect(said()).toContain("Couldn't save the line.");
+  fireEvent.click(screen.getByText("Walked home"));
+  await flush();
+
+  expect(said()).toContain("Couldn't save the line.");
 });
 
 describe("two saves that fail", () => {

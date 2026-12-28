@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { overdue, undated } from "../data";
 import { livePage, openMain, press, row } from "../locators";
-import { failNextCreate, failNextWrite, noteText } from "../vault";
+import { failNextCreate, failNextWrite, noteText, putNote } from "../vault";
 
 const unsaved = (page: Page) => page.getByRole("alert").filter({ hasText: "is not saved." });
 const discard = (page: Page) => page.getByRole("button", { name: "discard the unsaved change" });
@@ -121,6 +121,93 @@ test("a failed note does not hide a failed capture's Retry", async ({ page }) =>
   await page.getByRole("button", { name: "save note" }).click();
   await expect.poll(() => noteText(page, plainNote)).toContain("typed on the bus");
   await expect(noteMessage(page)).toHaveCount(0);
+});
+
+test("Open goes back to a note under another note, and saves the note it closes", async ({ page }) => {
+  const under = "20261023-flight-email-tracker.md";
+  const body = page.getByLabel("note body");
+  await startWithAFailedNote(page);
+  await page.getByRole("tab", { name: "Inbox Notes", exact: true }).click();
+  await page.getByTestId(`note-card:${under}`).click();
+  await body.fill("typed below");
+  await failNextWrite(page, under);
+  await page.getByRole("button", { name: "save note" }).click();
+  await expect(page.getByRole("button", { name: "retry saving the note" })).toBeVisible();
+  await page.getByRole("button", { name: "open the unsaved note" }).click();
+  await expect(body).toHaveCount(2);
+  await body.last().fill("typed above");
+  await page.getByRole("button", { name: "open the unsaved note" }).click();
+
+  await expect(body).toHaveCount(1);
+  await expect(body).toHaveValue("typed below");
+  await expect.poll(() => noteText(page, plainNote)).toContain("typed above");
+  await page.getByRole("button", { name: "retry saving the note" }).click();
+  await expect.poll(() => noteText(page, `Inbox/${under}`)).toContain("typed below");
+  await expect(page.getByTestId(`note-card:${under}`)).toBeVisible();
+  await expect(noteMessage(page)).toHaveCount(0);
+});
+
+const failToAdd = async (page: Page, name: string) => {
+  await failNextCreate(page, `${name}.md`);
+  await page.getByRole("button", { name: "add task" }).click();
+  await page.getByPlaceholder("Add a task").fill(name);
+  await page.getByRole("button", { name: "send task" }).click();
+  await expect(unsaved(page)).toContainText(name);
+};
+
+for (const start of ["/settings", "/journal", "/planner", "/inbox"]) {
+  test(`a task that failed on Lists shows on a start at ${start}, and Retry saves it`, async ({ page }) => {
+    await page.goto("/");
+    await openMain(page);
+    await failToAdd(page, "Water the ferns");
+    await page.goto(start);
+
+    await expect(unsaved(page)).toContainText("Water the ferns");
+    await page.getByRole("button", { name: "retry capture" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect.poll(() => noteText(page, "Tasks/Water the ferns.md")).toContain("[[tasks]]");
+  });
+}
+
+test("Retry saves a Planner task on its day, beside newer text typed on another day", async ({
+  page,
+}) => {
+  await page.goto("/planner?day=2026-10-27");
+  await failToAdd(page, "Water the ferns");
+  await page.goto("/planner?day=2026-10-29");
+  await page.getByRole("button", { name: "add task" }).click();
+  await expect(page.getByPlaceholder("Add a task")).toHaveValue("Water the ferns");
+  await page.getByPlaceholder("Add a task").fill("Ring the vet");
+  await page.getByRole("button", { name: "close capture" }).click();
+
+  await expect(unsaved(page)).toContainText("Water the ferns");
+  await expect(unsaved(page)).not.toContainText("Ring the vet");
+  await page.getByRole("button", { name: "retry capture" }).click();
+  await expect
+    .poll(() => noteText(page, "Tasks/Water the ferns.md"))
+    .toContain("due: 2026-10-27");
+  await page.getByRole("button", { name: "add task" }).click();
+  await expect(page.getByPlaceholder("Add a task")).toHaveValue("Ring the vet");
+});
+
+test("the end of a long Journal page scrolls clear of the message", async ({ page }) => {
+  await page.goto("/");
+  await openMain(page);
+  await failToAdd(page, "Water the ferns");
+  const lines = Array.from({ length: 40 }, (_, at) => `- line ${at + 1}`).join("\n");
+  await putNote(page, "Journal/Daily/2026-10-26.md", `${lines}\n`);
+  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  const last = page.getByText("line 40", { exact: true });
+  await expect(last).toBeVisible();
+  await page.mouse.move(200, 400);
+
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, 4000);
+      const [end, entry] = await Promise.all([last.boundingBox(), unsaved(page).boundingBox()]);
+      return end != null && entry != null && end.y + end.height <= entry.y;
+    })
+    .toBe(true);
 });
 
 test("a failed note does not hide a deleted task's Undo", async ({ page }) => {

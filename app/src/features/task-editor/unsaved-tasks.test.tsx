@@ -8,7 +8,7 @@ import { OverlayHost } from "@/components/ui/overlay-host";
 import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { pressWhenReady } from "@/testing/press";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import { keptDrafts } from "@/lib/drafts/draft-file";
+import { keepDraft, keptDrafts } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { makeQueryClient } from "@/lib/react-query";
 import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
@@ -462,6 +462,70 @@ describe("a save that fails after the sheet closes", () => {
 
     expect(nameField().value).toBe("Call Dad");
     expect(toast()).toBeNull();
+  });
+});
+
+describe("a failed save after a restart", () => {
+  const restart = async () => {
+    keptDrafts().forEach((draft) => keepDraft({ ...draft, open: false }));
+    await start();
+  };
+
+  it("says nothing once Retry lands, though newer text waits", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    writeAgain();
+    await press("row Call");
+    const gate = Promise.withResolvers<void>();
+    const { write } = vault;
+    vault.write = async (uri, text) => {
+      await gate.promise;
+      return write(uri, text);
+    };
+    await press("retry save");
+    fireEvent.change(nameField(), { target: { value: "Ring the vet" } });
+    gate.resolve();
+    await flush();
+    expect(stored("Call")).toContain("title: Call Dad");
+    await restart();
+
+    expect(keptDrafts()).toHaveLength(1);
+    expect(said()).toBe("");
+  });
+
+  it("goes by the field that failed, though a note typed later never went", async () => {
+    failWrites();
+    await rename("Bins", "Bins out");
+    await rename("Call", "Call Dad");
+    await press("row Call");
+    await press(/note/);
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
+      target: { value: "Half a thought" },
+    });
+    await flush();
+    expect(keptDrafts().filter(({ failure }) => failure == null)).toHaveLength(1);
+    await restart();
+
+    expect(said()).toContain("Call Dad");
+    expect(said()).toContain("1 more not saved.");
+  });
+
+  it("waits for the first read of the folder", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    const { list } = vault;
+    const gate = Promise.withResolvers<void>();
+    vault.list = async (...args) => {
+      await gate.promise;
+      return list(...args);
+    };
+    await restart();
+    expect(said()).toBe("");
+    gate.resolve();
+    await flush();
+
+    expect(said()).toContain("Call Dad");
+    expect(screen.getByRole("button", { name: "open the unsaved task" })).toBeTruthy();
   });
 });
 
