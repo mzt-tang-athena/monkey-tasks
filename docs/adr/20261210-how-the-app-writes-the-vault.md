@@ -499,3 +499,19 @@ allow:
 - **A kept plan and a heal.** The note can still be short for a
   while, but it never stays short. The plan sits in the app's own
   folder, where a move is one rename.
+
+## Amendment, 2026-12-28: the look follows the link
+
+The look for a next note read only the names it computed. It now also
+reads each row whose link names the task, and each note this device
+remembers making. An open one means the tick makes none. ADR
+`0027-recurring-occurrences-are-notes` holds the rule.
+
+Two of the known limits above go:
+
+- A quest ticked again on a later day finds the note the first tick made.
+- The link finds a next note that got a new name in Obsidian. A press with
+  no screen has no rows, so there the look still misses it.
+
+When every next note has an end, the look walks the chain from note to
+note. An open one further on means the tick makes none.

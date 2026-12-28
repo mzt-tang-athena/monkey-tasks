@@ -6,6 +6,14 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.2 - unreleased
+
+### Tasks
+
+- Rename a done repeat, then untick it, and one note stays open.
+- Mark a dropped repeat done, and it makes no second next note.
+- An untick says "edited" only when the next note changed.
+
 ## 1.5.1 - unreleased
 
 ### Inbox
