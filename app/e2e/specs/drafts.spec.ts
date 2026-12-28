@@ -351,6 +351,7 @@ test("a journal line that failed waits behind an unsaved task", async ({ page })
   await page.getByLabel("journal line").press("Enter");
   await expect(lineToast).toBeVisible();
 
+  await failNextWrite(page, "2026-10-26.md");
   await page.getByRole("tab", { name: "Lists", exact: true }).click();
   await openTask(page);
   await renameAndFail(page);
@@ -358,6 +359,7 @@ test("a journal line that failed waits behind an unsaved task", async ({ page })
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   await expect(unsavedToast(page)).toBeVisible();
   await expect(lineToast).toHaveCount(0);
+  expect(await noteText(page, "Journal/Daily/2026-10-26.md")).not.toContain("kept for retry");
 
   await page.getByRole("button", { name: "discard the unsaved change" }).click();
   await expect(lineToast).toBeVisible();
