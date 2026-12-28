@@ -116,7 +116,7 @@ type Parts = {
   tail: string[];
 };
 
-function partsOf(body: string): Parts | null {
+export function partsOf(body: string): Parts | null {
   const lines = body.split(/\r?\n/);
   const found = sectionOf(lines);
   if (found == null) {
@@ -139,18 +139,6 @@ function textUnder(parts: Parts | null): string {
     .filter(({ line, isLink }) => !isLink && line.trim() !== "")
     .map(({ line }) => line)
     .join("\n");
-}
-
-export function referenceLines(body: string): Parts["section"] {
-  const parts = partsOf(body);
-  if (parts == null) {
-    return [];
-  }
-  const { heading, section } = parts;
-  const lines = section.filter(({ line }) => line.trim() !== "");
-  return heading === `## ${REFERENCE_HEADING}`
-    ? lines
-    : [{ line: heading, isLink: false }, ...lines];
 }
 
 export function keepReferenceText(mine: string, seen: string, now: string): string {

@@ -3,11 +3,14 @@ import {
   draftOf,
   fieldsOf,
   isEmptyEdit,
+  keptEdit,
   pickFields,
+  seenIn,
   type EditField,
   type SeenTask,
 } from "@/lib/task-edit";
 import { keepReferenceText } from "@/lib/references/links";
+import type { Shown } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
 /**
@@ -21,13 +24,14 @@ export type WriteFailure = "changed" | "gone" | "failed";
 export type WriteState =
   | { kind: "idle" }
   | { kind: "writing" }
-  | { kind: "failed"; reason: WriteFailure; found: Partial<SeenTask> };
+  | { kind: "failed"; reason: WriteFailure; found: Partial<SeenTask>; note?: TaskItem };
 
 export type WriteJob = {
   edit: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
   taken: readonly EditField[];
+  shown?: Shown;
 };
 
 export type Session = {
@@ -35,6 +39,7 @@ export type Session = {
   base: TaskItem;
   expected: Partial<SeenTask>;
   taken: readonly EditField[];
+  shown?: Shown;
   write: WriteState;
   queued: boolean;
 };
@@ -42,15 +47,15 @@ export type Session = {
 export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
   | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<SeenTask> }
-  | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask> }
+  | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask>; note?: TaskItem }
   | { type: "retry" }
   | { type: "takeTheirs" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
-  const { draft: edit, base, expected, taken } = session;
+  const { draft: edit, base, expected, taken, shown } = session;
   return {
     session: { ...session, write: { kind: "writing" }, queued: false },
-    job: { edit, base, expected, taken },
+    job: { edit, base, expected, taken, shown },
   };
 }
 
@@ -58,13 +63,20 @@ function typedIn({ draft, base }: Session): Partial<SeenTask> {
   return changedFields(draft, draftOf(base));
 }
 
-export function stillTaken(
+export function fieldsGivenUp(
   session: Session,
-  found: Partial<SeenTask>,
-): readonly EditField[] {
-  const taken = session.taken.filter((field) => !(field in found));
-  const keepsNothing = fieldsOf(typedIn(session)).every((field) => taken.includes(field));
-  return "end" in found && keepsNothing ? [] : taken;
+  { found, note = session.base }: { found: Partial<SeenTask>; note?: TaskItem },
+): Record<"mine" | "theirs", readonly EditField[]> {
+  const { draft, base, taken } = session;
+  const typed = typedIn(session);
+  const answered = taken.filter((field) => !(field in found));
+  const claimed = fieldsOf(typed).filter((field) => !answered.includes(field));
+  const kept = changedFields(keptEdit(draft, base, draftOf(note), answered), draftOf(base));
+  const isOver = "end" in found && claimed.length === 0;
+  return {
+    mine: isOver || claimed.some((field) => !(field in kept)) ? [] : answered,
+    theirs: [...new Set([...taken, ...fieldsOf("end" in found ? { ...typed, ...found } : found)])],
+  };
 }
 
 function stillClashes(session: Session): boolean {
@@ -121,6 +133,7 @@ export function step(
         base: event.task,
         expected: { ...started, ...event.expected },
         taken: [],
+        shown: undefined,
       };
       if (session.queued && !isEmptyEdit(newer)) {
         return writing(next);
@@ -130,27 +143,31 @@ export function step(
         job: null,
       };
     }
-    case "failed":
+    case "failed": {
+      const { reason, found = {}, note } = event;
       return {
         session: {
           ...session,
-          write: { kind: "failed", reason: event.reason, found: event.found ?? {} },
+          shown: note == null ? session.shown : undefined,
+          write: { kind: "failed", reason, found, note },
           queued: false,
         },
         job: null,
       };
+    }
     case "retry":
     case "takeTheirs": {
       if (session.write.kind !== "failed") {
         return { session, job: null };
       }
-      const { found } = session.write;
-      const asked = fieldsOf("end" in found ? { ...typedIn(session), ...found } : found);
-      const answered = stillTaken(session, found);
+      const { found, note } = session.write;
+      const taken = fieldsGivenUp(session, session.write)[event.type === "retry" ? "mine" : "theirs"];
+      const seen = note == null ? {} : pickFields(seenIn(note), (field) => (taken as string[]).includes(field));
       return writing({
         ...session,
-        expected: { ...session.expected, ...found },
-        taken: event.type === "retry" ? answered : [...new Set([...answered, ...asked])],
+        expected: { ...session.expected, ...seen, ...found },
+        taken,
+        shown: note == null ? session.shown : { note, found },
       });
     }
   }

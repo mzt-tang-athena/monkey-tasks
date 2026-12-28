@@ -1,43 +1,51 @@
 import { MAIN_LIST } from "@/lib/list-tabs";
 import { ruleWords, upcoming } from "@/lib/recurrence";
-import { bodyWithoutReferences, linkTarget, referenceLines } from "@/lib/references/links";
+import { linkTarget, partsOf, REFERENCE_HEADING } from "@/lib/references/links";
 import {
   changedFields,
   draftOf,
   fieldsOf,
   isEmptyEdit,
-  keptEdit,
-  overReferenceText,
   seenIn,
   type EditField,
+  type SeenTask,
 } from "@/lib/task-edit";
+import { taskAfter } from "@/lib/vault/save-task-edit";
 import type { TaskEnd } from "@/lib/work-rules";
-import type { TaskEdit } from "@/types/task";
-import { kindWords, noteText, statusWords } from "../model";
+import { kindWords, statusWords } from "../model";
 import { apart, differencesOf, readsTheSame, type Differences, type Pair } from "./differences";
-import { stillTaken, type Session } from "./session";
+import { fieldsGivenUp, type Session } from "./session";
 import { whenWords } from "./when";
 
 export type ClashRow = { title: string } & Differences;
 
 export type Clash = { lines: string[]; rows: ClashRow[]; canKeepMine: boolean };
 
-type Words = (edit: TaskEdit, today: Date) => string;
+type Words = (after: SeenTask, today: Date) => string;
 
 const NEXT_DATES = 3;
+
+const isToldByKind = (mine: SeenTask, theirs: SeenTask) =>
+  theirs.end !== "open" && mine.kind !== theirs.kind;
 
 const repeatWords: Words = ({ recurrence, due }) =>
   recurrence == null ? "Doesn't repeat" : (ruleWords(recurrence, due) ?? "Custom repeat");
 
-const repeatDates: Words = (edit, today) => {
-  const { recurrence, due } = edit;
+const repeatDates: Words = (after, today) => {
+  const { recurrence, due } = after;
   const dates = recurrence == null || due == null ? null : upcoming(recurrence, due, NEXT_DATES);
-  const words = repeatWords(edit, today);
+  const words = repeatWords(after, today);
   return dates == null ? words : `${words}: ${dates.map((at) => whenWords(at, today)).join("; ")}`;
 };
 
-const SHOWN: Record<Exclude<EditField, "name" | "body">, { title: string; words: Words[] }> = {
-  kind: { title: "Kind", words: [({ kind }) => kindWords(kind)] },
+const SHOWN: Record<Exclude<keyof SeenTask, "name" | "body">, { title: string; words: Words[] }> = {
+  kind: {
+    title: "Kind",
+    words: [
+      ({ kind, status, end }) =>
+        end === "open" || status == null ? kindWords(kind) : `${kindWords(kind)}, ${statusWords(status)}`,
+    ],
+  },
   status: {
     title: "Status",
     words: [({ status }) => (status == null ? "No status" : statusWords(status))],
@@ -59,6 +67,10 @@ const SHOWN: Record<Exclude<EditField, "name" | "body">, { title: string; words:
     title: "Alarm",
     words: [({ alertWeight }) => (alertWeight === "harsh" ? "On" : "Off")],
   },
+  end: {
+    title: "State",
+    words: [({ end }) => ({ open: "Open", done: "Finished", dropped: "Dropped" })[end]],
+  },
 };
 
 function asWritten(value: string | string[] | null | undefined): string {
@@ -69,37 +81,61 @@ function whole(title: string, pair: Pair): ClashRow {
   return { title, brief: [pair], hidden: 0, whole: [pair], isCut: false };
 }
 
-function linesOf(text: string): string[] {
-  return text === "" ? [] : text.split(/\r?\n/);
+const LINK = /^\[\[([^\]]+)\]\]$/;
+
+function withoutEdges(lines: string[]): string[] {
+  const isEmpty = lines.every((line) => line.trim() === "");
+  return isEmpty ? [] : lines.slice(lines[0] === "" ? 1 : 0, lines.at(-1) === "" ? -1 : undefined);
 }
 
-function referencesShown(mine: string, theirs: string): [string[], string[]] {
-  const [a, b] = [referenceLines(mine), referenceLines(theirs)];
-  const texts = [...a, ...b].filter(({ isLink }) => !isLink).map(({ line }) => line);
-  const show = ({ line, isLink }: (typeof a)[number]) => {
-    const name = linkTarget(line);
-    return isLink && line === `[[${name}]]` && !texts.includes(name) ? name : line;
+function linesOf(body: string) {
+  const all = body.split(/\r?\n/);
+  const { head, heading = "", section, tail } = partsOf(body) ?? { head: all, section: [], tail: [] };
+  const under = withoutEdges(section.map(({ line }) => line));
+  const isPlain = heading === "" || (heading === `## ${REFERENCE_HEADING}` && under.length > 0);
+  return {
+    all: withoutEdges(all),
+    note: withoutEdges(head),
+    reference: isPlain ? under : [heading, ...under],
+    links: section.filter(({ isLink }) => isLink).map(({ line }) => line),
+    tail: tail.join("\n"),
   };
-  return [a.map(show), b.map(show)];
 }
 
 function bodyRows(mine: string, theirs: string): ClashRow[] {
-  const prose = (body: string) => linesOf(noteText(bodyWithoutReferences(body)));
-  const rows = [
-    { title: "Note", ...differencesOf(prose(mine), prose(theirs), "No note") },
-    { title: "Reference", ...differencesOf(...referencesShown(mine, theirs), "No reference") },
-  ].filter((row) => row.whole.length > 0);
-  return rows.length > 0 || mine === theirs
-    ? rows
+  const [a, b] = [linesOf(mine), linesOf(theirs)];
+  const texts = [a, b].flatMap(({ reference, links }) =>
+    reference.filter((line) => !links.includes(line)).map((line) => line.trim()),
+  );
+  const named = (line: string) => {
+    const name = LINK.exec(line)?.[1];
+    return name != null && name === linkTarget(line) && !texts.includes(name) ? name : line;
+  };
+  const rows =
+    a.tail === b.tail
+      ? [
+          { title: "Note", ...differencesOf(a.note, b.note, "No note") },
+          {
+            title: "Reference",
+            ...differencesOf(a.reference.map(named), b.reference.map(named), "No reference"),
+          },
+        ]
+      : [{ title: "Note", ...differencesOf(a.all, b.all, "No note") }];
+  const shown = rows.filter((row) => row.whole.length > 0);
+  return shown.length > 0
+    ? shown
     : [{ title: "Note", ...differencesOf(mine.split("\n"), theirs.split("\n"), "No note") }];
 }
 
-function rowsOf(field: EditField, mine: TaskEdit, theirs: TaskEdit, today: Date): ClashRow[] {
+function rowsOf(field: keyof SeenTask, mine: SeenTask, theirs: SeenTask, today: Date): ClashRow[] {
   if (field === "body") {
     return bodyRows(mine.body, theirs.body);
   }
   if (field === "name") {
     return [{ title: "Name", ...differencesOf([mine.name], [theirs.name], "No name") }];
+  }
+  if (field === "status" && isToldByKind(mine, theirs)) {
+    return [];
   }
   const { title, words } = SHOWN[field];
   const told = words
@@ -114,51 +150,53 @@ const ENDED: Record<TaskEnd, string> = {
   open: "This task was closed when you opened it. It is open again now.",
 };
 
+const NEW: Partial<Record<EditField, string>> = {
+  due: "due date",
+  recurrence: "repeat",
+  alertWeight: "alarm",
+};
+
 const STAYS: Record<TaskEnd, string> = {
   done: "The task stays finished",
   dropped: "The task stays dropped",
   open: "The task stays open",
 };
 
-function whatKeepMineDoes(end: TaskEnd, refused: "kind" | "status" | null, keeps: boolean) {
-  if (refused == null) {
+function whatKeepMineDoes(end: TaskEnd, refused: string[], keeps: boolean): string {
+  if (refused.length === 0) {
     return `Keep mine saves your change. Use theirs drops it. ${STAYS[end]}.`;
   }
-  const without = `${STAYS[end]}, so it cannot take the new ${refused}.`;
+  const named = refused.join(", ").replace(/, ([^,]*)$/, " or $1");
+  const without = `${STAYS[end]}, so it cannot take the new ${named}.`;
   return keeps ? `Keep mine saves your other changes. ${without}` : without;
 }
 
 export function clashOf(session: Session, today: Date): Clash | null {
-  const { draft, base, expected, write } = session;
-  if (write.kind !== "failed" || isEmptyEdit(write.found)) {
+  const { draft: edit, base, write } = session;
+  if (write.kind !== "failed" || write.note == null) {
     return null;
   }
-  const { found } = write;
-  const theirs = { ...seenIn(base), ...expected, ...found };
-  const taken = stillTaken(session, found);
-  const mine = overReferenceText(draft, base, theirs);
-  const kept = keptEdit(mine, base, theirs, taken);
-  const refused = (["kind", "status"] as const).find(
-    (field) =>
-      theirs.end !== "open" && field in changedFields(draft, kept) && !taken.includes(field),
-  );
-  const canKeepMine = refused == null || !isEmptyEdit(changedFields(kept, draftOf(base)));
-  const closed = found.end === "done" || found.end === "dropped";
-  const differs = changedFields(kept, theirs);
-  const keptAfterAll = session.taken.filter((field) => field in differs && !taken.includes(field));
-  const fields = [...new Set([...fieldsOf(found), ...keptAfterAll])].filter(
-    (field) =>
-      !(field === "status" && closed) &&
-      !(refused != null && (field === "kind" || field === "status")),
-  );
+  const { found, note } = write;
+  const givenUp = fieldsGivenUp(session, write);
+  const mine = taskAfter(note, { edit, base, taken: givenUp.mine });
+  const theirs = taskAfter(note, { edit, base, taken: givenUp.theirs });
+  const written = changedFields(mine, seenIn(note));
+  const lost = changedFields(changedFields(edit, draftOf(base)), mine);
+  const refused = fieldsOf(lost)
+    .filter((field) => lost[field] != null && !(field in written) && !givenUp.mine.includes(field))
+    .map((field) => NEW[field] ?? field);
+  const differs = changedFields(mine, theirs);
+  const canKeepMine = !isEmptyEdit(differs);
   return {
     lines: [
       found.end == null ? "This task changed after you opened it." : ENDED[found.end],
-      ...(found.end != null || refused != null
-        ? [whatKeepMineDoes(theirs.end, refused ?? null, canKeepMine)]
+      ...(found.end != null || refused.length > 0
+        ? [whatKeepMineDoes(theirs.end, refused, canKeepMine)]
         : []),
     ],
-    rows: fields.flatMap((field) => rowsOf(field, mine, theirs, today)),
+    rows: (Object.keys(differs) as (keyof SeenTask)[]).flatMap((field) =>
+      rowsOf(field, mine, theirs, today),
+    ),
     canKeepMine,
   };
 }

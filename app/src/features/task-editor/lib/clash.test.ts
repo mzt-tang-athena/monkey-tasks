@@ -1,12 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { draftOf, type EditField, type SeenTask } from "@/lib/task-edit";
-import { taskFromText } from "@/stores/tasks/task-notes";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryVault } from "@/lib/vault/adapters/memory";
+import { sheetOn, taskIn } from "@/testing/two-devices";
 import type { TaskEdit } from "@/types/task";
-import { clashOf } from "./clash";
 import type { Pair } from "./differences";
-import type { Session } from "./session";
 
-const today = new Date(2026, 9, 26);
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+});
+
+type Note = { body?: string; [property: string]: string | undefined };
+
+const task: Note = { kind: '"[[tasks]]"' };
+const deed: Note = { kind: '"[[deeds]]"', status: '"[[active]]"' };
+const done = { completed: "2026-10-25T10:00" };
+const long = "Bring the blue folder and the spare keys, then park behind the hall near the gate, or ring first.";
 const refs = (note: string, link: string) => `\n${note}\n\n## Reference\n\n[[${link}]]\n`;
 const row = (title: string, ...pairs: Pair[]) => ({
   title,
@@ -16,79 +23,94 @@ const row = (title: string, ...pairs: Pair[]) => ({
   isCut: false,
 });
 
-function noteOf(...lines: string[]) {
-  const text = ["---", ...lines, "created: 2026-10-20", "title: Call", "---", "", "Body.", ""].join("\n");
-  const name = "Call.md";
-  return taskFromText({ id: name, uri: name, fileName: name, name: "Call" }, text)!;
+function noteOf({ body = "\nBody.\n", ...properties }: Note): string {
+  const lines = Object.entries({ created: "2026-10-20", title: "Call", ...properties }).filter(([, value]) => value != null);
+  return `---\n${lines.map(([key, value]) => `${key}: ${value}\n`).join("")}---\n${body}`;
 }
-const task = noteOf('kind: "[[tasks]]"');
-const deed = noteOf('kind: "[[deeds]]"', 'status: "[[active]]"');
 
-function ask(
-  typed: Partial<TaskEdit>,
-  found: Partial<SeenTask>,
-  {
-    base = task,
-    taken = [],
-    expected = {},
-  }: { base?: typeof task; taken?: EditField[]; expected?: Partial<SeenTask> } = {},
-) {
-  const session: Session = {
-    draft: { ...draftOf(base), ...typed },
-    base,
-    expected,
-    taken,
-    write: { kind: "failed", reason: "changed", found },
-    queued: false,
+async function clashing(seen: Note, typed: Partial<TaskEdit>, theirs: Note) {
+  const sheet = sheetOn(createMemoryVault, noteOf(seen));
+  sheet.otherDevice(noteOf({ ...seen, ...theirs }));
+  await sheet.change(typed);
+  return sheet;
+}
+
+async function ask(seen: Note, typed: Partial<TaskEdit>, theirs: Note) {
+  return (await clashing(seen, typed, theirs)).asks();
+}
+
+async function outcomes(seen: Note, typed: Partial<TaskEdit>, theirs: Note) {
+  const sheet = await clashing(seen, typed, theirs);
+  const [kept, taken] = [sheet.copy(), sheet.copy()];
+  await kept.keepMine();
+  await taken.useTheirs();
+  return {
+    rows: sheet.asks()?.rows.map(({ title, whole }) => [title, ...whole.map((pair) => [pair.mine, pair.theirs])]),
+    mine: taskIn(kept.note()),
+    theirs: taskIn(taken.note()),
   };
-  return clashOf(session, today);
 }
 
 describe("the question of a clash", () => {
-  it("is not asked when a write failed with no clash", () => {
-    expect(ask({ name: "Call Dad" }, {})).toBeNull();
+  it("is not asked when the two devices changed different fields", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { due: "2026-10-30" });
+
+    expect(sheet.asks()).toBeNull();
+    expect(sheet.isSaved()).toBe(true);
   });
 
-  it.each<[string, Partial<TaskEdit>, Partial<TaskEdit>, [string, string, string]]>([
-    ["a name", { name: "Call Dad" }, { name: "Call Gran" }, ["Name", "Call Dad", "Call Gran"]],
-    ["a kind", { kind: "[[quests]]" }, { kind: "[[series]]" }, ["Kind", "Quest", "Evergreen"]],
-    ["a status", { status: "[[someday]]" }, { status: "[[backlog]]" }, ["Status", "Someday", "Backlog"]],
-    ["no status", { status: "[[someday]]" }, { status: null }, ["Status", "Someday", "No status"]],
-    ["a list", { list: "Home" }, { list: "Work" }, ["List", "Home", "Work"]],
-    ["no list", { list: "Home" }, { list: null }, ["List", "Home", "Main"]],
-    ["a date", { due: "2026-10-27" }, { due: "2026-11-02T09:00" }, ["Due", "Tomorrow", "Mon, 2 Nov 9:00 AM"]],
-    ["no date", { due: "2026-10-27" }, { due: null }, ["Due", "Tomorrow", "No date"]],
+  it.each<[string, Note, Partial<TaskEdit>, Note, [string, string, string]]>([
+    ["a name", task, { name: "Call Dad" }, { title: "Call Gran" }, ["Name", "Call Dad", "Call Gran"]],
+    ["a status", deed, { status: "[[someday]]" }, { status: '"[[backlog]]"' }, ["Status", "Someday", "Backlog"]],
+    ["a list", task, { list: "Home" }, { list: '"[[Work]]"' }, ["List", "Home", "Work"]],
+    ["no list", { ...task, list: '"[[Trip]]"' }, { list: "Home" }, { list: undefined }, ["List", "Home", "Main"]],
+    ["a date", task, { due: "2026-10-27" }, { due: "2026-11-02T09:00" }, ["Due", "Tomorrow", "Mon, 2 Nov 9:00 AM"]],
+    ["no date", { ...task, due: "2026-10-30" }, { due: "2026-10-27" }, { due: undefined }, ["Due", "Tomorrow", "No date"]],
     [
       "a repeat",
+      { ...task, due: "2026-11-02" },
       { recurrence: "FREQ=DAILY" },
       { recurrence: "FREQ=WEEKLY;BYDAY=MO" },
       ["Repeat", "Every day", "Every Monday"],
     ],
-    ["no repeat", { recurrence: "FREQ=DAILY" }, { recurrence: null }, ["Repeat", "Every day", "Doesn't repeat"]],
+    [
+      "no repeat",
+      { ...task, due: "2026-11-02", recurrence: "FREQ=WEEKLY" },
+      { recurrence: "FREQ=DAILY" },
+      { recurrence: undefined },
+      ["Repeat", "Every day", "Doesn't repeat"],
+    ],
     [
       "reminders",
+      { ...task, reminders: "\n  - 2026-10-29T10:00" },
       { reminders: [] },
-      { reminders: ["2026-10-28T10:00", "2026-10-27T08:00"] },
+      { reminders: "\n  - 2026-10-28T10:00\n  - 2026-10-27T08:00" },
       ["Reminders", "No reminders", "Tomorrow 8:00 AM, Wed, 28 Oct 10:00 AM"],
     ],
-    ["an alarm", { alertWeight: "quiet" }, { alertWeight: "harsh" }, ["Alarm", "Off", "On"]],
-    ["a note", { body: "\nAsk about Sunday\n" }, { body: "" }, ["Note", "Ask about Sunday", "No note"]],
+    ["a note", task, { body: "\nAsk about Sunday\n" }, { body: "" }, ["Note", "Ask about Sunday", "No note"]],
     [
       "a link",
+      task,
       { body: refs("Body.", "Phone book") },
       { body: refs("Body.", "Address book") },
       ["Reference", "Phone book", "Address book"],
     ],
-    ["no link", { body: refs("Body.", "Phone book") }, { body: "\nBody.\n" }, ["Reference", "Phone book", "No reference"]],
-  ])("shows both values of %s", (_what, typed, found, [title, mine, theirs]) => {
-    expect(ask(typed, found)).toEqual({
+    [
+      "no link",
+      { ...task, body: refs("Body.", "Gran") },
+      { body: refs("Body.", "Phone book") },
+      { body: "\nBody.\n" },
+      ["Reference", "Phone book", "No reference"],
+    ],
+  ])("shows both values of %s", async (_what, seen, typed, theirs, [title, mine, other]) => {
+    expect(await ask(seen, typed, theirs)).toEqual({
       lines: ["This task changed after you opened it."],
-      rows: [row(title, { mine, theirs })],
+      rows: [row(title, { mine, theirs: other })],
       canKeepMine: true,
     });
   });
 
-  it.each<[string, Partial<TaskEdit>, Partial<TaskEdit>, Pair]>([
+  it.each<[string, Partial<TaskEdit>, Note, Pair]>([
     [
       "two monthly repeats by their next dates",
       { recurrence: "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1" },
@@ -107,19 +129,20 @@ describe("the question of a clash", () => {
     [
       "no list and a list with the name of the first tab",
       { list: null },
-      { list: "Main" },
+      { list: '"[[Main]]"' },
       { mine: "Not set", theirs: "Main" },
     ],
-  ])("tells %s apart", (_what, typed, found, pair) => {
-    const base = noteOf('kind: "[[tasks]]"', "due: 2026-10-27", 'list: "[[Home]]"');
+  ])("tells %s apart", async (_what, typed, theirs, pair) => {
+    const seen = { ...task, due: "2026-10-27", list: '"[[Home]]"' };
 
-    expect(ask(typed, found, { base })?.rows[0].brief).toEqual([pair]);
+    expect((await ask(seen, typed, theirs))?.rows[0].brief).toEqual([pair]);
   });
 
-  it("shows a Reference line that is no link when both devices changed it", () => {
+  it("shows a Reference line that is no link when both devices changed it", async () => {
     const line = (text: string) => refs("Body.", `Phone book]]\ndoor code ${text}\n[[Gran`);
+    const clash = await ask({ ...task, body: line("4410") }, { body: line("4411") }, { body: line("4412") });
 
-    expect(ask({ body: line("4411") }, { body: line("4412") })?.rows).toEqual([
+    expect(clash?.rows).toEqual([
       row("Reference", {
         mine: "Phone book\ndoor code 4411\nGran",
         theirs: "Phone book\ndoor code 4412\nGran",
@@ -127,133 +150,342 @@ describe("the question of a clash", () => {
     ]);
   });
 
-  it("tells a link apart from a line with the same words", () => {
-    const rows = ask({ body: refs("Body.", "Gran") }, { body: "\nBody.\n\n## Reference\n\nGran\n" })?.rows;
+  it("tells a link apart from a line with the same words", async () => {
+    const clash = await ask(
+      task,
+      { body: refs("Body.", "Gran") },
+      { body: "\nBody.\n\n## Reference\n\nGran\n" },
+    );
 
-    expect(rows?.[0].brief).toEqual([{ mine: "[[Gran]]\nGran", theirs: "Gran" }]);
+    expect(clash?.rows[0].brief).toEqual([{ mine: "[[Gran]]\nGran", theirs: "Gran" }]);
   });
 
-  it("shows a Reference section that moved", () => {
-    const rows = ask(
+  it("shows a Reference section that moved", async () => {
+    const clash = await ask(
+      task,
       { body: "\n## Reference\n\n[[Gran]]\n\n## Later\n\nTidy.\n" },
       { body: "\n## Later\n\nTidy.\n\n## Reference\n\n[[Gran]]\n" },
-    )?.rows;
+    );
 
-    expect(rows?.[0].title).toBe("Note");
-    expect(rows?.[0].whole[0].mine).not.toBe(rows?.[0].whole[0].theirs);
+    expect(clash?.rows.map(({ title }) => title)).toEqual(["Note"]);
+    expect(clash?.rows[0].whole[0].mine).not.toBe(clash?.rows[0].whole[0].theirs);
   });
 
-  it("shows the note and its links as two rows when both differ", () => {
-    const rows = ask({ body: refs("Sunday", "Phone book") }, { body: refs("Monday", "Address book") })?.rows;
+  it("shows the note and its links as two rows when both differ", async () => {
+    const clash = await ask(task, { body: refs("Sunday", "Phone book") }, { body: refs("Monday", "Address book") });
 
-    expect(rows?.map(({ title }) => title)).toEqual(["Note", "Reference"]);
+    expect(clash?.rows.map(({ title }) => title)).toEqual(["Note", "Reference"]);
   });
 
-  it("shows the line breaks when only the layout differs", () => {
-    const rows = ask({ body: "\nmilk eggs\n" }, { body: "\nmilk\neggs\n" })?.rows;
+  it("shows the line breaks when only the layout differs", async () => {
+    const clash = await ask(task, { body: "\nmilk eggs\n" }, { body: "\nmilk\neggs\n" });
 
-    expect(rows).toEqual([row("Note", { mine: "milk eggs", theirs: "milk¶\neggs" })]);
+    expect(clash?.rows).toEqual([row("Note", { mine: "milk eggs", theirs: "milk¶\neggs" })]);
   });
 
-  it("shows each field when more than one clashes", () => {
-    const rows = ask(
+  it("shows the first empty line of a note when nothing else differs", async () => {
+    const clash = await ask(task, { body: "\nSunday\n" }, { body: "Sunday\n" });
+
+    expect(clash?.rows).toEqual([row("Note", { mine: "¶\nSunday¶\n", theirs: "Sunday¶\n" })]);
+  });
+
+  it("shows each field when more than one clashes", async () => {
+    const clash = await ask(
+      task,
       { name: "Call Dad", due: "2026-10-27" },
-      { name: "Call Gran", due: "2026-10-30" },
-    )?.rows;
+      { title: "Call Gran", due: "2026-10-30" },
+    );
 
-    expect(rows?.map(({ title }) => title)).toEqual(["Name", "Due"]);
+    expect(clash?.rows.map(({ title }) => title)).toEqual(["Name", "Due"]);
+  });
+});
+
+describe("what each button leaves", () => {
+  it("shows the nesting that Keep mine takes away from a long line", async () => {
+    const { rows, mine, theirs } = await outcomes(
+      { ...task, body: `\n- Pack\n- ${long}\n` },
+      { body: `\n- Pack\n- ${long}\n- Call\n` },
+      { body: `\n- Pack\n  - ${long}\n` },
+    );
+
+    expect([mine.body, theirs.body]).toEqual([`\n- Pack\n- ${long}\n- Call\n`, `\n- Pack\n  - ${long}\n`]);
+    expect(rows).toEqual([["Note", [`- ${long}¶\n- Call`, `··- ${long}`]]]);
+  });
+
+  it("shows a paragraph break beside a word that differs", async () => {
+    const { rows, mine, theirs } = await outcomes(
+      { ...task, body: `\n${long}\nPay\nSix\n` },
+      { body: `\n${long}\nPay\nTen\n` },
+      { body: `\n${long}\n\nPay\nTwo\n` },
+    );
+
+    expect([mine.body, theirs.body]).toEqual([`\n${long}\nPay\nTen\n`, `\n${long}\n\nPay\nTwo\n`]);
+    expect(rows).toEqual([["Note", [long, `${long}¶\n`], ["Ten", "Two"]]]);
+  });
+
+  it.each<[string, Note, Partial<TaskEdit>, Note, string[]]>([
+    [
+      "Due",
+      { ...task, due: "2026-10-27" },
+      { kind: "[[quests]]", due: "2026-10-30" },
+      { due: undefined },
+      ["Quest", "Task"],
+    ],
+    [
+      "Repeat",
+      { ...task, due: "2026-10-27" },
+      { kind: "[[series]]", due: null },
+      { recurrence: "FREQ=DAILY" },
+      ["Evergreen", "Task"],
+    ],
+  ])("shows the Kind that Use theirs on %s drops", async (title, seen, typed, other, kinds) => {
+    const { rows, mine, theirs } = await outcomes(seen, typed, other);
+
+    expect([mine.data?.kind, theirs.data?.kind]).toEqual([typed.kind, "[[tasks]]"]);
+    expect(rows).toContainEqual(["Kind", kinds]);
+    expect(rows?.map(([each]) => each)).toContain(title);
+  });
+
+  it("words the repeat of Mine with the due date that it saves", async () => {
+    const { rows, mine } = await outcomes(
+      { ...task, due: "2026-10-27" },
+      { recurrence: "FREQ=WEEKLY" },
+      { due: "2026-10-30", recurrence: "FREQ=DAILY" },
+    );
+
+    expect(mine.data).toMatchObject({ due: "2026-10-30", recurrence: "FREQ=WEEKLY" });
+    expect(rows).toEqual([["Repeat", ["Every Friday", "Every day"]]]);
+  });
+
+  it("words the repeat of Theirs with the due date in the note", async () => {
+    const { rows, theirs } = await outcomes(
+      { ...task, due: "2026-10-27" },
+      { recurrence: "FREQ=DAILY" },
+      { due: "2026-10-30", recurrence: "FREQ=WEEKLY" },
+    );
+
+    expect(theirs.data).toMatchObject({ due: "2026-10-30", recurrence: "FREQ=WEEKLY" });
+    expect(rows).toEqual([["Repeat", ["Every day", "Every Friday"]]]);
+  });
+
+  it("shows the Kind that Use theirs on a status drops", async () => {
+    const { rows, theirs } = await outcomes(
+      deed,
+      { kind: "[[tasks]]", status: null },
+      { status: '"[[someday]]"' },
+    );
+
+    expect(theirs.data).toMatchObject({ kind: "[[deeds]]", status: "[[someday]]" });
+    expect(rows).toEqual([
+      ["Kind", ["Task", "Deed"]],
+      ["Status", ["No status", "Someday"]],
+    ]);
+  });
+
+  it("shows the status that Use theirs on a kind drops", async () => {
+    const { rows, theirs } = await outcomes(
+      { ...task, due: "2026-10-27" },
+      { kind: "[[deeds]]", status: "[[active]]" },
+      { kind: '"[[quests]]"' },
+    );
+
+    expect(theirs.data?.kind).toBe("[[quests]]");
+    expect(rows).toEqual([
+      ["Kind", ["Deed", "Quest"]],
+      ["Status", ["Active", "No status"]],
+    ]);
+  });
+
+  it("leaves the status of a deed that both devices made", async () => {
+    const { rows, theirs } = await outcomes(
+      task,
+      { kind: "[[deeds]]", status: "[[active]]" },
+      { kind: '"[[deeds]]"', status: '"[[someday]]"' },
+    );
+
+    expect(theirs.data?.status).toBe("[[someday]]");
+    expect(rows).toEqual([["Status", ["Active", "Someday"]]]);
+  });
+
+  it("shows two links on one line as they are", async () => {
+    const both = refs("Body.", "Phone book]] [[Gran");
+    const { rows } = await outcomes(task, { body: both }, { body: refs("Body.", "Address book") });
+
+    expect(rows).toEqual([["Reference", ["[[Phone book]] [[Gran]]", "Address book"]]]);
+  });
+
+  it("shows a month-end repeat that a new date rewrites", async () => {
+    const { rows, mine, theirs } = await outcomes(
+      { ...task, due: "2026-10-15", recurrence: "FREQ=MONTHLY" },
+      { due: "2026-10-31" },
+      { due: "2026-10-20" },
+    );
+
+    expect(mine.data?.recurrence).not.toBe(theirs.data?.recurrence);
+    expect(rows?.map(([title]) => title)).toEqual(["Due", "Repeat"]);
+  });
+});
+
+describe("a note that moved after the question", () => {
+  it.each(["keepMine", "useTheirs"] as const)("is asked about again by %s", async (answer) => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Gran" });
+    const moved = noteOf({ ...task, title: "Call Gran", due: "2026-10-30" });
+    sheet.otherDevice(moved);
+    await sheet[answer]();
+
+    expect(sheet.note()).toBe(moved);
+    expect(sheet.asks()?.rows).toEqual([row("Name", { mine: "Call Dad", theirs: "Call Gran" })]);
+
+    await sheet[answer]();
+
+    expect(sheet.isSaved()).toBe(true);
+    expect(taskIn(sheet.note()).data).toMatchObject({
+      title: answer === "keepMine" ? "Call Dad" : "Call Gran",
+      due: "2026-10-30",
+    });
+  });
+});
+
+describe("a second question", () => {
+  it("shows a kind given up before, when Keep mine now needs it for the status", async () => {
+    const seen = { ...task, due: "2026-10-27" };
+    const quest = { ...seen, kind: '"[[quests]]"' };
+    const sheet = await clashing(
+      seen,
+      { name: "Call Dad", kind: "[[deeds]]", status: "[[active]]" },
+      quest,
+    );
+    sheet.otherDevice(noteOf({ ...quest, title: "Call Gran" }));
+    await sheet.useTheirs();
+
+    expect(sheet.asks()).toEqual({
+      lines: ["This task changed after you opened it."],
+      rows: [
+        row("Name", { mine: "Call Dad", theirs: "Call Gran" }),
+        row("Kind", { mine: "Deed", theirs: "Quest" }),
+        row("Status", { mine: "Active", theirs: "No status" }),
+      ],
+      canKeepMine: true,
+    });
+
+    await sheet.keepMine();
+
+    expect(taskIn(sheet.note()).data).toMatchObject({
+      title: "Call Dad",
+      kind: "[[deeds]]",
+      status: "[[active]]",
+    });
   });
 });
 
 describe("the question about a task that closed", () => {
-  it("says that it was finished, and quotes no field", () => {
-    expect(ask({ name: "Call Dad" }, { end: "done" })).toEqual({
+  it("says that it was finished, and shows the field that Keep mine writes", async () => {
+    expect(await ask(task, { name: "Call Dad" }, done)).toEqual({
       lines: [
         "This task was finished after you opened it.",
         "Keep mine saves your change. Use theirs drops it. The task stays finished.",
       ],
-      rows: [],
+      rows: [row("Name", { mine: "Call Dad", theirs: "Call" })],
       canKeepMine: true,
     });
   });
 
-  it("says that it was dropped", () => {
-    expect(ask({ name: "Call Dad" }, { end: "dropped" })?.lines).toEqual([
+  it("shows an alarm that Keep mine turns on", async () => {
+    expect((await ask(task, { alertWeight: "harsh" }, done))?.rows).toEqual([
+      row("Alarm", { mine: "On", theirs: "Off" }),
+    ]);
+  });
+
+  it("says that it was dropped", async () => {
+    const clash = await ask(task, { name: "Call Dad" }, { kind: '"[[deeds]]"', status: '"[[dropped]]"' });
+
+    expect(clash?.lines).toEqual([
       "This task was dropped after you opened it.",
       "Keep mine saves your change. Use theirs drops it. The task stays dropped.",
     ]);
   });
 
-  it("says that it is open again", () => {
-    const base = noteOf('kind: "[[tasks]]"', "completed: 2026-10-25T10:00");
+  it("says that it is open again", async () => {
+    const clash = await ask({ ...task, ...done }, { name: "Call Dad" }, { completed: undefined });
 
-    expect(ask({ name: "Call Dad" }, { end: "open" }, { base })?.lines).toEqual([
+    expect(clash?.lines).toEqual([
       "This task was closed when you opened it. It is open again now.",
       "Keep mine saves your change. Use theirs drops it. The task stays open.",
     ]);
   });
 
-  it("still shows a name that changed there too", () => {
-    expect(ask({ name: "Call Dad" }, { name: "Call Gran", end: "done" })?.rows).toEqual([
+  it("still shows a name that changed there too", async () => {
+    expect((await ask(task, { name: "Call Dad" }, { title: "Call Gran", ...done }))?.rows).toEqual([
       row("Name", { mine: "Call Dad", theirs: "Call Gran" }),
     ]);
   });
 
-  it("shows a name given up before, because Keep mine now writes it", () => {
-    const answered = { taken: ["name" as const], expected: { name: "Call Gran" } };
+  it("shows a name given up before, because Keep mine now writes it", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Gran" });
+    sheet.otherDevice(noteOf({ ...task, title: "Call Gran", ...done }));
+    await sheet.useTheirs();
 
-    expect(ask({ name: "Call Dad" }, { end: "done" }, answered)?.rows).toEqual([
-      row("Name", { mine: "Call Dad", theirs: "Call Gran" }),
+    expect(sheet.asks()?.lines[0]).toBe("This task was finished after you opened it.");
+    expect(sheet.asks()?.rows).toEqual([row("Name", { mine: "Call Dad", theirs: "Call Gran" })]);
+  });
+
+  it.each<[string, Note, Partial<TaskEdit>, Note]>([
+    ["a status alone", deed, { status: "[[someday]]" }, { status: '"[[done]]"', ...done }],
+    ["Dropped on a finished task", deed, { status: "[[dropped]]" }, { status: '"[[done]]"', ...done }],
+    ["Someday on a dropped task", deed, { status: "[[someday]]" }, { status: '"[[dropped]]"' }],
+    [
+      "an evergreen made of a dropped task",
+      { ...task, due: "2026-10-27", list: '"[[Home]]"' },
+      { kind: "[[series]]", due: null, list: null },
+      { kind: '"[[deeds]]"', status: '"[[dropped]]"' },
+    ],
+  ])("offers no Keep mine for %s", async (_what, seen, typed, theirs) => {
+    expect(await ask(seen, typed, theirs)).toMatchObject({ rows: [], canKeepMine: false });
+  });
+
+  it("names the status that a finished task cannot take", async () => {
+    const clash = await ask(deed, { status: "[[someday]]" }, { status: '"[[done]]"', ...done });
+
+    expect(clash?.lines).toEqual([
+      "This task was finished after you opened it.",
+      "The task stays finished, so it cannot take the new status.",
     ]);
   });
 
-  it("offers no Keep mine for a status alone", () => {
-    const typed: Partial<TaskEdit> = { status: "[[someday]]" };
+  it("names each of three changes that a finished task cannot take", async () => {
+    const clash = await ask(
+      { ...task, due: "2026-10-27" },
+      { kind: "[[deeds]]", status: "[[active]]", due: "2026-10-30" },
+      { kind: '"[[series]]"', makes: '"[[tasks]]"', due: undefined, ...done },
+    );
 
-    expect(ask(typed, { status: "[[done]]", end: "done" }, { base: deed })).toEqual({
-      lines: [
-        "This task was finished after you opened it.",
-        "The task stays finished, so it cannot take the new status.",
-      ],
-      rows: [],
-      canKeepMine: false,
-    });
+    expect(clash?.lines[1]).toBe(
+      "The task stays finished, so it cannot take the new kind, status or due date.",
+    );
   });
 
-  it("offers no Keep mine for an evergreen made of a dropped task", () => {
-    const base = noteOf('kind: "[[tasks]]"', "due: 2026-10-27", 'list: "[[Home]]"');
-    const typed: Partial<TaskEdit> = { kind: "[[series]]", due: null, list: null };
+  it("shows the new kind of a finished deed, with no Status row", async () => {
+    const clash = await ask(deed, { kind: "[[tasks]]", status: null }, { status: '"[[done]]"', ...done });
 
-    expect(ask(typed, { kind: "[[deeds]]", end: "dropped" }, { base })).toMatchObject({
-      rows: [],
-      canKeepMine: false,
-    });
-  });
-
-  it.each<[string, Partial<TaskEdit>, Partial<SeenTask>]>([
-    ["Dropped on a finished task", { status: "[[dropped]]" }, { status: "[[done]]", end: "done" }],
-    ["Someday on a dropped task", { status: "[[someday]]" }, { status: "[[dropped]]", end: "dropped" }],
-  ])("offers no Keep mine for %s", (_what, typed, found) => {
-    expect(ask(typed, found, { base: deed })).toMatchObject({ rows: [], canKeepMine: false });
-  });
-
-  it("quotes no status when a finished deed becomes a task", () => {
-    const typed: Partial<TaskEdit> = { kind: "[[tasks]]", status: null };
-
-    expect(ask(typed, { status: "[[done]]", end: "done" }, { base: deed })).toMatchObject({
-      rows: [],
+    expect(clash).toMatchObject({
+      rows: [row("Kind", { mine: "Task", theirs: "Deed, Done" })],
       canKeepMine: true,
     });
   });
 
-  it("keeps the other changes beside a status", () => {
-    const typed: Partial<TaskEdit> = { status: "[[someday]]", name: "Call Dad" };
+  it("keeps the other changes beside a status", async () => {
+    const clash = await ask(
+      deed,
+      { status: "[[someday]]", name: "Call Dad" },
+      { status: '"[[done]]"', ...done },
+    );
 
-    expect(ask(typed, { status: "[[done]]", end: "done" }, { base: deed })).toMatchObject({
+    expect(clash).toMatchObject({
       lines: [
         "This task was finished after you opened it.",
         "Keep mine saves your other changes. The task stays finished, so it cannot take the new status.",
       ],
+      rows: [row("Name", { mine: "Call Dad", theirs: "Call" })],
       canKeepMine: true,
     });
   });

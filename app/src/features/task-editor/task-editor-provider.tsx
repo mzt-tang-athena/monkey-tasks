@@ -117,7 +117,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
 
   const attempt = React.useCallback(
     async (id: string, job: WriteJob): Promise<SessionEvent> => {
-      const { edit, base, expected, taken } = job;
+      const { edit, base, expected, taken, shown } = job;
       const target = findTask(tasks, id);
       if (target == null) {
         return { type: "failed", reason: "gone" };
@@ -134,13 +134,13 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         warnRename();
       }
       try {
-        const task = await editTask(target, edit, base, expected, taken);
+        const task = await editTask(target, edit, base, expected, taken, shown);
         return { type: "written", edit, task, expected: drafts.landed(id, job, task) };
       } catch (error) {
         return {
           type: "failed",
           reason: error instanceof NoteChangedError ? "changed" : "failed",
-          found: error instanceof FieldsChangedError ? error.found : {},
+          ...(error instanceof FieldsChangedError ? { found: error.found, note: error.note } : {}),
         };
       }
     },

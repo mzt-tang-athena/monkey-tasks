@@ -18,6 +18,7 @@ import {
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
 import { healDeedKind, parseWorkNote } from "@/lib/work-note";
+import { endOf } from "@/lib/work-rules";
 import { nowStamp } from "@/utils/dates";
 import type { TaskEdit, TaskItem, WorkData } from "@/types/task";
 
@@ -25,13 +26,17 @@ const SAVE_TRIES = 3;
 
 export class FieldsChangedError extends NoteChangedError {
   readonly found: Partial<SeenTask>;
+  readonly note: TaskItem;
 
-  constructor(uri: string, found: Partial<SeenTask>) {
-    super(uri);
+  constructor(note: TaskItem, found: Partial<SeenTask>) {
+    super(note.uri);
     this.name = "FieldsChangedError";
     this.found = found;
+    this.note = note;
   }
 }
+
+export type Shown = { note: TaskItem; found: Partial<SeenTask> };
 
 function dayOf(due: string | null): string | null {
   return due == null || due === "" ? null : due.slice(0, 10);
@@ -65,7 +70,7 @@ function fieldsToSave(edit: TaskEdit, opened: TaskEdit, now: TaskEdit): Partial<
     case "[[series]]":
       return { ...typed, kind, ...NOT_ON_AN_EVERGREEN };
     case "[[deeds]]":
-      return { ...typed, kind, status: edit.status ?? "[[backlog]]" };
+      return { ...typed, kind, status: edit.status ?? now.status ?? "[[backlog]]" };
     case "[[quests]]":
       return { ...typed, kind, status: null, ...(now.due == null ? { due: edit.due } : {}) };
     default:
@@ -133,29 +138,63 @@ function withChanges(
   return body === undefined ? next : replaceBody(next, body);
 }
 
+type Answer = { edit: TaskEdit; base: TaskItem; taken: readonly EditField[] };
+type Edited = { fileName: string; text: string; name: string };
+
+function withEdit(note: TaskItem, { edit, base, taken }: Answer): Edited {
+  if (note.data == null) {
+    throw new Error(`${note.fileName} has no readable frontmatter`);
+  }
+  const [opened, now] = [draftOf(base), draftOf(note)];
+  const kept = keptEdit(overReferenceText(edit, base, now), base, now, taken);
+  const changes = changedFields(fieldsToSave(kept, opened, now), now);
+  const { name } = changes;
+  const text = withChanges(note.text, note.data, changes, opened, now);
+  if (name === undefined || note.data.title != null) {
+    const named = name === undefined ? text : updateProperty(text, "title", name);
+    return { fileName: note.fileName, text: named, name: now.name };
+  }
+  const fileName = `${safeFileName(name)}.md`;
+  return { fileName, text: keepTypedName(text, fileName, name), name };
+}
+
+function edited(note: TaskItem, answer: Answer): Edited {
+  const after = withEdit(note, answer);
+  const end = endOf(note);
+  const closedMeanwhile = endOf(answer.base) === "open" && end !== "open";
+  return closedMeanwhile && endOf(rowFrom(note, note.uri, after.fileName, after.text)) !== end
+    ? withEdit(note, { ...answer, taken: [...answer.taken, "kind", "status"] })
+    : after;
+}
+
+export function taskAfter(note: TaskItem, answer: Answer): SeenTask {
+  const { fileName, text } = edited(note, answer);
+  return seenIn(rowFrom(note, note.uri, fileName, text));
+}
+
+function askedAgain(
+  now: Partial<SeenTask>,
+  wanted: Partial<TaskEdit>,
+  { found }: Shown,
+): Partial<SeenTask> {
+  const still = pickFields(now, (field) => field in found);
+  return isEmptyEdit(still) ? pickFields(now, (field) => field in wanted) : still;
+}
+
 async function write(
   adapter: VaultWriter,
-  note: TaskItem,
+  { uri, fileName }: TaskItem,
   disk: string,
-  text: string,
-  name: string | undefined,
+  after: Edited,
 ): Promise<{ uri: string; fileName: string; text: string }> {
-  const { uri, fileName } = note;
-  const titled = note.data?.title != null;
-  const requested = name === undefined ? fileName : `${safeFileName(name)}.md`;
-  if (name !== undefined && !titled && requested !== fileName) {
-    return renameNote(adapter, uri, requested, text, disk, name);
+  const { text } = after;
+  if (after.fileName !== fileName) {
+    return renameNote(adapter, uri, after.fileName, text, disk, after.name);
   }
-  const named =
-    name === undefined
-      ? text
-      : titled
-        ? updateProperty(text, "title", name)
-        : keepTypedName(text, fileName, name);
-  if (named !== disk) {
-    await writeNoteIfUnchanged(adapter, uri, disk, named);
+  if (text !== disk) {
+    await writeNoteIfUnchanged(adapter, uri, disk, text);
   }
-  return { uri, fileName, text: named };
+  return { uri, fileName, text };
 }
 
 export async function saveTaskEdit(
@@ -165,28 +204,28 @@ export async function saveTaskEdit(
   base: TaskItem = item,
   expected: Partial<SeenTask> = {},
   taken: readonly EditField[] = [],
+  shown?: Shown,
 ): Promise<TaskItem> {
   const opened = draftOf(base);
   const from = { ...seenIn(base), ...expected };
   for (let attempt = 1; ; attempt += 1) {
     const disk = await adapter.read(item.uri);
     const note = rowFrom(item, item.uri, item.fileName, healDeedKind(disk));
-    if (note.data == null) {
-      throw new Error(`${item.fileName} has no readable frontmatter`);
-    }
-    const now = draftOf(note);
+    const after = edited(note, { edit, base, taken });
+    const now = seenIn(note);
     const own = overReferenceText(edit, base, now);
     const wanted = changedFields(fieldsToSave(own, opened, now), now);
-    const moved = changedFields(seenIn(note), from);
-    const found = pickFields(moved, (field) => field === "end" || field in wanted);
+    const isAsked = (field: keyof SeenTask) => field === "end" || field in wanted;
+    const clash = pickFields(changedFields(now, from), isAsked);
+    const found =
+      shown == null || !isEmptyEdit(clash) || isEmptyEdit(changedFields(now, seenIn(shown.note)))
+        ? clash
+        : askedAgain(pickFields(now, isAsked), wanted, shown);
     if (!isEmptyEdit(wanted) && !isEmptyEdit(found)) {
-      throw new FieldsChangedError(item.uri, found);
+      throw new FieldsChangedError(note, found);
     }
-    const kept = keptEdit(own, base, seenIn(note), taken);
-    const changes = changedFields(fieldsToSave(kept, opened, now), now);
-    const text = withChanges(note.text, note.data, changes, opened, now);
     try {
-      const written = await write(adapter, note, disk, text, changes.name);
+      const written = await write(adapter, note, disk, after);
       return rowFrom(item, written.uri, written.fileName, written.text);
     } catch (error) {
       if (!(error instanceof NoteChangedError) || attempt === SAVE_TRIES) {

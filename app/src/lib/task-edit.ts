@@ -98,25 +98,13 @@ export function overReferenceText(edit: TaskEdit, base: TaskItem, now: TaskEdit)
     : { ...edit, body: keepReferenceText(edit.body, base.body, now.body) };
 }
 
-function wouldChangeTheEnd(edit: TaskEdit, base: TaskItem, end: TaskEnd): boolean {
-  const { kind, status } = changedFields(edit, draftOf(base));
-  if (endOf(base) !== "open" || end === "open" || (kind === undefined && status === undefined)) {
-    return false;
-  }
-  return end === "done"
-    ? edit.status != null && edit.status !== "[[done]]"
-    : edit.status !== "[[dropped]]";
-}
-
 export function keptEdit(
   edit: TaskEdit,
   base: TaskItem,
-  now: SeenTask,
+  now: TaskEdit,
   taken: readonly EditField[],
 ): TaskEdit {
-  const given: readonly string[] = wouldChangeTheEnd(edit, base, now.end)
-    ? [...taken, "kind", "status"]
-    : taken;
+  const given: readonly string[] = taken;
   if (given.length === 0) {
     return edit;
   }
