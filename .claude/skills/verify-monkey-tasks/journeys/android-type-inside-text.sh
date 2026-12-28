@@ -4,7 +4,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/android-env.sh"
 source "$here/../scripts/android-drafts.sh"
 
-note_cases="start middle selection delete autocorrect suggestion paste line_break emoji saved"
+between_keys=0.3
+note_cases="start middle fast selection delete autocorrect suggestion paste line_break emoji saved"
 name_cases="name_start name_middle name_autocorrect name_suggestion"
 capture_cases="capture_start capture_middle capture_autocorrect capture_suggestion"
 once_cases="inbox_note inbox_title evergreen reference command"
@@ -19,11 +20,11 @@ declare -A key=(
   [h]="646 1867" [j]="753 1867" [k]="860 1867" [l]="967 1867"
   [z]="218 2024" [x]="325 2024" [c]="432 2024" [v]="540 2024" [b]="646 2024"
   [n]="753 2024" [m]="860 2024"
-  [" "]="592 2180" [back]="994 2024" [enter]="994 2180" [first_word]="248 1575" [emoji]="325 2180"
+  [" "]="592 2180" [back]="994 2024" [enter]="994 2180" [middle_word]="537 1575" [emoji]="325 2180"
 )
 press_keys() {
   local step taps=
-  for step in "$@"; do taps+="input tap ${key[$step]}; "; done
+  for step in "$@"; do taps+="input tap ${key[$step]}; sleep $between_keys; "; done
   adb shell "$taps"
 }
 letters() {
@@ -32,7 +33,8 @@ letters() {
   press_keys "${steps[@]}"
 }
 cursor_after() {
-  adb shell "input keycombination CTRL_LEFT MOVE_HOME; for n in \$(seq $1); do input keyevent DPAD_RIGHT; done"
+  tap_text 6
+  adb shell "for n in \$(seq $1); do input keyevent DPAD_RIGHT; done"
 }
 select_right() {
   adb shell "for n in \$(seq $1); do input keycombination SHIFT_LEFT DPAD_RIGHT; done"
@@ -76,7 +78,7 @@ open_evergreen() {
     "$drive" tap "new evergreen" >/dev/null && keyboard_up
 }
 open_reference() { open_the_task && "$drive" tap "link a reference" >/dev/null && keyboard_up; }
-open_command() { "$drive" swipe add-button 0 -400 200 >/dev/null && keyboard_up; }
+open_command() { "$drive" swipe add-button 0 120 200 >/dev/null && keyboard_up; }
 opens() {
   start_fresh || return 1
   case $1 in
@@ -123,14 +125,27 @@ start() {
   letters would
   lands_as "would$walk"
 }
+inside() {
+  local at places=()
+  for ((at = 1; at < ${#walk}; at++)); do places+=("${walk:0:at}$1${walk:at}"); done
+  (IFS='|'; echo "(${places[*]})")
+}
 middle() {
   tap_text 200
   letters would
-  lands_as 'walk (?=[a-z]*would)(awouldlong|alwouldong|alowouldng|alonwouldg) the river path'
+  lands_as "$(inside would)"
+}
+fast() {
+  tap_text 200
+  between_keys=0 letters would
+  lands_as "$(inside would)"
 }
 autocorrect() {
   cursor_after 4
-  letters " teh dog"
+  letters " teh"
+  sleep 1
+  "$drive" shot "$check-bar" >/dev/null
+  letters " dog"
   lands_as 'walk the dog along the river path'
 }
 suggestion() {
@@ -138,9 +153,9 @@ suggestion() {
   letters " besi"
   sleep 1
   "$drive" shot "$check-bar" >/dev/null
-  press_keys first_word
+  press_keys middle_word
   letters ok
-  lands_as 'walk (?!besiok)besi[a-z]* ?ok ?along the river path'
+  lands_as 'walk beside ok ?along the river path'
 }
 selection() {
   cursor_after 5
