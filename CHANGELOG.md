@@ -14,6 +14,7 @@ fails a bullet that wraps or runs past 64 characters.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
 - The web app takes taps and typing while a sync lands.
+- A full disk says so, and sync goes on once there is room.
 
 ## 1.5.1 - unreleased
 

@@ -197,7 +197,9 @@ The model takes each server request and each SQLite transaction
 as one step, as the code runs them. On the web a pull lands in the
 database worker, still as one transaction. An edit made meanwhile
 waits its turn there, and `forgetClock` makes the page read the
-clock again after the pull. A stamp is a Lamport counter
+clock again after the pull. A full disk rolls the transaction back,
+and `forgetClock` runs then too. To the model that is a reply that
+never came: `NetworkLosesAMessage`. A stamp is a Lamport counter
 plus the node rank. A restore keeps the clock, because the wall
 clock has moved on. Each change also carries `gen`, which open of
 the database made it. A pull leaves out only the changes of its
