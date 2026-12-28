@@ -59,6 +59,10 @@ Preconditions: a fresh page on `/`.
   `detach the missing reference`.
 - **Note.** `edit note` opens the dialog `Note`. `done with the note`
   writes the body.
+  On the emulator, `journeys/android-type-inside-text.sh` taps the
+  on-screen keyboard inside a note, a name and a new task. It then types
+  in five more fields. The web cannot show a cursor that React Native
+  moves.
 - **Title.** Fill `Task name`, then click `close the task`. The row
   reads the new name after a vault reread.
 - **Failure.** `failNextWrite(page, "<name>.md")` before a pick. The alert

@@ -3,7 +3,6 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
   type TextStyle,
@@ -30,6 +29,7 @@ import { PaneGrab, PaneRise } from "@/components/motion/pane-rise";
 import { MotionScrollView, type MotionScrollRef } from "@/components/motion/scroll-view";
 import { Overlay } from "./overlay-host";
 import { Pressable } from "./pressable";
+import { TextInput } from "./text-input";
 import { useOpenerFocus } from "./use-opener-focus";
 
 /** One row of the pane. The caller owns what a press does. */

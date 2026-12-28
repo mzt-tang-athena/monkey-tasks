@@ -36,6 +36,8 @@ fails a bullet that wraps or runs past 64 characters.
 - Retry saves what failed, on the list and day you sent it to.
 - Text you type after a failure waits beside the first text.
 - Two quick taps on Discard end one change, not two.
+- Android keeps the order of letters typed inside a text.
+- An emoji inside a text no longer cuts off the words after it.
 
 ### Inbox
 

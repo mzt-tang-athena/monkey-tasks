@@ -3,7 +3,6 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
@@ -31,6 +30,7 @@ import { Menu } from "@/components/ui/menu";
 import { Pressable } from "@/components/ui/pressable";
 import { Sheet } from "@/components/ui/sheet";
 import { PickerSheet } from "@/components/ui/picker-sheet";
+import { TextInput } from "@/components/ui/text-input";
 import {
   attachReference,
   detachReference,
