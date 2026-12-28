@@ -176,7 +176,8 @@ None of the 400 stayed, and each reload started again from 0.
 
 The page asked the worker for each step of a pull and waited each time.
 One page of 500 changes took about 12,000 calls. The screen stopped for
-0.2 to 0.6 seconds a page. At 5000 tasks that came to 30 seconds.
+0.2 to 0.6 seconds a page on a quiet laptop. A busy one took twice that.
+At 5000 tasks it came to 30 seconds or more.
 
 - The page now hands the worker a whole page of changes in one message.
   The worker runs the same `applyPull` in one transaction. The cursor
