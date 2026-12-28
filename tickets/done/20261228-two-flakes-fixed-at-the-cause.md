@@ -1,5 +1,5 @@
 ---
-title: Two browser specs fail only when the app is wrong
+title: Three browser specs fail only when the app is wrong
 created: 2026-12-28
 priority: high
 assignee: work-laptop
@@ -17,6 +17,11 @@ Two browser specs failed once each on CI.
   after a reload". The card still said "Never" after 5 seconds. CI run
   52257518547.
 
+A third failed once in a local run, on the branch of #408.
+
+- `a11y.spec.ts`, axe on "the open capture sheet". It read a label at a
+  contrast of 2.43 to 1.
+
 Find each cause and fix it there. Raise no timeout, and add no retry or
 skip.
 
@@ -30,7 +35,7 @@ skip.
 
 ## Outcome
 
-Both specs were wrong. The app did what it should.
+All three specs were wrong. The app did what it should.
 
 **The draft.** `page.goto` returns at the page's load event, and the app
 starts after that. On a slow machine the reload came before the app had
@@ -63,3 +68,10 @@ passed.
 
 `20261228-the-sync-card-stays-quick-with-many-held-back-changes` has the
 card's cost for a user.
+
+**The axe scan.** A dialog counts as visible at any opacity. The scan
+could start while the capture sheet was still fading in. At half opacity
+its label reads 2.34 to 1. A user sees the sheet solid 0.2 seconds after
+the press, and it passes at rest. The spec now waits for full opacity,
+as the other sheet scans do. No other scan failed with animations 8
+times slower.
