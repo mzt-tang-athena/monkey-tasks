@@ -10,7 +10,7 @@ export type CaptureFields = {
   day: string | null;
 };
 export type NoteFields = { title: string; body: string };
-export type TaskFields = {
+export type EditFields = {
   folder: string | null;
   uri: string;
   fileName: string;
@@ -22,8 +22,9 @@ type FieldsByKind = {
   "capture-lists": CaptureFields;
   "capture-planner": CaptureFields;
   "new-note": NoteFields;
-  "task-name": TaskFields;
-  "task-note": TaskFields;
+  "task-name": EditFields;
+  "task-note": EditFields;
+  "inbox-note": EditFields;
 };
 export type DraftKind = keyof FieldsByKind;
 export type CaptureKind = "capture-lists" | "capture-planner";
@@ -114,7 +115,7 @@ function parseNote({ title, body }: Raw): NoteFields | null {
   };
 }
 
-function parseTaskText({ folder, uri, fileName, base, text }: Raw): TaskFields | null {
+function parseEdit({ folder, uri, fileName, base, text }: Raw): EditFields | null {
   if (typeof uri !== "string" || typeof text !== "string") {
     return null;
   }
@@ -131,8 +132,9 @@ const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
   "capture-lists": parseCapture,
   "capture-planner": parseCapture,
   "new-note": parseNote,
-  "task-name": parseTaskText,
-  "task-note": parseTaskText,
+  "task-name": parseEdit,
+  "task-note": parseEdit,
+  "inbox-note": parseEdit,
 };
 
 function parseDraft(value: unknown): Draft | null {

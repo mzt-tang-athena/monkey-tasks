@@ -13,7 +13,7 @@ vi.mock("expo-file-system", async () => {
 import { readBreadcrumbs, resetBreadcrumbs } from "@/lib/breadcrumbs";
 import { sharedFakeAppFiles as appFiles } from "@/testing/fake-app-files";
 import { dropDraft, keepDraft, keptDrafts, type Draft } from "./draft-file";
-import { endReturn, markSending, returnedDraft, routeOf, startReturn } from "./returning";
+import { endReturn, markSending, returnedDraft, routesOf, startReturn } from "./returning";
 
 const capture: Draft<"capture-planner"> = {
   kind: "capture-planner",
@@ -31,6 +31,19 @@ const note: Draft<"new-note"> = {
   id: 2,
   open: true,
   fields: { title: "Trip", body: "Pack socks" },
+};
+
+const inboxNote: Draft<"inbox-note"> = {
+  kind: "inbox-note",
+  id: 3,
+  open: true,
+  fields: {
+    folder: "content://vault",
+    uri: "content://vault/Inbox%2F50% off.md",
+    fileName: "50% off.md",
+    base: "half price",
+    text: "half price today",
+  },
 };
 
 function putFile(kind: string, value: unknown): string {
@@ -152,15 +165,20 @@ describe("a start", () => {
 
 describe("the screen a draft returns to", () => {
   it.each([
-    ["the Planner on its day", capture, "/planner?day=2026-12-30"],
+    ["the Planner on its day", capture, ["/planner?day=2026-12-30"]],
     [
       "the Planner with no day",
       { ...capture, fields: { ...capture.fields, day: null } },
-      "/planner",
+      ["/planner"],
     ],
-    ["the Inbox", note, "/inbox"],
-    ["Lists, where a start opens", { ...capture, kind: "capture-lists" as const }, null],
-  ])("is %s", (_where, draft, route) => {
-    expect(routeOf(draft)).toBe(route);
+    ["the Inbox", note, ["/inbox"]],
+    [
+      "the note over the Inbox",
+      inboxNote,
+      ["/inbox", "/note/content%3A%2F%2Fvault%2FInbox%252F50%25%20off.md"],
+    ],
+    ["Lists, where a start opens", { ...capture, kind: "capture-lists" as const }, []],
+  ])("is %s", (_where, draft, routes) => {
+    expect(routesOf(draft)).toEqual(routes);
   });
 });
