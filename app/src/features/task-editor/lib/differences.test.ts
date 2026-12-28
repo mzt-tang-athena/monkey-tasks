@@ -82,12 +82,25 @@ describe("the differences of two texts", () => {
     expect(brief[1].theirs).toBe("…desk before you go in.\n\nDOOR CODE IS 4411");
   });
 
-  it("leave out an empty line beside a real difference", () => {
-    const long = `${opening}\n${ending}`;
+  it("show an empty line beside a real difference", () => {
+    const above = opening.replace(/ $/, "·");
 
-    expect(differences(`${long}\nSix`, `${opening}\n\n${ending}\nTen`).whole).toEqual([
+    expect(differences(`${opening}\n${ending}\nSix`, `${opening}\n\n${ending}\nTen`).whole).toEqual([
+      { mine: above, theirs: `${above}¶\n` },
       { mine: "Six", theirs: "Ten" },
     ]);
+  });
+
+  it("show each line once when empty lines differ on both sides of it", () => {
+    const { whole } = differences(
+      `- milk\n\nmilk eggs\n  \n\nmilk\teggs`,
+      `  \n${opening}${ending}\nmilk eggs\n\n\nmilk\teggs\n- milk`,
+    );
+    const drawn = whole.map(({ mine, theirs }) => `${mine}\n${theirs}`).join("\n");
+
+    expect(whole[0].mine.match(/milk eggs/g)).toHaveLength(1);
+    expect(whole[0].theirs).toContain("milk eggs");
+    expect(drawn).toContain("ask at the desk");
   });
 
   it("show an empty line when nothing else differs", () => {

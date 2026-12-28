@@ -23,14 +23,21 @@ function inCodePoints(text: string): string {
   return text.replace(/[^ -~]/gu, codePoint);
 }
 
-function withMarks(text: string): string {
+function withSpaces(text: string): string {
   return text
-    .replace(/[·→¶␍]|\p{M}|\p{Cf}/gu, codePoint)
-    .replace(/[^\S \t\r\n]/gu, codePoint)
+    .replace(/[·→¶␍]|[^\S \t\r\n]/g, codePoint)
     .replace(/\t/g, "→")
     .replace(/\r/g, "␍")
     .replace(/^ +| +$| {2,}/gm, (spaces) => "·".repeat(spaces.length))
     .replace(/\n/g, "¶\n");
+}
+
+function withMarks(text: string): string {
+  return withSpaces(text.replace(/\p{M}|\p{Cf}/gu, codePoint));
+}
+
+function quoted(text: string): string {
+  return `“${text}”`;
 }
 
 export function readsTheSame(a: string, b: string): boolean {
@@ -38,20 +45,11 @@ export function readsTheSame(a: string, b: string): boolean {
 }
 
 export function apart(mine: string, theirs: string, none = NOT_THERE): Pair {
-  const words = { mine: mine === "" ? none : mine, theirs: theirs === "" ? none : theirs };
-  if (mine === theirs || !readsTheSame(words.mine, words.theirs)) {
-    return words;
-  }
-  if (mine === "" || theirs === "") {
-    return {
-      mine: mine === "" ? none : `“${withMarks(mine)}”`,
-      theirs: theirs === "" ? none : `“${withMarks(theirs)}”`,
-    };
-  }
-  const marked = { mine: withMarks(mine), theirs: withMarks(theirs) };
-  return marked.mine.normalize("NFC") === marked.theirs.normalize("NFC")
-    ? { mine: inCodePoints(mine), theirs: inCodePoints(theirs) }
-    : marked;
+  const drawn = [(text: string) => text, withSpaces, withMarks, inCodePoints, quoted]
+    .slice(hidesASpace(mine, theirs) ? 1 : 0)
+    .map((draw) => ({ mine: mine && draw(mine), theirs: theirs && draw(theirs) }))
+    .map((pair) => ({ mine: pair.mine || none, theirs: pair.theirs || none }));
+  return drawn.find((pair) => !readsTheSame(pair.mine, pair.theirs)) ?? drawn[0];
 }
 
 function sameFromStart(a: readonly string[], b: readonly string[]): number {
@@ -106,32 +104,49 @@ function stretchesOf(mine: readonly string[], theirs: readonly string[]): Stretc
   return found;
 }
 
+const isBlank = (texts: readonly string[]) => texts.every((text) => text.trim() === "");
+
 function wordsOf(text: string): string[] {
   return text.match(/\s|\S+/g) ?? [];
 }
 
-function lengthOf(words: readonly string[]): number {
-  return words.reduce((total, word) => total + Array.from(word).length, 0);
+function oddSpaces(text: string): string {
+  const kept = text.trimEnd();
+  return [text.slice(kept.length), ...(kept.match(/^ +| *\n +| +\n|\t|[^\S \n]/g) ?? [])].join("|");
+}
+
+function hidesASpace(mine: string, theirs: string): boolean {
+  const [a, b] = [wordsOf(mine), wordsOf(theirs)];
+  return (
+    oddSpaces(mine) !== oddSpaces(theirs) ||
+    stretchesOf(a, b).some((stretch) => isBlank(a.slice(...stretch.mine)) && isBlank(b.slice(...stretch.theirs)))
+  );
+}
+
+function joined(stretches: Stretch[], isNear: (last: Stretch, next: Stretch) => boolean): Stretch[] {
+  const all: Stretch[] = [];
+  for (const next of stretches) {
+    const last = all.at(-1);
+    if (last != null && isNear(last, next)) {
+      last.mine[1] = next.mine[1];
+      last.theirs[1] = next.theirs[1];
+    } else {
+      all.push(next);
+    }
+  }
+  return all.length === stretches.length ? all : joined(all, isNear);
 }
 
 function inCharacters(mine: string, theirs: string): Stretch[] {
   const [a, b] = [wordsOf(mine), wordsOf(theirs)];
   const at = (words: string[], [from, to]: [number, number]): [number, number] => {
-    const start = lengthOf(words.slice(0, from));
-    return [start, start + lengthOf(words.slice(from, to))];
+    const start = Array.from(words.slice(0, from).join("")).length;
+    return [start, start + Array.from(words.slice(from, to).join("")).length];
   };
-  const joined: Stretch[] = [];
-  for (const stretch of stretchesOf(a, b)) {
-    const next = { mine: at(a, stretch.mine), theirs: at(b, stretch.theirs) };
-    const last = joined.at(-1);
-    if (last != null && next.mine[0] - last.mine[1] <= AROUND) {
-      last.mine[1] = next.mine[1];
-      last.theirs[1] = next.theirs[1];
-    } else {
-      joined.push(next);
-    }
-  }
-  return joined;
+  return joined(
+    stretchesOf(a, b).map((stretch) => ({ mine: at(a, stretch.mine), theirs: at(b, stretch.theirs) })),
+    (last, next) => next.mine[0] - last.mine[1] <= AROUND,
+  );
 }
 
 function cut(text: string[], from: number, to: number): string {
@@ -153,8 +168,6 @@ function excerpt(mine: string, theirs: string, stretch: Stretch): Pair {
   return { mine: show(a, stretch.mine), theirs: show(b, stretch.theirs) };
 }
 
-const isBlank = (lines: readonly string[]) => lines.every((line) => line.trim() === "");
-
 function withALineAround({ mine, theirs }: Stretch, lines: readonly string[]): Stretch {
   const above = lines.slice(0, mine[0]).findLastIndex((line) => line.trim() !== "");
   const below = lines.slice(mine[1]).findIndex((line) => line.trim() !== "");
@@ -170,17 +183,14 @@ function opening(text: string): string {
   return cut(all, 0, Math.min(all.length, SHORT));
 }
 
-function briefly(mine: string, theirs: string, whole: Pair): Pair[] {
-  if (mine === "" || theirs === "") {
-    return [{ mine: opening(whole.mine), theirs: opening(whole.theirs) }];
+function briefly({ mine, theirs }: Pair, isOneSided: boolean): Pair[] {
+  if (isOneSided) {
+    return [{ mine: opening(mine), theirs: opening(theirs) }];
   }
   if (Math.max(mine.length, theirs.length) <= SHORT) {
-    return [whole];
+    return [{ mine, theirs }];
   }
-  return inCharacters(mine, theirs).map((stretch) => {
-    const { mine: a, theirs: b } = excerpt(mine, theirs, stretch);
-    return apart(a, b);
-  });
+  return inCharacters(mine, theirs).map((stretch) => excerpt(mine, theirs, stretch));
 }
 
 export function differencesOf(mine: string[], theirs: string[], none: string): Differences {
@@ -193,17 +203,19 @@ export function differencesOf(mine: string[], theirs: string[], none: string): D
     return { brief: [pair], hidden: 0, whole: [pair], isCut: false };
   }
   const isBlankIn = (stretch: Stretch) =>
-    isBlank(mine.slice(...stretch.mine)) && isBlank(theirs.slice(...stretch.theirs));
-  const all = stretchesOf(mine, theirs);
-  const worded = all.filter((stretch) => !isBlankIn(stretch));
-  const shown =
-    worded.length > 0 ? worded : all.map((stretch) => withALineAround(stretch, mine));
-  const texts = shown.map((stretch): [string, string] => [
-    mine.slice(...stretch.mine).join("\n"),
-    theirs.slice(...stretch.theirs).join("\n"),
-  ]);
+    [mine.slice(...stretch.mine), theirs.slice(...stretch.theirs)].some(
+      (lines) => lines.length > 0 && isBlank(lines),
+    );
+  const isGap = (last: Stretch, next: Stretch) =>
+    isBlank(mine.slice(last.mine[1], next.mine[0])) && (isBlankIn(last) || isBlankIn(next));
+  const texts = joined(stretchesOf(mine, theirs), isGap)
+    .map((stretch) => (isBlankIn(stretch) ? withALineAround(stretch, mine) : stretch))
+    .map((stretch): [string, string] => [
+      mine.slice(...stretch.mine).join("\n"),
+      theirs.slice(...stretch.theirs).join("\n"),
+    ]);
   const whole = texts.map(([a, b]) => apart(a, b));
-  const stretches = texts.flatMap(([a, b], at) => briefly(a, b, whole[at]));
+  const stretches = texts.flatMap(([a, b], at) => briefly(whole[at], a === "" || b === ""));
   const brief = stretches.slice(0, BRIEF);
   const isCut =
     brief.length !== whole.length ||
