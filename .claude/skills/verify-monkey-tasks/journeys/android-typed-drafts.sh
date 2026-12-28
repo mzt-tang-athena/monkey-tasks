@@ -268,18 +268,34 @@ report "a due date from another device, then a save: the name saves" is_saved "$
 report "a due date from another device, then a save: the date stays" file_has "$word" "^due: $elsewhere"
 
 start_empty
-word="keepsretry$(date +%H%M%S)"
+word="keepsmine$(date +%H%M%S)"
 open_task_note
 from_another_device "Their note."
 adb shell input text "$word"
 sleep 1
 "$drive" tap "done with the note" >/dev/null
-report "a note and a date from another device: the save asks" shown "Not saved."
+report "a note and a date from another device: the save shows mine" shown "Mine: $word"
+report "a note and a date from another device: the save shows theirs" shown "Theirs: Their note."
 report "a note and a date from another device: their note stays" file_has "$target" "Their note."
-"$drive" shot retry-asks >/dev/null
-"$drive" tap "retry save" >/dev/null
-report "a note and a date from another device: Retry writes the note" file_has "$target" "$word"
-report "a note and a date from another device: Retry keeps the date" file_has "$target" "^due: $elsewhere"
+"$drive" shot clash-asks >/dev/null
+"$drive" tap "~keep mine" >/dev/null
+report "a note and a date from another device: Keep mine writes the note" file_has "$target" "$word"
+report "a note and a date from another device: Keep mine keeps the date" file_has "$target" "^due: $elsewhere"
+
+start_empty
+word="takestheirs$(date +%H%M%S)"
+open_task_note
+from_another_device "Their note."
+adb shell input text "$word"
+sleep 1
+"$drive" tap "done with the note" >/dev/null
+report "Use theirs: the save asks" shown "Theirs: Their note."
+"$drive" tap "~use theirs" >/dev/null
+report "Use theirs: the draft goes" draft_gone
+report "Use theirs: their note stays" file_has "$target" "Their note."
+force_stop
+report "Use theirs: the next start opens no sheet" sheet_closed
+report "Use theirs: the typed text is nowhere in the vault" never_saved "$word"
 
 keys=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
 kept=0

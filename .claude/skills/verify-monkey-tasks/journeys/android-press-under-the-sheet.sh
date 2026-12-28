@@ -111,15 +111,15 @@ adb shell input keycombination CTRL_LEFT A
 adb shell input text "$typed"
 sleep 1
 tap_circle
-report "a name, then the circle: the sheet asks" shown "Not saved."
+report "a name, then the circle: the sheet asks" shown "This task was finished"
 report "a name, then the circle: the note is as Done left it" test "$(note_text "$repeat")" = "$pressed"
 report "a name, then the circle: one note is open" one_open_note "$repeat"
 "$drive" shot name-asks >/dev/null
-"$drive" tap "retry save" >/dev/null
-report "Retry: the name saves" file_has "$repeat" "^title: $typed"
-report "Retry: the task stays done" file_has "$repeat" "^completed:"
-report "Retry: one note is open" one_open_note "$repeat"
-report "Retry: the banner goes" banner_goes
+"$drive" tap "~keep mine" >/dev/null
+report "Keep mine: the name saves" file_has "$repeat" "^title: $typed"
+report "Keep mine: the task stays done" file_has "$repeat" "^completed:"
+report "Keep mine: one note is open" one_open_note "$repeat"
+report "Keep mine: the banner goes" banner_goes
 "$drive" shot name-saved >/dev/null
 "$drive" key BACK
 "$drive" keyboard down 10 >/dev/null 2>&1
@@ -134,10 +134,10 @@ pressed=$(note_text "$quest")
 report "a date: the sheet asks" shown "Not saved."
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
-"$drive" tap "retry save" >/dev/null
-report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $(adb shell date -d tomorrow +%F | tr -d '\r')"
-report "Retry: the quest stays done" file_has "$quest" "^completed:"
-report "Retry: the next quest note is the one open note" one_open_note "$quest"
+"$drive" tap "~keep mine" >/dev/null
+report "Keep mine: the date goes onto the done quest" file_has "$quest" "^due: $(adb shell date -d tomorrow +%F | tr -d '\r')"
+report "Keep mine: the quest stays done" file_has "$quest" "^completed:"
+report "Keep mine: the next quest note is the one open note" one_open_note "$quest"
 
 "$drive" log >/dev/null 2>&1
 echo "evidence: $run"

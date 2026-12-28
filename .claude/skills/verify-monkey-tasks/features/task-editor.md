@@ -19,6 +19,8 @@ ADR `20261116-task-editor-sheet` is the decision. Ticket 0093 built it.
 - `editor-reference` links a note from `References/`, previews it and detaches it.
 - `editor-note` edits the note body in a full height field.
 - `editor-failed` keeps the draft and offers Retry.
+- `editor-clash` shows both values after another device changed the
+  same field, with Keep mine and Use theirs.
 - `editor-draft` brings an unsaved name or note back after a restart.
 - `editor-delete` removes the note, with Undo for five seconds.
 - `editor-drag` closes the sheet on a drag down from the handle or the
@@ -64,6 +66,10 @@ Preconditions: a fresh page on `/`.
 - **Failure.** `failNextWrite(page, "<name>.md")` before a pick. The alert
   `Not saved.` shows a plain line, never the raw error, with
   `retry save`. Retry writes the same draft.
+- **Clash.** `putNote` a new title under the open sheet, then change the
+  name. The alert shows `Mine:` and `Theirs:`. `keep mine, and save it
+  to the note` writes the typed name. `use theirs, discarding mine`
+  leaves the note alone.
 - **Draft.** Fill `Task name` or `Note`, then load `/` again. The sheet
   comes back with the text, and `noteText` still shows the old one.
   `e2e/specs/drafts.spec.ts` covers it. On the emulator,

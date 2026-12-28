@@ -617,6 +617,35 @@ test.describe("axe", () => {
     await scan(page, "editor", '[role="dialog"]');
   });
 
+  for (const palette of ["budget", "midnight"] as const) {
+    test(`the question after a clash fits a small phone in ${palette}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await openLists(page);
+      await setTheme(page, palette);
+      await press(
+        page,
+        row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
+      );
+      const editor = page.getByRole("dialog", { name: "Task" });
+      await expect(editor).toHaveCSS("opacity", "1");
+      const theirs = `Call Mum about ${"the summer trip and ".repeat(8)}the tickets`;
+      const text = (await noteText(page, undated.secondPath)) ?? "";
+      await putNote(page, undated.secondPath, text.replace(/^---\n/, `---\ntitle: ${theirs}\n`));
+      const name = editor.getByRole("textbox", { name: "Task name" });
+      await name.fill(`${theirs} home`);
+      await name.blur();
+
+      const banner = editor.getByRole("alert");
+      await expect(banner).toContainText("the tickets home");
+      for (const answer of [/^keep mine/, /^use theirs/]) {
+        await expect(banner.getByRole("button", { name: answer })).toBeInViewport({ ratio: 1 });
+      }
+      await expect(editor.getByRole("button", { name: "task menu" })).toBeInViewport({ ratio: 1 });
+      await expectTargets(page);
+      await scan(page, `clash ${palette}`, '[role="dialog"]');
+    });
+  }
+
   test("the open capture sheet", async ({ page }) => {
     await openLists(page);
     await press(page, page.getByRole("button", { name: "add task" }));
