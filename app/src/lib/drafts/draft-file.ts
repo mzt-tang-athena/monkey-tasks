@@ -99,7 +99,7 @@ function parseDay(value: unknown): string | null {
   return day == null || day.hasTime ? null : (value as string);
 }
 
-function parseCapture({ text, references, target, day }: Raw): CaptureFields | null {
+function parseCapture({ text, references, target, day, sentAt }: Raw): CaptureFields | null {
   if (typeof text !== "string") {
     return null;
   }
@@ -109,6 +109,7 @@ function parseCapture({ text, references, target, day }: Raw): CaptureFields | n
     references: names.filter((name): name is string => typeof name === "string"),
     target: parseTarget(target),
     day: parseDay(day),
+    ...(typeof sentAt === "number" ? { sentAt } : {}),
   };
 }
 
@@ -145,12 +146,19 @@ const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
 };
 
 function parseDraft(value: unknown): Draft | null {
-  const { kind, id, open, fields } = rawOf(value);
+  const { kind, id, open, failure, fields } = rawOf(value);
   if (!isKind(kind) || typeof id !== "number") {
     return null;
   }
   const parsed = PARSERS[kind](rawOf(fields));
-  return parsed == null ? null : { kind, id, open: open === true, fields: parsed };
+  return parsed == null
+    ? null
+    : { kind, id, open: open === true, ...parseFailure(failure), fields: parsed };
+}
+
+function parseFailure(value: unknown): Pick<Draft, "failure"> {
+  const { at, message } = rawOf(value);
+  return typeof at === "number" && typeof message === "string" ? { failure: { at, message } } : {};
 }
 
 function isKind(value: unknown): value is DraftKind {

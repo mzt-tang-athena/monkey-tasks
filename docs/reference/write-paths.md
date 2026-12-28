@@ -96,7 +96,8 @@ It uses the same JSON store.
   sheet back with the change and Retry. That covers every field.
 - Every failed save waits in one queue, `lib/unsaved`. The last to fail
   shows on every tab, and the toast counts the others.
-
+- A draft file holds the time and the reason of its failed save. The
+  message then comes back after a restart.
 - A start marks the draft closed before it opens the sheet. A sheet that
   crashes the app opens once.
 

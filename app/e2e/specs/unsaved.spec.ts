@@ -63,6 +63,21 @@ test("two quick taps on Discard drop one task's change, and a later key press dr
   expect(await taskDrafts(page)).toBe(0);
 });
 
+test("both failures show again after a restart, the last to fail first", async ({ page }) => {
+  await failBoth(page);
+  await page.goto("/");
+  await expect(taskName(page)).toHaveValue("Oil the gate");
+  await failNextCreate(page, "Oil the gate.md");
+  await closeTask(page);
+
+  await expect(unsaved(page)).toContainText("Oil the gate");
+  await expect(unsaved(page)).toContainText("1 more not saved.");
+  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  await discard(page).click();
+  await expect(unsaved(page)).toContainText("Book the ferry");
+  await page.getByRole("button", { name: "open the unsaved task" }).click();
+  await expect(taskName(page)).toHaveValue("Book the ferry");
+});
 
 for (const scale of [1, 2]) {
   test(`an Undo leaves the message whole at 320 px with text at ${scale * 100}%`, async ({ page }) => {

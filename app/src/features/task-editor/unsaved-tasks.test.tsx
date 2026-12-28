@@ -363,6 +363,51 @@ describe("a save that fails after the sheet closes", () => {
     expect(toast()).toBeNull();
   });
 
+  it("goes when the note comes to hold the change under the task's own sheet", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await press("open the unsaved task");
+    vault.hooks.write("Tasks/Call.md", noteOf("Call Dad"));
+    await readAgain();
+    await press("close the task");
+
+    expect(toast()).toBeNull();
+  });
+
+  it("says nothing of a task while its delete runs", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    const { remove } = vault;
+    const held = Promise.withResolvers<void>();
+    vault.remove = async (uri) => {
+      await held.promise;
+      return remove(uri);
+    };
+    await deleteTask("Call");
+    expect(stored("Call")).not.toBe("");
+    expect(said()).not.toContain("is not saved.");
+
+    held.resolve();
+    await flush(20);
+    expect(stored("Call")).toBe("");
+    expect(said()).not.toContain("is not saved.");
+  });
+
+  it("tells a task once when its name and its note both failed", async () => {
+    failWrites();
+    await press("row Call");
+    await edits["a name"].make();
+    await edits["a note"].make();
+    await press("close the task");
+    await start();
+    await start();
+    await start();
+
+    expect(keptDrafts()).toHaveLength(2);
+    expect(said()).toContain("is not saved.");
+    expect(said()).not.toContain("more not saved.");
+  });
+
   it("drops one task's change on two quick taps of Discard", async () => {
     failWrites();
     await rename("Call", "Call Dad");
@@ -395,6 +440,18 @@ describe("a save that fails after the sheet closes", () => {
     await press("close the task");
 
     expect(said()).toContain("Call Dad");
+  });
+
+  it("does not blame a typed name for a linked note whose removal failed", async () => {
+    vault.hooks.write("Tasks/Call.md", `${noteOf("Call")}\n## Reference\n\n[[Phone book]]\n`);
+    await readAgain();
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    failWrites();
+    await press("remove reference Phone book");
+    expect(within(sheet()!).getByText("Not saved.")).toBeTruthy();
+
+    expect(keptDrafts().map(({ failure }) => failure)).toEqual([undefined]);
   });
 
   it("shows no message for a tick whose save fails, because the sheet comes back", async () => {

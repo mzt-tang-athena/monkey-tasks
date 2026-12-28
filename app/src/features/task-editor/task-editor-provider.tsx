@@ -30,7 +30,7 @@ import {
   type Draft,
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
-import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
+import { RETURN_SETTLED_MS, failedDrafts } from "@/lib/drafts/returning";
 import { lostText } from "@/lib/unsaved/lost-text";
 import type { UnsavedEntry } from "@/lib/unsaved/queue";
 import { useReportUnsaved } from "@/lib/unsaved/use-report-unsaved";
@@ -83,7 +83,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   const readWell = status === "ready" && !stale && readError == null;
   const drafts = useTaskDrafts(rootUri);
   const [lost, setLost] = React.useState<Draft<TaskDraftKind>[]>([]);
-
+  const [kept, setKept] = React.useState<Draft<TaskDraftKind>[]>([]);
   const [deleting, setDeleting] = React.useState<string | null>(null);
   const editTask = useEditTask();
   const removeTask = useDeleteTask();
@@ -112,7 +112,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     setState(next);
   };
 
-  const failed = failedTasks(state, tasks).filter(
+  const failed = failedTasks(state, kept, tasks).filter(
     ({ uri, task }) =>
       uri !== deleting &&
       (task != null || status !== "loading") &&
@@ -153,7 +153,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         return { type: "written", edit, task, expected: drafts.landed(id, edit, base, task) };
       } catch (error) {
         const failure = failureOf(error);
-        drafts.fail(id, failure);
+        drafts.fail(id, edit, base, failure);
         return {
           type: "failed",
           reason: error instanceof NoteChangedError ? "changed" : "failed",
@@ -233,9 +233,13 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       fields.uri !== deleting &&
       !tasks.some((task) => task.uri === fields.uri && isWorkNote(task)),
   );
-
+  const readKept = useStableCallback(() => {
+    const next = failedDrafts("task-name", "task-note");
+    setKept((old) => (old.length === 0 && next.length === 0 ? old : next));
+  });
   const finishLost = useStableCallback((draft: Draft<TaskDraftKind>): void => {
     const id = drafts.end(draft);
+    readKept();
     if (id != null) {
       apply({ type: "drop", id });
     }
@@ -257,17 +261,19 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     }
   }, [afterGoodRead, goneIds]);
 
+  React.useEffect(readKept, [readKept, rootUri, state.sessions]);
 
   const dropWhatLanded = useStableCallback(() => {
     if (failed.length === 0) {
       return;
     }
     for (const { id, draft, task } of failed) {
-      if (task != null && isEmptyEdit(changedFields(draft, draftOf(task)))) {
+      if (task != null && draft != null && isEmptyEdit(changedFields(draft, draftOf(task)))) {
         apply({ type: "drop", id });
       }
     }
     drafts.sweep(tasks);
+    readKept();
   });
   React.useEffect(dropWhatLanded, [dropWhatLanded, openId, tasks]);
 
@@ -356,6 +362,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     try {
       const deleted = await removeTask(target);
       drafts.drop(target);
+      readKept();
       notify({
         message: "Task deleted",
         action: {

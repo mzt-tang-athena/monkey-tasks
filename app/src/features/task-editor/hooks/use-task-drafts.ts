@@ -9,6 +9,7 @@ import {
 } from "@/lib/drafts/draft-file";
 import {
   endReturn,
+
   returnedDraft,
   waitingDrafts,
 } from "@/lib/drafts/returning";
@@ -101,8 +102,7 @@ export type TaskDrafts = {
   open: (task: TaskItem) => Partial<SeenTask>;
   unsaved: (id: string, kind: TaskDraftKind, shown: TaskEdit) => string | null;
   settle: (id: string) => void;
-  fail: (id: string, failure: Failure) => void;
-
+  fail: (id: string, edit: TaskEdit, base: TaskItem, failure: Failure) => void;
   type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
   landed: (id: string, edit: TaskEdit, base: TaskItem, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
@@ -167,8 +167,12 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         of(id).find((draft) => draft.kind === kind && !holds(shown, kind, draft.fields.text))
           ?.fields.text ?? null,
       settle: (id) => of(id).forEach((draft) => put(id, { ...draft, open: true })),
-      fail: (id, failure) => of(id).forEach((draft) => put(id, { ...draft, failure })),
-
+      fail: (id, edit, base, failure) => {
+        const sent = changedFields(edit, draftOf(base));
+        of(id)
+          .filter(({ kind }) => FIELDS[kind].field in sent)
+          .forEach((draft) => put(id, { ...draft, failure }));
+      },
       type: (task, kind, typed, { draft: shown, write, base }) => {
         const old = of(task.id).find((draft) => draft.kind === kind);
         const back = holds(shown, kind, typed);

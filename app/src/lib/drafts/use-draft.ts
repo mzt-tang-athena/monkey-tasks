@@ -14,6 +14,7 @@ import {
 import {
   RETURN_SETTLED_MS,
   endReturn,
+  failedDrafts,
   isSending,
   markSending,
   returnedDraft,
@@ -155,9 +156,11 @@ export function useDraft<K extends DraftKind>(
         change(edit);
         void run(held);
       },
+      tellAll: () => failedDrafts(kind).forEach(tell),
     };
   });
 
+  React.useEffect(() => session.tellAll(), [session]);
 
   React.useEffect(() => {
     if (returned == null) {
