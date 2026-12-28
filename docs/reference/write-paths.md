@@ -89,7 +89,7 @@ It uses the same JSON store.
 - A task's draft names its vault folder and its uri. It moves with a
   rename in the app, and goes with a delete.
 - A task's draft holds the note's text when the edit began. The first
-  save asks only when another device changed the same field.
+  save asks when that field changed on disk, or the task closed there.
 - `use-task-drafts.ts` owns a task's draft. The sheet reads from it each
   time it opens, and Discard ends the draft there.
 - A start marks the draft closed before it opens the sheet. A sheet that
@@ -201,7 +201,8 @@ job starts and when its queue drains. One listener, mounted once in
 The listener covers the cached task read only. A press writes task
 notes. The task editor reads the note again on each save. It refuses
 with "The note changed on disk" when a field that the user changed has
-changed there too.
+changed there too. It refuses any edit when the task closed or opened
+there since the sheet read it.
 
 ## The checked patch
 
@@ -225,12 +226,12 @@ Each path reads and writes inside the lane.
 
 | Write | Entry | Reads first | Stale guard | Retry |
 | --- | --- | --- | --- | --- |
-| Tick | `useToggleTask` | note, fresh | checked patch, skip if done | three tries |
-| Untick | `reopen` | note, fresh | checked patch | three tries |
+| Tick | `useTickTask`, `done` | note, fresh | checked patch, skip if done | three tries |
+| Untick | `useTickTask`, `open` | note, fresh | checked patch, skip if open | three tries |
 | Field change | `usePatchTask` | note, fresh | checked patch | three tries |
 | Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
-| Editor save | `saveTaskEdit` | note, fresh | same field changed? then checked write | three tries, then editor shows it, draft file |
-| Rename | `renameNote` | note, fresh | same field changed? check, then create | three tries, then editor shows it, draft file |
+| Editor save | `saveTaskEdit` | note, fresh | same field or done state changed? then checked write | three tries, then editor shows it, draft file |
+| Rename | `renameNote` | note, fresh | same field or done state changed? check, then create | three tries, then editor shows it, draft file |
 | Capture | `createNote` | nothing | provider adds `(1)` | draft file |
 | Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
@@ -251,6 +252,8 @@ Notes on the table:
   patches only the lines it changes. A change another app made before
   that read survives. The checked patch reads again when one lands
   between the read and the write.
+- The screen names a tick's state from the row that it drew. A tick
+  never works out its direction from the cache or the disk.
 - A tick on a repeating task also creates the next note. Untick
   deletes that note when nobody edited it (ADR 0027).
 - The reminder writes are plain functions in `task-actions.ts`, so a

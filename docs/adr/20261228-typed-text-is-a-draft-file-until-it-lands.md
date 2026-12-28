@@ -84,9 +84,19 @@ save, Retry, a tick and a returned draft all use it. The editor once
 wrote every field that the sheet held. A new name then erased a due date
 from another device, and so did Retry.
 
-**A save refuses only when the same field moved.** The refusal names the
+**A save refuses when the same field moved.** The refusal names the
 value that it found on disk. Retry replaces that value alone. When the
 value moves again before Retry, the save refuses again.
+
+**A save also refuses when the task closed or opened meanwhile.** A done
+or dropped task counts as closed. Any edit then asks first, whatever
+field it changes and whoever closed the task. Done on a repeating task
+makes the next note, and a new date is often meant for that one. The
+filled circle would be the only sign that the date went onto the old
+note. Retry writes the user's field and leaves the task closed. The next
+note keeps the schedule. A new status is the exception, because it says
+what the task becomes. A returned draft remembers the task's state from
+when the user typed, so it asks too.
 
 **A few fields move together.** A repeat rule fits the due day on disk,
 because the rule names that day. A kind decides which fields a note can
@@ -94,12 +104,16 @@ hold. An evergreen holds no date. A new date on a note that turned into
 one brings the sheet's kind back, and the save asks first. A note and its
 reference links share the body, and count as one field.
 
-**A button on a reminder counts as another device.** Done on a repeating
-task leaves its date alone and makes the next note. A date picked in the
-open sheet then lands on the closed note, and the next note keeps the
-schedule. ADR 0027 sets the next date from the schedule. Done on a quest
-moves the quest's date to today, and Later moves the date too. A date
-picked in the sheet then asks first.
+**A button on a reminder has no rule of its own.** Done and Didn't do
+close the task, so any edit asks. Later and Tomorrow move the date and
+the reminders, so an edit to one of those asks. Another device and a tap
+elsewhere in the app meet the same two rules.
+
+**A tick carries the state that the user saw.** The circle on an open
+task means done, and the circle on a done task means open. The tick once
+read the state again after the save, and took the opposite. A press on
+the reminder had closed the task by then, so mark done opened it. A tick
+on a task that already holds the state now changes nothing.
 
 **A lost task offers its text.** After a good read of the vault, a toast
 names the text of a task that the app cannot find. It offers Copy text

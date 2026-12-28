@@ -79,5 +79,6 @@ the write. The editor still refuses a save when the note changed.
 
 The editor's save now follows the same rule. `saveTaskEdit` reads the
 note and applies only the fields that the user changed. It refuses only
-when another device changed one of those fields. ADR
+when one of those fields changed on disk, or when the task closed or
+opened there. ADR
 `20261228-typed-text-is-a-draft-file-until-it-lands` has the reasons.
