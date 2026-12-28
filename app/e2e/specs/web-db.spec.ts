@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { formatStamp, type Change } from "@mzt-tang-athena/schemas";
 import { expect, test } from "../fixtures";
+import { heldBackReasons, storedTaskValues } from "../task-db";
 import { vaultFiles } from "../vault";
 
 const SERVER = "http://sync.test";
@@ -10,28 +11,42 @@ const STATUS_REFRESH_MS = 10_000;
 const PULL_PAGE = 500;
 const WRITES_BEFORE_THE_STOP = 5;
 const DESK = "desk-bbbbbbbb";
-const WRITTEN_AT = Date.UTC(2026, 11, 1);
 
-function madeUpTasks(count: number): Change[] {
+type UnstampedChange = Omit<Change, "stamp">;
+
+const heldBackOnPurpose = new WeakMap<Page, number>();
+
+test.afterEach("a feed holds back only what its test asked for", async ({ page }, testInfo) => {
+  const expected = heldBackOnPurpose.get(page);
+  if (expected !== undefined && testInfo.status === testInfo.expectedStatus) {
+    expect(await heldBackReasons(page)).toHaveLength(expected);
+  }
+});
+
+function madeUpTasks(count: number): UnstampedChange[] {
   return Array.from({ length: count }, (_, at) => {
     const cells = {
       name: `task ${at}`,
       title: `Made-up task ${at}`,
-      created: "2026-12-01",
+      created: "2026-10-26",
       body: "A made-up note",
     };
-    return Object.entries(cells).map(([column, value], cell) => ({
-      stamp: formatStamp({ ms: WRITTEN_AT + at, counter: cell, node: DESK }),
+    return Object.entries(cells).map(([column, value]) => ({
       table: "tasks" as const,
       row: at.toString(16).padStart(20, "0"),
       column,
       value,
       node: DESK,
     }));
-  }).flat() as Change[];
+  }).flat() as UnstampedChange[];
 }
 
-async function serveFeed(page: Page, feed: unknown[] = []) {
+async function serveFeed(
+  page: Page,
+  feed: UnstampedChange[] = [],
+  { heldBack = 0 }: { heldBack?: number } = {},
+) {
+  heldBackOnPurpose.set(page, heldBack);
   const now = await page.evaluate(() => Date.now());
   await page.route(`${SERVER}/**`, async (route) => {
     const cors = {
@@ -44,7 +59,10 @@ async function serveFeed(page: Page, feed: unknown[] = []) {
       return;
     }
     const since = Number(new URL(route.request().url()).searchParams.get("since"));
-    const changes = feed.slice(since, since + PULL_PAGE);
+    const changes = feed.slice(since, since + PULL_PAGE).map((change, at) => ({
+      ...change,
+      stamp: formatStamp({ ms: now, counter: since + at, node: DESK }),
+    }));
     await route.fulfill({
       status: 200,
       headers: cors,
@@ -250,6 +268,7 @@ test("a first pull longer than one page lands and stays after a reload", async (
   expect(new URL((await asked).url()).searchParams.get("since")).toBe(
     String(feed.length),
   );
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
 test("the page takes typing while a pull lands", async ({ page }) => {
@@ -296,7 +315,7 @@ test("the card shows held back changes of more than a megabyte", async ({
   const unreadable = madeUpTasks(3)
     .filter((change) => change.column === "body")
     .map((change) => ({ ...change, column: "colour", value: "x".repeat(600_000) }));
-  await serveFeed(page, unreadable);
+  await serveFeed(page, unreadable as UnstampedChange[], { heldBack: 3 });
   await saveServer(page, SERVER);
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   await expect(page.getByRole("button", { name: /^Drop / })).toHaveCount(3);
