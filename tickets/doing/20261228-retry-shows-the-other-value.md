@@ -2,7 +2,7 @@
 title: Retry shows what the other device wrote
 created: 2026-12-28
 priority: high
-assignee:
+assignee: work-laptop
 pr:
 depends: [20261228-a-task-edit-survives-a-new-activity]
 ---
@@ -28,6 +28,10 @@ session keeps it for Retry, so the banner can read it from there. Retry
 replaces the clashing field alone, which #397 fixed.
 
 This changes how the app looks, so the operator decides on it.
+
+**The operator approved this design on 2026-12-28.** The banner names the
+field and quotes the value now in the note. `Keep mine` writes the draft.
+`Use theirs` takes the note's value and ends the draft.
 
 ## Acceptance
 
