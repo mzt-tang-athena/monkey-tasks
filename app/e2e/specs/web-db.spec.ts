@@ -8,6 +8,7 @@ const TOKEN = "t".repeat(40);
 const NOT_ANSWERING = "The task database stopped answering. Reload the page.";
 const STATUS_REFRESH_MS = 10_000;
 const PULL_PAGE = 500;
+const WRITES_BEFORE_THE_STOP = 5;
 const DESK = "desk-bbbbbbbb";
 const WRITTEN_AT = Date.UTC(2026, 11, 1);
 
@@ -95,7 +96,7 @@ async function hangWorker(page: Page) {
 
 type Gated = Window & { gate?: Int32Array };
 
-async function stopWorkerAtTask(page: Page, title: string) {
+async function stopWorkerHalfwayThrough(page: Page, title: string) {
   await page.addInitScript(() => {
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -109,17 +110,25 @@ async function stopWorkerAtTask(page: Page, title: string) {
   await page.route("**/worker-*.js", async (route) => {
     const response = await route.fetch();
     const stop = `{
-      let stopped = false;
+      let writesLeft = Infinity;
       self.addEventListener("message", ({ data }) => {
-        if (stopped || !JSON.stringify(data.data).includes(${JSON.stringify(title)})) return;
-        stopped = true;
-        const gate = new Int32Array(new SharedArrayBuffer(4));
-        self.postMessage({ gate });
-        while (Atomics.load(gate, 0) === 0);
+        if (JSON.stringify(data.data).includes(${JSON.stringify(title)})) {
+          writesLeft = Math.min(writesLeft, ${WRITES_BEFORE_THE_STOP});
+        }
       });
+      const files = FileSystemSyncAccessHandle.prototype;
+      const { write } = files;
+      files.write = function (...args) {
+        if (writesLeft-- === 0) {
+          const gate = new Int32Array(new SharedArrayBuffer(4));
+          self.postMessage({ gate });
+          while (Atomics.load(gate, 0) === 0);
+        }
+        return write.apply(this, args);
+      };
     }`;
     await route.fulfill({ response, body: `${stop}\n${await response.text()}` });
-  });
+  }, { times: 1 });
 }
 
 function workerStopped(page: Page) {
@@ -244,7 +253,7 @@ test("a first pull longer than one page lands and stays after a reload", async (
 });
 
 test("the page takes typing while a pull lands", async ({ page }) => {
-  await stopWorkerAtTask(page, "Made-up task 0");
+  await stopWorkerHalfwayThrough(page, "Made-up task 0");
   await page.goto("/settings");
   await expect(page.getByTestId("sync-last")).toHaveText("Never");
   await serveFeed(page, madeUpTasks(1));
@@ -263,14 +272,13 @@ test("the page takes typing while a pull lands", async ({ page }) => {
 test("a page left while a pull lands goes on from the last whole page", async ({
   page,
 }) => {
-  await stopWorkerAtTask(page, "Made-up task 149");
+  await stopWorkerHalfwayThrough(page, "Made-up task 149");
   await page.goto("/settings");
   await expect(page.getByTestId("sync-last")).toHaveText("Never");
   const feed = madeUpTasks(150);
   await serveFeed(page, feed);
   await saveServer(page, SERVER);
   await workerStopped(page);
-  await page.unroute("**/worker-*.js");
   const asked = page.waitForRequest(`${SERVER}/pull?**`);
   await page.reload();
   expect(new URL((await asked).url()).searchParams.get("since")).toBe(
