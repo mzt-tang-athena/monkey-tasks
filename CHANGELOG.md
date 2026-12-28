@@ -28,6 +28,14 @@ fails a bullet that wraps or runs past 64 characters.
 - A save that fails after you close a task shows at once.
 - Open on that message brings back the change and Retry.
 
+### Inbox
+
+- Text typed in a note comes back after the app restarts.
+- Back saves the note, as it does in the Journal and on a task.
+- Back stays on the note when the save fails or clashes.
+- A deleted note offers the text you typed, to copy or discard.
+- A save changes only the lines you typed, endings and all.
+
 ## 1.5.1 - 2026-12-28
 
 ### Inbox

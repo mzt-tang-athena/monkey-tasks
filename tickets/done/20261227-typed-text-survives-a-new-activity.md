@@ -84,10 +84,10 @@ process both read it, so there is no second path.
 
 | Field | Discards | Keeps |
 |---|---|---|
-| Capture | Closing the sheet, or Dismiss on its toast | A failed send, or an alert that takes over |
+| Capture | Emptying it | Closing the sheet, with a tap outside it too. A failed send, or an alert that takes over |
 | Add note | Emptying it | Closing the sheet, as today |
 | Task name and note | Deleting the task | A failed save. Closing saves, as today |
-| Inbox note | Cancel, or Reload note | A failed save |
+| Inbox note | Cancel, or Reload note | A failed save. Back saves |
 
 Two paths that lose text today change with it:
 
@@ -99,7 +99,7 @@ A rename in the app gives the task a new uri, so its drafts move too.
 A kill can land after a save and before its draft file goes. The app
 then drops the draft when the item already holds the text. A capture has
 no item, so its text shows again beside the task it made. The user
-closes it. The app never sends it.
+empties it. The app never sends it.
 
 ### What the user sees
 
@@ -127,20 +127,20 @@ for a good read of the vault, so a slow or failed read never shows it.
 
 ### Back in the Inbox note editor
 
-Recommended: Back saves, and leaves once the note holds the text. With
-no change it leaves at once. A conflict or a failed save stays on the
-page. Cancel still discards.
+Back saves, and leaves once the note holds the text. With no change it
+leaves at once. A conflict or a failed save stays on the page. Cancel
+still discards. The operator chose this on 2026-12-28.
 
-| Screen | Back today |
+| Screen | Back before this work |
 |---|---|
 | Journal | Saves |
 | Task sheet and its note | Saves |
 | Inbox note editor | Discards, and says nothing |
 
+Two other answers lost:
+
 - Keep the draft: the card shows old text, so it looks lost.
 - Ask: one more tap on each exit. No other screen asks.
-
-This changes how the app feels, so the operator decides.
 
 ### Privacy and tidiness
 
@@ -194,8 +194,8 @@ moved to `20261228-an-inbox-edit-survives-a-new-activity`.
 its own file. A start opens the sheet that was open, with its text. ADR
 `20261228-typed-text-is-a-draft-file-until-it-lands` has the rules.
 
-The code differs from the design in three ways. Closing the capture
-sheet keeps the text, as the add-note sheet does. A draft marks itself
+Closing the capture sheet keeps the text, as the add-note sheet does.
+The code differs from the design in two ways. A draft marks itself
 closed before a start opens it, so a draft that crashes the app opens
 once. A file with no readable text stays on disk.
 

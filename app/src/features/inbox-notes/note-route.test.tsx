@@ -6,6 +6,7 @@ import { toInboxNote, type InboxNote } from "@/lib/inbox-notes/model";
 import { androidUri, AWKWARD_NAMES, Routed } from "@/testing/routed";
 import InboxNotesScreen from "./inbox-notes-screen";
 import NoteEditorScreen from "./note-editor-screen";
+import { NoteEditsProvider } from "./note-edits-provider";
 
 const state = vi.hoisted(() => ({
   notes: [] as InboxNote[],
@@ -21,6 +22,9 @@ vi.mock("expo-router", async () => ({
     replace: () => {},
   },
   Stack: { Screen: () => null },
+  useIsFocused: () => true,
+  useNavigation: () => ({ isFocused: () => true }),
+  usePreventRemove: () => () => {},
 }));
 
 vi.mock("react-native-safe-area-context", () => ({
@@ -64,9 +68,11 @@ const client = new QueryClient();
 function renderRoute(path: string) {
   return render(
     <QueryClientProvider client={client}>
-      <Routed path={path}>
-        <NoteEditorScreen />
-      </Routed>
+      <NoteEditsProvider>
+        <Routed path={path}>
+          <NoteEditorScreen />
+        </Routed>
+      </NoteEditsProvider>
     </QueryClientProvider>,
   );
 }

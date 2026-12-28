@@ -23,6 +23,17 @@ export type InboxView = {
   grant: () => Promise<void>;
 };
 
+export function isGone(
+  { status, notes, unreadable }: InboxView,
+  file: { uri: string; fileName: string },
+): boolean {
+  return (
+    status === "ready" &&
+    !unreadable.includes(file.fileName) &&
+    !notes.some(({ uri }) => uri === file.uri)
+  );
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

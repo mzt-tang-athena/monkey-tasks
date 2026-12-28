@@ -29,6 +29,25 @@ async function openTask(page: Page) {
   await expect(taskName(page)).toHaveValue(name);
 }
 
+const noteBody = (page: Page) => page.getByLabel("note body");
+const plainNote = "Inbox/declarative-vault-port.md";
+const otherNote = "Inbox/202610260830.md";
+const noteCard = (page: Page, path: string) =>
+  page.getByTestId(`note-card:${path.replace("Inbox/", "")}`);
+
+async function openInboxNote(page: Page, path = plainNote) {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Inbox Notes", exact: true }).click();
+  await noteCard(page, path).click();
+  await expect(noteBody(page)).toBeVisible();
+}
+
+async function expectInbox(page: Page) {
+  await expect(noteBody(page)).toHaveCount(0);
+  await expect(noteCard(page, otherNote)).toBeVisible();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/inbox");
+}
+
 const startAgain = (page: Page) => page.goto("/");
 
 async function expectNoSheet(page: Page) {
@@ -291,6 +310,111 @@ test("a second change saves while the first is still on its way", async ({ page 
   await page.getByRole("button", { name: "Today", exact: true }).click();
 
   await expect.poll(() => noteText(page, undated.firstPath)).toContain("due: 2026-10-26");
+});
+
+test("an Inbox note's text comes back over the Inbox, and Back saves it", async ({ page }) => {
+  await openInboxNote(page);
+  const before = await noteText(page, plainNote);
+  await noteBody(page).fill("Typed before the kill");
+
+  await startAgain(page);
+
+  await expect(noteBody(page)).toHaveValue("Typed before the kill");
+  expect(await noteText(page, plainNote)).toBe(before);
+  await page.goBack();
+  await expectInbox(page);
+  await expect(noteCard(page, plainNote)).toContainText("Typed before the kill");
+  expect(await noteText(page, plainNote)).toBe(
+    "---\nkind: resource\ncreated: 2026-09-24\n---\nTyped before the kill",
+  );
+  expect(await draftFiles(page)).toEqual([]);
+
+  await startAgain(page);
+  await expectNoSheet(page);
+  await expect(noteBody(page)).toHaveCount(0);
+});
+
+test("Back leaves a note alone when nothing was typed", async ({ page }) => {
+  await openInboxNote(page);
+  const before = await noteText(page, plainNote);
+
+  await page.goBack();
+
+  await expectInbox(page);
+  expect(await noteText(page, plainNote)).toBe(before);
+});
+
+test("Back stays on a note that clashes, and a second Back stays too", async ({ page }) => {
+  await openInboxNote(page);
+  await noteBody(page).fill("my draft");
+  await putNote(page, plainNote, "changed by another app\n");
+
+  for (let back = 1; back <= 2; back += 1) {
+    await page.goBack();
+    await expect(page.getByText("This note changed")).toBeVisible();
+    await expect(noteBody(page)).toHaveValue("my draft");
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\//);
+  }
+  expect(await noteText(page, plainNote)).toBe("changed by another app\n");
+
+  await page.getByRole("button", { name: "reload the note, discarding the draft" }).click();
+  await expect(noteBody(page)).toHaveValue("changed by another app\n");
+  expect(await draftFiles(page)).toEqual([]);
+  await page.goBack();
+  await expectInbox(page);
+});
+
+test("Back stays on a note that fails to save, and Retry saves it", async ({ page }) => {
+  await openInboxNote(page);
+  await noteBody(page).fill("my draft");
+  await failNextWrite(page, plainNote.replace("Inbox/", ""));
+
+  await page.goBack();
+
+  await expect(page.getByRole("alert")).toContainText("write failed");
+  await expect(noteBody(page)).toHaveValue("my draft");
+  await page.getByRole("button", { name: "retry saving the note" }).click();
+  await expectInbox(page);
+  expect(await noteText(page, plainNote)).toContain("my draft");
+});
+
+test("Cancel drops an Inbox edit for good", async ({ page }) => {
+  await openInboxNote(page);
+  const before = await noteText(page, plainNote);
+  await noteBody(page).fill("not this");
+
+  await page.getByRole("button", { name: "cancel editing" }).click();
+
+  await expectInbox(page);
+  expect(await noteText(page, plainNote)).toBe(before);
+  expect(await draftFiles(page)).toEqual([]);
+  await noteCard(page, plainNote).click();
+  await expect(noteBody(page)).toHaveValue(/Declarative vault architecture/);
+});
+
+test("an Inbox note that is gone offers its text", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openInboxNote(page);
+  await noteBody(page).fill("Typed, then deleted elsewhere");
+  const [draft] = await draftFiles(page);
+  await page.evaluate((key) => {
+    const kept = JSON.parse(localStorage.getItem(key) ?? "");
+    kept.fields.uri += ".gone.md";
+    kept.fields.fileName = "gone.md";
+    localStorage.setItem(key, JSON.stringify(kept));
+  }, draft);
+
+  await startAgain(page);
+
+  const copy = page.getByRole("button", { name: "copy the unsaved text" });
+  await expect(copy).toBeVisible();
+  await expect(page.getByText("That note is no longer in Inbox.")).toBeVisible();
+  await copy.click();
+  await expect(copy).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "Typed, then deleted elsewhere",
+  );
+  expect(await draftFiles(page)).toEqual([]);
 });
 
 test("a draft with bad values returns its text", async ({ page }) => {
