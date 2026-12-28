@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  applyPull,
   Clock,
+  type PullResponse,
   type RowId,
   UnsentRejectionError,
   writeCells,
@@ -74,6 +76,41 @@ describe("a pull longer than one page", () => {
     const tasks = await seedMoreThanOnePage();
     expect(await pullChanges(deps)).toBe(tasks * 3);
     expect(athena!.requests).toEqual(["GET /pull", "GET /pull"]);
+    expect(db.get("SELECT COUNT(*) AS n FROM tasks")).toEqual({ n: tasks + 1 });
+  });
+
+  it("asks for the next page only once the last one has landed", async () => {
+    const { db, deps } = client();
+    await seedMoreThanOnePage();
+    let landed: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (landed = resolve));
+    const landPull = vi.fn(async (reply: PullResponse) => {
+      await first;
+      applyPull(db, deps.clock, reply);
+    });
+    const pulling = pullChanges({ ...deps, landPull });
+    await vi.waitFor(() => expect(landPull).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(athena!.requests).toEqual(["GET /pull"]);
+    landed();
+    await pulling;
+    expect(athena!.requests).toEqual(["GET /pull", "GET /pull"]);
+  });
+
+  it("goes on from the last whole page after one fails to land", async () => {
+    const { db, deps } = client();
+    const tasks = await seedMoreThanOnePage();
+    let pages = 0;
+    const landPull = async (reply: PullResponse) => {
+      pages++;
+      if (pages === 2) {
+        throw new Error("The task database stopped answering");
+      }
+      applyPull(db, deps.clock, reply);
+    };
+    await expect(pullChanges({ ...deps, landPull })).rejects.toThrow("stopped answering");
+    expect(db.get("SELECT v FROM meta WHERE k='cursor'")).toEqual({ v: String(PULL_PAGE) });
+    expect(await pullChanges({ ...deps, landPull })).toBe(tasks * 3 - PULL_PAGE);
     expect(db.get("SELECT COUNT(*) AS n FROM tasks")).toEqual({ n: tasks + 1 });
   });
 });

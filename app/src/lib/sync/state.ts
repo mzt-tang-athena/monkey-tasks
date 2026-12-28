@@ -104,9 +104,14 @@ export function recordSyncSuccess(db: Db, now: number): void {
   writeMeta(db, "sync_retry", "");
 }
 
-export function recordSyncFailure(db: Db, error: string, now: number): void {
-  const failures = Number(readMeta(db, "sync_failures") ?? "0") + 1;
-  writeMeta(db, "sync_error", error);
-  writeMeta(db, "sync_failures", String(failures));
-  writeMeta(db, "sync_retry", String(now + backoffMs(failures)));
+export type SyncFailure = { error: string; failures: number; retryAt: number };
+
+export function failuresSoFar(db: Db): number {
+  return Number(readMeta(db, "sync_failures") ?? "0");
+}
+
+export function recordSyncFailure(db: Db, failure: SyncFailure): void {
+  writeMeta(db, "sync_error", failure.error);
+  writeMeta(db, "sync_failures", String(failure.failures));
+  writeMeta(db, "sync_retry", String(failure.retryAt));
 }

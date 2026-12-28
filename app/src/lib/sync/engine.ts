@@ -8,6 +8,7 @@ import {
   type Clock,
   type Db,
 } from "@mzt-tang-athena/schemas";
+import type { LandPull } from "@/lib/task-db/shared";
 
 export type SyncConfig = { url: string; token: string };
 
@@ -30,6 +31,7 @@ export type SyncDeps = {
   clock: Clock;
   config: SyncConfig;
   fetch: FetchLike;
+  landPull?: LandPull;
   timeoutMs?: number;
   signal?: AbortSignal;
 };
@@ -115,6 +117,9 @@ async function call(
   }
 }
 
+export const STORAGE_FULL =
+  "This device's storage is full. Free some space, then sync again.";
+
 export function describeSyncError(error: unknown): string {
   if (error instanceof SyncError) {
     return error.message;
@@ -125,7 +130,8 @@ export function describeSyncError(error: unknown): string {
   if (error instanceof Error && error.name === "ZodError") {
     return "The server's reply was not understood";
   }
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("database or disk is full") ? STORAGE_FULL : message;
 }
 
 export async function pushPending(deps: SyncDeps): Promise<number> {
@@ -159,7 +165,11 @@ export async function pullChanges(deps: SyncDeps): Promise<number> {
         `/pull?since=${since}&node=${encodeURIComponent(deps.clock.node)}`,
       ),
     );
-    applyPull(deps.db, deps.clock, reply);
+    if (deps.landPull === undefined) {
+      applyPull(deps.db, deps.clock, reply);
+    } else {
+      await deps.landPull(reply);
+    }
     received += reply.changes.length;
     if (reply.changes.length < PULL_PAGE) {
       return received;

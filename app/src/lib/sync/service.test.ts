@@ -8,7 +8,7 @@ import {
   type FakePhone,
   type FakeTime,
 } from "@/testing/fake-phone";
-import { HELD_BACK_BY_THE_SERVER, PUSH_BATCH } from "./engine";
+import { HELD_BACK_BY_THE_SERVER, PUSH_BATCH, STORAGE_FULL } from "./engine";
 import { DEBOUNCE_MS, HEADLESS_TIMEOUT_MS } from "./service";
 import { backoffMs } from "./state";
 
@@ -292,6 +292,51 @@ describe("backoff", () => {
     await a.service.sync();
     await a.service.sync();
     expect(a.service.status().retryAt).toBe(time.now() + 10_000);
+  });
+});
+
+describe("a phone whose storage is full", () => {
+  function fillUp(a: FakePhone): () => void {
+    for (const when of ["INSERT", "UPDATE"]) {
+      a.db.run(
+        `CREATE TRIGGER full_${when} BEFORE ${when} ON meta BEGIN SELECT RAISE(ABORT,'database or disk is full'); END`,
+      );
+    }
+    return () => {
+      a.db.run("DROP TRIGGER full_INSERT");
+      a.db.run("DROP TRIGGER full_UPDATE");
+    };
+  }
+
+  it("says so though nothing can be saved, and keeps the last good sync", async () => {
+    const a = phone("phone-aaaaaaaa");
+    await a.service.sync();
+    const { lastSync } = a.service.status();
+    a.write(TASK, base);
+    const makeRoom = fillUp(a);
+    expect(await a.service.sync()).toEqual({ kind: "failed", error: STORAGE_FULL });
+    expect(a.service.status()).toMatchObject({ error: STORAGE_FULL, lastSync, unsent: 3 });
+    makeRoom();
+    expect(a.service.status().error).toBe(STORAGE_FULL);
+    expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 3 });
+    expect(a.service.status()).toMatchObject({ error: null, retryAt: null, unsent: 0 });
+    expect(athena.db.get("SELECT COUNT(*) AS n FROM changes")).toEqual({ n: 3 });
+  });
+
+  it("waits longer after each try instead of asking again at once", async () => {
+    const a = phone("phone-aaaaaaaa");
+    a.write(TASK, base);
+    const makeRoom = fillUp(a);
+    await a.service.sync();
+    expect(time.pending()).toEqual([5000]);
+    time.advance(5000);
+    await settle();
+    expect(time.pending()).toEqual([10_000]);
+    makeRoom();
+    time.advance(10_000);
+    await settle();
+    expect(a.service.status()).toMatchObject({ error: null, unsent: 0 });
+    expect(time.pending()).toEqual([]);
   });
 });
 

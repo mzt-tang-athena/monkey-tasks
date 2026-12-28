@@ -1,7 +1,13 @@
 import { openDatabaseSync } from "expo-sqlite";
 import { migrate, type Clock, type Db } from "@mzt-tang-athena/schemas";
 import { dbFromExpo, OPEN_PRAGMAS } from "./driver";
-import { announceCommit, clockOf, TASK_DB_FILE } from "./shared";
+import {
+  announceCommit,
+  clockOf,
+  forgetClock,
+  TASK_DB_FILE,
+  type LandPull,
+} from "./shared";
 
 export { onTaskDbCommit, TASK_DB_FILE } from "./shared";
 
@@ -13,7 +19,7 @@ export function openTaskDb(): Db {
     const handle = openDatabaseSync(TASK_DB_FILE);
     try {
       handle.execSync(OPEN_PRAGMAS);
-      const db = dbFromExpo(handle, announceCommit);
+      const db = dbFromExpo(handle, announceCommit, () => forgetClock(db));
       migrate(db);
       opened = db;
     } catch (error) {
@@ -29,6 +35,12 @@ export function openTaskDb(): Db {
 export function prepareTaskDb(): Promise<void> {
   return Promise.resolve();
 }
+
+export function taskDbIsBusy(): boolean {
+  return false;
+}
+
+export const landPull: LandPull | undefined = undefined;
 
 export function openTaskClock(): Clock {
   return clockOf(openTaskDb(), "phone");
