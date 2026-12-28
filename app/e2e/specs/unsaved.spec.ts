@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { overdue, undated } from "../data";
 import { livePage, openMain, press, row } from "../locators";
-import { failNextCreate, failNextWrite, noteText, putNote } from "../vault";
+import { failNextCreate, failNextWrite, noteText, putNote, vaultFiles } from "../vault";
 
 const unsaved = (page: Page) => page.getByRole("alert").filter({ hasText: "is not saved." });
 const discard = (page: Page) => page.getByRole("button", { name: "discard the unsaved change" });
@@ -147,6 +147,11 @@ test("Open goes back to a note under another note, and saves the note it closes"
   await expect(noteMessage(page)).toHaveCount(0);
 });
 
+const filed = async (page: Page, name: string) =>
+  Object.entries(await vaultFiles(page))
+    .filter(([path]) => path.endsWith(`/${name}.md`))
+    .map(([, text]) => text);
+
 const failToAdd = async (page: Page, name: string) => {
   await failNextCreate(page, `${name}.md`);
   await page.getByRole("button", { name: "add task" }).click();
@@ -165,7 +170,9 @@ for (const start of ["/settings", "/journal", "/planner", "/inbox"]) {
     await expect(unsaved(page)).toContainText("Water the ferns");
     await page.getByRole("button", { name: "retry capture" }).click();
     await expect(unsaved(page)).toHaveCount(0);
-    await expect.poll(() => noteText(page, "Tasks/Water the ferns.md")).toContain("[[tasks]]");
+    await expect
+      .poll(() => filed(page, "Water the ferns"))
+      .toEqual([expect.stringContaining("[[tasks]]")]);
   });
 }
 
@@ -184,8 +191,8 @@ test("Retry saves a Planner task on its day, beside newer text typed on another 
   await expect(unsaved(page)).not.toContainText("Ring the vet");
   await page.getByRole("button", { name: "retry capture" }).click();
   await expect
-    .poll(() => noteText(page, "Tasks/Water the ferns.md"))
-    .toContain("due: 2026-10-27");
+    .poll(() => filed(page, "Water the ferns"))
+    .toEqual([expect.stringContaining("due: 2026-10-27")]);
   await page.getByRole("button", { name: "add task" }).click();
   await expect(page.getByPlaceholder("Add a task")).toHaveValue("Ring the vet");
 });
@@ -195,7 +202,7 @@ test("the end of a long Journal page scrolls clear of the message", async ({ pag
   await openMain(page);
   await failToAdd(page, "Water the ferns");
   const lines = Array.from({ length: 40 }, (_, at) => `- line ${at + 1}`).join("\n");
-  await putNote(page, "Journal/Daily/2026-10-26.md", `${lines}\n`);
+  await putNote(page, "Journal/Daily/2026-10-26.md", `9:00\n${lines}\n`);
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
   const last = page.getByText("line 40", { exact: true });
   await expect(last).toBeVisible();
