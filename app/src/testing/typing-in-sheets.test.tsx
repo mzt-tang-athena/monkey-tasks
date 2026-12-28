@@ -1,5 +1,5 @@
 import * as React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
@@ -16,8 +16,10 @@ import { ListPicker } from "@/features/task-editor/components/list-picker";
 import { RepeatPicker } from "@/features/task-editor/components/repeat-picker";
 import { keptDrafts } from "@/lib/drafts/draft-file";
 import { useProgress } from "@/lib/motion/progress";
+import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { androidField } from "./android-text-input";
 import { sharedFakeAppFiles } from "./fake-app-files";
+import { sheetOn, type Sheet } from "./two-devices";
 
 vi.mock("react-native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-native")>()),
@@ -83,6 +85,37 @@ function Task() {
         onChange={nothing}
         onRetry={nothing}
         onTakeTheirs={nothing}
+        onClose={nothing}
+        onDelete={nothing}
+        onToggle={nothing}
+      />
+    </CelebrationProvider>
+  );
+}
+
+function ClashingTask({ device }: { device: Sheet }) {
+  const progress = useProgress(true, { ms: 220 });
+  const [, redraw] = React.useReducer((count: number) => count + 1, 0);
+  const show = (step: Promise<void>) => {
+    redraw();
+    void step.then(redraw);
+  };
+  const { draft, write } = device.session();
+  return (
+    <CelebrationProvider>
+      <EditorSheet
+        open
+        progress={progress}
+        draft={draft}
+        done={false}
+        today={today}
+        lists={["Main"]}
+        write={write}
+        clash={device.asks()}
+        onType={nothing}
+        onChange={(patch) => show(device.change(patch))}
+        onRetry={() => show(device.keepMine())}
+        onTakeTheirs={() => show(device.useTheirs())}
         onClose={nothing}
         onDelete={nothing}
         onToggle={nothing}
@@ -194,6 +227,33 @@ describe("letters typed before the end of a sheet's field, on Android", () => {
     field.type("would");
     expect(field.text()).toBe("Walwouldk");
     expect(field.cursor()).toBe(8);
+  });
+
+  it("give way to the other device's name after Use theirs", async () => {
+    const note = (title: string) => `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: ${title}\n---\n`;
+    const device = sheetOn(createMemoryVault, note("Walk"));
+    device.otherDevice(note("Walk the dog"));
+    await device.change({ name: "Walk home" });
+    render(
+      <GestureHandlerRootView>
+        <OverlayHost>
+          <ClashingTask device={device} />
+        </OverlayHost>
+      </GestureHandlerRootView>,
+    );
+    const field = androidField("Task name");
+    field.tap(4);
+    field.type("ing");
+    expect(field.text()).toBe("Walking home");
+
+    await act(async () => press(/^use theirs/)());
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    expect(field.text()).toBe("Walk the dog");
+    expect(device.note()).toBe(note("Walk the dog"));
+    field.tap(4);
+    field.type("ed");
+    expect(field.text()).toBe("Walked the dog");
   });
 
   it.each([

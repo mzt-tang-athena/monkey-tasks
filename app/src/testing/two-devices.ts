@@ -22,6 +22,7 @@ export function taskIn(text: string): TaskItem {
 
 export type Sheet = {
   note: () => string;
+  session: () => Session;
   asks: () => Clash | null;
   isSaved: () => boolean;
   otherDevice: (text: string) => void;
@@ -56,6 +57,7 @@ function sheetFrom(newVault: NewVault, seen: TaskItem, disk: string, from: Sessi
   };
   return {
     note: () => vault.hooks.read(PATH)!,
+    session: () => session,
     asks: () => clashOf(session, today),
     isSaved: () => session.write.kind === "idle",
     otherDevice: (text) => vault.hooks.write(PATH, text),
