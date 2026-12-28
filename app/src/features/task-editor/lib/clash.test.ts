@@ -150,6 +150,21 @@ describe("the question of a clash", () => {
     ]);
   });
 
+  it("says no change is refused when Keep mine saves it beside a line from the other device", async () => {
+    const body = (note: string, ...lines: string[]) => refs(note, ["Gran]]", ...lines, "[[Dad"].join("\n"));
+    const clash = await ask(
+      { ...task, body: body("Body.") },
+      { body: body("Mine.") },
+      { body: body("Body.", "door code 4411") },
+    );
+
+    expect(clash).toEqual({
+      lines: ["This task changed after you opened it."],
+      rows: [row("Note", { mine: "Mine.", theirs: "Body." })],
+      canKeepMine: true,
+    });
+  });
+
   it("tells a link apart from a line with the same words", async () => {
     const clash = await ask(
       task,
@@ -343,6 +358,17 @@ describe("a note that moved after the question", () => {
       title: answer === "keepMine" ? "Call Dad" : "Call Gran",
       due: "2026-10-30",
     });
+  });
+
+  it("is asked about again when it now agrees on the field of the question", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Mum" });
+    await sheet.change({ list: "Home" });
+    const agreed = noteOf({ ...task, title: "Call Dad" });
+    sheet.otherDevice(agreed);
+    await sheet.keepMine();
+
+    expect(sheet.note()).toBe(agreed);
+    expect(sheet.asks()?.rows).toEqual([row("List", { mine: "Home", theirs: "Main" })]);
   });
 });
 

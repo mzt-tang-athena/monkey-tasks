@@ -19,6 +19,10 @@ describe("two values side by side", () => {
     ["a line end", "a\nb", "a\r\nb", { mine: "a¶\nb", theirs: "a␍¶\nb" }],
     ["an accent built from two characters", "é", "e\u0301", { mine: "é", theirs: "e[U+0301]" }],
     ["nothing beside the words for nothing", "", "No note", { mine: "No note", theirs: "“No note”" }],
+    ["a middle dot from two spaces", "4··1", "4  1 ", { mine: "4[U+00B7][U+00B7]1", theirs: "4··1·" }],
+    ["an arrow from a tab", "a→b", "a\tb", { mine: "a[U+2192]b", theirs: "a→b" }],
+    ["a pilcrow from a line break", "a¶\nb", "a\n\nb ", { mine: "a[U+00B6]¶\nb", theirs: "a¶\n¶\nb·" }],
+    ["a return symbol from a line end", "a␍\nb", "a\r\nb", { mine: "a[U+240D]¶\nb", theirs: "a␍¶\nb" }],
   ])("tell %s apart", (_what, mine, theirs, shown) => {
     expect(apart(mine, theirs, "No note")).toEqual(shown);
   });
