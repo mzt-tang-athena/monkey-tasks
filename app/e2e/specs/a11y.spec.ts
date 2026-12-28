@@ -12,6 +12,7 @@ import {
 } from "../data";
 import { expectAbove, livePage, openMain, press, row } from "../locators";
 import { smallTargets, type SmallTarget } from "../targets";
+import { doubleText } from "../text-size";
 import { rgb, setTheme } from "../theme";
 import { THEMES } from "../../src/theme/palettes";
 import {
@@ -615,6 +616,38 @@ test.describe("axe", () => {
     await expect(editor.getByRole("textbox", { name: "Task name" })).toBeVisible();
     await expect(editor).toHaveCSS("opacity", "1");
     await scan(page, "editor", '[role="dialog"]');
+  });
+
+  test("every part of the question scrolls into view with doubled text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openLists(page);
+    await press(
+      page,
+      row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
+    );
+    const editor = page.getByRole("dialog", { name: "Task" });
+    await expect(editor).toHaveCSS("opacity", "1");
+    const text = (await noteText(page, undated.secondPath)) ?? "";
+    await putNote(page, undated.secondPath, text.replace(/^---\n/, "---\ntitle: Call Gran\n"));
+    const name = editor.getByRole("textbox", { name: "Task name" });
+    await name.fill("Call Dad");
+    await name.blur();
+    const banner = editor.getByRole("alert");
+    await expect(banner).toContainText("Call Gran");
+    await doubleText(page);
+
+    for (const part of [
+      editor.getByRole("button", { name: "add due date" }),
+      banner.getByText("Not saved."),
+      banner.getByText("Theirs: Call Gran"),
+      banner.getByRole("button", { name: /^keep mine/ }),
+      banner.getByRole("button", { name: /^use theirs/ }),
+      editor.getByRole("button", { name: "task menu" }),
+      name,
+    ]) {
+      await part.scrollIntoViewIfNeeded();
+      await expect(part).toBeInViewport({ ratio: 0.9 });
+    }
   });
 
   for (const palette of ["budget", "midnight"] as const) {
