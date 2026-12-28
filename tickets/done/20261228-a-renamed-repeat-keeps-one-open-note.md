@@ -3,7 +3,7 @@ title: A renamed repeat keeps one open note
 created: 2026-12-28
 priority: low
 assignee: work-laptop
-pr:
+pr: 403
 depends: []
 ---
 
@@ -34,11 +34,29 @@ next note, which does not come from the source.
 
 ## Acceptance
 
-- [ ] A rename and an untick leave one open note when nobody edited the
+- [x] A rename and an untick leave one open note when nobody edited the
   next one.
-- [ ] A tick on a dropped quest makes no second next note.
-- [ ] An edited next note still stays, and the app says so.
-- [ ] `alsoSplitsOnMain` goes from `task-editor-drafts.test.tsx`, and its
+- [x] A tick on a dropped quest makes no second next note.
+- [x] An edited next note still stays, and the app says so.
+- [x] `alsoSplitsOnMain` goes from `task-editor-drafts.test.tsx`, and its
   cases pass.
 
 ## Outcome
+
+`next-notes.ts` finds the next note by its link, by the name a tick would
+use, or by this device's record. `made-notes.ts` is that record. It keeps
+the text of each next note the app wrote. An untick deletes a next note
+only when it still holds that text. ADR 0027 has the rules.
+
+A rename in the app gave an untitled note a new file, and broke the link.
+A note that a next note names now keeps its file and gets a `title`.
+
+`one-open-note.test.tsx` takes every order of up to four steps on four
+kinds of repeat. It fails on 1630 of 6952 orders with the old code.
+
+Two gaps stay. Both leave two notes and lose nothing:
+
+- Another device has no record. An untick there compares with the task, so
+  a renamed task keeps both notes.
+- A rename outside the app can leave the link behind. The untick then names
+  the likely next note and keeps both.
