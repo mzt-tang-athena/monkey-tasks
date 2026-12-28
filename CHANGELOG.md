@@ -10,12 +10,23 @@ fails a bullet that wraps or runs past 64 characters.
 
 ### Tasks
 
+- A task or note you were typing comes back after a closed app.
+- Closing the Add sheet keeps your text for the next Add.
+- Text typed while the last task or note saves is not lost.
+- A task's name and note you were typing come back too.
+- Two quick changes to one task both save.
+- Ticking a task keeps a name you just typed.
+- A save or a tick keeps a due date set on another device.
+- A save asks first when both devices changed one field.
+- An edit asks first when its task closed or opened elsewhere.
+- Mark done never reopens a task the reminder already closed.
+- A toast offers your text when another app deletes its task.
 - The desktop app no longer gives up on a slow task database.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
 - The web app takes taps and typing while a sync lands.
 
-## 1.5.1 - unreleased
+## 1.5.1 - 2026-12-28
 
 ### Inbox
 

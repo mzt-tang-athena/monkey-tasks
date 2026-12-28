@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { CaptureTarget } from "@/types/task";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
-import { BOARD_LIST, MAIN_LIST, TODAY_LIST } from "@/lib/list-tabs";
+import { BOARD_LIST, MAIN_LIST, TODAY_LIST, tabOf } from "@/lib/list-tabs";
 import { selectList, useSelectedList } from "@/lib/selected-list";
 import { useSetting } from "@/lib/settings-store";
 import { useListTabs, type ListTab } from "@/stores/tasks/selectors";
@@ -60,15 +60,7 @@ export function useListTabState() {
   // The pill preselects the active tab's target. Main is the fallback
   // when the tab has no target of its own.
   const defaultTargetIndex = React.useMemo(() => {
-    const found = targets.findIndex((target) =>
-      tab === MAIN_LIST
-        ? target.kind === "main"
-        : tab === TODAY_LIST
-          ? target.kind === "today"
-          : tab === BOARD_LIST
-            ? target.kind === "board"
-            : target.kind === "list" && target.name === tab,
-    );
+    const found = targets.findIndex((target) => tabOf(target) === tab);
     return found === -1 ? 1 : found;
   }, [targets, tab]);
 

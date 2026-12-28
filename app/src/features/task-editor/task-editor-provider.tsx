@@ -3,27 +3,36 @@ import { Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toast } from "@/components/ui/toast";
 import { TaskEditorContext, type TaskEditorValue } from "@/hooks/use-task-editor";
+import { tickTargetOf } from "@/lib/work-rules";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
+import { FieldsChangedError } from "@/lib/vault/save-task-edit";
 import {
   useDeleteTask,
   type DeletedTask,
 } from "@/stores/tasks/mutations/use-delete-task";
 import { useEditTask } from "@/stores/tasks/mutations/use-edit-task";
 import { useRestoreTask } from "@/stores/tasks/mutations/use-restore-task";
-import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
+import { useTickTask } from "@/stores/tasks/mutations/use-tick-task";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { bottomBar, spacing } from "@/theme/tokens";
-import type { TaskEdit } from "@/types/task";
+import type { TaskItem } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
+import { LostText } from "./components/lost-text";
+import { useTaskDrafts } from "./hooks/use-task-drafts";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
-import { draftOf, findTask, isWorkNote } from "./lib/draft";
+import { useStableCallback } from "@/hooks/use-stable-callback";
+import type { Draft, TaskDraftKind } from "@/lib/drafts/draft-file";
+import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
+import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
   reduce,
   type EditorEvent,
   type EditorState,
+  type SessionEvent,
+  type WriteJob,
 } from "./lib/session";
 
 /**
@@ -61,11 +70,14 @@ type Notice = {
  */
 export function TaskEditorProvider({ children }: { children: React.ReactNode }) {
   const tasks = useTaskList();
-  const { lists } = useStoreMeta();
+  const { lists, status, stale, readError, rootUri } = useStoreMeta();
+  const readWell = status === "ready" && !stale && readError == null;
+  const drafts = useTaskDrafts(rootUri);
+  const [lost, setLost] = React.useState<Draft<TaskDraftKind>[]>([]);
   const editTask = useEditTask();
   const removeTask = useDeleteTask();
   const restoreTask = useRestoreTask();
-  const toggleTask = useToggleTask();
+  const tickTask = useTickTask();
   const insets = useSafeAreaInsets();
 
   const [state, setState] = React.useState<EditorState>(EMPTY_EDITOR);
@@ -101,20 +113,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     return () => clearTimeout(timer);
   }, [notice]);
 
-  // One write per task. Its result lands on the session, which starts
-  // the draft that waited behind it.
-  const runWrite = React.useCallback(
-    async (id: string, edit: TaskEdit, expected: string) => {
+  const attempt = React.useCallback(
+    async (id: string, { edit, base, expected }: WriteJob): Promise<SessionEvent> => {
       const target = findTask(tasks, id);
       if (target == null) {
-        commit(
-          reduce(held.current, {
-            type: "session",
-            id,
-            event: { type: "failed", reason: "gone" },
-          }).state,
-        );
-        return;
+        return { type: "failed", reason: "gone" };
       }
       // The rename warning follows the file name the write will use,
       // not the display text: only a new file loses the old links.
@@ -127,28 +130,30 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         warnRename();
       }
       try {
-        const written = await editTask(target, edit, expected);
-        commit(
-          reduce(held.current, {
-            type: "session",
-            id,
-            event: { type: "written", edit, text: written.text },
-          }).state,
-        );
+        const task = await editTask(target, edit, base, expected);
+        return { type: "written", edit, task, expected: drafts.landed(id, edit, base, task) };
       } catch (error) {
-        commit(
-          reduce(held.current, {
-            type: "session",
-            id,
-            event: {
-              type: "failed",
-              reason: error instanceof NoteChangedError ? "changed" : "failed",
-            },
-          }).state,
-        );
+        return {
+          type: "failed",
+          reason: error instanceof NoteChangedError ? "changed" : "failed",
+          found: error instanceof FieldsChangedError ? error.found : {},
+        };
       }
     },
-    [editTask, tasks],
+    [drafts, editTask, tasks],
+  );
+
+  const runWrites = React.useCallback(
+    async (id: string, first: WriteJob) => {
+      let job: WriteJob | null = first;
+      while (job != null) {
+        const event = await attempt(id, job);
+        const result = reduce(held.current, { type: "session", id, event });
+        commit(result.state);
+        job = result.job?.job ?? null;
+      }
+    },
+    [attempt],
   );
 
   const apply = React.useCallback(
@@ -156,8 +161,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       const result = reduce(held.current, event);
       commit(result.state);
       if (result.job != null) {
-        const { id, job } = result.job;
-        const run = runWrite(id, job.edit, job.expected);
+        const run = runWrites(result.job.id, result.job.job);
         inFlight.current = run;
         void run.finally(() => {
           if (inFlight.current === run) {
@@ -166,7 +170,17 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         });
       }
     },
-    [runWrite],
+    [runWrites],
+  );
+
+  const openTask = React.useCallback(
+    (target: TaskItem, picker: "due" | null = null) => {
+      setNotice(null);
+      setStartPicker(picker);
+      const kept = held.current.sessions[target.id]?.expected;
+      apply({ type: "open", task: target, expected: kept ?? drafts.open(target) });
+    },
+    [apply, drafts],
   );
 
   const opener = React.useMemo<TaskEditorValue>(
@@ -176,30 +190,56 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         const target = findTask(tasks, id);
         // The editor writes work frontmatter, so a note that is not a
         // task or a deed keeps its read-only screen.
-        if (target == null || !isWorkNote(target)) {
-          return;
+        if (target != null && isWorkNote(target)) {
+          openTask(target, options?.picker);
         }
-        setNotice(null);
-        setStartPicker(options?.picker ?? null);
-        apply({
-          type: "open",
-          id: target.id,
-          draft: draftOf(target),
-          base: target.text,
-        });
       },
     }),
-    [apply, session, tasks],
+    [openTask, session, tasks],
   );
 
+  const afterGoodRead = useStableCallback(() => {
+    setLost(drafts.sweep(tasks));
+    const uri = drafts.returned()?.fields.uri;
+    const task = tasks.find((each) => each.uri === uri);
+    if (task != null) {
+      opener.open(task.id);
+    }
+  });
+  const missing = lost.find(
+    ({ fields }) => !tasks.some((task) => task.uri === fields.uri && isWorkNote(task)),
+  );
+  const finishLost = (draft: Draft<TaskDraftKind>): void => {
+    const id = drafts.end(draft);
+    if (id != null) {
+      apply({ type: "drop", id });
+    }
+    setLost(lost.filter((each) => each !== draft));
+  };
+  React.useEffect(() => {
+    if (readWell) {
+      afterGoodRead();
+    }
+  }, [afterGoodRead, readWell, rootUri]);
+
+  React.useEffect(() => {
+    if (openId == null) {
+      return;
+    }
+    const timer = setTimeout(() => drafts.settle(openId), RETURN_SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [drafts, openId]);
 
   // A task can leave the list while its sheet shows, from another app or
   // the same one. The sheet then has no row to write to, so it closes.
   React.useEffect(() => {
     if (openId != null && row == null) {
       apply({ type: "close" });
+      if (readWell) {
+        afterGoodRead();
+      }
     }
-  }, [apply, openId, row]);
+  }, [afterGoodRead, apply, openId, readWell, row]);
 
   /** Wait for the write in flight, then run the work that follows. */
   const settled = async (): Promise<void> => {
@@ -226,6 +266,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     await settled();
     try {
       const deleted = await removeTask(target);
+      drafts.drop(target);
       notify({
         message: "Task deleted",
         action: {
@@ -244,9 +285,13 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       return;
     }
     const target = row;
-    apply({ type: "drop", id: target.id });
+    apply({ type: "close" });
     await settled();
-    await toggleTask(target);
+    if (held.current.sessions[target.id]?.write.kind === "failed") {
+      openTask(target);
+      return;
+    }
+    await tickTask(target, tickTargetOf(target));
   };
 
   return (
@@ -254,26 +299,26 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       {children}
       {mounted && session != null && row != null ? (
         <EditorSheet
+          key={openId}
           open={session != null}
           progress={progress}
           initialPicker={startPicker}
           draft={session.draft}
+          unsaved={(field) => drafts.unsaved(row.id, field, session.draft)}
+          onType={(field, text) => drafts.type(row, field, text, session)}
           done={row.data != null && taskIsDone(row.data)}
           today={new Date()}
           lists={lists}
           write={session.write}
           onChange={(patch) => apply({ type: "session", id: row.id, event: { type: "change", patch } })}
-          onRetry={() =>
-            apply({
-              type: "session",
-              id: row.id,
-              event: { type: "retry", base: row.text },
-            })
-          }
+          onRetry={() => apply({ type: "session", id: row.id, event: { type: "retry" } })}
           onClose={() => apply({ type: "close" })}
           onDelete={() => void remove()}
           onToggle={() => void tick()}
         />
+      ) : null}
+      {notice == null && missing != null ? (
+        <LostText text={missing.fields.text} onDone={() => finishLost(missing)} />
       ) : null}
       {notice == null ? null : (
         <Toast

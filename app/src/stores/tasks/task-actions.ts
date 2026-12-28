@@ -262,10 +262,6 @@ export type CompleteOptions = {
   at?: Date;
 };
 
-/** A task the operator gave up on: its status is dropped. */
-export function taskIsDropped(data: WorkData): boolean {
-  return data.status === "[[dropped]]";
-}
 
 /**
  * Complete a task as the list's tick does. The write checks the file

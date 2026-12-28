@@ -74,6 +74,30 @@ its own file, in the same JSON store as the presses.
 
 ADR `20261227-a-journal-line-is-kept-until-it-lands` holds the reasons.
 
+## Typed text is a draft file
+
+`app/src/lib/drafts` keeps unsaved text in a file until the user saves
+it. That covers a capture, a new Inbox note, and a task's name and note.
+It uses the same JSON store.
+
+- Each key writes the file. An empty field removes it.
+- The file goes once the note lands. A failed save keeps it.
+- A start puts the text back in its field and writes no note. After a
+  tap on a link or an alert, the text waits under Add.
+- A capture goes to the list on its pill. When the kept list no longer
+  exists, the pill shows the screen's own.
+- A task's draft names its vault folder and its uri. It moves with a
+  rename in the app, and goes with a delete.
+- A task's draft holds the note's text when the edit began. The first
+  save asks when that field changed on disk, or the task closed there.
+- `use-task-drafts.ts` owns a task's draft. The sheet reads from it each
+  time it opens, and Discard ends the draft there.
+- A start marks the draft closed before it opens the sheet. A sheet that
+  crashes the app opens once.
+
+ADR `20261228-typed-text-is-a-draft-file-until-it-lands` holds the
+reasons.
+
 ## A note write keeps its planned text
 
 SAF has no atomic write. `write` in
@@ -175,8 +199,10 @@ job starts and when its queue drains. One listener, mounted once in
 - an idle with no vault mutation pending runs the deferred reads.
 
 The listener covers the cached task read only. A press writes task
-notes. The task editor keeps its own text check. A save built on a
-stale draft refuses and says "The note changed on disk".
+notes. The task editor reads the note again on each save. It refuses
+with "The note changed on disk" when a field that the user changed has
+changed there too. It refuses any edit when the task closed or opened
+there since the sheet read it.
 
 ## The checked patch
 
@@ -200,13 +226,13 @@ Each path reads and writes inside the lane.
 
 | Write | Entry | Reads first | Stale guard | Retry |
 | --- | --- | --- | --- | --- |
-| Tick | `useToggleTask` | note, fresh | checked patch, skip if done | three tries |
-| Untick | `reopen` | note, fresh | checked patch | three tries |
+| Tick | `useTickTask`, `done` | note, fresh | checked patch, skip if done | three tries |
+| Untick | `useTickTask`, `open` | note, fresh | checked patch, skip if open | three tries |
 | Field change | `usePatchTask` | note, fresh | checked patch | three tries |
 | Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
-| Editor save | `saveTaskEdit` | editor's text | text check | editor shows it |
-| Rename | `renameNote` | editor's text | check, then create | editor shows it |
-| Capture | `createNote` | nothing | provider adds `(1)` | capture bar |
+| Editor save | `saveTaskEdit` | note, fresh | same field or done state changed? then checked write | three tries, then editor shows it, draft file |
+| Rename | `renameNote` | note, fresh | same field or done state changed? check, then create | three tries, then editor shows it, draft file |
+| Capture | `createNote` | nothing | provider adds `(1)` | draft file |
 | Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
 | Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
@@ -216,7 +242,7 @@ Each path reads and writes inside the lane.
 | Later, Tomorrow | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
 | Journal line | `editNote` | whole note | note must equal page | kept line file |
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
-| Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
+| Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | draft file |
 | Daily note create | `editNote` | the folder | drops its own `(1)` copy | kept line file |
 | Folder create | `ensureFolder` | the folder | name checked, drops its own `(1)` copy | the write fails |
 
@@ -226,6 +252,8 @@ Notes on the table:
   patches only the lines it changes. A change another app made before
   that read survives. The checked patch reads again when one lands
   between the read and the write.
+- The screen names a tick's state from the row that it drew. A tick
+  never works out its direction from the cache or the disk.
 - A tick on a repeating task also creates the next note. Untick
   deletes that note when nobody edited it (ADR 0027).
 - The reminder writes are plain functions in `task-actions.ts`, so a
@@ -259,7 +287,10 @@ Notes on the table:
 
 - Task writes patch frontmatter lines with `updateProperty`, and
   leave every other byte alone.
-- The editor replaces the whole body, and patches its fields.
+- The editor patches only the fields that the user changed. A changed
+  note or reference replaces the whole body.
+- A task edit goes into the note file alone. The app sends no task edit
+  to athena yet, so no push can carry the whole task.
 - The journal rewrites only the lines of one block.
 - A create writes a whole new note. A rename is a create and a delete,
   because SAF has no rename.

@@ -1,8 +1,21 @@
 import * as React from "react";
+import { targetLabel } from "@/features/capture/lib/chip-labels";
 import { parseCapture } from "@/features/capture/parse";
+import type { CaptureFields, CaptureKind } from "@/lib/drafts/draft-file";
+import { useDraft, type DraftSession } from "@/lib/drafts/use-draft";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
+import { todayIso } from "@/utils/dates";
 
-export type CaptureDraft = {
+const BLANK: CaptureFields = { text: "", references: [], target: null, day: null };
+
+function isSame(a: CaptureTarget, b: CaptureTarget | null): boolean {
+  return b != null && a.kind === b.kind && targetLabel(a) === targetLabel(b);
+}
+
+export type CaptureDraft = Pick<
+  DraftSession<CaptureKind>,
+  "returned" | "canSend" | "sending" | "failure" | "putAway"
+> & {
   text: string;
   setText: (next: string) => void;
   parsed: ParsedCapture | null;
@@ -13,11 +26,8 @@ export type CaptureDraft = {
   references: string[];
   addReference: (name: string) => void;
   removeReference: (name: string) => void;
-  canSend: boolean;
-  sending: boolean;
-  error: string | null;
   send: () => void;
-  reset: () => void;
+  open: () => void;
 };
 
 /**
@@ -29,31 +39,36 @@ export type CaptureDraft = {
  * send clears it.
  */
 export function useCaptureDraft({
+  kind,
   targets,
   defaultTargetIndex,
+  dueDay,
   onSend,
 }: {
+  kind: CaptureKind;
   targets: CaptureTarget[];
   defaultTargetIndex: number;
+  dueDay?: string;
   onSend: (
     parsed: ParsedCapture,
     target: CaptureTarget,
+    dueDay: string | undefined,
     references: string[],
   ) => void | Promise<void>;
 }): CaptureDraft {
-  const [text, setText] = React.useState("");
-  const [targetIndex, setTargetIndex] = React.useState(defaultTargetIndex);
-  const [references, setReferences] = React.useState<string[]>([]);
-  const [sending, setSending] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  // The target pill follows the screen's list tab. The bar itself
-  // never remounts, so switching tabs does not make it jump.
-  const [lastDefault, setLastDefault] = React.useState(defaultTargetIndex);
-  if (lastDefault !== defaultTargetIndex) {
-    setLastDefault(defaultTargetIndex);
-    setTargetIndex(defaultTargetIndex);
+  const draft = useDraft(kind, BLANK);
+  const { text, references } = draft.fields;
+  const screenList = targets[defaultTargetIndex] ?? targets[0];
+  const [lastScreenList, setLastScreenList] = React.useState(screenList);
+  const [pick, setPick] = React.useState(draft.fields.target);
+  if (!isSame(screenList, lastScreenList)) {
+    setLastScreenList(screenList);
+    setPick(null);
   }
+  const target =
+    targets.find((each) => isSame(each, draft.fields.target)) ??
+    targets.find((each) => isSame(each, pick)) ??
+    screenList;
 
   // The chips follow the text; parsing is the one expensive step in
   // this sheet, so it is memoized.
@@ -61,74 +76,47 @@ export function useCaptureDraft({
     () => (text.trim() ? parseCapture(text) : null),
     [text],
   );
-  const canSend = text.trim() !== "" && !sending;
+  const day = dueDay ?? null;
+
+  const change = (edit: (held: CaptureFields) => Partial<CaptureFields>) =>
+    draft.change((held) => ({ target: held.target ?? target, day, ...edit(held) }));
 
   const send = () => {
     // The latch only stops a second tap on the same draft.
-    if (sending || text.trim() === "") {
-      return;
+    if (draft.canSend && parsed != null) {
+      const due = target.kind === "today" ? todayIso() : dueDay;
+      draft.send(() => onSend(parsed, target, due, references));
     }
-    const capture = parseCapture(text);
-    if (capture == null) {
-      return;
-    }
-    const target = targets[targetIndex] ?? targets[0];
-    setSending(true);
-    let write: void | Promise<void>;
-    try {
-      write = onSend(capture, target, references);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-      setSending(false);
-      return;
-    }
-    void Promise.resolve(write).then(
-      () => {
-        setText("");
-        setReferences([]);
-        setSending(false);
-      },
-      (failure: unknown) => {
-        setError(failure instanceof Error ? failure.message : String(failure));
-        setSending(false);
-      },
-    );
   };
 
-  const reset = () => {
-    setText("");
-    setReferences([]);
-    setError(null);
-  };
+  const addReference = (name: string) =>
+    change((held) => ({ references: [...new Set([...held.references, name])] }));
 
-  const addReference = (name: string) => {
-    setReferences((current) =>
-      current.includes(name) ? current : [...current, name],
-    );
-  };
-
-  const removeReference = (name: string) => {
-    setReferences((current) => current.filter((held) => held !== name));
-  };
+  const removeReference = (name: string) =>
+    change((held) => ({ references: held.references.filter((each) => each !== name) }));
 
   const cycleTarget = () => {
-    setTargetIndex((index) => (index + 1) % targets.length);
+    const next = targets[(targets.indexOf(target) + 1) % targets.length];
+    setPick(next);
+    change(() => ({ target: next }));
   };
 
   return {
+    returned: draft.returned,
+    canSend: draft.canSend,
+    sending: draft.sending,
+    failure: draft.failure,
+    putAway: draft.putAway,
     text,
-    setText,
+    setText: (next) => change(() => ({ text: next })),
     parsed,
     targets,
-    target: targets[targetIndex] ?? targets[0],
+    target,
     cycleTarget,
     references,
     addReference,
     removeReference,
-    canSend,
-    sending,
-    error,
     send,
-    reset,
+    open: () => draft.open(() => ({ day })),
   };
 }

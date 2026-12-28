@@ -190,3 +190,19 @@ a tap never write at once. Every task patch also checks the note and
 retries. The read gate waits for the lane too. The adapter port
 splits in two: a reader the app holds, and a writer only the lane
 holds. The memory adapter stays.
+
+## Amendment, 2026-12-28: the screen names a tick's direction
+
+The command `toggle(task)` becomes `tick(task, to)`, with `to` as done or
+open. The screen passes the opposite of the row that it drew. The command
+no longer picks the direction from the cache.
+
+The first decision feared a stale render. The cache turned out to be the
+wrong source. A save or a read can move the cached row between the tap and
+the command. The tick then took the opposite of what the user tapped, and
+a repeating task ended with two open notes. A stale render now costs
+nothing, because a tick that finds its state on disk writes nothing.
+
+`tickTargetOf` in `app/src/lib/work-rules.ts` holds the one line that every
+screen shares. Two taps on one drawn row now ask for the same state, so
+the second no longer undoes the first.
