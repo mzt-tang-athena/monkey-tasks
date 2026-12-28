@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { holdsWhatFailed } from "@/lib/drafts/draft-file";
 import { fieldText } from "@/lib/inbox-notes/body-text";
 import { noteRoute, toInboxNote } from "@/lib/inbox-notes/model";
 import { lostText } from "@/lib/unsaved/lost-text";
@@ -15,19 +16,13 @@ type Props = {
   onDismiss: (id: number) => void;
 };
 
-function openPage(uri: string, isOpen: boolean): void {
-  if (isOpen) {
-    router.dismissTo(noteRoute(uri), { dangerouslySingular: true });
-  } else {
-    router.navigate(noteRoute(uri));
-  }
-}
 
 export function ReportNoteEdits({ edits, pages, onEnd, onDismiss }: Props) {
   const inbox = useInboxNotes();
   useReportUnsaved(
     "note-edits",
-    edits.flatMap(({ draft: { id, failure, fields }, save }): UnsavedEntry[] => {
+    edits.flatMap(({ draft, save }): UnsavedEntry[] => {
+      const { id, failure, fields } = draft;
       const entry = { key: `note-edit-${id}`, failedAt: failure?.at ?? id };
       if (save.kind === "saving") {
         return [];
@@ -40,18 +35,22 @@ export function ReportNoteEdits({ edits, pages, onEnd, onDismiss }: Props) {
         return [];
       }
       const { title } = toInboxNote(fields, "");
-      const held = pages.filter(({ uri }) => uri === fields.uri);
+      const page = pages.find(({ uri }) => uri === fields.uri);
+      const kept = holdsWhatFailed(draft)
+        ? "Your text is still here."
+        : "You typed more since, and it is still here.";
       return [
         {
           ...entry,
-          message: `“${title}” did not save. Your text is still here.`,
+          message: `“${title}” did not save. ${kept}`,
           quote: `“${title}”`,
-          onItsOwnScreen: held.some(({ focused }) => focused),
+          onItsOwnScreen: page?.focused,
           actions: [
             {
               label: "Open",
               accessibilityLabel: "open the unsaved note",
-              onPress: () => openPage(fields.uri, held.length > 0),
+              onPress: () =>
+                page == null ? router.navigate(noteRoute(fields.uri)) : page.comeBack(),
             },
             {
               label: "Dismiss",

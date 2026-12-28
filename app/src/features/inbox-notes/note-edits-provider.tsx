@@ -47,7 +47,7 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
       try {
         return store.land(id, fields.text, await put(fields));
       } catch (error) {
-        store.mark(id, failureOf(error));
+        store.mark(id, failureOf(error), fields.text);
         if (error instanceof NoteUnreadableError) {
           void client.invalidateQueries({ queryKey: inboxKey(root), exact: true });
         }

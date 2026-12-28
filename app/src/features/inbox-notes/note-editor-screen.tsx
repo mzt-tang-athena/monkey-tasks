@@ -8,7 +8,7 @@ import {
   type TextStyle,
 } from "react-native";
 import { KeyboardAwareScrollView, useKeyboardState } from "react-native-keyboard-controller";
-import { Stack, useIsFocused } from "expo-router";
+import { Stack, useIsFocused, useNavigation, useRoute } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
@@ -137,8 +137,17 @@ function NoteEditor({ note }: { note: InboxNote }) {
     return () => clearTimeout(timer);
   }, [settle]);
 
+  const navigation = useNavigation();
+  const { name, params } = useRoute();
+  const comeBack = useStableCallback(() =>
+    navigation.dispatch({
+      type: "POP_TO",
+      payload: { name, params },
+      target: navigation.getState()?.key,
+    }),
+  );
   const hold = useStableCallback(edits.hold);
-  React.useEffect(() => hold({ uri, focused }), [focused, hold, uri]);
+  React.useEffect(() => hold({ uri, focused, comeBack }), [comeBack, focused, hold, uri]);
 
   const reload = async () => {
     if (await read()) {

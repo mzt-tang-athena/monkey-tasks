@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { NoteEdit, NoteFile } from "../lib/note-edits";
 
-export type NotePage = { uri: string; focused: boolean };
+export type NotePage = { uri: string; focused: boolean; comeBack: () => void };
 
 export type NoteEditing = {
   of: (uri: string) => NoteEdit | null;

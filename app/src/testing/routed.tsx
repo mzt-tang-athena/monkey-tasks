@@ -14,13 +14,21 @@ const SCREENS = { "note/[id]": "note/:id", "task/[id]": "task/:id" };
 
 export const routerHooks = { useLocalSearchParams, useRoute };
 
-export function Routed({ path, children }: { path: string; children: React.ReactNode }) {
+export function Routed({
+  path,
+  routeKey,
+  children,
+}: {
+  path: string;
+  routeKey?: string;
+  children: React.ReactNode;
+}) {
   let route = getStateFromPath(path, { screens: SCREENS }).routes.at(-1);
   while (route.state != null) {
     route = route.state.routes.at(-1);
   }
   return (
-    <NavigationRouteContext.Provider value={route}>
+    <NavigationRouteContext.Provider value={{ ...route, key: routeKey }}>
       <LocalRouteParamsContext.Provider value={route.params}>
         {children}
       </LocalRouteParamsContext.Provider>

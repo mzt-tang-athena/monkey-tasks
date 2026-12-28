@@ -28,12 +28,12 @@ function isNoteDraft(draft: Draft): draft is NoteDraft {
   return draft.kind === "inbox-note";
 }
 
-function failureIn(save: SaveState): Failure | undefined {
+function failureIn(save: SaveState, text: string): Failure | undefined {
   switch (save.kind) {
     case "failed":
-      return failureOf(save.message);
+      return { ...failureOf(save.message), text };
     case "changed":
-      return failureOf("Another app changed this note after you opened it.");
+      return { ...failureOf("Another app changed this note after you opened it."), text };
     default:
       return undefined;
   }
@@ -60,11 +60,11 @@ export function createNoteEdits() {
     dropDraft({ kind: "inbox-note", id });
     set(edits.filter(({ draft }) => draft.id !== id));
   };
-  const mark = (id: number, save: SaveState) => {
+  const mark = (id: number, save: SaveState, sent = "") => {
     if (save.kind !== "saving") {
       const draft = edits.find((edit) => edit.draft.id === id)?.draft;
       if (draft != null) {
-        keep({ ...draft, failure: failureIn(save) });
+        keep({ ...draft, failure: failureIn(save, sent) });
       }
     }
     set(edits.map((edit) => (edit.draft.id === id ? { ...edit, save } : edit)));
