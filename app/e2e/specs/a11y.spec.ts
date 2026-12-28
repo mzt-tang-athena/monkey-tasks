@@ -661,7 +661,7 @@ test.describe("axe", () => {
       );
       const editor = page.getByRole("dialog", { name: "Task" });
       await expect(editor).toHaveCSS("opacity", "1");
-      const theirs = `Call Mum about ${"the summer trip and ".repeat(8)}the tickets`;
+      const theirs = `Call Mum about ${"the summer trip and ".repeat(16)}the tickets`;
       const text = (await noteText(page, undated.secondPath)) ?? "";
       await putNote(page, undated.secondPath, text.replace(/^---\n/, `---\ntitle: ${theirs}\n`));
       const name = editor.getByRole("textbox", { name: "Task name" });
@@ -670,9 +670,15 @@ test.describe("axe", () => {
 
       const banner = editor.getByRole("alert");
       await expect(banner).toContainText("the tickets home");
-      for (const answer of [/^keep mine/, /^use theirs/]) {
-        await expect(banner.getByRole("button", { name: answer })).toBeInViewport({ ratio: 1 });
-      }
+      const answers = async () => {
+        for (const answer of [/^keep mine/, /^use theirs/]) {
+          await expect(banner.getByRole("button", { name: answer })).toBeInViewport({ ratio: 1 });
+        }
+      };
+      await answers();
+      await press(page, banner.getByRole("button", { name: "Show the full text" }));
+      await expect(banner).toContainText(`Theirs: ${theirs}`);
+      await answers();
       await expect(editor.getByRole("button", { name: "task menu" })).toBeInViewport({ ratio: 1 });
       await expectTargets(page);
       await scan(page, `clash ${palette}`, '[role="dialog"]');

@@ -149,7 +149,6 @@ export function EditorSheet({
   const clashCap = cap * 0.6;
   const clashSize = useClampedHeight(clashCap);
   const tilesCap = clash == null ? cap : cap - (clashSize.height ?? clashCap);
-  const titleCap = Math.max(type.title.lineHeight * 2 + spacing.s * 2, cap * 0.25);
   const body = useClampedHeight(tilesCap);
   const room =
     window.height - insets.top - Math.max(keyboard, insets.bottom) - spacing.s * 2 - spacing.m * 2;
@@ -237,7 +236,7 @@ export function EditorSheet({
         label="Task"
         closeLabel="close the task"
       >
-        <SheetScroll room={room}>
+        <SheetScroll room={room} write={write}>
           {clash != null ? (
             <ClashBanner
               clash={clash}
@@ -349,7 +348,7 @@ export function EditorSheet({
               placeholderTextColor={colors.inkFaint}
               selectionColor={colors.accent}
               aria-label="Task name"
-              style={[styles.title, autoSizedTitle, clash != null && { maxHeight: titleCap }]}
+              style={[styles.title, autoSizedTitle]}
             />
           </View>
           <MotionScrollView

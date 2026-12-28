@@ -25,6 +25,8 @@ export function ClashBanner({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [isWhole, setIsWhole] = React.useState(false);
+  const focus =
+    size.height === cap ? ({ tabIndex: 0, role: "group", "aria-label": "What changed" } as const) : {};
   const hidden = rows.reduce((total, row) => total + row.hidden, 0);
   const more =
     hidden > 0
@@ -33,7 +35,7 @@ export function ClashBanner({
 
   return (
     <Banner tone="danger">
-      <MotionScrollView style={{ height: size.height, maxHeight: cap }} nestedScrollEnabled>
+      <MotionScrollView style={{ height: size.height, maxHeight: cap }} nestedScrollEnabled {...focus}>
         <View style={styles.question} onLayout={size.onLayout}>
           <Text style={styles.title}>Not saved.</Text>
           {lines.map((line) => (
