@@ -2,6 +2,7 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { NoteChangedError, NoteUnreadableError } from "@/lib/vault/notes";
 import { splitNote } from "@/lib/inbox-notes/model";
+import { joinBody } from "@/lib/vault/frontmatter";
 import { useVault } from "@/lib/vault/vault-provider";
 import type { DraftFields } from "@/lib/drafts/draft-file";
 import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
@@ -35,7 +36,7 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
   const editing = React.useMemo<NoteEditing>(() => {
     const write = async (
       uri: string,
-      put: (fields: DraftFields<"inbox-note">) => Promise<unknown>,
+      put: (fields: DraftFields<"inbox-note">) => Promise<string>,
     ): Promise<boolean> => {
       const edit = store.find(root, uri);
       if (edit == null || edit.save.kind === "saving") {
@@ -44,9 +45,7 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
       const { id, fields } = edit.draft;
       store.mark(id, { kind: "saving" });
       try {
-        await put(fields);
-        store.end(id);
-        return true;
+        return store.land(id, fields.text, await put(fields));
       } catch (error) {
         store.mark(id, failureOf(error));
         if (error instanceof NoteUnreadableError) {
@@ -72,10 +71,16 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
         return () => setShown((old) => old.filter((_, at) => at !== old.indexOf(uri)));
       },
       save: (uri) =>
-        write(uri, ({ fileName, base, text }) =>
-          saveNote({ uri, fileName, head: splitNote(base).head, body: text, expected: base }),
-        ),
-      saveCopy: (uri) => write(uri, ({ text }) => createNote({ title: "", body: text })),
+        write(uri, async ({ fileName, base, text }) => {
+          const { head } = splitNote(base);
+          await saveNote({ uri, fileName, head, body: text, expected: base });
+          return joinBody(head, text);
+        }),
+      saveCopy: (uri) =>
+        write(uri, async ({ base, text }) => {
+          await createNote({ title: "", body: text });
+          return base;
+        }),
       keepEditing: (uri) => withEdit(uri, (id) => store.mark(id, { kind: "idle" })),
       discard: (uri) => withEdit(uri, store.end),
     };

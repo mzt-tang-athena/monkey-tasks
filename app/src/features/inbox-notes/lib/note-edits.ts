@@ -44,6 +44,8 @@ export function createNoteEdits() {
     dropDraft({ kind: "inbox-note", id });
     set(edits.filter(({ draft }) => draft.id !== id));
   };
+  const mark = (id: number, save: SaveState) =>
+    set(edits.map((edit) => (edit.draft.id === id ? { ...edit, save } : edit)));
   const keep = (draft: NoteDraft) => {
     keepDraft(draft);
     const known = edits.some((edit) => edit.draft.id === draft.id);
@@ -73,6 +75,16 @@ export function createNoteEdits() {
         end(old.id);
       }
     },
+    land: (id: number, saved: string, base: string): boolean => {
+      const draft = edits.find((edit) => edit.draft.id === id)?.draft;
+      if (draft == null || draft.fields.text === saved) {
+        end(id);
+        return true;
+      }
+      keep({ ...draft, fields: { ...draft.fields, base } });
+      mark(id, IDLE);
+      return false;
+    },
     settle: (folder: string | null, uri: string) => {
       const edit = find(folder, uri);
       if (edit != null) {
@@ -86,7 +98,6 @@ export function createNoteEdits() {
         .filter(({ draft, save }) => save.kind !== "saving" && draft.fields.text === body)
         .forEach(({ draft }) => end(draft.id));
     },
-    mark: (id: number, save: SaveState) =>
-      set(edits.map((edit) => (edit.draft.id === id ? { ...edit, save } : edit))),
+    mark,
   };
 }
