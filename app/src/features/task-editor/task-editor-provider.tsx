@@ -21,7 +21,7 @@ import type { TaskItem } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { useTaskDrafts } from "./hooks/use-task-drafts";
-import { failedTasks, type FailedTask } from "./lib/failed-tasks";
+import { draftsOfFailedTasks, failedTasks, type FailedTask } from "./lib/failed-tasks";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import {
@@ -30,7 +30,7 @@ import {
   type Draft,
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
-import { RETURN_SETTLED_MS, failedDrafts } from "@/lib/drafts/returning";
+import { RETURN_SETTLED_MS, waitingDrafts } from "@/lib/drafts/returning";
 import { lostText } from "@/lib/unsaved/lost-text";
 import type { UnsavedEntry } from "@/lib/unsaved/queue";
 import { useReportUnsaved } from "@/lib/unsaved/use-report-unsaved";
@@ -234,7 +234,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       !tasks.some((task) => task.uri === fields.uri && isWorkNote(task)),
   );
   const readKept = useStableCallback(() => {
-    const next = failedDrafts("task-name", "task-note");
+    const next = draftsOfFailedTasks(waitingDrafts());
     setKept((old) => (old.length === 0 && next.length === 0 ? old : next));
   });
   const finishLost = useStableCallback((draft: Draft<TaskDraftKind>): void => {

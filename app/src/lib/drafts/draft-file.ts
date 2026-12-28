@@ -161,6 +161,10 @@ function parseFailure(value: unknown): Pick<Draft, "failure"> {
   return typeof at === "number" && typeof message === "string" ? { failure: { at, message } } : {};
 }
 
+export function isTaskDraft(draft: Draft): draft is Draft<TaskDraftKind> {
+  return draft.kind === "task-name" || draft.kind === "task-note";
+}
+
 function isKind(value: unknown): value is DraftKind {
   return typeof value === "string" && Object.hasOwn(PARSERS, value);
 }

@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   dropDraft,
+  isTaskDraft,
   keepDraft,
   nextDraftId,
   type Draft,
@@ -87,9 +88,6 @@ function hasLanded(draft: TaskDraft, task: TaskItem): boolean {
   return isSameTask(draft, task) && holds(draftOf(task), draft.kind, draft.fields.text);
 }
 
-function isTaskDraft(draft: Draft): draft is TaskDraft {
-  return draft.kind === "task-name" || draft.kind === "task-note";
-}
 
 export type TaskDrafts = {
   returned: () => TaskDraft | null;

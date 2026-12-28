@@ -1,4 +1,4 @@
-import type { Draft, TaskDraftKind } from "@/lib/drafts/draft-file";
+import { isTaskDraft, type Draft, type TaskDraftKind } from "@/lib/drafts/draft-file";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { isWorkNote } from "./draft";
 import type { EditorState } from "./session";
@@ -11,6 +11,14 @@ export type FailedTask = {
   draft: TaskEdit | null;
   task: TaskItem | null;
 };
+
+export function draftsOfFailedTasks(drafts: Draft[]): Draft<TaskDraftKind>[] {
+  const ofTasks = drafts.filter(isTaskDraft);
+  const failed = new Set(
+    ofTasks.filter(({ failure }) => failure != null).map(({ fields }) => fields.uri),
+  );
+  return ofTasks.filter(({ fields }) => failed.has(fields.uri));
+}
 
 export function failedTasks(
   { openId, sessions }: EditorState,
@@ -26,13 +34,15 @@ export function failedTasks(
     return [{ id, uri: base.uri, name: draft.name, at: write.at, draft, task }];
   });
   const held = new Set(Object.values(sessions).map(({ base }) => base.uri));
-  const sinceRestart = kept
-    .filter(({ fields: { uri } }) => !held.has(uri))
-    .filter(({ fields: { uri } }, at, all) => at === all.findIndex((each) => each.fields.uri === uri))
-    .map(({ kind, id: draftId, failure, fields: { uri, fileName, text } }) => {
+  const sinceRestart = [...new Set(kept.map(({ fields }) => fields.uri))]
+    .filter((uri) => !held.has(uri))
+    .map((uri) => {
+      const mine = kept.filter(({ fields }) => fields.uri === uri);
       const task = notes.find((note) => note.uri === uri) ?? null;
-      const name = kind === "task-name" ? text : (task?.name ?? fileName.replace(/\.md$/, ""));
-      return { id: task?.id ?? uri, uri, name, at: failure?.at ?? draftId, draft: null, task };
+      const typed = mine.find(({ kind }) => kind === "task-name")?.fields.text;
+      const name = typed ?? task?.name ?? mine[0].fields.fileName.replace(/\.md$/, "");
+      const at = Math.max(...mine.map(({ failure }) => failure?.at ?? 0));
+      return { id: task?.id ?? uri, uri, name, at, draft: null, task };
     });
   return [...inEditor, ...sinceRestart];
 }

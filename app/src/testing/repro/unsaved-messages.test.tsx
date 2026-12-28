@@ -1,7 +1,7 @@
 import "@/testing/reduced-motion";
 import * as React from "react";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
@@ -348,8 +348,73 @@ describe("drafts from before a draft held its failure", () => {
   });
 });
 
+const names = Object.keys(owners) as (keyof typeof owners)[];
+
+describe("one save that fails, after a restart", () => {
+  const entry = () =>
+    screen.getAllByRole("alert").map((alert) => ({
+      says: alert.textContent,
+      offers: within(alert)
+        .getAllByRole("button")
+        .map((each) => each.getAttribute("aria-label")),
+    }));
+
+  it.each(names)("reads as it did before for %s", async (name) => {
+    await owners[name].fail();
+    const before = entry();
+    putDraftsAway();
+    await start();
+
+    expect(before).toHaveLength(1);
+    expect(entry()).toEqual(before);
+  });
+
+  const typeName = async () =>
+    type(screen.getByRole("textbox", { name: "Task name" }), "Call Dad");
+  const typeNote = async () => {
+    await tap("edit note");
+    type(screen.getByRole("textbox", { name: "Note" }), "Ask about Sunday");
+    await tap("done with the note");
+  };
+
+  it.each([
+    ["its name and then its note failed", [typeName, typeNote, () => tap("retry save")]],
+    ["its note and then its name failed", [typeNote, typeName]],
+  ])("names a task as typed when %s", async (_when, steps) => {
+    await tap("row Call");
+    for (const each of steps) {
+      await each();
+    }
+    await tap("close the task");
+    await sheetsGone();
+    const before = entry();
+    putDraftsAway();
+    await start();
+
+    expect(keptDrafts().filter(({ failure }) => failure != null)).toHaveLength(2);
+    expect(before[0].says).toContain("Call Dad");
+    expect(entry()).toEqual(before);
+  });
+
+  it.each(names.filter((name) => name !== "a Journal line"))(
+    "says nothing for %s that was typed and never sent",
+    async (name) => {
+      await owners[name].fail();
+      for (const [key, text] of Object.entries(localStorage)) {
+        if (key.startsWith("monkey-tasks-draft-")) {
+          localStorage.setItem(key, JSON.stringify({ ...JSON.parse(text), failure: undefined }));
+        }
+      }
+      putDraftsAway();
+      await start();
+
+      expect(keptDrafts()).toHaveLength(1);
+      expect(said()).toBe("");
+    },
+  );
+});
+
 describe("two saves that fail", () => {
-  const names = Object.keys(owners) as (keyof typeof owners)[];
   const pairs = names.flatMap((first) =>
     names.filter((second) => second !== first).map((second) => [first, second] as const),
   );

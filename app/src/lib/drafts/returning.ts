@@ -24,10 +24,9 @@ export function waitingDrafts(): Draft[] {
   return keptDrafts().filter((draft) => !isSending(draft));
 }
 
-export function failedDrafts<K extends DraftKind>(...kinds: K[]): Draft<K>[] {
+export function failedDrafts<K extends DraftKind>(kind: K): Draft<K>[] {
   return waitingDrafts().filter(
-    (draft): draft is Draft<K> =>
-      draft.failure != null && (kinds as DraftKind[]).includes(draft.kind),
+    (draft): draft is Draft<K> => draft.failure != null && draft.kind === kind,
   );
 }
 
