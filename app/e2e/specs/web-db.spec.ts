@@ -273,6 +273,35 @@ test("a first pull longer than one page lands and stays after a reload", async (
   expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
+type Counted = Window & { waitsWithAChange?: number };
+
+async function countWaitsWithAChange(page: Page) {
+  await page.addInitScript(() => {
+    const counted = window as Counted;
+    counted.waitsWithAChange = 0;
+    const { postMessage } = Worker.prototype;
+    Worker.prototype.postMessage = function (message, options?: object) {
+      if (message.isSync && JSON.stringify(message.data).includes("Made-up task")) {
+        counted.waitsWithAChange!++;
+      }
+      postMessage.call(this, message, options);
+    };
+  });
+  return () => page.evaluate(() => (window as Counted).waitsWithAChange);
+}
+
+test("the page never waits for the database to take in a change", async ({ page }) => {
+  const waitsWithAChange = await countWaitsWithAChange(page);
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(150);
+  await serveFeed(page, feed);
+  await saveServer(page, SERVER);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  expect(await waitsWithAChange()).toBe(0);
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
+});
+
 test("the page takes typing while a pull lands", async ({ page }) => {
   const { workerStopped } = await stopWorkerHalfwayThrough(page, "Made-up task 0");
   await page.goto("/settings");
