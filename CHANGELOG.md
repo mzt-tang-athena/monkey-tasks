@@ -29,6 +29,7 @@ fails a bullet that wraps or runs past 64 characters.
 - The web app takes taps and typing while a sync lands.
 - A full disk says so, and sync goes on once there is room.
 - Android keeps the order of letters typed inside a text.
+- An emoji inside a text no longer cuts off the words after it.
 
 ### Inbox
 

@@ -195,7 +195,10 @@ describe("letters typed before the end of a sheet's field, on Android", () => {
     expect(field.cursor()).toBe(8);
   });
 
-  it("reach the draft on disk as the field shows them", () => {
+  it.each([
+    ["letters", "would", "Walwouldk"],
+    ["an emoji and letters", "😀ok", "Wal😀okk"],
+  ])("reach the draft on disk as the field shows them: %s", (_what, typed, kept) => {
     render(
       <GestureHandlerRootView>
         <OverlayHost>
@@ -207,9 +210,9 @@ describe("letters typed before the end of a sheet's field, on Android", () => {
     const field = androidField("note text");
     field.paste("Walk");
     field.tap(3);
-    field.type("would");
+    field.type(typed);
     expect(keptDrafts().map(({ fields }) => fields)).toEqual([
-      { title: "", body: "Walwouldk" },
+      { title: "", body: kept },
     ]);
   });
 });
