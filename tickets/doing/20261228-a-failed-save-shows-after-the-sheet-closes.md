@@ -2,7 +2,7 @@
 title: A failed save shows after the task sheet closes
 created: 2026-12-28
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: [20261228-a-task-edit-survives-a-new-activity]
 ---
