@@ -29,7 +29,6 @@ import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu } from "@/components/ui/menu";
 import { Pressable } from "@/components/ui/pressable";
-import { Sheet } from "@/components/ui/sheet";
 import { PickerSheet } from "@/components/ui/picker-sheet";
 import {
   attachReference,
@@ -61,7 +60,7 @@ import { ListPicker } from "./list-picker";
 import { NoteEditor } from "./note-editor";
 import { ReferenceTile } from "./reference-tile";
 import { RepeatPicker } from "./repeat-picker";
-import { SheetScroll } from "./sheet-scroll";
+import { ScrollingSheet } from "./scrolling-sheet";
 import { StatusPicker } from "./status-picker";
 
 // A browser textarea holds two rows by default. The title follows its
@@ -226,7 +225,9 @@ export function EditorSheet({
 
   return (
     <>
-      <Sheet
+      <ScrollingSheet
+        room={room}
+        write={write}
         open={open}
         onDismiss={close}
         progress={progress}
@@ -236,166 +237,164 @@ export function EditorSheet({
         label="Task"
         closeLabel="close the task"
       >
-        <SheetScroll room={room} write={write}>
-          {clash != null ? (
-            <ClashBanner
-              clash={clash}
-              size={clashSize}
-              cap={clashCap}
-              onKeepMine={() => {
-                commitTitle();
-                onRetry();
-              }}
-              onTakeTheirs={() => {
-                commitTitle();
-                onTakeTheirs();
-              }}
-            />
-          ) : write.kind === "failed" ? (
-            // The raw error stays out: it names a file call, not a next step.
-            <Banner
-              tone="danger"
-              actions={[
-                {
-                  label: "Retry",
-                  accessibilityLabel: "retry save",
-                  onPress: onRetry,
-                },
+        {clash != null ? (
+          <ClashBanner
+            clash={clash}
+            size={clashSize}
+            cap={clashCap}
+            onKeepMine={() => {
+              commitTitle();
+              onRetry();
+            }}
+            onTakeTheirs={() => {
+              commitTitle();
+              onTakeTheirs();
+            }}
+          />
+        ) : write.kind === "failed" ? (
+          // The raw error stays out: it names a file call, not a next step.
+          <Banner
+            tone="danger"
+            actions={[
+              {
+                label: "Retry",
+                accessibilityLabel: "retry save",
+                onPress: onRetry,
+              },
+            ]}
+          >
+            <Text style={styles.failedTitle}>Not saved.</Text>
+            <Text style={styles.failedLine}>{failedWords[write.reason]}</Text>
+          </Banner>
+        ) : null}
+        {/* Only the header row grabs: the body below scrolls and keeps
+            its own drags. */}
+        <SheetGrab>
+          <View style={styles.header}>
+            {evergreen ? (
+              // An evergreen sits on no list, so the menu keeps the
+              // far edge by itself.
+              <View style={styles.listButton} />
+            ) : (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.listButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  commitTitle();
+                  setPicker("list");
+                }}
+                accessibilityRole="button"
+                // The visible name is the list's, so the control's name
+                // carries it (WCAG 2.5.3).
+                accessibilityLabel={`change list, ${draft.list ?? "Main"}`}
+              >
+                <Icon name="list" size={22} color="inkMuted" />
+                <Text style={styles.listName} numberOfLines={1}>
+                  {draft.list ?? "Main"}
+                </Text>
+                <Icon name="chevron-down" />
+              </Pressable>
+            )}
+            <View
+              ref={menuAnchor}
+              collapsable={false}
+              testID="task-menu-anchor"
+            >
+              <IconButton
+                label="task menu"
+                expanded={menu}
+                onPress={() => setMenu(true)}
+              >
+                <Icon name="more" />
+              </IconButton>
+            </View>
+          </View>
+        </SheetGrab>
+        <View style={styles.titleRow}>
+          <Pressable
+            style={styles.tick}
+            onPress={() => {
+              commitTitle();
+              celebrate();
+              onToggle();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={done ? "mark not done" : "mark done"}
+          >
+            <View
+              ref={tickRef}
+              style={[
+                styles.tickRing,
+                done && styles.tickRingDone,
+                !done && draft.name === "" && styles.tickRingEmpty,
               ]}
             >
-              <Text style={styles.failedTitle}>Not saved.</Text>
-              <Text style={styles.failedLine}>{failedWords[write.reason]}</Text>
-            </Banner>
-          ) : null}
-          {/* Only the header row grabs: the body below scrolls and keeps
-              its own drags. */}
-          <SheetGrab>
-            <View style={styles.header}>
-              {evergreen ? (
-                // An evergreen sits on no list, so the menu keeps the
-                // far edge by itself.
-                <View style={styles.listButton} />
-              ) : (
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.listButton,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => {
-                    commitTitle();
-                    setPicker("list");
-                  }}
-                  accessibilityRole="button"
-                  // The visible name is the list's, so the control's name
-                  // carries it (WCAG 2.5.3).
-                  accessibilityLabel={`change list, ${draft.list ?? "Main"}`}
-                >
-                  <Icon name="list" size={22} color="inkMuted" />
-                  <Text style={styles.listName} numberOfLines={1}>
-                    {draft.list ?? "Main"}
-                  </Text>
-                  <Icon name="chevron-down" />
-                </Pressable>
-              )}
-              <View
-                ref={menuAnchor}
-                collapsable={false}
-                testID="task-menu-anchor"
-              >
-                <IconButton
-                  label="task menu"
-                  expanded={menu}
-                  onPress={() => setMenu(true)}
-                >
-                  <Icon name="more" />
-                </IconButton>
-              </View>
+              {done ? <Text style={styles.tickCheck}>{"✓"}</Text> : null}
             </View>
-          </SheetGrab>
-          <View style={styles.titleRow}>
-            <Pressable
-              style={styles.tick}
-              onPress={() => {
-                commitTitle();
-                celebrate();
-                onToggle();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={done ? "mark not done" : "mark done"}
-            >
-              <View
-                ref={tickRef}
-                style={[
-                  styles.tickRing,
-                  done && styles.tickRingDone,
-                  !done && draft.name === "" && styles.tickRingEmpty,
-                ]}
-              >
-                {done ? <Text style={styles.tickCheck}>{"✓"}</Text> : null}
-              </View>
-            </Pressable>
-            <TextInput
-              value={title ?? draft.name}
-              onChangeText={(text) => {
-                typed.current = text;
-                setTitle(text);
-                onType("task-name", text);
-              }}
-              onBlur={commitTitle}
-              onSubmitEditing={commitTitle}
-              multiline
-              placeholder="Task name"
-              placeholderTextColor={colors.inkFaint}
-              selectionColor={colors.accent}
-              aria-label="Task name"
-              style={[styles.title, autoSizedTitle]}
-            />
-          </View>
-          <MotionScrollView
-            style={{ height: body.height, maxHeight: tilesCap }}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.body} onLayout={body.onLayout}>
-              {showing.length > 0 ? (
-                <View style={styles.tiles}>
-                  {showing.map((property) =>
-                    property.key === "reference" ? (
-                      <ReferenceTile
-                        key={property.key}
-                        names={linked}
-                        onOpen={setPreview}
-                        onRemove={(name) =>
-                          onChange({ body: detachReference(draft.body, name) })
+          </Pressable>
+          <TextInput
+            value={title ?? draft.name}
+            onChangeText={(text) => {
+              typed.current = text;
+              setTitle(text);
+              onType("task-name", text);
+            }}
+            onBlur={commitTitle}
+            onSubmitEditing={commitTitle}
+            multiline
+            placeholder="Task name"
+            placeholderTextColor={colors.inkFaint}
+            selectionColor={colors.accent}
+            aria-label="Task name"
+            style={[styles.title, autoSizedTitle]}
+          />
+        </View>
+        <MotionScrollView
+          style={{ height: body.height, maxHeight: tilesCap }}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.body} onLayout={body.onLayout}>
+            {showing.length > 0 ? (
+              <View style={styles.tiles}>
+                {showing.map((property) =>
+                  property.key === "reference" ? (
+                    <ReferenceTile
+                      key={property.key}
+                      names={linked}
+                      onOpen={setPreview}
+                      onRemove={(name) =>
+                        onChange({ body: detachReference(draft.body, name) })
+                      }
+                      onAdd={() => setPicker("reference")}
+                    />
+                  ) : (
+                    <PropertyTile
+                      key={property.key}
+                      property={property}
+                      draft={draft}
+                      today={today}
+                      onPress={() => openPicker(property)}
+                      onClear={() => {
+                        const patch = property.clear(draft);
+                        if (patch != null) {
+                          onChange(patch);
                         }
-                        onAdd={() => setPicker("reference")}
-                      />
-                    ) : (
-                      <PropertyTile
-                        key={property.key}
-                        property={property}
-                        draft={draft}
-                        today={today}
-                        onPress={() => openPicker(property)}
-                        onClear={() => {
-                          const patch = property.clear(draft);
-                          if (patch != null) {
-                            onChange(patch);
-                          }
-                        }}
-                      />
-                    ),
-                  )}
-                </View>
-              ) : null}
-              {missing.length > 0 ? (
-                <AddStrip properties={missing} onPick={openPicker} />
-              ) : null}
-            </View>
-          </MotionScrollView>
-        </SheetScroll>
-      </Sheet>
+                      }}
+                    />
+                  ),
+                )}
+              </View>
+            ) : null}
+            {missing.length > 0 ? (
+              <AddStrip properties={missing} onPick={openPicker} />
+            ) : null}
+          </View>
+        </MotionScrollView>
+      </ScrollingSheet>
 
       <Menu
         open={menu}
