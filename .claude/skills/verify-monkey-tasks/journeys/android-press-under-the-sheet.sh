@@ -66,9 +66,11 @@ rings() {
     sleep 2
   done
 }
+scroll_to() {
+  "$drive" scroll-to "task-row:$1" >/dev/null 2>&1 || "$drive" scroll-to "task-row:$1" up >/dev/null
+}
 open_task() {
-  "$drive" scroll-to "task-row:$1" >/dev/null && "$drive" tap "task-row:$1" >/dev/null &&
-    "$drive" wait "Task name" 20 >/dev/null
+  scroll_to "$1" && "$drive" tap "task-row:$1" >/dev/null && "$drive" wait "Task name" 20 >/dev/null
 }
 press_done() {
   "$press" "$1" Done "$2" || return 1
