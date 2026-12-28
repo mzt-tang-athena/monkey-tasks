@@ -1,3 +1,4 @@
+import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MotionScrollView } from "@/components/motion/scroll-view";
 import { Banner } from "@/components/ui/banner";
@@ -6,6 +7,8 @@ import type { useClampedHeight } from "@/hooks/use-clamped-height";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { spacing, type, type Palette } from "@/theme/tokens";
 import type { Clash } from "../lib/clash";
+
+const onItsOwnLines = (text: string) => (text.includes("\n") ? `\n${text}` : text);
 
 export function ClashBanner({
   clash: { lines, rows, canKeepMine },
@@ -21,10 +24,16 @@ export function ClashBanner({
   onTakeTheirs: () => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const [isWhole, setIsWhole] = React.useState(false);
+  const hidden = rows.reduce((total, row) => total + row.hidden, 0);
+  const more =
+    hidden > 0
+      ? `Show ${hidden} more ${hidden === 1 ? "difference" : "differences"}`
+      : "Show the full text";
 
   return (
     <Banner tone="danger">
-      <MotionScrollView style={{ height: size.height, maxHeight: cap }}>
+      <MotionScrollView style={{ height: size.height, maxHeight: cap }} nestedScrollEnabled>
         <View style={styles.question} onLayout={size.onLayout}>
           <Text style={styles.title}>Not saved.</Text>
           {lines.map((line) => (
@@ -32,30 +41,36 @@ export function ClashBanner({
               {line}
             </Text>
           ))}
-          {rows.map(({ title, mine, theirs }) => (
+          {rows.map(({ title, brief, whole }) => (
             <View key={title} style={styles.row}>
               <Text style={styles.field}>{title}</Text>
-              {mine === theirs ? (
-                <Text style={styles.value}>
-                  Both read the same. Only the way the note writes it differs.
-                </Text>
-              ) : (
-                <>
-                  <Text style={styles.value}>
-                    <Text style={styles.whose}>Mine: </Text>
-                    {mine}
-                  </Text>
-                  <Text style={styles.value}>
-                    <Text style={styles.whose}>Theirs: </Text>
-                    {theirs}
-                  </Text>
-                </>
-              )}
+              <View style={styles.differences}>
+                {(isWhole ? whole : brief).map(({ mine, theirs }, at) => (
+                  <View key={at}>
+                    <Text style={styles.value}>
+                      <Text style={styles.whose}>Mine: </Text>
+                      {onItsOwnLines(mine)}
+                    </Text>
+                    <Text style={styles.value}>
+                      <Text style={styles.whose}>Theirs: </Text>
+                      {onItsOwnLines(theirs)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
           ))}
         </View>
       </MotionScrollView>
       <View style={styles.actions}>
+        {rows.some((row) => row.isCut) ? (
+          <Button
+            variant="text"
+            tone="danger"
+            label={isWhole ? "Show less" : more}
+            onPress={() => setIsWhole(!isWhole)}
+          />
+        ) : null}
         {canKeepMine ? (
           <Button
             variant="text"
@@ -93,6 +108,9 @@ const makeStyles = (colors: Palette) => ({
     },
     row: {
       paddingTop: spacing.xs,
+    },
+    differences: {
+      gap: spacing.s,
     },
     field: {
       ...type.meta,

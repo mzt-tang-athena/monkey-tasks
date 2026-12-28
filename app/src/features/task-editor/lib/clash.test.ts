@@ -3,10 +3,18 @@ import { draftOf, type EditField, type SeenTask } from "@/lib/task-edit";
 import { taskFromText } from "@/stores/tasks/task-notes";
 import type { TaskEdit } from "@/types/task";
 import { clashOf } from "./clash";
+import type { Pair } from "./differences";
 import type { Session } from "./session";
 
 const today = new Date(2026, 9, 26);
 const refs = (note: string, link: string) => `\n${note}\n\n## Reference\n\n[[${link}]]\n`;
+const row = (title: string, ...pairs: Pair[]) => ({
+  title,
+  brief: pairs,
+  hidden: 0,
+  whole: pairs,
+  isCut: false,
+});
 
 function noteOf(...lines: string[]) {
   const text = ["---", ...lines, "created: 2026-10-20", "title: Call", "---", "", "Body.", ""].join("\n");
@@ -19,12 +27,16 @@ const deed = noteOf('kind: "[[deeds]]"', 'status: "[[active]]"');
 function ask(
   typed: Partial<TaskEdit>,
   found: Partial<SeenTask>,
-  { base = task, taken = [] }: { base?: typeof task; taken?: EditField[] } = {},
+  {
+    base = task,
+    taken = [],
+    expected = {},
+  }: { base?: typeof task; taken?: EditField[]; expected?: Partial<SeenTask> } = {},
 ) {
   const session: Session = {
     draft: { ...draftOf(base), ...typed },
     base,
-    expected: {},
+    expected,
     taken,
     write: { kind: "failed", reason: "changed", found },
     queued: false,
@@ -71,9 +83,64 @@ describe("the question of a clash", () => {
   ])("shows both values of %s", (_what, typed, found, [title, mine, theirs]) => {
     expect(ask(typed, found)).toEqual({
       lines: ["This task changed after you opened it."],
-      rows: [{ title, mine, theirs }],
+      rows: [row(title, { mine, theirs })],
       canKeepMine: true,
     });
+  });
+
+  it.each<[string, Partial<TaskEdit>, Partial<TaskEdit>, Pair]>([
+    [
+      "two monthly repeats by their next dates",
+      { recurrence: "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1" },
+      { recurrence: "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=2" },
+      {
+        mine: "Every month on Monday: Mon, 2 Nov; Mon, 7 Dec; Mon, 4 Jan 2027",
+        theirs: "Every month on Monday: Mon, 9 Nov; Mon, 14 Dec; Mon, 11 Jan 2027",
+      },
+    ],
+    [
+      "two repeats with the same next dates by their rules",
+      { recurrence: "FREQ=WEEKLY" },
+      { recurrence: "FREQ=WEEKLY;BYDAY=TU" },
+      { mine: "FREQ=WEEKLY", theirs: "FREQ=WEEKLY;BYDAY=TU" },
+    ],
+    [
+      "no list and a list with the name of the first tab",
+      { list: null },
+      { list: "Main" },
+      { mine: "Not set", theirs: "Main" },
+    ],
+  ])("tells %s apart", (_what, typed, found, pair) => {
+    const base = noteOf('kind: "[[tasks]]"', "due: 2026-10-27", 'list: "[[Home]]"');
+
+    expect(ask(typed, found, { base })?.rows[0].brief).toEqual([pair]);
+  });
+
+  it("shows a Reference line that is no link when both devices changed it", () => {
+    const line = (text: string) => refs("Body.", `Phone book]]\ndoor code ${text}\n[[Gran`);
+
+    expect(ask({ body: line("4411") }, { body: line("4412") })?.rows).toEqual([
+      row("Reference", {
+        mine: "Phone book\ndoor code 4411\nGran",
+        theirs: "Phone book\ndoor code 4412\nGran",
+      }),
+    ]);
+  });
+
+  it("tells a link apart from a line with the same words", () => {
+    const rows = ask({ body: refs("Body.", "Gran") }, { body: "\nBody.\n\n## Reference\n\nGran\n" })?.rows;
+
+    expect(rows?.[0].brief).toEqual([{ mine: "[[Gran]]\nGran", theirs: "Gran" }]);
+  });
+
+  it("shows a Reference section that moved", () => {
+    const rows = ask(
+      { body: "\n## Reference\n\n[[Gran]]\n\n## Later\n\nTidy.\n" },
+      { body: "\n## Later\n\nTidy.\n\n## Reference\n\n[[Gran]]\n" },
+    )?.rows;
+
+    expect(rows?.[0].title).toBe("Note");
+    expect(rows?.[0].whole[0].mine).not.toBe(rows?.[0].whole[0].theirs);
   });
 
   it("shows the note and its links as two rows when both differ", () => {
@@ -82,10 +149,10 @@ describe("the question of a clash", () => {
     expect(rows?.map(({ title }) => title)).toEqual(["Note", "Reference"]);
   });
 
-  it("says that two notes read the same when only their layout differs", () => {
-    const rows = ask({ body: "\nOne\ntwo\n" }, { body: "\nOne\n\n\ntwo\n" })?.rows;
+  it("shows the line breaks when only the layout differs", () => {
+    const rows = ask({ body: "\nmilk eggs\n" }, { body: "\nmilk\neggs\n" })?.rows;
 
-    expect(rows).toEqual([{ title: "Note", mine: "One two", theirs: "One two" }]);
+    expect(rows).toEqual([row("Note", { mine: "milk eggs", theirs: "milk¶\neggs" })]);
   });
 
   it("shows each field when more than one clashes", () => {
@@ -128,7 +195,15 @@ describe("the question about a task that closed", () => {
 
   it("still shows a name that changed there too", () => {
     expect(ask({ name: "Call Dad" }, { name: "Call Gran", end: "done" })?.rows).toEqual([
-      { title: "Name", mine: "Call Dad", theirs: "Call Gran" },
+      row("Name", { mine: "Call Dad", theirs: "Call Gran" }),
+    ]);
+  });
+
+  it("shows a name given up before, because Keep mine now writes it", () => {
+    const answered = { taken: ["name" as const], expected: { name: "Call Gran" } };
+
+    expect(ask({ name: "Call Dad" }, { end: "done" }, answered)?.rows).toEqual([
+      row("Name", { mine: "Call Dad", theirs: "Call Gran" }),
     ]);
   });
 

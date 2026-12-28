@@ -2,6 +2,7 @@ import "@/testing/reduced-motion";
 import * as React from "react";
 import { parseFrontmatter } from "@mzt-tang-athena/schemas";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { Alert } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -228,6 +229,29 @@ beforeEach(() => {
 
 afterEach(async () => {
   await flush();
+});
+
+describe("the rename warning", () => {
+  it("stays quiet after Use theirs, and shows with the first real rename", async () => {
+    const warned = vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    await openTask(untitled);
+    const finished = untitled.replace("created:", "completed: 2026-11-02T10:00\ncreated:");
+    vault.hooks.write(PATH, finished);
+    await press("edit note");
+    type(noteField(), "Mine.");
+    await saveNote();
+    type(nameField(), "Call Dad");
+    await useTheirs();
+
+    expect(file()).toBe(finished);
+    expect(warned).not.toHaveBeenCalled();
+    type(nameField(), "Call Dad");
+    fireEvent.blur(nameField());
+    await flush();
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(file("Tasks/Call Dad.md")).toBe(finished);
+    warned.mockRestore();
+  });
 });
 
 describe("a typed name", () => {
@@ -1319,6 +1343,85 @@ describe("a change from another device", () => {
     await answer();
 
     expect(noteIn(file())).toEqual(merged(noteIn(deed), { title: name }, fields.list.mine));
+  });
+
+  const noteClash = async (before: string, mine: string, theirs: string) => {
+    const withNote = (text: string) => titled.replace("Body.", text);
+    await openTask(withNote(before));
+    vault.hooks.write(PATH, withNote(theirs));
+    await press("edit note");
+    type(noteField(), mine);
+    await saveNote();
+  };
+
+  it("leaves Reference lines of the other device in the note", async () => {
+    const refs = (note: string, ...lines: string[]) => [note, "", "## Reference", "", "[[Gran]]", ...lines].join("\n");
+    const added = ["https://example.com/theirs", "door code 4411"];
+    await noteClash(refs("Body."), refs("Mine."), refs("Body.", ...added));
+
+    expect(question()).toContain("Mine: Mine.Theirs: Body.");
+    await keepMine();
+    expect(file()).toBe(titled.replace("Body.", refs("Mine.", ...added)));
+    expect(keptDrafts()).toEqual([]);
+    await start();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows a Reference line that both devices changed", async () => {
+    const page = (at: number) => `Body.\n\n## Reference\n\nsee page ${at}`;
+    await noteClash(page(1), page(9), page(2));
+
+    expect(question()).toContain("ReferenceMine: see page 9Theirs: see page 2");
+  });
+
+  it("keeps Reference lines of the other device while the user types on", async () => {
+    const refs = (note: string, ...lines: string[]) => [note, "", "## Reference", "", "[[Gran]]", ...lines].join("\n");
+    await noteClash(refs("Body."), refs("Mine."), refs("Body.", "door code 4411"));
+    const release = holdWrites();
+    await keepMine();
+    await press("edit note");
+    type(noteField(), refs("Mine too."));
+    await saveNote();
+    await release();
+    await flush();
+
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(file()).toBe(titled.replace("Body.", refs("Mine too.", "door code 4411")));
+  });
+
+  const paragraphs = (first: string, second: string, third: string) =>
+    [
+      `${first} the blue folder and the spare keys, then park behind the hall near the gate.`,
+      `Ask ${second} about the ramp, the lift and the chairs for the back of the room.`,
+      `The door code is ${third}, and the desk closes at noon, so ring before you set off.`,
+    ].join("\n\n");
+
+  it("shows a paragraph that the other device added below my change", async () => {
+    const before = paragraphs("Bring", "Sam", "1234");
+    await noteClash(before, paragraphs("Take", "Sam", "1234"), `${before}\n\nDOOR CODE IS 4411`);
+
+    expect(question()).toContain("DOOR CODE IS 4411");
+  });
+
+  it("counts the differences left out, and one tap shows them", async () => {
+    await noteClash(paragraphs("Bring", "Sam", "1234"), paragraphs("Take", "Ann", "1111"), paragraphs("Fetch", "Kim", "4411"));
+
+    expect(question()).toContain("Kim");
+    expect(question()).not.toContain("4411");
+    await press("Show 1 more difference");
+    expect(question()).toContain("The door code is 4411, and the desk closes at noon, so ring before you set off.");
+    await press("Show less");
+    expect(question()).not.toContain("4411");
+    await press("Show 1 more difference");
+    await keepMine();
+    expect(file()).toBe(titled.replace("Body.", paragraphs("Take", "Ann", "1111")));
+  });
+
+  it("shows the line breaks of two notes with the same words", async () => {
+    await noteClash("milk", "milk eggs", "milk\neggs");
+
+    expect(question()).toContain("Mine: milk eggs");
+    expect(question()).toContain("Theirs: \nmilk¶\neggs");
   });
 
   it("saves every letter typed before Keep mine", async () => {
