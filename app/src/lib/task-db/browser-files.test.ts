@@ -145,6 +145,19 @@ describe("a commit whose last file change the browser refuses", () => {
   });
 });
 
+describe("a file change that fails with room to spare", () => {
+  it("does not blame a full disk, and the next pull lands", async () => {
+    newBrowser();
+    const db = await visit();
+    storage.failure = "InvalidStateError";
+    storage.fails = () => true;
+    expect(() => pull(db, 0, 40)).toThrow("disk I/O error");
+    storage.fails = () => false;
+    pull(db, 0, 40);
+    expect((await visit()).get("SELECT COUNT(*) AS n FROM tasks")).toEqual({ n: 40 });
+  });
+});
+
 describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) => {
   it("still holds after a reload what the page held", async () => {
     const steps = await failEachChangeInTurn(fails, async (step, start, stop) => {

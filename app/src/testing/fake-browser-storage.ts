@@ -4,6 +4,7 @@ export class FakeBrowserStorage {
   room = Infinity;
   changes = 0;
   fails: (change: number) => boolean = () => false;
+  failure = "QuotaExceededError";
   held = new Set<string>();
   private files = new Map<string, Uint8Array>();
 
@@ -38,7 +39,7 @@ export class FakeBrowserStorage {
   private change() {
     this.changes++;
     if (this.fails(this.changes)) {
-      throw new DOMException("No space available", "QuotaExceededError");
+      throw new DOMException("The browser refused the change", this.failure);
     }
   }
 
