@@ -32,8 +32,12 @@ function withSpaces(text: string): string {
     .replace(/\n/g, "¶\n");
 }
 
+function withHidden(text: string): string {
+  return text.replace(/\p{M}|\p{Cf}/gu, codePoint);
+}
+
 function withMarks(text: string): string {
-  return withSpaces(text.replace(/\p{M}|\p{Cf}/gu, codePoint));
+  return withSpaces(withHidden(text));
 }
 
 function quoted(text: string): string {
@@ -190,7 +194,13 @@ function briefly({ mine, theirs }: Pair, isOneSided: boolean): Pair[] {
   if (Math.max(mine.length, theirs.length) <= SHORT) {
     return [{ mine, theirs }];
   }
-  return inCharacters(mine, theirs).map((stretch) => excerpt(mine, theirs, stretch));
+  return inCharacters(mine, theirs)
+    .map((stretch) => excerpt(mine, theirs, stretch))
+    .map((pair) =>
+      readsTheSame(pair.mine, pair.theirs)
+        ? { mine: withHidden(pair.mine), theirs: withHidden(pair.theirs) }
+        : pair,
+    );
 }
 
 export function differencesOf(mine: string[], theirs: string[], none: string): Differences {

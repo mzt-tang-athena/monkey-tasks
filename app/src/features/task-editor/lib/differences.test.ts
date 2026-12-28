@@ -79,6 +79,23 @@ describe("the differences of two texts", () => {
     expect(whole).toEqual([{ mine: three("Hi", "Six.", "Bye"), theirs: three("Yo", "Ten.", "Cheers") }]);
   });
 
+  it.each<[string, string, string, Pair]>([
+    ["a zero-width space", "Six\u200bty", "Sixty", { mine: "Six[U+200B]ty", theirs: "Sixty" }],
+    ["an accent built from two characters", "cafe\u0301", "café", { mine: "cafe[U+0301]", theirs: "café" }],
+    ["one beside two spaces", "a  Six\u200bty", "a  Sixty", { mine: "a··Six[U+200B]ty", theirs: "a··Sixty" }],
+  ])("show %s in the second of two short parts", (_what, mine, theirs, shown) => {
+    const { brief } = differences(`Hi ${opening}${mine}${ending} `, `Yo ${opening}${theirs}${ending}`);
+
+    expect(brief[1].mine).toContain(` ${shown.mine} The`);
+    expect(brief[1].theirs).toContain(` ${shown.theirs} The`);
+  });
+
+  it("leave a joined emoji whole beside a word that differs", () => {
+    const { mine } = first(`${opening}👩‍👧 Six.${ending}`, `${opening}👩‍👧 Ten.${ending}`);
+
+    expect(mine).toContain("👩‍👧 Six.");
+  });
+
   it("show a paragraph added at the end beside a word changed at the start", () => {
     const { brief } = differences(`Take${opening}${ending}`, `Bring${opening}${ending}\n\nDOOR CODE IS 4411`);
 
@@ -130,7 +147,7 @@ describe("the differences of two texts", () => {
 });
 
 const word = fc.oneof(
-  fc.constantFrom("milk", "eggs", "Not", "there", "No", "note", "café", "cafe\u0301", "日記", "🍜", "-", "\u00a0"),
+  fc.constantFrom("milk", "mi\u200blk", "eggs", "Not", "there", "No", "note", "café", "cafe\u0301", "日記", "🍜", "-", "\u00a0"),
   fc.string({ unit: "grapheme", minLength: 1, maxLength: 4 }).map((text) => text.replace(/[\r\n]/g, "")),
 );
 const line = fc
@@ -147,6 +164,8 @@ const edited = fc.tuple(lines, fc.array(fc.tuple(fc.nat(), fc.nat({ max: 2 }), l
   },
 );
 
+const asRead = (text: string) => text.normalize("NFC").replace(/\p{Cf}/gu, "");
+
 describe("for any two texts", () => {
   it("no pair ever looks the same on both sides", () => {
     fc.assert(
@@ -156,7 +175,7 @@ describe("for any two texts", () => {
 
         expect(whole.length).toBeGreaterThan(0);
         for (const pair of [...brief, ...whole]) {
-          expect(pair.mine.normalize("NFC")).not.toBe(pair.theirs.normalize("NFC"));
+          expect(asRead(pair.mine)).not.toBe(asRead(pair.theirs));
         }
       }),
       propertyRuns,
