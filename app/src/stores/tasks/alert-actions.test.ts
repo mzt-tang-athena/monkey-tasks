@@ -151,7 +151,8 @@ const TASKS = `${MEMORY_ROOT}/Tasks`;
 function note(fields: Record<string, string>, reminders: string[]): string {
   const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`);
   const list = reminders.map((value) => `  - ${value}`);
-  return `---\nkind: "[[tasks]]"\ncreated: 2026-11-20\n${lines.join("\n")}\nreminders:\n${list.join("\n")}\n---\nBody line.\n`;
+  const created = "recurrence previous" in fields ? "2026-11-25T10:00:00" : "2026-11-20";
+  return `---\nkind: "[[tasks]]"\ncreated: ${created}\n${lines.join("\n")}\nreminders:\n${list.join("\n")}\n---\nBody line.\n`;
 }
 
 function frontmatter(text: string): Record<string, unknown> {

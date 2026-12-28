@@ -306,6 +306,7 @@ function recurring(due: string, completed?: string): string {
   ].join("\n");
 }
 
+const TICKED_AT = "2026-10-24T09:00";
 const SPAWN_FILE = "Water plants 2026-10-27.md";
 const SPAWN_URI = `${TASKS}/${SPAWN_FILE}`;
 
@@ -353,7 +354,7 @@ function spawnOf(body = "\nWater.\n"): string {
       alertWeight: "quiet",
       body,
     },
-    "2026-10-24",
+    `${TICKED_AT}:01`,
   );
 }
 
@@ -1152,7 +1153,7 @@ describe("recurring completion", () => {
   it("writes nothing when a stale untick is retried", async () => {
     vault.hooks.write(
       "Tasks/Water plants.md",
-      recurring("2026-10-20", "2026-10-24"),
+      recurring("2026-10-20", TICKED_AT),
     );
     vault.hooks.write(`Tasks/${SPAWN_FILE}`, spawnOf());
     await mount();
@@ -1221,7 +1222,7 @@ describe("recurring completion", () => {
   it("takes back an untouched successor when the occurrence reopens", async () => {
     vault.hooks.write(
       "Tasks/Water plants.md",
-      recurring("2026-10-20", "2026-10-24"),
+      recurring("2026-10-20", TICKED_AT),
     );
     vault.hooks.write(`Tasks/${SPAWN_FILE}`, spawnOf());
     await mount();
@@ -1242,7 +1243,7 @@ describe("recurring completion", () => {
   it("leaves an edited successor alone when the occurrence reopens", async () => {
     vault.hooks.write(
       "Tasks/Water plants.md",
-      recurring("2026-10-20", "2026-10-24"),
+      recurring("2026-10-20", TICKED_AT),
     );
     vault.hooks.write(`Tasks/${SPAWN_FILE}`, spawnOf("\nEdited.\n"));
     await mount();

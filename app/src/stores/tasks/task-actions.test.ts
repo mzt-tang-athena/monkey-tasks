@@ -28,7 +28,8 @@ function note(fields: Record<string, string>, list: string[] = []): string {
   const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`);
   const reminders =
     list.length === 0 ? [] : ["reminders:", ...list.map((v) => `  - ${v}`)];
-  return `---\nkind: "[[tasks]]"\ncreated: 2026-11-20\n${[...lines, ...reminders].join("\n")}\n---\nBody line.\n`;
+  const created = "recurrence previous" in fields ? "2026-11-25T10:00:00" : "2026-11-20";
+  return `---\nkind: "[[tasks]]"\ncreated: ${created}\n${[...lines, ...reminders].join("\n")}\n---\nBody line.\n`;
 }
 
 function deedNote(fields: Record<string, string>, list: string[] = []): string {
@@ -608,16 +609,9 @@ describe("a tick that already made its next note", () => {
   });
 
   it("skips a candidate that vanished before its read", async () => {
-    const next = note({
-      title: "Stretch",
-      due: "2026-11-26T08:00",
-      recurrence: "FREQ=DAILY",
-      "recurrence previous": '"[[Stretch]]"',
-    });
     const vault = createMemoryVault({
       "Tasks/Stretch.md": daily,
       "Tasks/Stretch 2026-11-26.md": "gone\n",
-      "Tasks/Stretch 2026-11-26 2.md": next,
     });
     let removed = false;
     const racing: VaultWriter = {
