@@ -152,7 +152,7 @@ reported a healthy database as broken.
 
 `expo-sqlite` makes a new 1 MiB shared buffer for each synchronous call.
 Chrome lets a page hold about 8 GiB of them, and frees one only after the
-page's own code pauses. One change takes about 23 calls, and a page of
+page's own code pauses. One change takes 23 or 24 calls, and a page of
 500 changes never pauses. Chrome landed 320 changes and failed on 400.
 None of the 400 stayed, and each reload started again from 0.
 
