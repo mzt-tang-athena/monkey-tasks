@@ -21,6 +21,10 @@ fails a bullet that wraps or runs past 64 characters.
 - An edit asks first when its task closed or opened elsewhere.
 - Mark done never reopens a task the reminder already closed.
 - A toast offers your text when another app deletes its task.
+- The desktop app no longer gives up on a slow task database.
+- It asks for a reload when the task database cannot start.
+- A first sync of hundreds of tasks now finishes in Chrome.
+- A first sync of hundreds of tasks now finishes in Chrome.
 
 ### Inbox
 
