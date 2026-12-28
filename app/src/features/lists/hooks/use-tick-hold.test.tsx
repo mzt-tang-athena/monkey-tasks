@@ -58,4 +58,20 @@ describe("useTickHold", () => {
 
     expect(result.current.holds).toHaveLength(1);
   });
+
+  it("asks for the opposite of the row it was handed", () => {
+    const tick = vi.fn();
+    const a = task("A");
+    const done = task("B", "2026-10-26T10:00:00");
+    const rows = [a, done];
+    const { result } = renderHook(() => useTickHold(tick, rows));
+
+    act(() => result.current.toggle(a, open));
+    act(() => result.current.toggle(done, open));
+
+    expect(tick.mock.calls).toEqual([
+      [a, "done"],
+      [done, "open"],
+    ]);
+  });
 });

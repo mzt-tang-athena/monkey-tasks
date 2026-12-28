@@ -31,7 +31,7 @@ import {
   statusFor,
   tickedDue,
 } from "../task-actions";
-import { kindOf } from "@/lib/work-rules";
+import { kindOf, type TickTarget } from "@/lib/work-rules";
 import { taskFromText } from "../task-notes";
 import {
   readRow,
@@ -43,13 +43,13 @@ import {
 } from "./use-vault-mutation";
 import type { RowStep } from "./use-patch-task";
 
-export type ToggleVariables = {
+export type TickVariables = {
   id: string;
   /**
-   * The opposite of what the row showed when it was tapped. A toggle
-   * whose note already holds this state changes nothing.
+   * What the user asked for, from the task as the screen drew it. A
+   * tick whose note already holds this state changes nothing.
    */
-  to: "done" | "open";
+  to: TickTarget;
   /**
    * The provisional id of the next occurrence, set when a recurring
    * task goes to done and its rule has a next date (ADR 0027).
@@ -59,9 +59,9 @@ export type ToggleVariables = {
   at: number;
 };
 
-type ToggleContext = RowStep & { successorText?: string };
+type TickContext = RowStep & { successorText?: string };
 
-type Toggled = {
+type Ticked = {
   before: TaskItem;
   after: TaskItem;
   /** The next occurrence a tick made. */
@@ -73,11 +73,11 @@ type Toggled = {
 };
 
 /**
- * Whether the task is already in the state a toggle asks for. A retry
+ * Whether the task is already in the state a tick asks for. A retry
  * runs the variables of an old tap, and a later tap can have landed
  * that state since.
  */
-function holds(task: TaskItem, to: ToggleVariables["to"]): boolean {
+function holds(task: TaskItem, to: TickTarget): boolean {
   return task.data != null && taskIsDone(task.data) === (to === "done");
 }
 
@@ -128,12 +128,12 @@ function newerTickWaits(client: QueryClient, id: string): boolean {
       if (!mutation.state.isPaused) {
         return false;
       }
-      const waiting = mutation.state.variables as ToggleVariables | undefined;
+      const waiting = mutation.state.variables as TickVariables | undefined;
       return waiting != null && liveRowId(waiting.id) === id;
     });
 }
 
-const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefined> = {
+const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = {
   label: "tick",
   refetchOnError: true,
   optimistic(rows, { id, to, successorId, at }) {
@@ -253,7 +253,7 @@ const spec: VaultMutationSpec<ToggleVariables, Toggled, ToggleContext | undefine
     return next;
   },
   alarms(r): AlarmMove[] {
-    // A toggle that found its state already on disk moved no alarm.
+    // A tick that found its state already on disk moved no alarm.
     const moves: AlarmMove[] =
       r.after === r.before ? [] : [[r.before, r.after]];
     if (r.successor != null) {
@@ -282,7 +282,7 @@ async function reopen(
   before: TaskItem,
   io: VaultIo,
   at: Date,
-): Promise<Toggled> {
+): Promise<Ticked> {
   const written = await patchTaskNote(io.adapter, before, {
     completed: null,
     status: statusFor(before, "open"),
@@ -324,20 +324,18 @@ async function reopen(
 }
 
 /**
- * Tick or untick a task. The direction comes from the row in the cache
- * now, so a second tap in the same frame undoes the first. A recurring
+ * Mark a task done or open. The caller names the state the user asked
+ * for, so a note that reached it another way stays as it is. A recurring
  * tick shows the next occurrence at once. The promise settles when the
  * write does and never rejects: a failure goes to the failure list.
  */
-export function useToggleTask(): (task: TaskItem) => Promise<void> {
+export function useTickTask(): (task: TaskItem, to: TickTarget) => Promise<void> {
   const client = useQueryClient();
   const { root } = useVault();
   const { mutateAsync } = useVaultMutation(spec);
   return React.useCallback(
-    async (task) => {
+    async (task, to) => {
       const current = rowById(cachedRows(client, root), task.id) ?? task;
-      const to =
-        current.data != null && taskIsDone(current.data) ? "open" : "done";
       const successorId =
         to === "done" && nextDue(current) != null ? pendingId() : undefined;
       const applied = await mutateAsync({

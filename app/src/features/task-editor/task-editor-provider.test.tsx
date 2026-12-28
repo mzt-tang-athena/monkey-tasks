@@ -19,7 +19,7 @@ const store = vi.hoisted(() => ({
   edit: vi.fn(),
   remove: vi.fn(),
   restore: vi.fn(),
-  toggle: vi.fn(),
+  tick: vi.fn(),
   status: "ready",
 }));
 
@@ -75,8 +75,8 @@ vi.mock("@/stores/tasks/mutations/use-delete-task", () => ({
 vi.mock("@/stores/tasks/mutations/use-restore-task", () => ({
   useRestoreTask: () => store.restore,
 }));
-vi.mock("@/stores/tasks/mutations/use-toggle-task", () => ({
-  useToggleTask: () => store.toggle,
+vi.mock("@/stores/tasks/mutations/use-tick-task", () => ({
+  useTickTask: () => store.tick,
 }));
 
 const TEXT = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nOld body.\n';
@@ -168,7 +168,7 @@ beforeEach(() => {
   }));
   store.remove.mockReset().mockResolvedValue({ row: task(), text: TEXT });
   store.restore.mockReset().mockResolvedValue(task());
-  store.toggle.mockReset().mockResolvedValue(undefined);
+  store.tick.mockReset().mockResolvedValue(undefined);
 });
 
 describe("the task editor sheet", () => {
@@ -382,13 +382,14 @@ describe("the task editor sheet", () => {
     expect(store.restore.mock.calls[0][0]).toEqual({ row: task(), text: TEXT });
   });
 
-  it("ticks the task through the toggle and closes the sheet", async () => {
+  it("marks the task done through the store and closes the sheet", async () => {
     mount();
     openTask();
 
     fireEvent.click(screen.getByRole("button", { name: "mark done" }));
 
-    await waitFor(() => expect(store.toggle).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(store.tick).toHaveBeenCalledTimes(1));
+    expect(store.tick).toHaveBeenCalledWith(store.tasks[0], "done");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -398,8 +399,8 @@ describe("the task editor sheet", () => {
       calls.push("edit");
       return row;
     });
-    store.toggle.mockImplementation(async () => {
-      calls.push("toggle");
+    store.tick.mockImplementation(async () => {
+      calls.push("tick");
     });
     mount();
     openTask();
@@ -408,8 +409,8 @@ describe("the task editor sheet", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "mark done" }));
 
-    await waitFor(() => expect(calls).toContain("toggle"));
-    expect(calls).toEqual(["edit", "toggle"]);
+    await waitFor(() => expect(calls).toContain("tick"));
+    expect(calls).toEqual(["edit", "tick"]);
     expect(written()).toMatchObject({ name: "Call Dad" });
   });
 
@@ -424,7 +425,7 @@ describe("the task editor sheet", () => {
 
     expect(await screen.findByText("Not saved.")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Task name" })).toHaveProperty("value", "Call Dad");
-    expect(store.toggle).not.toHaveBeenCalled();
+    expect(store.tick).not.toHaveBeenCalled();
   });
 
   it("calls no task missing until the folder's read is done", () => {

@@ -36,9 +36,9 @@ import {
   messageOf,
   rescheduleTask,
   SuccessorKeptError,
-  taskIsDropped,
   type ReadTask,
 } from "./task-actions";
+import { taskIsDropped } from "@/lib/work-rules";
 import { taskFromText } from "./task-notes";
 
 /**

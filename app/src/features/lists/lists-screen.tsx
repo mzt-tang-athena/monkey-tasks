@@ -32,7 +32,7 @@ import { writeCachedRows } from "@/stores/tasks/row-cache";
 import { useTabTasks } from "@/stores/tasks/selectors";
 import { useClearCompleted } from "@/stores/tasks/mutations/use-clear-completed";
 import { useReorderSection } from "@/stores/tasks/mutations/use-reorder-section";
-import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
+import { useTickTask } from "@/stores/tasks/mutations/use-tick-task";
 import { useGrantFolder, useRefreshTasks } from "@/stores/tasks/use-vault-read";
 import {
   measure,
@@ -87,7 +87,7 @@ export default function ListsScreen({ dock }: { dock: DockSlot }) {
       markOnce("rows-ready");
     }
   }, [status, stale]);
-  const toggleTask = useToggleTask();
+  const tickTask = useTickTask();
   const clearCompleted = useClearCompleted();
   const reorderSection = useReorderSection();
   const refresh = useRefreshTasks();
@@ -156,7 +156,7 @@ export default function ListsScreen({ dock }: { dock: DockSlot }) {
     brokenLists,
   ]);
 
-  const tickHold = useTickHold(toggleTask, shown);
+  const tickHold = useTickHold(tickTask, shown);
   const held = React.useMemo(
     () => applyTickHold(sections, tickHold.holds, shown),
     [sections, tickHold.holds, shown],

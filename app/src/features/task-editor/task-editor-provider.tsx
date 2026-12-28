@@ -3,6 +3,7 @@ import { Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toast } from "@/components/ui/toast";
 import { TaskEditorContext, type TaskEditorValue } from "@/hooks/use-task-editor";
+import { tickTargetOf } from "@/lib/work-rules";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { FieldsChangedError } from "@/lib/vault/save-task-edit";
@@ -12,7 +13,7 @@ import {
 } from "@/stores/tasks/mutations/use-delete-task";
 import { useEditTask } from "@/stores/tasks/mutations/use-edit-task";
 import { useRestoreTask } from "@/stores/tasks/mutations/use-restore-task";
-import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
+import { useTickTask } from "@/stores/tasks/mutations/use-tick-task";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { bottomBar, spacing } from "@/theme/tokens";
 import type { TaskItem } from "@/types/task";
@@ -76,7 +77,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   const editTask = useEditTask();
   const removeTask = useDeleteTask();
   const restoreTask = useRestoreTask();
-  const toggleTask = useToggleTask();
+  const tickTask = useTickTask();
   const insets = useSafeAreaInsets();
 
   const [state, setState] = React.useState<EditorState>(EMPTY_EDITOR);
@@ -290,7 +291,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       openTask(target);
       return;
     }
-    await toggleTask(target);
+    await tickTask(target, tickTargetOf(target));
   };
 
   return (

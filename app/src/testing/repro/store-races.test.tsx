@@ -345,8 +345,7 @@ describe("store races (ticket 0052)", () => {
 
   // Finding 3. A second tap before the first lands spawns a second
   // successor, which the compensation deletes, and reports an error.
-  // The two taps now land in one burst: the first gives way to the one
-  // waiting behind it, and the last finds the note already open.
+  // Both taps ask for done, so the second finds the note done.
   it("takes a double tap on a recurring task without an error", async () => {
     disk.set(WATER, WATER_TEXT);
     await mount();
@@ -356,7 +355,8 @@ describe("store races (ticket 0052)", () => {
       void store().toggle(water);
     });
     await flush(8);
-    expect(createCalls).toBe(0);
+    expect(createCalls).toBe(1);
+    expect(disk.get(WATER)).toContain("completed:");
     expect(store().failures).toEqual([]);
   });
 
@@ -392,10 +392,10 @@ describe("store races (ticket 0052)", () => {
   it("never shows an earlier tap over a later one", async () => {
     await mount();
     holdWrites = 2;
-    await act(async () => {
-      void store().toggle(row());
-      void store().toggle(row());
-    });
+    await act(async () => void store().toggle(row()));
+    await flush();
+    expect(row().data?.completed).toBeTruthy();
+    await act(async () => void store().toggle(row()));
     await flush();
     const seen: boolean[] = [];
     onRender = (tasks) => {

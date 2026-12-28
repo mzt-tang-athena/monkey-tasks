@@ -38,7 +38,8 @@ vi.mock("@/lib/vault/vault-provider", () => ({
   useVault: () => ({ adapter: held.vault, root: "memory://vault" }),
 }));
 
-import { useToggleTask } from "./use-toggle-task";
+import { endOf, tickTargetOf, type TickTarget } from "@/lib/work-rules";
+import { useTickTask } from "./use-tick-task";
 
 const NOTE = "Tasks/Call Mum.md";
 const URI = `${MEMORY_ROOT}/${NOTE}`;
@@ -74,7 +75,7 @@ async function setup(vault: VaultReader) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const toggle = renderHook(() => useToggleTask(), { wrapper }).result;
+  const tick = renderHook(() => useTickTask(), { wrapper }).result;
   const row = (): TaskItem => {
     const found = cachedRows(client, MEMORY_ROOT).find((item) => item.uri === URI);
     if (found == null) {
@@ -82,8 +83,10 @@ async function setup(vault: VaultReader) {
     }
     return found;
   };
-  return { client, toggle, row };
+  return { client, tick, row };
 }
+
+const alternating = (tap: number): TickTarget => (tap % 2 === 0 ? "open" : "done");
 
 function vaultWith(options: MemoryVaultOptions = {}): MemoryVault {
   return createMemoryVault({ [NOTE]: TEXT }, options);
@@ -97,10 +100,12 @@ beforeEach(() => {
 describe("fast taps on a tick", () => {
   it("ten fast taps end with the row and the note in one state", async () => {
     const vault = vaultWith();
-    const { client, toggle, row } = await setup(vault);
+    const { client, tick, row } = await setup(vault);
     const tapped = row();
 
-    await Promise.all(Array.from({ length: 10 }, () => toggle.current(tapped)));
+    await Promise.all(
+      Array.from({ length: 10 }, (_, tap) => tick.current(tapped, alternating(tap))),
+    );
 
     const cached = row();
     const note = vault.hooks.read(NOTE);
@@ -116,17 +121,17 @@ describe("fast taps on a tick", () => {
   it("ten taps during one write give at most two writes", async () => {
     const vault = vaultWith({ latencyMs: 60 });
     const { writer, log } = counting(vault);
-    const { toggle, row } = await setup(writer);
+    const { tick, row } = await setup(writer);
     const tapped = row();
 
-    const first = toggle.current(tapped);
+    const first = tick.current(tapped, alternating(0));
     await sleep(15);
     const rest: Promise<void>[] = [];
     for (let tap = 1; tap < 10; tap += 1) {
       if (tap > 1) {
         await sleep(15);
       }
-      rest.push(toggle.current(tapped));
+      rest.push(tick.current(tapped, alternating(tap)));
     }
     await Promise.all([first, ...rest]);
 
@@ -148,7 +153,7 @@ describe("fast taps on a tick", () => {
             : null
           : null,
     });
-    const { client, toggle, row } = await setup(vault);
+    const { client, tick, row } = await setup(vault);
     const tapped = row();
 
     const taps: Promise<void>[] = [];
@@ -156,7 +161,7 @@ describe("fast taps on a tick", () => {
       if (tap > 0) {
         await sleep(15);
       }
-      taps.push(toggle.current(tapped));
+      taps.push(tick.current(tapped, alternating(tap)));
     }
     await Promise.all(taps);
     await vi.waitFor(() => {
@@ -190,7 +195,7 @@ describe("fast taps on a tick", () => {
       { "Tasks/Supplements.md": repeat },
       { latencyMs: 40 },
     );
-    const { client, toggle } = await setup(vault);
+    const { client, tick } = await setup(vault);
     const rowOf = () =>
       cachedRows(client, MEMORY_ROOT).find((item) =>
         item.uri.endsWith("/Tasks/Supplements.md"),
@@ -205,7 +210,7 @@ describe("fast taps on a tick", () => {
       if (tapped == null) {
         throw new Error("the row left the cache");
       }
-      taps.push(toggle.current(tapped));
+      taps.push(tick.current(tapped, tickTargetOf(tapped)));
     }
     await Promise.all(taps);
 
@@ -214,5 +219,78 @@ describe("fast taps on a tick", () => {
     );
     expect(next).toHaveLength(1);
     expect(vault.hooks.read("Tasks/Supplements.md")).toContain("completed:");
+  });
+});
+
+describe("a tick names the state it wants", () => {
+  const LINES = ["created: 2026-10-26T09:00", "due: 2026-10-26"];
+  const WEEKLY = "recurrence: FREQ=WEEKLY";
+  const KINDS: Record<string, string[]> = {
+    "one-off task": ['kind: "[[tasks]]"', ...LINES],
+    "repeating task": ['kind: "[[tasks]]"', ...LINES, WEEKLY],
+    "repeating quest": ['kind: "[[quests]]"', ...LINES, WEEKLY],
+    "repeating deed": ['kind: "[[deeds]]"', 'status: "[[active]]"', ...LINES, WEEKLY],
+  };
+  const STATES: TickTarget[] = ["open", "done"];
+  type Files = Record<string, string>;
+
+  const reach = async (files: Files, to: TickTarget): Promise<Files> => {
+    const vault = createMemoryVault(files);
+    const { tick, row } = await setup(vault);
+    await tick.current(row(), to);
+    return vault.hooks.files();
+  };
+  const put = async (vault: MemoryVault, files: Files) => {
+    for (const path of Object.keys(vault.hooks.files())) {
+      if (files[path] == null) {
+        await vault.remove(`${MEMORY_ROOT}/${path}`);
+      }
+    }
+    Object.entries(files).forEach(([path, text]) => vault.hooks.write(path, text));
+  };
+  const cases = Object.keys(KINDS).flatMap((kind) =>
+    STATES.flatMap((seen) =>
+      STATES.flatMap((disk) => [false, true].map((readAgain) => ({ kind, seen, disk, readAgain }))),
+    ),
+  );
+
+  it.each(cases)(
+    "a tap on a $kind seen $seen and $disk on disk ends as the user saw it would (read again: $readAgain)",
+    async ({ kind, seen, disk, readAgain }) => {
+      const open = { [NOTE]: ["---", ...KINDS[kind], "---", ""].join("\n") };
+      const states = { open, done: await reach(open, "done") };
+      const vault = createMemoryVault(states[seen]);
+      const { client, tick, row } = await setup(vault);
+      const drawn = row();
+      const to = tickTargetOf(drawn);
+      await put(vault, states[disk]);
+      if (readAgain) {
+        const options = tasksQueryOptions(vault, MEMORY_ROOT, client);
+        await client.fetchQuery({ ...options, staleTime: 0 });
+        expect(endOf(row())).toBe(disk);
+      }
+      await tick.current(drawn, to);
+
+      const files = vault.hooks.files();
+      if (disk === to) {
+        expect(files).toEqual(states[disk]);
+      }
+      expect(files[NOTE].includes("completed:")).toBe(to === "done");
+      const openNotes = Object.values(files).filter((text) => !text.includes("completed:"));
+      expect(openNotes).toHaveLength(kind.startsWith("repeating") || to === "open" ? 1 : 0);
+    },
+  );
+
+  it("two taps on one drawn row make it done once, with one next note", async () => {
+    const vault = createMemoryVault({
+      [NOTE]: ["---", ...KINDS["repeating task"], "---", ""].join("\n"),
+    });
+    const { tick, row } = await setup(vault);
+    const drawn = row();
+    await Promise.all([tick.current(drawn, "done"), tick.current(drawn, "done")]);
+
+    expect(vault.hooks.read(NOTE)).toContain("completed:");
+    expect(Object.keys(vault.hooks.files())).toHaveLength(2);
+    expect(row().text).toBe(vault.hooks.read(NOTE));
   });
 });

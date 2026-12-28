@@ -486,8 +486,10 @@ describe("TasksProvider", () => {
   it("settles two quick taps on one note at once, and writes nothing when they end where the file is", async () => {
     await mount();
 
+    const open = row();
+    const drawnDone = { ...open, data: { ...open.data!, completed: "2026-10-26T10:00:00" } };
     await act(async () => {
-      await Promise.all([store().toggle(row()), store().toggle(row())]);
+      await Promise.all([store().toggle(open), store().toggle(drawnDone)]);
     });
     await flush();
 
