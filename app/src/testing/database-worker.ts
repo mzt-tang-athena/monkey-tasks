@@ -47,10 +47,30 @@ export class DatabaseWorker extends EventTarget {
   }
 }
 
+export class DatabaseLock {
+  static asked = 0;
+  static holder: Promise<unknown> = Promise.resolve();
+
+  static request(_: string, __: LockOptions, hold: () => Promise<unknown>) {
+    DatabaseLock.asked++;
+    DatabaseLock.holder = DatabaseLock.holder.then(hold);
+    return DatabaseLock.holder;
+  }
+
+  static holdUntilLetGo(): () => void {
+    let letGo: () => void = () => undefined;
+    DatabaseLock.holder = new Promise<void>((resolve) => (letGo = resolve));
+    return letGo;
+  }
+}
+
 export function stubDatabaseWorker() {
+  DatabaseLock.asked = 0;
+  DatabaseLock.holder = Promise.resolve();
   DatabaseWorker.opened = [];
   vi.stubGlobal("Worker", DatabaseWorker);
   vi.stubGlobal("window", { location: { href: "http://localhost/" } });
+  vi.stubGlobal("navigator", { locks: DatabaseLock });
   vi.stubGlobal("self", {
     onmessage: null,
     postMessage: (data: unknown) =>

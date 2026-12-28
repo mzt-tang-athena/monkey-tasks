@@ -10,7 +10,12 @@ import {
 } from "@mzt-tang-athena/schemas";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openSqlite } from "@mzt-tang-athena/schemas/sqlite";
-import { DatabaseWorker, stubDatabaseWorker, wasmUrl } from "@/testing/database-worker";
+import {
+  DatabaseLock,
+  DatabaseWorker,
+  stubDatabaseWorker,
+  wasmUrl,
+} from "@/testing/database-worker";
 import type { Wasm } from "./wasm-handle";
 
 const world = {
@@ -115,6 +120,17 @@ describe("the browser's task database", () => {
     await prepareTaskDb();
     expect(DatabaseWorker.opened).toHaveLength(1);
     expect(world.files.opens).toBe(1);
+  });
+
+  it("waits for a page that has just gone to let go of the files", async () => {
+    const letGo = DatabaseLock.holdUntilLetGo();
+    const { openTaskDb, prepareTaskDb } = await import("./open.web");
+    const ready = prepareTaskDb();
+    await vi.waitFor(() => expect(DatabaseLock.asked).toBe(1));
+    expect(world.files.opens).toBe(0);
+    letGo();
+    await ready;
+    expect(openTaskDb().get("SELECT 1 AS one")).toEqual({ one: 1 });
   });
 
   it("says so when another tab holds the file, and opens once it is free", async () => {
