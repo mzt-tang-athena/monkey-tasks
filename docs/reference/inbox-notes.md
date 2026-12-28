@@ -44,7 +44,8 @@ its own line. `round-trip.test.ts` checks both on generated notes.
 
 `lib/inbox-notes/body-text.ts` turns the body into the field's text and
 back. A save changes only the lines that the user typed. The other
-lines keep their own endings.
+lines keep their own endings. A note with CR or mixed endings can
+change more, as `20261228-mixed-line-endings-keep-every-line` says.
 
 A conflict keeps the draft and offers Save a copy, Reload note and Keep
 editing. ADR `20261117-inbox-note-model` records the model.

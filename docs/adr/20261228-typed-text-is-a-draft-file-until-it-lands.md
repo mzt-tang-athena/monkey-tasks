@@ -147,7 +147,8 @@ to the note. A lost note shows the toast of a lost task.
 can turn every line ending into its own. The app shows the body with
 plain line breaks and no byte order mark. It puts the file's own endings
 and mark back before it compares or writes. Text typed back to the
-opened text is no draft, whatever the file's endings.
+opened text is no draft, whatever the file's endings. Two edits to a
+note with mixed endings can still move an ending to the next line.
 
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has
