@@ -1,3 +1,5 @@
+import * as React from "react";
+import { tickTargetOf } from "@/lib/work-rules";
 import { useDeleteTask } from "@/stores/tasks/mutations/use-delete-task";
 import { useRestoreTask } from "@/stores/tasks/mutations/use-restore-task";
 import { useCaptureTask } from "@/stores/tasks/mutations/use-capture-task";
@@ -5,7 +7,7 @@ import { useClearCompleted } from "@/stores/tasks/mutations/use-clear-completed"
 import { useEditTask } from "@/stores/tasks/mutations/use-edit-task";
 import { usePatchTask } from "@/stores/tasks/mutations/use-patch-task";
 import { useReorderSection } from "@/stores/tasks/mutations/use-reorder-section";
-import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
+import { useTickTask } from "@/stores/tasks/mutations/use-tick-task";
 import {
   useStoreMeta,
   useTaskList,
@@ -21,7 +23,7 @@ import type { TaskItem } from "@/types/task";
 /** The store as one screen sees it: rows, meta, writes and failures. */
 export type StoreSnapshot = StoreMeta & {
   tasks: TaskItem[];
-  toggle: ReturnType<typeof useToggleTask>;
+  toggle: (shown: TaskItem) => Promise<void>;
   patch: ReturnType<typeof usePatchTask>;
   reorder: ReturnType<typeof useReorderSection>;
   capture: ReturnType<typeof useCaptureTask>;
@@ -40,10 +42,15 @@ export type StoreSnapshot = StoreMeta & {
  * result, so the test drives the store the way a screen does.
  */
 export function useStoreSnapshot(): StoreSnapshot {
+  const tick = useTickTask();
+  const toggle = React.useCallback(
+    (shown: TaskItem) => tick(shown, tickTargetOf(shown)),
+    [tick],
+  );
   return {
     ...useStoreMeta(),
     tasks: useTaskList(),
-    toggle: useToggleTask(),
+    toggle,
     patch: usePatchTask(),
     reorder: useReorderSection(),
     capture: useCaptureTask(),

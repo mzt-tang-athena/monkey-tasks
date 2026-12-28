@@ -2,8 +2,9 @@ import * as React from "react";
 import type { BarState } from "@/components/bottom-bar/bottom-bar";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
+import type { CaptureKind } from "@/lib/drafts/draft-file";
 import { useCaptureTask } from "@/stores/tasks/mutations/use-capture-task";
-import type { CaptureTarget, ParsedCapture } from "@/types/task";
+import type { CaptureTarget } from "@/types/task";
 import { useCaptureDraft, type CaptureDraft } from "./use-capture-draft";
 
 export type CaptureSheetState = {
@@ -25,6 +26,7 @@ export type CaptureSheetState = {
   /** Opens the sheet, for the command pane. */
   show: () => void;
   close: () => void;
+  dismiss: () => void;
 };
 
 /**
@@ -38,12 +40,14 @@ export type CaptureSheetState = {
  * for an error.
  */
 export function useCaptureSheet({
+  kind,
   targets,
   defaultTargetIndex,
   dueDay,
   bar,
   focused,
 }: {
+  kind: CaptureKind;
   targets: CaptureTarget[];
   defaultTargetIndex: number;
   dueDay?: string;
@@ -53,40 +57,19 @@ export function useCaptureSheet({
 }): CaptureSheetState {
   const capture = useCaptureTask();
 
-  // The failure the user has not dismissed, or null. The message and
-  // the draft itself live in the draft hook. This only carries the
-  // toast, so Retry repeats the draft the hook still holds.
-  const [failure, setFailure] = React.useState<{ dismissed: boolean } | null>(
-    null,
-  );
-
-  // The write behind a send, run after the sheet is already on its way
-  // out. A failure raises the toast and keeps the draft for Retry. A
-  // success clears the toast.
-  const write = React.useCallback(
-    async (parsed: ParsedCapture, target: CaptureTarget, references: string[]) => {
-      try {
-        await capture(parsed, target, dueDay, references);
-        setFailure(null);
-      } catch (error) {
-        setFailure({ dismissed: false });
-        throw error;
-      }
-    },
-    [capture, dueDay],
-  );
-
   const draft = useCaptureDraft({
+    kind,
     targets,
     defaultTargetIndex,
-    onSend: write,
+    dueDay,
+    onSend: capture,
   });
 
   // Open is the user's intent. Mounted keeps the sheet on screen while
   // the exit animation plays. The clock runs to closed with no view
   // after a focus close, so the bar still ends shown.
-  const [open, setOpen] = React.useState(false);
-  const [mounted, setMounted] = React.useState(false);
+  const [open, setOpen] = React.useState(draft.returned);
+  const [mounted, setMounted] = React.useState(draft.returned);
   const [referenceOpen, setReferenceOpen] = React.useState(false);
   const progress = useProgress(open, {
     ms: motion.ms.sheet,
@@ -112,43 +95,30 @@ export function useCaptureSheet({
     setOpen(false);
   }, []);
 
+  const dismiss = () => {
+    draft.putAway();
+    close();
+  };
+
   const openSheet = () => {
-    setFailure(null);
     setReferenceOpen(false);
-    // The sent draft is cleared here, not on send, so the closing frame
-    // keeps the input's height and the sheet never jumps as it leaves.
-    draft.reset();
+    draft.open();
     setMounted(true);
     setOpen(true);
   };
-
-  const toast =
-    failure != null && !failure.dismissed && draft.error != null
-      ? {
-          message: draft.error,
-          // The hook still holds the draft that failed, so a retry
-          // repeats what the user sent, not what the input holds now.
-          retry: () => {
-            if (!draft.sending) {
-              draft.send();
-            }
-          },
-          dismiss: () =>
-            setFailure((current) => (current == null ? null : { dismissed: true })),
-        }
-      : null;
 
   return {
     open,
     mounted,
     draft,
     progress,
-    toast,
+    toast: draft.failure,
     referenceOpen,
     openReferences: () => setReferenceOpen(true),
     closeReferences: () => setReferenceOpen(false),
-    toggle: () => (open ? close() : openSheet()),
+    toggle: () => (open ? dismiss() : openSheet()),
     show: openSheet,
     close,
+    dismiss,
   };
 }

@@ -75,6 +75,18 @@ describe("createNote", () => {
     expect(vault.hooks.read("Tasks/draw (1).md")).toBe(created.text);
   });
 
+  it("logs a new note without the name the user typed", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const vault = createMemoryVault({ "Tasks/draw.md": "taken" });
+
+    await createNote(vault, TASKS, "draw.md", NOTE, "draw");
+    const lines = log.mock.calls.flat().join("\n");
+    log.mockRestore();
+
+    expect(lines).toContain("breadcrumb write a new note");
+    expect(lines).not.toContain("draw");
+  });
+
   it("takes the new file away when the title cannot be written", async () => {
     const vault = createMemoryVault({ "Tasks/draw.md": "taken" });
     vault.hooks.failNext("write", "draw (1).md");

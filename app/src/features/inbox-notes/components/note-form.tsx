@@ -61,7 +61,6 @@ export function NoteForm({ sheet }: { sheet: NoteSheetState }) {
           placeholder="A name for the note"
           autoCapitalize="sentences"
           autoCorrect
-          editable={!sheet.sending}
         />
       ) : (
         <View style={styles.reveal}>

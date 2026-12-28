@@ -21,6 +21,18 @@ import { noteText, putNote, returnToTab } from "../vault";
  * that only a touch can show says so in its title.
  */
 
+test("a second tap on a planner row opens the task again", async ({ page }) => {
+  await openPlanner(page);
+  await addTimed(page);
+  const circle = row(livePage(page), timed.name).getByRole("checkbox");
+  await circle.click();
+  await expect.poll(() => noteText(page, timed.path)).toContain("completed: 2026-10-26T");
+  await expect(circle).toHaveAttribute("aria-checked", "true");
+  await circle.click();
+
+  await expect.poll(() => noteText(page, timed.path)).toBe(timed.text);
+});
+
 const inputs: Input[] = ["mouse", "touch"];
 
 /** A task due today at 10:25: its minute must survive a drop. */

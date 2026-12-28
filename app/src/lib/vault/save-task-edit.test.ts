@@ -73,6 +73,7 @@ import {
   workFrontmatter,
   type DeedFrontmatter,
 } from "@mzt-tang-athena/schemas";
+import { MEMORY_ROOT, createMemoryVault } from "@/lib/vault/adapters/memory";
 import { safAdapter } from "@/lib/vault/adapters/saf";
 import { saveTaskEdit } from "./save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
@@ -174,6 +175,15 @@ describe("saveTaskEdit", () => {
     const repeating: TaskItem = {
       ...task(),
       text: task().text.replace("due: 2026-10-21", "due: 2026-10-21\nrecurrence: FREQ=WEEKLY"),
+      data: {
+        kind: "[[tasks]]",
+        created: "2026-10-20",
+        "alert weight": "quiet",
+        due: "2026-10-21",
+        recurrence: "FREQ=WEEKLY",
+        reminders: ["2026-10-21T09:00"],
+        list: "[[Focus]]",
+      },
     };
     state.fileText = repeating.text;
     const result = await saveTaskEdit(
@@ -289,14 +299,21 @@ describe("saveTaskEdit", () => {
   it("writes the rule again when the due day changes (ticket 0066)", async () => {
     const item: TaskItem = {
       ...task(),
+      text: task().text.replace(
+        "due: 2026-10-21",
+        "due: 2027-01-31\nrecurrence: FREQ=MONTHLY;BYMONTHDAY=-1",
+      ),
       data: {
         kind: "[[tasks]]",
         created: "2026-10-20",
         "alert weight": "quiet",
         due: "2027-01-31",
         recurrence: "FREQ=MONTHLY;BYMONTHDAY=-1",
+        reminders: ["2026-10-21T09:00"],
+        list: "[[Focus]]",
       },
     };
+    state.fileText = item.text;
     const moved = await saveTaskEdit(
       safAdapter,
       item,
@@ -380,8 +397,7 @@ describe("saveTaskEdit", () => {
 
     const result = await saveTaskEdit(safAdapter, item, edit());
 
-    expect(state.writes).toHaveLength(1);
-    expect(state.writes[0].text).toBe(item.text);
+    expect(state.writes).toHaveLength(0);
     expect(result.text).toBe(item.text);
   });
 
@@ -612,9 +628,9 @@ describe("saveTaskEdit", () => {
     expect(result.data?.title).toBeUndefined();
   });
 
-  it("refuses when the editor opened an older text than the store holds", async () => {
+  it("refuses when the editor opened an older note than the store holds", async () => {
     const item = task();
-    const opened = item.text.replace("Old body.", "Opened body.");
+    const opened = { ...item, body: "\nOpened body.\n" };
     // The store refreshed after the editor mounted: its text is newer
     // than the draft the user is looking at.
     state.fileText = item.text;
@@ -684,6 +700,159 @@ describe("saveTaskEdit", () => {
     expect(item.uri).toBe(OLD_URI);
     expect(item.name).toBe("Call");
     expect(item.text).toContain("Old body.");
+  });
+});
+
+describe("saveTaskEdit over a change from another device", () => {
+  const PATH = "Tasks/Call.md";
+  const text = (due: string | null, rule: string | null) =>
+    [
+      "---",
+      'kind: "[[tasks]]"',
+      "created: 2026-10-20",
+      ...(due == null ? [] : [`due: ${due}`]),
+      ...(rule == null ? [] : [`recurrence: ${rule}`]),
+      "---",
+      "",
+      "Body.",
+      "",
+    ].join("\n");
+  const row = (due: string | null, rule: string | null): TaskItem => ({
+    id: "call",
+    uri: `${MEMORY_ROOT}/${PATH}`,
+    fileName: "Call.md",
+    name: "Call",
+    text: text(due, rule),
+    data: {
+      kind: "[[tasks]]",
+      created: "2026-10-20",
+      "alert weight": "quiet",
+      ...(due == null ? {} : { due }),
+      ...(rule == null ? {} : { recurrence: rule }),
+    },
+    body: "\nBody.\n",
+  });
+  const typed = (item: TaskItem, changes: Partial<TaskEdit>): TaskEdit => ({
+    name: "Call",
+    kind: "[[tasks]]",
+    status: null,
+    due: item.data?.due ?? null,
+    recurrence: item.data?.recurrence ?? null,
+    list: null,
+    reminders: [],
+    alertWeight: "quiet",
+    body: item.body,
+    ...changes,
+  });
+
+  it("fits their new repeat rule to the user's new date", async () => {
+    const opened = row("2027-01-31", "FREQ=MONTHLY;BYMONTHDAY=-1");
+    const vault = createMemoryVault({
+      [PATH]: text("2027-01-31", "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-1"),
+    });
+    await saveTaskEdit(vault, opened, typed(opened, { due: "2027-02-15" }));
+
+    expect(vault.hooks.read(PATH)).toBe(text("2027-02-15", "FREQ=MONTHLY;INTERVAL=2"));
+  });
+
+  it("fits the user's new repeat rule to their new date", async () => {
+    const opened = row("2027-01-15", null);
+    const vault = createMemoryVault({ [PATH]: text("2027-01-31", null) });
+    await saveTaskEdit(vault, opened, typed(opened, { recurrence: "FREQ=MONTHLY" }));
+
+    expect(vault.hooks.read(PATH)).toBe(text("2027-01-31", "FREQ=MONTHLY;BYMONTHDAY=-1"));
+  });
+
+  it("fits the user's last-day rule to a date that is not their month's last day", async () => {
+    const opened = row("2027-01-31", null);
+    const vault = createMemoryVault({ [PATH]: text("2027-02-15", null) });
+    await saveTaskEdit(
+      vault,
+      opened,
+      typed(opened, { recurrence: "FREQ=MONTHLY;BYMONTHDAY=-1" }),
+    );
+
+    expect(vault.hooks.read(PATH)).toBe(text("2027-02-15", "FREQ=MONTHLY"));
+  });
+
+  it("leaves their new date on a task the user makes a quest", async () => {
+    const opened = row("2027-01-31", null);
+    const vault = createMemoryVault({ [PATH]: text("2027-02-15", null) });
+    await saveTaskEdit(vault, opened, typed(opened, { kind: "[[quests]]" }));
+
+    expect(vault.hooks.read(PATH)).toBe(
+      text("2027-02-15", null).replace("[[tasks]]", "[[quests]]"),
+    );
+  });
+
+  it("keeps the last-day rule when the date only gets a time", async () => {
+    const opened = row("2027-02-28", "FREQ=MONTHLY;BYMONTHDAY=-1");
+    const vault = createMemoryVault({ [PATH]: opened.text });
+    await saveTaskEdit(vault, opened, typed(opened, { due: "2027-02-28T09:00" }));
+
+    expect(vault.hooks.read(PATH)).toBe(text("2027-02-28T09:00", "FREQ=MONTHLY;BYMONTHDAY=-1"));
+  });
+
+  it("leaves a rule alone when the user changed neither the rule nor the date", async () => {
+    const opened = row("2027-01-31", "FREQ=MONTHLY");
+    const vault = createMemoryVault({ [PATH]: opened.text });
+    await saveTaskEdit(vault, opened, typed(opened, { alertWeight: "harsh" }));
+
+    expect(vault.hooks.read(PATH)).toContain("recurrence: FREQ=MONTHLY\n");
+  });
+
+  it("carries their change into the new file on a rename", async () => {
+    const opened = row(null, null);
+    const vault = createMemoryVault({ [PATH]: text("2026-11-02", null) });
+    const saved = await saveTaskEdit(vault, opened, typed(opened, { name: "Call Dad" }));
+
+    expect(vault.hooks.files()).toEqual({ "Tasks/Call Dad.md": text("2026-11-02", null) });
+    expect(saved.data?.due).toBe("2026-11-02");
+  });
+
+  it.each([
+    ["a write", { alertWeight: "harsh" as const }, PATH],
+    ["a rename", { name: "Call Dad" }, "Tasks/Call Dad.md"],
+  ])("takes in a change that lands between the read and %s", async (_, changes, path) => {
+    const opened = row(null, null);
+    const vault = createMemoryVault({ [PATH]: opened.text });
+    let reads = 0;
+    const read = async (uri: string) => {
+      reads += 1;
+      if (reads === 2) {
+        vault.hooks.write(PATH, text("2026-11-02", null));
+      }
+      return vault.read(uri);
+    };
+    await saveTaskEdit({ ...vault, read }, opened, typed(opened, changes));
+
+    expect(vault.hooks.read(path)).toContain("due: 2026-11-02");
+  });
+
+  it("gives up after three tries on a note that keeps changing", async () => {
+    const opened = row(null, null);
+    const vault = createMemoryVault({ [PATH]: opened.text });
+    let reads = 0;
+    const read = async (uri: string) => {
+      reads += 1;
+      vault.hooks.write(PATH, `${opened.text}${reads}`);
+      return vault.read(uri);
+    };
+    const save = saveTaskEdit({ ...vault, read }, opened, typed(opened, { alertWeight: "harsh" }));
+
+    await expect(save).rejects.toBeInstanceOf(NoteChangedError);
+    expect(reads).toBe(6);
+    expect(vault.hooks.read(PATH)).toBe(`${opened.text}6`);
+  });
+
+  it("writes nothing onto a note it cannot read as a task", async () => {
+    const opened = row(null, null);
+    const broken = opened.text.replace("created: 2026-10-20", "created: soon");
+    const vault = createMemoryVault({ [PATH]: broken });
+    const save = saveTaskEdit(vault, opened, typed(opened, { alertWeight: "harsh" }));
+
+    await expect(save).rejects.toThrow("no readable frontmatter");
+    expect(vault.hooks.read(PATH)).toBe(broken);
   });
 });
 
@@ -780,6 +949,24 @@ describe("saveTaskEdit on a deed", () => {
     expect(written).toMatch(/^completed: \d{4}-\d{2}-\d{2}T/m);
     expect(result.data?.status).toBe("[[done]]");
     expect(result.data?.completed).toBeTruthy();
+  });
+
+  it("leaves a completed date alone when a deed that holds one becomes Done", async () => {
+    const item = deed();
+    state.fileText = item.text.replace("status:", "completed: 2026-10-24T09:00\nstatus:");
+    const held = {
+      ...item,
+      text: state.fileText,
+      data: { ...(item.data as DeedFrontmatter), completed: "2026-10-24T09:00" },
+    };
+    const result = await saveTaskEdit(
+      safAdapter,
+      held,
+      edit({ name: "Water the beds", status: "[[done]]" }),
+    );
+
+    expect(result.data?.completed).toBe("2026-10-24T09:00");
+    expect(result.data?.status).toBe("[[done]]");
   });
 
   it("leaves Done by removing the completed date", async () => {

@@ -10,7 +10,7 @@ import type { SortMode } from "@/lib/settings";
 import { useStoreMeta, useTaskList } from "@/stores/tasks/task-state";
 import { usePatchTask } from "@/stores/tasks/mutations/use-patch-task";
 import { useReorderSection } from "@/stores/tasks/mutations/use-reorder-section";
-import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
+import { useTickTask } from "@/stores/tasks/mutations/use-tick-task";
 import { useRefreshTasks } from "@/stores/tasks/use-vault-read";
 import { measure, pageGutter, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
@@ -53,7 +53,7 @@ export function BoardPage({
   const { status, readError } = useStoreMeta();
   const tasks = useTaskList();
   const patchTask = usePatchTask();
-  const toggleTask = useToggleTask();
+  const tickTask = useTickTask();
   const reorderSection = useReorderSection();
   const refresh = useRefreshTasks();
   const openGroups = useBoardFoldOpen();
@@ -72,7 +72,7 @@ export function BoardPage({
     return found;
   }, [deeds, byName]);
 
-  const tickHold = useTickHold(toggleTask, deeds);
+  const tickHold = useTickHold(tickTask, deeds);
   const held = React.useMemo(
     () => applyTickHold(sections, tickHold.holds, deeds),
     [sections, tickHold.holds, deeds],
@@ -132,7 +132,7 @@ export function BoardPage({
         if (target === "done") {
           // Done goes through the one completion path, so a repeat makes
           // its next note and the alarms move with it.
-          void toggleTask(deed);
+          void tickTask(deed, "done");
           return;
         }
         const first = held.find((section) => section.key === target);
@@ -162,7 +162,7 @@ export function BoardPage({
       }
       void reorderSection(reorderItems(source.data, span.from, span.to));
     },
-    [held, patchTask, reorderSection, toggleTask],
+    [held, patchTask, reorderSection, tickTask],
   );
 
   const renderSectionHeader = React.useCallback(

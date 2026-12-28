@@ -24,10 +24,14 @@ import { useSheetClock } from "@/hooks/use-sheet-clock";
 export function NoteEditor({
   open,
   text,
+  unsaved,
+  onType,
   onClose,
 }: {
   open: boolean;
   text: string;
+  unsaved: string | null;
+  onType: (text: string) => void;
   /** The text on close, or null when it did not change. */
   onClose: (text: string | null) => void;
 }) {
@@ -38,22 +42,22 @@ export function NoteEditor({
   // height back. The header stays on screen and the field scrolls.
   const keyboard = useKeyboardState((state) => state.height);
   const { mounted, progress } = useSheetClock(open);
-  // The field starts from the saved text each time it opens.
-  const [draft, setDraft] = React.useState(text);
+  const [typed, setTyped] = React.useState(unsaved);
   const [wasOpen, setWasOpen] = React.useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
     if (open) {
-      setDraft(text);
+      setTyped(null);
     }
   }
+  const close = () => onClose(typed === text ? null : typed);
   if (!mounted) {
     return null;
   }
   return (
     <Sheet
       open={open}
-      onDismiss={() => onClose(draft === text ? null : draft)}
+      onDismiss={close}
       progress={progress}
       rideKeyboard
       scrim
@@ -80,13 +84,16 @@ export function NoteEditor({
             <Button
               label="Done"
               accessibilityLabel="done with the note"
-              onPress={() => onClose(draft === text ? null : draft)}
+              onPress={close}
             />
           </View>
         </SheetGrab>
         <TextInput
-          value={draft}
-          onChangeText={setDraft}
+          value={typed ?? text}
+          onChangeText={(next) => {
+            setTyped(next);
+            onType(next);
+          }}
           multiline
           autoFocus
           placeholder="Write a note in markdown"
