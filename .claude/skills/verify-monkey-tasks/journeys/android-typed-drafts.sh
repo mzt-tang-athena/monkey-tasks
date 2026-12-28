@@ -1,33 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
+source "$here/../scripts/android-drafts.sh"
 
 kills=${1:-10}
 fields=${2:-capture note task_name task_note}
-package=dev.monkey.monkeytasks
-fail=0
-if ! timeout 30 adb wait-for-device; then
-  echo "fail: $SERIAL did not answer, so nothing was checked" >&2
-  exit 1
-fi
-run=$("$drive" new-run)
-echo "run: $run"
-adb shell settings put secure show_ime_with_hard_keyboard 1 >/dev/null
 
-report() {
-  if "${@:2}"; then
-    echo "ok: $1"
-  else
-    echo "fail: $1" >&2
-    fail=1
-  fi
-}
-
-start_app() { adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
-
-shows() { "$drive" has "$1" >/dev/null 2>&1; }
 task_open() { shows "close the task" || shows "done with the note"; }
 sheet_open() { shows "send task" || shows "save note" || task_open; }
 start_empty() {
@@ -81,34 +60,12 @@ send_task_note() { "$drive" tap "done with the note" >/dev/null; }
 send_capture() { "$drive" tap "send task" >/dev/null; }
 send_note() { "$drive" tap "save note" >/dev/null; }
 
-change_font_size() { adb shell settings put system font_scale 1.15; }
-kill_in_background() {
-  "$drive" key HOME >/dev/null
-  sleep 2
-  adb shell am kill "$package"
-  sleep 2
-  [[ -z $(adb shell pidof "$package") ]] || echo "the app is still running" >&2
-  start_app
-}
-force_stop() {
-  adb shell am force-stop "$package"
-  start_app
-}
-
 saved() { adb shell "grep -rlF '$1' '$VAULT_DIR'; ls -R '$VAULT_DIR' | grep -F '$1'" 2>/dev/null | grep -c .; }
 never_saved() { [[ $(saved "$1") == 0 ]]; }
 is_saved() {
   local deadline=$((SECONDS + 20))
   until (($(saved "$1") > 0)); do ((SECONDS < deadline)) || return 1; sleep 1; done
 }
-draft_gone() {
-  local deadline=$((SECONDS + 10))
-  while adb shell "ls /data/data/$package/files" | grep -q "^monkey-tasks-draft-"; do
-    ((SECONDS < deadline)) || return 1
-    sleep 0.2
-  done
-}
-shown() { "$drive" wait "~$1" 25 >/dev/null 2>&1; }
 sheet_closed() {
   "$drive" wait "add task" 45 >/dev/null 2>&1 || return 1
   sleep 3

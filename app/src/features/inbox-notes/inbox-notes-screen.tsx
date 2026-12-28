@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/list-states";
 import { VaultPrompt } from "@/components/ui/vault-prompt";
 import { useStableCallback } from "@/hooks/use-stable-callback";
-import { matchesQuery, type InboxNote } from "@/lib/inbox-notes/model";
+import { matchesQuery, noteRoute, type InboxNote } from "@/lib/inbox-notes/model";
 import { useSetting } from "@/lib/settings-store";
 import { useInboxNotes } from "@/stores/inbox-notes/use-inbox-notes";
 import { pageGutter, spacing, type Palette } from "@/theme/tokens";
@@ -53,7 +53,7 @@ export default function InboxNotesScreen({ dock }: { dock: React.ReactNode }) {
   }, [refresh]);
 
   const open = useStableCallback((note: InboxNote) => {
-    router.push(`/note/${encodeURIComponent(note.uri)}`);
+    router.push(noteRoute(note.uri));
   });
 
   // A lone last card keeps its column width, as a Keep board does.
