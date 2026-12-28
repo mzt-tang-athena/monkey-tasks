@@ -197,21 +197,21 @@ test("Retry saves a Planner task on its day, beside newer text typed on another 
   await expect(page.getByPlaceholder("Add a task")).toHaveValue("Ring the vet");
 });
 
-test("the end of a long Journal page scrolls clear of the message", async ({ page }) => {
+test("the room to write on a full Journal page scrolls clear of the message", async ({ page }) => {
   await page.goto("/");
   await openMain(page);
   await failToAdd(page, "Water the ferns");
   const lines = Array.from({ length: 40 }, (_, at) => `- line ${at + 1}`).join("\n");
   await putNote(page, "Journal/Daily/2026-10-26.md", `9:00\n${lines}\n`);
   await page.getByRole("tab", { name: "Journal", exact: true }).click();
-  const last = page.getByText("line 40", { exact: true });
-  await expect(last).toBeVisible();
+  await expect(page.getByText("line 40", { exact: true })).toBeVisible();
+  const room = page.getByRole("button", { name: "Tap to write" });
   await page.mouse.move(200, 400);
 
   await expect
     .poll(async () => {
       await page.mouse.wheel(0, 4000);
-      const [end, entry] = await Promise.all([last.boundingBox(), unsaved(page).boundingBox()]);
+      const [end, entry] = await Promise.all([room.boundingBox(), unsaved(page).boundingBox()]);
       return end != null && entry != null && end.y + end.height <= entry.y;
     })
     .toBe(true);
