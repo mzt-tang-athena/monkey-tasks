@@ -25,6 +25,8 @@ fails a bullet that wraps or runs past 64 characters.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
 - A first sync of hundreds of tasks now finishes in Chrome.
+- An untick keeps a next note with a line you added to it.
+- An untick leaves a same-named task in another folder alone.
 
 ## 1.5.1 - 2026-12-28
 
