@@ -177,9 +177,7 @@ export type JournalWriting = {
   caret: number | null;
   /** The live clock, for a new block's rail. */
   clock: string;
-  /** The lines that did not save, or null while each save runs. */
   failure: JournalFailure | null;
-  /** A message that holds no unsaved text, or null. */
   toast: JournalToast | null;
   /** A tap on the blank rules or the bar's Add. */
   start: () => void;

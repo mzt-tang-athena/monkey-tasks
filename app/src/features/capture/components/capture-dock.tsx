@@ -15,8 +15,7 @@ import { CaptureForm } from "./capture-form";
 /**
  * The capture dock: the bar's Add button and the sheet it opens. The
  * sheet draws in the overlay host, above every screen. The screen tells
- * the dock its targets, its default target and its default due day, and
- * the dock sends through the capture mutation.
+ * the dock its targets, its default target and its default due day.
  */
 export function CaptureDock({ kind, ...slot }: CaptureSlot & { kind: CaptureKind }) {
   const bar = useBar();
