@@ -93,6 +93,43 @@ async function hangWorker(page: Page) {
   );
 }
 
+type Gated = Window & { gate?: Int32Array };
+
+async function stopWorkerAtTask(page: Page, title: string) {
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", ({ data }) => {
+          (window as Gated).gate ??= data.gate;
+        });
+      }
+    };
+  });
+  await page.route("**/worker-*.js", async (route) => {
+    const response = await route.fetch();
+    const stop = `{
+      let stopped = false;
+      self.addEventListener("message", ({ data }) => {
+        if (stopped || !JSON.stringify(data.data).includes(${JSON.stringify(title)})) return;
+        stopped = true;
+        const gate = new Int32Array(new SharedArrayBuffer(4));
+        self.postMessage({ gate });
+        while (Atomics.load(gate, 0) === 0);
+      });
+    }`;
+    await route.fulfill({ response, body: `${stop}\n${await response.text()}` });
+  });
+}
+
+function workerStopped(page: Page) {
+  return page.waitForFunction(() => (window as Gated).gate !== undefined);
+}
+
+function letWorkerGoOn(page: Page) {
+  return page.evaluate(() => Atomics.store((window as Gated).gate!, 0, 1));
+}
+
 function stepClockOnEachRead(ms: number) {
   let now = performance.now();
   performance.now = () => (now += ms);
@@ -204,6 +241,43 @@ test("a first pull longer than one page lands and stays after a reload", async (
   expect(new URL((await asked).url()).searchParams.get("since")).toBe(
     String(feed.length),
   );
+});
+
+test("the page takes typing while a pull lands", async ({ page }) => {
+  await stopWorkerAtTask(page, "Made-up task 0");
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  await serveFeed(page, madeUpTasks(1));
+  await saveServer(page, SERVER);
+  await workerStopped(page);
+  await page.getByLabel("Server").fill("http://typed-meanwhile.test");
+  await expect(page.getByLabel("Server")).toHaveValue("http://typed-meanwhile.test");
+  await page.clock.fastForward(STATUS_REFRESH_MS);
+  await page.getByLabel("Token").fill("typed too");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  await letWorkerGoOn(page);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+});
+
+test("a page left while a pull lands goes on from the last whole page", async ({
+  page,
+}) => {
+  await stopWorkerAtTask(page, "Made-up task 149");
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(150);
+  await serveFeed(page, feed);
+  await saveServer(page, SERVER);
+  await workerStopped(page);
+  await page.unroute("**/worker-*.js");
+  const asked = page.waitForRequest(`${SERVER}/pull?**`);
+  await page.reload();
+  expect(new URL((await asked).url()).searchParams.get("since")).toBe(
+    String(PULL_PAGE),
+  );
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
 });
 
 test("the card shows held back changes of more than a megabyte", async ({
