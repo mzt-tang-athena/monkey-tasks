@@ -1,15 +1,22 @@
 import * as React from "react";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Toast } from "@/components/ui/toast";
-
 import { bottomBar, spacing } from "@/theme/tokens";
+import { Toast } from "./toast";
 
-export function LostText({ text, onDone }: { text: string; onDone: () => void }) {
+export function LostText({
+  item,
+  text,
+  onDone,
+}: {
+  item: "task" | "note";
+  text: string;
+  onDone: () => void;
+}) {
   const insets = useSafeAreaInsets();
   return (
     <Toast
-      message={`The app cannot find the task you were editing. ${text}`}
+      message={`The app cannot find the ${item} you were editing. ${text}`}
       quote={text}
       tone="info"
       bottom={insets.bottom + bottomBar.row + spacing.s * 2}

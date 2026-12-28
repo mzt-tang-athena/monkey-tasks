@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LostText } from "@/components/ui/lost-text";
 import { Toast } from "@/components/ui/toast";
 import { TaskEditorContext, type TaskEditorValue } from "@/hooks/use-task-editor";
 import { tickTargetOf } from "@/lib/work-rules";
@@ -19,7 +20,6 @@ import { bottomBar, spacing } from "@/theme/tokens";
 import type { TaskItem } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
-import { LostText } from "./components/lost-text";
 import { useTaskDrafts } from "./hooks/use-task-drafts";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
@@ -318,7 +318,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         />
       ) : null}
       {notice == null && missing != null ? (
-        <LostText text={missing.fields.text} onDone={() => finishLost(missing)} />
+        <LostText
+          item="task"
+          text={missing.fields.text}
+          onDone={() => finishLost(missing)}
+        />
       ) : null}
       {notice == null ? null : (
         <Toast
