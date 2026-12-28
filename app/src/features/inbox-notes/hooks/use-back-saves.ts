@@ -3,7 +3,7 @@ import { BackHandler, Platform } from "react-native";
 import { router, useIsFocused, useNavigation, usePreventRemove } from "expo-router";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 
-const BACK_ACTIONS = new Set(["GO_BACK", "POP", "RESET"]);
+const BACK_ACTIONS = new Set(["GO_BACK", "POP", "POP_TO", "RESET"]);
 
 export function closeEditor(): void {
   if (router.canGoBack()) {

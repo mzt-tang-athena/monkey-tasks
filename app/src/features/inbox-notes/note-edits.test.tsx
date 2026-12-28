@@ -524,14 +524,43 @@ describe("a save that does not land", () => {
     await departures["a link to Settings"]();
     await land();
     await press("open the unsaved note");
-    expect(fakeRouter.paths()).toEqual(["/inbox", "/settings", noteRoute(uriOf(PATH))]);
+    expect(fakeRouter.paths()).toEqual(["/inbox", noteRoute(uriOf(PATH))]);
     expect(screen.getAllByLabelText("note body")).toHaveLength(1);
 
     await press("retry saving the note");
     expect(file()).toBe(HEAD + TYPED);
-    expect(fakeRouter.paths()).toEqual(["/inbox", "/settings"]);
-    await does(fakeRouter.browserBack);
+    expect(fakeRouter.paths()).toEqual(["/inbox"]);
     await does(() => fireEvent.click(screen.getByText("Idea")));
+    expect(shownText()).toBe(TYPED);
+  });
+
+  it("opens from the message over the page it was read on when its own page is gone", async () => {
+    await openAndType();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await departures["a link to another note"]();
+    await land();
+    await departures["a link to Settings"]();
+    const under = ["/inbox", noteRoute(uriOf(OTHER_PATH)), "/settings"];
+    expect(fakeRouter.paths()).toEqual(under);
+    await press("open the unsaved note");
+    expect(fakeRouter.paths()).toEqual([...under, noteRoute(uriOf(PATH))]);
+    expect(screen.getAllByLabelText("note body").at(-1)).toHaveProperty("value", TYPED);
+  });
+
+  it("saves the note above it when the message goes back to the page below", async () => {
+    await openAndType();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await does(() => fakeRouter.push(noteRoute(uriOf(OTHER_PATH))));
+    await land();
+    const above = screen.getAllByLabelText("note body").at(-1)!;
+    await does(() => fireEvent.change(above, { target: { value: "Other text" } }));
+    await press("open the unsaved note");
+    expect(file(OTHER_PATH)).toBe("Other text");
+    expect(fakeRouter.paths()).toEqual(["/inbox", noteRoute(uriOf(PATH))]);
     expect(shownText()).toBe(TYPED);
   });
 

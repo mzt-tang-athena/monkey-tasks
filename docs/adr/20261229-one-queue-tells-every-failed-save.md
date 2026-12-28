@@ -41,6 +41,10 @@ guards its own second tap for the same time.
 their five seconds. `ToastFloor` lifts every other toast clear of the
 entry.
 
+**Open goes back to a note page that is already open.** It closes the
+pages above that page, and saves a note there first. The stack can also
+move the open page to the top, but Android then keeps drawing the old one.
+
 **A draft file records its failed save.** It holds the time and the
 reason. After a restart, only a draft whose save failed says "not saved".
 A draft that nobody tried to save comes back without a word. A file with

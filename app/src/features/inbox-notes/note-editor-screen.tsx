@@ -137,8 +137,8 @@ function NoteEditor({ note }: { note: InboxNote }) {
     return () => clearTimeout(timer);
   }, [settle]);
 
-  const show = useStableCallback(() => edits.show(uri));
-  React.useEffect(() => (focused ? show() : undefined), [focused, show]);
+  const hold = useStableCallback(edits.hold);
+  React.useEffect(() => hold({ uri, focused }), [focused, hold, uri]);
 
   const reload = async () => {
     if (await read()) {

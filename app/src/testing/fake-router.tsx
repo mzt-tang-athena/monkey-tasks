@@ -52,12 +52,14 @@ const router = {
   back: () => change("GO_BACK", () => screens.slice(0, -1)),
   push: (path: string) => show([...screens, screenAt(path)]),
   replace: (path: string) => change("REPLACE", () => [...screens.slice(0, -1), screenAt(path)]),
-  navigate: (path: string, { dangerouslySingular = false } = {}) => {
+  dismissTo: (path: string) =>
+    change("POP_TO", () => {
+      const at = screens.findIndex((screen) => screen.path === path);
+      return at === -1 ? [...screens.slice(0, -1), screenAt(path)] : screens.slice(0, at + 1);
+    }),
+  navigate: (path: string) => {
     const top = screens[screens.length - 1];
-    const open = screens.find((screen) => screen.path === path);
-    if (dangerouslySingular && open != null) {
-      show([...screens.filter((screen) => screen.path !== path), open]);
-    } else if (isTab(path) && isTab(screens[0].path)) {
+    if (isTab(path) && isTab(screens[0].path)) {
       change("NAVIGATE", () => [{ ...screens[0], path }]);
     } else if (path.startsWith("/note/") && top.path.startsWith("/note/")) {
       show([...screens.slice(0, -1), { ...top, path }]);
