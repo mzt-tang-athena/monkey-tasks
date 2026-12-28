@@ -893,7 +893,6 @@ describe("every way out of a draft, then every way back to the sheet", () => {
     },
   };
 
-
   type End = {
     shows: "saved" | "typed" | "newer";
     draft: "goes" | "stays";

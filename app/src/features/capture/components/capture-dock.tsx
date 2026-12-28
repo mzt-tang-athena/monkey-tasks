@@ -7,24 +7,20 @@ import {
   type AddButtonRef,
 } from "@/components/bottom-bar/add-button";
 import { Sheet } from "@/components/ui/sheet";
-
 import { useCaptureRequest } from "@/lib/capture-request";
 import type { CaptureKind } from "@/lib/drafts/draft-file";
-
 import { useCaptureSheet } from "@/features/capture/hooks/use-capture-sheet";
-
 import { CaptureForm } from "./capture-form";
 
 /**
  * The capture dock: the bar's Add button and the sheet it opens. The
- * sheet draws in the overlay host, above every screen. The screen tells the dock its
- * targets, its default target and its default due day, and the dock
- * sends through the capture mutation.
+ * sheet draws in the overlay host, above every screen. The screen tells
+ * the dock its targets, its default target and its default due day, and
+ * the dock sends through the capture mutation.
  */
 export function CaptureDock({ kind, ...slot }: CaptureSlot & { kind: CaptureKind }) {
   const bar = useBar();
   const focused = useIsFocused();
-
   const sheet = useCaptureSheet({ kind, ...slot, bar, focused });
   // The command pane's Add task reaches the dock on the focused tab.
   useCaptureRequest(() => {
@@ -72,7 +68,6 @@ export function CaptureDock({ kind, ...slot }: CaptureSlot & { kind: CaptureKind
           />
         </Sheet>
       ) : null}
-
     </>
   );
 }

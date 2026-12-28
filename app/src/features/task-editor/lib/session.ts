@@ -135,7 +135,6 @@ export type EditorEvent =
 
 export const EMPTY_EDITOR: EditorState = { openId: null, sessions: {} };
 
-
 /** A session the sheet no longer shows and that holds nothing unsaved. */
 function settled(state: EditorState, id: string): boolean {
   const session = state.sessions[id];

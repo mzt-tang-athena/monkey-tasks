@@ -124,7 +124,6 @@ describe("NoteDock", () => {
     expect(body().value).toBe("Call mum");
   });
 
-
   it("keeps a failed note for Add after its toast is dismissed", async () => {
     state.create.mockRejectedValueOnce(new Error("create failed"));
     show();

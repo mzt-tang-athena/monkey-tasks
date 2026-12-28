@@ -6,7 +6,6 @@ import {
   type AddButtonRef,
 } from "@/components/bottom-bar/add-button";
 import { Sheet } from "@/components/ui/sheet";
-
 import { useNoteSheet } from "../hooks/use-note-sheet";
 import { NoteForm } from "./note-form";
 
@@ -17,7 +16,6 @@ import { NoteForm } from "./note-form";
 export function NoteDock() {
   const bar = useBar();
   const focused = useIsFocused();
-
   const sheet = useNoteSheet({ bar, focused });
 
   const addRef = React.useRef<AddButtonRef | null>(null);
@@ -53,7 +51,6 @@ export function NoteDock() {
           <NoteForm sheet={sheet} />
         </Sheet>
       ) : null}
-
     </>
   );
 }

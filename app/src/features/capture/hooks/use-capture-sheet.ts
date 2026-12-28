@@ -15,7 +15,6 @@ export type CaptureSheetState = {
   draft: CaptureDraft;
   /** 0 closed to 1 open. The sheet, its scrim and the bar share it. */
   progress: Progress;
-
   /** The reference picker shows over the sheet. */
   referenceOpen: boolean;
   openReferences: () => void;
@@ -111,7 +110,6 @@ export function useCaptureSheet({
     mounted,
     draft,
     progress,
-
     referenceOpen,
     openReferences: () => setReferenceOpen(true),
     closeReferences: () => setReferenceOpen(false),

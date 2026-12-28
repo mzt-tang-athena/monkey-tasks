@@ -7,12 +7,7 @@ import {
   type Failure,
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
-import {
-  endReturn,
-
-  returnedDraft,
-  waitingDrafts,
-} from "@/lib/drafts/returning";
+import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
 import { changedFields, draftOf, type SeenTask } from "@/lib/task-edit";
 import { endOf } from "@/lib/work-rules";
 import { taskFromText } from "@/stores/tasks/task-notes";

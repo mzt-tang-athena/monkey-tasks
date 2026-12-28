@@ -23,7 +23,6 @@ export type NoteSheetState = {
   sending: boolean;
   /** 0 closed to 1 open. The sheet, its scrim and the bar share it. */
   progress: Progress;
-
   /** The Add button: opens the sheet, or closes it when it is open. */
   toggle: () => void;
   close: () => void;
@@ -107,7 +106,6 @@ export function useNoteSheet({
     canSend: draft.canSend,
     sending: draft.sending,
     progress,
-
     toggle: () => (open ? close() : openSheet()),
     close,
     send,
