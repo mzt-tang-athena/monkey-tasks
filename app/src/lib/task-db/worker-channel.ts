@@ -21,6 +21,15 @@ const LENGTH_BYTES = 4;
 const FIRST_ANSWER_BYTES = 1024 * 1024;
 const LONGEST_ANSWER_BYTES = 64 * 1024 * 1024;
 
+export type WorkerMessage = {
+  id: number;
+  type: string;
+  data: unknown;
+  isSync: boolean;
+  lockBuffer: SharedArrayBuffer;
+  resultBuffer: SharedArrayBuffer;
+};
+
 type Link = {
   lock: Int32Array<SharedArrayBuffer>;
   answer: SharedArrayBuffer;
@@ -71,9 +80,18 @@ export function invokeWorkerAsync(
   worker: Worker,
   type: string,
   data: unknown,
+  limitMs?: number,
 ): Promise<unknown> {
-  const { whenLost } = linkTo(worker);
-  return Promise.race([whenLost, askWorker(worker, type, data)]);
+  const link = linkTo(worker);
+  const answer = Promise.race([link.whenLost, askWorker(worker, type, data)]);
+  if (limitMs === undefined) {
+    return answer;
+  }
+  const timer = setTimeout(
+    () => link.lose(new Error(WORKER_NOT_ANSWERING)),
+    limitMs,
+  );
+  return answer.finally(() => clearTimeout(timer));
 }
 
 export function invokeWorkerSync(

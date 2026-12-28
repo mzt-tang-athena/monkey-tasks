@@ -21,3 +21,39 @@ declare module "expo-sqlite-web/WorkerChannel" {
   };
   export function sendWorkerResult(reply: WorkerReply): void;
 }
+
+declare module "expo-sqlite-web/wa-sqlite/wa-sqlite" {
+  import type { Wasm } from "@/lib/task-db/wasm-handle";
+  export default function startSqlite(options: {
+    locateFile?: () => string;
+    wasmBinary?: Uint8Array;
+    instantiateWasm?: unknown;
+  }): Promise<Wasm>;
+}
+
+declare module "expo-sqlite-web/wa-sqlite/wa-sqlite.wasm" {
+  const url: string;
+  export default url;
+}
+
+declare module "expo-sqlite-web/wa-sqlite/sqlite-api" {
+  import type { Wasm } from "@/lib/task-db/wasm-handle";
+  export function Factory(wasm: Wasm): {
+    vfs_register(files: object, makeDefault: boolean): number;
+    open_v2(file: string, flags?: number, files?: string): Promise<number>;
+  };
+}
+
+declare module "expo-sqlite-web/wa-sqlite/AccessHandlePoolVFS" {
+  import type { Wasm } from "@/lib/task-db/wasm-handle";
+  export class AccessHandlePoolVFS {
+    static create(folder: string, wasm: Wasm): Promise<AccessHandlePoolVFS>;
+  }
+}
+
+declare module "expo-sqlite-web/wa-sqlite/MemoryVFS" {
+  import type { Wasm } from "@/lib/task-db/wasm-handle";
+  export class MemoryVFS {
+    static create(folder: string, wasm: Wasm): Promise<MemoryVFS>;
+  }
+}

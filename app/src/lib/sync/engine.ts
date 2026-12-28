@@ -8,6 +8,7 @@ import {
   type Clock,
   type Db,
 } from "@mzt-tang-athena/schemas";
+import type { LandPull } from "@/lib/task-db/shared";
 
 export type SyncConfig = { url: string; token: string };
 
@@ -30,6 +31,7 @@ export type SyncDeps = {
   clock: Clock;
   config: SyncConfig;
   fetch: FetchLike;
+  landPull?: LandPull;
   timeoutMs?: number;
   signal?: AbortSignal;
 };
@@ -159,7 +161,11 @@ export async function pullChanges(deps: SyncDeps): Promise<number> {
         `/pull?since=${since}&node=${encodeURIComponent(deps.clock.node)}`,
       ),
     );
-    applyPull(deps.db, deps.clock, reply);
+    if (deps.landPull === undefined) {
+      applyPull(deps.db, deps.clock, reply);
+    } else {
+      await deps.landPull(reply);
+    }
     received += reply.changes.length;
     if (reply.changes.length < PULL_PAGE) {
       return received;
