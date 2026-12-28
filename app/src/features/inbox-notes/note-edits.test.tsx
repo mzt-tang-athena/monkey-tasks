@@ -398,6 +398,15 @@ describe("a text the app cannot place", () => {
     expect(shownText()).toBe("First line\nSecond line\n");
   });
 
+  it.each(Object.entries(backs))("is offered as soon as %s finds no note", async (_way, back) => {
+    await openAndType();
+    await does(vanish["is deleted"]);
+    await back();
+
+    expect(offersText()).toBe(true);
+    expect(vault.hooks.files()).toEqual({ [OTHER_PATH]: OTHER });
+  });
+
   it("stays when the copy fails", async () => {
     await lose();
     phone.copyFails = true;
