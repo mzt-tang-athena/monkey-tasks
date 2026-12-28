@@ -454,7 +454,7 @@ test("a draft with bad values returns its text", async ({ page }) => {
 async function renameAndFail(page: Page) {
   await failNextCreate(page, "Book the ferry.md");
   await taskName(page).fill("Book the ferry");
-  await page.getByRole("button", { name: "close the task" }).click({ position: { x: 10, y: 10 } });
+  await page.keyboard.press("Escape");
 }
 
 const unsavedToast = (page: Page) =>

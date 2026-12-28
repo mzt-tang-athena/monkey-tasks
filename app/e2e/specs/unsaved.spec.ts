@@ -7,8 +7,7 @@ import { failNextCreate } from "../vault";
 const unsaved = (page: Page) => page.getByRole("alert").filter({ hasText: "is not saved." });
 const discard = (page: Page) => page.getByRole("button", { name: "discard the unsaved change" });
 const taskName = (page: Page) => page.getByRole("textbox", { name: "Task name" });
-const closeTask = (page: Page) =>
-  page.getByRole("button", { name: "close the task" }).click({ position: { x: 10, y: 10 } });
+const closeTask = (page: Page) => page.keyboard.press("Escape");
 
 async function openTask(page: Page, name: string) {
   await press(page, row(livePage(page), name).getByRole("button", { name }));
