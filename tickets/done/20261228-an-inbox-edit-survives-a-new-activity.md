@@ -26,10 +26,10 @@ The design is in `20261227-typed-text-survives-a-new-activity`.
 
 ## Acceptance
 
-- [ ] A typed body comes back after a font size change, a killed process
+- [x] A typed body comes back after a font size change, a killed process
   and a force-stop.
-- [ ] A changed note offers its conflict choices with the draft shown.
-- [ ] Back saves a changed note, and leaves an unchanged one alone.
+- [x] A changed note offers its conflict choices with the draft shown.
+- [x] Back saves a changed note, and leaves an unchanged one alone.
 
 ## Outcome
 
