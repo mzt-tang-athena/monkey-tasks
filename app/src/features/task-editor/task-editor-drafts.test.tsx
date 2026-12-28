@@ -1630,18 +1630,13 @@ describe("a change from another device", () => {
     done: buttons["Done on the reminder"],
     dropped: buttons["Didn't do on the reminder"],
   };
-  const alsoSplitsOnMain = ({ kind, seen, disk, typed }: Record<string, unknown>) =>
-    (typed === true && seen === disk && disk !== "open" && repeating(String(kind))) ||
-    (typed === false && seen !== "done" && disk === "dropped" && kind === "repeating quest");
-  const ticks = Object.keys(series)
-    .flatMap((kind) =>
-      Object.keys(ends).flatMap((seen) =>
-        Object.keys(ends).flatMap((disk) =>
-          [false, true].map((typed) => ({ kind, seen, disk, typed })),
-        ),
+  const ticks = Object.keys(series).flatMap((kind) =>
+    Object.keys(ends).flatMap((seen) =>
+      Object.keys(ends).flatMap((disk) =>
+        [false, true].map((typed) => ({ kind, seen, disk, typed })),
       ),
-    )
-    .filter((tick) => !alsoSplitsOnMain(tick));
+    ),
+  );
   it.each(ticks)(
     "that leaves a $kind $disk under a sheet that shows it $seen gives the circle what the user saw (typed: $typed)",
     async ({ kind, seen, disk, typed }) => {
