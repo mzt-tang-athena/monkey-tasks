@@ -2,7 +2,7 @@
 title: An Inbox note's edit survives a new activity
 created: 2026-12-28
 priority: normal
-assignee:
+assignee: work-laptop
 pr:
 depends: [20261228-a-task-edit-survives-a-new-activity]
 ---
@@ -19,8 +19,8 @@ activity or kills the app. Back drops it too, and says nothing.
 - A deleted note shows the toast from the task ticket.
 - Cancel and Reload note drop the draft.
 
-The operator decides what Back does. The design recommends that it
-saves, as the Journal and the task sheet do.
+Back saves, as the Journal and the task sheet do. The operator chose
+this on 2026-12-28. Cancel still discards.
 
 The design is in `20261227-typed-text-survives-a-new-activity`.
 
@@ -29,6 +29,6 @@ The design is in `20261227-typed-text-survives-a-new-activity`.
 - [ ] A typed body comes back after a font size change, a killed process
   and a force-stop.
 - [ ] A changed note offers its conflict choices with the draft shown.
-- [ ] Back does what the operator chose.
+- [ ] Back saves a changed note, and leaves an unchanged one alone.
 
 ## Outcome
