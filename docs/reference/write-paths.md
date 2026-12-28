@@ -258,7 +258,8 @@ Notes on the table:
 - The screen names a tick's state from the row that it drew. A tick
   never works out its direction from the cache or the disk.
 - A tick on a repeating task also creates the next note. Untick
-  deletes that note when nobody edited it (ADR 0027).
+  deletes that note when nobody edited it. The note must also be in the
+  task's own folder (ADR 0027).
 - The reminder writes are plain functions in `task-actions.ts`, so a
   tick and a button change a note the same way.
 - "Moved" means the note no longer rings at the ring the press

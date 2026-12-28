@@ -1262,6 +1262,191 @@ describe("recurring completion", () => {
     expect(notice.message).toContain("edited");
   });
 
+  describe("an untick after a real tick", () => {
+    const NEXT = `Tasks/${SPAWN_FILE}`;
+    const RING = "2026-10-20T09:00";
+    const tickedOnce = async (due = "2026-10-20") => {
+      await mount({ "Tasks/Water plants.md": recurring(due) });
+      await act(async () => {
+        await store().toggle(byFile("Water plants.md"));
+      });
+      await flush();
+    };
+    const untickAfter = async (change: (text: string) => string, due?: string) => {
+      await tickedOnce(due);
+      const made = vault.hooks.read(NEXT) ?? "";
+      const changed = change(made);
+      vault.hooks.write(NEXT, changed);
+      await act(async () => {
+        await store().toggle(byFile("Water plants.md"));
+      });
+      await flush();
+      return { made, changed };
+    };
+    const under = (key: string, line: string) => (text: string) =>
+      text.replace(new RegExp(`^(${key}:.*)$`, "m"), `$1\n${line}`);
+
+    it("takes the next note back, and says nothing", async () => {
+      await untickAfter((text) => text);
+
+      expect(waterFiles()).toEqual(["Tasks/Water plants.md"]);
+      expect(store().failures).toEqual([]);
+    });
+
+    it.each<[string, (text: string) => string, string?]>([
+      ["a property of their own", under("due", "energy: low")],
+      ["an empty property of their own", under("due", "energy:")],
+      ["a comment line", under("due", "# ask Sam first")],
+      ["a comment after a value", (text) => text.replace(/^(due: .*)$/m, "$1 # ask Sam")],
+      ["a comment after the created stamp", (text) => text.replace(/^(created: .*)$/m, "$1 # by Sam")],
+      ["a comment after a place in the list", under("due", "order: 4 # by Sam")],
+      ["an indented line", under("due", "  ask Sam first")],
+      ["a dash line under the title", under("title", "- ring first")],
+      ["a dash line under the last property", under("recurrence previous", "- ring first")],
+      ["a dash line under the reminders", under("reminders", "  - ring first"), RING],
+      ["a second title", (text) => text.replace("title:", "title: Old name\ntitle:")],
+      ["the alert line an older app wrote", under("reminders", "alert weight: quiet")],
+      ["another title", (text) => text.replace("title: Water plants", "title: Water ferns")],
+      ["another date", (text) => text.replace("due: 2026-10-27", "due: 2026-10-28")],
+      ["a line in the body", (text) => `${text}Use the small can.\n`],
+    ])("keeps a next note that holds %s, and says so", async (_, change, due) => {
+      const { made, changed } = await untickAfter(change, due);
+
+      expect(changed).not.toBe(made);
+      expect(vault.hooks.read(NEXT)).toBe(changed);
+      expect(store().failures.map(({ message }) => message).join()).toContain(
+        "the next occurrence was edited, so both notes stay",
+      );
+    });
+
+    it.each<[string, (text: string) => string, string?]>([
+      ["a place in the list", under("due", "order: 4")],
+      ["no reminders line, after one was added and removed", (text) => text.replace("reminders:\n", "")],
+      ["another created stamp", (text) => text.replace(/created: .*/, "created: 2026-10-01")],
+      [
+        "Windows line endings in its properties",
+        (text) => {
+          const end = text.lastIndexOf("---\n");
+          return text.slice(0, end).replaceAll("\n", "\r\n") + text.slice(end);
+        },
+      ],
+      ["other quotes", (text) => text.replaceAll('"', "'")],
+      ["quotes on a plain value", (text) => text.replace("due: 2026-10-27", 'due: "2026-10-27"')],
+      ["no indent in a list", (text) => text.replace("  - 2026", "- 2026"), RING],
+
+      ["blank lines between properties", under("due", "")],
+      [
+        "its properties in another order",
+        (text) => {
+          const [, properties, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text) ?? [];
+          return `---\n${properties.split(/\n(?! *- )/).reverse().join("\n")}\n---\n${body}`;
+        },
+        RING,
+      ],
+    ])("still takes back a next note with %s", async (_, change, due) => {
+      const { made, changed } = await untickAfter(change, due);
+
+      expect(changed).not.toBe(made);
+      expect(waterFiles()).toEqual(["Tasks/Water plants.md"]);
+      expect(store().failures).toEqual([]);
+    });
+
+    it.each<[string, (text: string) => string]>([
+      ["rule", (text) => text.replace("WEEKLY", "DAILY")],
+      ["text", (text) => text.replace("Water.", "Water them all.")],
+      ["date", (text) => text.replace("due: 2026-10-20", "due: 2026-10-21")],
+    ])("keeps the next note when the %s of the task changed since the tick", async (_, change) => {
+      await tickedOnce();
+      const path = "Tasks/Water plants.md";
+      const done = vault.hooks.read(path) ?? "";
+      expect(change(done)).not.toBe(done);
+      vault.hooks.write(path, change(done));
+      await act(async () => {
+        await store().refresh();
+      });
+      await act(async () => {
+        await store().toggle(byFile("Water plants.md"));
+      });
+      await flush();
+
+      expect(waterFiles()).toEqual([NEXT, path]);
+    });
+
+    it("ends with one next note when it kept one and the task is ticked again", async () => {
+      await untickAfter(under("due", "energy: low"));
+      await act(async () => {
+        await store().toggle(byFile("Water plants.md"));
+      });
+      await flush();
+
+      expect(waterFiles()).toEqual([NEXT, "Tasks/Water plants.md"]);
+    });
+
+    it("keeps a next note that moved to another folder, and says so", async () => {
+      await tickedOnce();
+      const made = vault.hooks.read(NEXT) ?? "";
+      await vault.remove(SPAWN_URI);
+      vault.hooks.write(`Dock/${SPAWN_FILE}`, made);
+      await act(async () => {
+        await store().refresh();
+      });
+      await act(async () => {
+        await store().toggle(byFile("Water plants.md"));
+      });
+      await flush();
+
+      expect(vault.hooks.read(`Dock/${SPAWN_FILE}`)).toBe(made);
+      expect(store().failures.map(({ message }) => message).join()).toContain(
+        "the next occurrence is in another folder, so both notes stay",
+      );
+    });
+
+    it("leaves the next note of a task with the same name in another folder", async () => {
+      await mount({
+        "Tasks/Water plants.md": recurring("2026-10-20"),
+        "Dock/Water plants.md": recurring("2026-10-20"),
+      });
+      const inFolder = (folder: string) => {
+        const found = store().tasks.find(({ uri }) => uri.endsWith(`${folder}/Water plants.md`));
+        if (found == null) {
+          throw new Error(`no task in ${folder}`);
+        }
+        return found;
+      };
+      const nextNotes = () =>
+        Object.keys(vault.hooks.files()).filter((path) => path.includes("2026-10-27"));
+      const foldersOfNextNotes = () =>
+        nextNotes()
+          .map((path) => path.split("/")[0])
+          .sort();
+      const press = async (folder: string) => {
+        await act(async () => {
+          await store().toggle(inFolder(folder));
+        });
+        await flush();
+      };
+      await press("Tasks");
+      await press("Dock");
+      expect(foldersOfNextNotes()).toEqual(["Dock", "Tasks"]);
+
+      await press("Dock");
+      expect(foldersOfNextNotes()).toEqual(["Tasks"]);
+
+      await press("Dock");
+      const inDock = nextNotes().find((path) => path.startsWith("Dock/"));
+      await act(async () => {
+        await vault.remove(`${MEMORY_ROOT}/${inDock}`);
+        await store().refresh();
+      });
+      await press("Dock");
+      expect(foldersOfNextNotes()).toEqual(["Tasks"]);
+
+      await press("Tasks");
+      expect(foldersOfNextNotes()).toEqual([]);
+      expect(store().failures).toEqual([]);
+    });
+  });
+
   it("deletes exactly the done notes it was handed, then reads the vault", async () => {
     await mount(doneVault());
     const before = loadCalls;

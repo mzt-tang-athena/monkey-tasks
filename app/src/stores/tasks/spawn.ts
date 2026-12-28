@@ -1,6 +1,6 @@
 import type { AlertWeight } from "@mzt-tang-athena/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
-import { updateProperty } from "@/lib/vault/frontmatter";
+import { frontmatterSpan, updateProperty } from "@/lib/vault/frontmatter";
 import type { TaskItem, WorkKindLink } from "@/types/task";
 
 /** Everything the next occurrence of a recurring task keeps. */
@@ -82,6 +82,17 @@ function sameOrder(
   );
 }
 
+function propertyLines(text: string): string {
+  return (frontmatterSpan(text)?.body ?? "")
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*$|^order:|^reminders:\s*$/.test(line))
+    .map((line) =>
+      /^[ \t]*- /.test(line) ? "- item" : (/^[^:\s][^:]*(?=:)/.exec(line)?.[0].trim() ?? line),
+    )
+    .sort()
+    .join("\n");
+}
+
 /**
  * Whether the note still holds exactly the occurrence spawn wrote.
  * Unticking deletes such a note; an edited or completed one is left
@@ -105,6 +116,7 @@ export function isUntouchedSpawn(
     sameOrder(data.reminders, expected.reminders) &&
     data["alert weight"] === expected.alertWeight &&
     data["recurrence previous"] === link(expected.previous) &&
-    spawn.body === expected.body
+    spawn.body === expected.body &&
+    propertyLines(spawn.text) === propertyLines(spawnContent(expected, ""))
   );
 }

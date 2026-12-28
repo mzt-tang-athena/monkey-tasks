@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../fixtures";
+import { expect, pauseClock, test } from "../fixtures";
 import { undated } from "../data";
 import { listTab, livePage, openMain, press, row } from "../locators";
 import { notePaths, noteText, putNote, returnToTab, slowVault } from "../vault";
 
 const captureText = "Buy oat milk";
+const SHORTER_THAN_A_SETTLED_RETURN_MS = 400;
 
 const captureSheet = (page: Page) => page.getByRole("dialog", { name: "Add a task" });
 const captureField = (page: Page) => page.getByPlaceholder("Add a task");
@@ -22,6 +23,20 @@ async function openTask(page: Page) {
 }
 
 const startAgain = (page: Page) => page.goto("/");
+
+async function startAgainAndCutItShort(page: Page) {
+  await pauseClock(page);
+  await startAgain(page);
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(SHORTER_THAN_A_SETTLED_RETURN_MS);
+      return captureSheet(page).count();
+    })
+    .toBe(1);
+  await expect(captureField(page)).toHaveValue(captureText);
+  await page.reload();
+  await page.clock.resume();
+}
 
 async function expectNoSheet(page: Page) {
   await expect(page.getByRole("button", { name: "add task" })).toBeVisible();
@@ -199,8 +214,7 @@ test("a start cut short leaves the draft closed under Add", async ({ page }) => 
   await page.goto("/");
   await typeCapture(page);
 
-  await startAgain(page);
-  await page.reload();
+  await startAgainAndCutItShort(page);
 
   await expectNoSheet(page);
   await page.getByRole("button", { name: "add task" }).click();
