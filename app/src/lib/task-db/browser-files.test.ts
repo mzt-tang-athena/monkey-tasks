@@ -26,6 +26,10 @@ const TASK = "00000000000000000001" as RowId;
 const FAILURES = [
   ["once", (change: number, first: number) => change === first],
   ["from then on", (change: number, first: number) => change >= first],
+  [
+    "until room comes back",
+    (change: number, first: number) => change >= first && change < first + 5,
+  ],
 ] as const;
 
 const wasm = await startSqlite({ locateFile: () => wasmUrl() });
@@ -119,6 +123,28 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockReturnValue(undefined);
 });
 
+describe("a commit whose last file change the browser refuses", () => {
+  it("does not come back over newer tasks after a reload", async () => {
+    newBrowser();
+    const db = await visit();
+    pull(db, 0, 40);
+    const start = storage.changes;
+    pull(db, 40, 40);
+    const last = storage.changes - start;
+    newBrowser();
+    const page = await visit();
+    pull(page, 0, 40);
+    const refused = storage.changes + last;
+    storage.fails = (change) => change > refused - 5 && change <= refused;
+    await worked(() => pull(page, 40, 40));
+    storage.fails = () => false;
+    pull(page, 40, 40);
+    const count = "SELECT COUNT(*) AS n FROM tasks";
+    expect(page.get(count)).toEqual({ n: 80 });
+    expect((await visit()).get(count)).toEqual({ n: 80 });
+  });
+});
+
 describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) => {
   it("still holds after a reload what the page held", async () => {
     const steps = await failEachChangeInTurn(fails, async (step, start, stop) => {
@@ -143,6 +169,23 @@ describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) =>
       });
     });
     expect(steps).toBeGreaterThan(20);
+  });
+
+  it("stays sound when one Save follows the failed pull", async () => {
+    await failEachChangeInTurn(fails, async (step, start, stop) => {
+      const db = await visit();
+      pull(db, 0, 40);
+      start();
+      await worked(() => pull(db, 40, 40));
+      stop();
+      save(db, "Saved with room");
+      const held = contents(db);
+      const reloaded = await visit();
+      expect(reloaded.get("PRAGMA integrity_check"), step).toEqual({
+        integrity_check: "ok",
+      });
+      expect(contents(reloaded), step).toEqual(held);
+    });
   });
 
   it("opens in the same page and after a reload, once it takes changes", async () => {
