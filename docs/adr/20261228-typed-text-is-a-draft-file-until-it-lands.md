@@ -33,8 +33,8 @@ failed save keeps it too. No draft expires.
 draft, on its own tab, and on its own day for the Planner. An alert or a
 link that started the app wins, and the draft waits under Add. A link
 means any start that the router opens on a page other than Lists. An
-alert also marks the draft closed. A font change just after it would
-otherwise open the sheet over the task.
+alert also marks every draft closed. A font change just after it would
+otherwise open a sheet over the task.
 
 **The pill names the list a capture goes to.** Each draw works out the target.
 The kept list holds while the screen offers it. After that, the screen's
@@ -56,6 +56,72 @@ other.
 **A start counts once the screen commits.** React may throw away the
 first render of the root layout and draw it again. The second render gets
 the same draft and the same tapped alert.
+
+**A task's draft belongs to its task.** The name and the note have one
+file each. A file holds the vault folder, the task's uri, and the note's
+text from the start of the edit. Opening the task shows the draft, and opens the note
+editor when the note has one. A rename in the app moves the draft. A
+delete drops it. A draft of another vault folder waits for that folder.
+
+**One owner holds a task's draft.** `use-task-drafts.ts` writes the file
+and its own copy in memory in one step. No other code writes or ends a
+task's draft. The sheet asks the hook for the text each time it opens, a
+tick that failed included. Copy text and Discard end the draft there, and
+drop the failed save with it. The editor once kept a second copy. That
+copy went stale, and a failed tick wrote old text over new.
+
+**Text typed back to the saved value clears its draft, except during a
+save.** The save may land before a kill. The file then holds the only
+trace of the newer text.
+
+**The newest draft of a field shows.** An older one stays on disk and
+shows on a later open. Its first save refuses, because the field has
+changed since.
+
+**A save writes only the fields that the user changed.** `saveTaskEdit`
+reads the note on disk again and applies those fields to it. The first
+save, Retry, a tick and a returned draft all use it. The editor once
+wrote every field that the sheet held. A new name then erased a due date
+from another device, and so did Retry.
+
+**A save refuses when the same field moved.** The refusal names the
+value that it found on disk. Retry replaces that value alone. When the
+value moves again before Retry, the save refuses again.
+
+**A save also refuses when the task closed or opened meanwhile.** A done
+or dropped task counts as closed. Any edit then asks first, whatever
+field it changes and whoever closed the task. Done on a repeating task
+makes the next note, and a new date is often meant for that one. The
+filled circle would be the only sign that the date went onto the old
+note. Retry writes the user's field and leaves the task closed. The next
+note keeps the schedule. A new status is the exception, because it says
+what the task becomes. A returned draft remembers the task's state from
+when the user typed, so it asks too.
+
+**A few fields move together.** A repeat rule fits the due day on disk,
+because the rule names that day. A kind decides which fields a note can
+hold. An evergreen holds no date. A new date on a note that turned into
+one brings the sheet's kind back, and the save asks first. A note and its
+reference links share the body, and count as one field.
+
+**A button on a reminder has no rule of its own.** Done and Didn't do
+close the task, so any edit asks. Later and Tomorrow move the date and
+the reminders, so an edit to one of those asks. Another device and a tap
+elsewhere in the app meet the same two rules.
+
+**A tick carries the state that the user saw.** The circle on an open
+task means done, and the circle on a done task means open. The tick once
+read the state again after the save, and took the opposite. A press on
+the reminder had closed the task by then, so mark done opened it. A tick
+on a task that already holds the state now changes nothing.
+
+**A lost task offers its text.** After a good read of the vault, a toast
+names the text of a task that the app cannot find. It offers Copy text
+and Discard. It stays until a tap, or until the task comes back.
+
+**Closing the task sheet does not close its draft.** Closing saves the
+text. A draft that outlives the close holds a save that failed. The next
+start opens that sheet again, which shows the user the text.
 
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has
@@ -85,6 +151,10 @@ We rejected these options:
   words would go.
 - A due day kept with the text. The pill then said Today while the task
   saved with no day.
+- A Retry that takes the note on disk as its new base. The save then
+  still wrote every field, and erased the other device's change.
+- A merge of two edits to one note. The app cannot tell which lines the
+  user meant to keep.
 
 ## Consequences
 
@@ -97,6 +167,9 @@ that, because the other order can lose the task.
 
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
+
+**A task that another device renamed counts as gone.** A task has no
+identity apart from its file. The toast then offers the text to copy.
 
 **An old link can hold a draft back.** Android gives the link that
 started the app to each later activity. The app then opens that page

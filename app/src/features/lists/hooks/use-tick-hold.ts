@@ -1,4 +1,5 @@
 import * as React from "react";
+import { tickTargetOf, type TickTarget } from "@/lib/work-rules";
 import type { TaskItem } from "@/types/task";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import type { ListsSection } from "../lib/list-sections";
@@ -16,7 +17,7 @@ import { startTickHold, type TickHold } from "../lib/tick-hold";
  * another list that shows it.
  */
 export function useTickHold(
-  toggleTask: (task: TaskItem) => unknown,
+  tickTask: (task: TaskItem, to: TickTarget) => unknown,
   rows: readonly TaskItem[],
 ) {
   const [holds, setHolds] = React.useState<ReadonlyMap<string, TickHold>>(
@@ -35,7 +36,8 @@ export function useTickHold(
 
   const toggle = useStableCallback(
     (task: TaskItem, sections: ListsSection[]) => {
-      if (task.data?.completed != null) {
+      const to = tickTargetOf(task);
+      if (to === "open") {
         setHolds((current) => {
           if (!current.has(task.uri)) {
             return current;
@@ -50,7 +52,7 @@ export function useTickHold(
           setHolds((current) => new Map(current).set(task.uri, hold));
         }
       }
-      void toggleTask(task);
+      void tickTask(task, to);
     },
   );
 

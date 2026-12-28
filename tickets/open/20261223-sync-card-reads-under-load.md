@@ -23,6 +23,13 @@ Suspected cause, a guess: one of two, and the fix differs.
 - Stuck: the first read fails or never returns, and the card stays on
   "Unknown" for good. A user would see that too, so fix the app.
 
+Evidence from 2026-12-28, on main at 38418050, with no busy loops. It
+fails near the start of a run. 20 short runs of `web-db.spec.ts
+--repeat-each=5` failed 4 times, and one run of 2100 tests passed. The
+failure traces show the worker script and the wasm file, each a 200 in
+under 12 ms. The worker loaded, then never answered. Nothing listens for
+its `error` event in `SQLiteModule.ts`. That points to stuck, not slow.
+
 Reproduce on demand: run `web-db.spec.ts` with `--repeat-each=20
 --workers=6` while 8 busy loops load the CPU. Log the worker's open
 and first read times, and whether the status ever arrives.

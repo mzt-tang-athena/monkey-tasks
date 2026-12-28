@@ -61,6 +61,7 @@ function Sheet({
           today={new Date(2026, 9, 26)}
           lists={["Main"]}
           write={{ kind: "idle" }}
+          onType={nothing}
           onChange={nothing}
           onRetry={nothing}
           onClose={nothing}

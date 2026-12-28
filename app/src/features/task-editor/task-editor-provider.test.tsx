@@ -6,6 +6,7 @@ import type { TaskItem } from "@/types/task";
 import { dayLabel, formatTime } from "@/utils/dates";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { NoteChangedError } from "@/lib/vault/notes";
+import { keptDrafts } from "@/lib/drafts/draft-file";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { TaskEditorProvider } from "./task-editor-provider";
 
@@ -18,7 +19,8 @@ const store = vi.hoisted(() => ({
   edit: vi.fn(),
   remove: vi.fn(),
   restore: vi.fn(),
-  toggle: vi.fn(),
+  tick: vi.fn(),
+  status: "ready",
 }));
 
 vi.mock("react-native-safe-area-context", () => ({
@@ -38,7 +40,12 @@ vi.mock("react-native-keyboard-controller", async () => {
 
 vi.mock("@/stores/tasks/task-state", () => ({
   useTaskList: () => store.tasks,
-  useStoreMeta: () => ({ lists: store.lists, status: "ready" }),
+  useStoreMeta: () => ({
+    lists: store.lists,
+    status: store.status,
+    stale: false,
+    rootUri: "root",
+  }),
 }));
 
 vi.mock("@/stores/references/use-references", () => ({
@@ -68,8 +75,8 @@ vi.mock("@/stores/tasks/mutations/use-delete-task", () => ({
 vi.mock("@/stores/tasks/mutations/use-restore-task", () => ({
   useRestoreTask: () => store.restore,
 }));
-vi.mock("@/stores/tasks/mutations/use-toggle-task", () => ({
-  useToggleTask: () => store.toggle,
+vi.mock("@/stores/tasks/mutations/use-tick-task", () => ({
+  useTickTask: () => store.tick,
 }));
 
 const TEXT = '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nOld body.\n';
@@ -90,20 +97,29 @@ function task(overrides: Partial<TaskItem> = {}): TaskItem {
 function Open() {
   const editor = useTaskEditor();
   return (
-    <button onClick={() => editor.open("content://vault/Tasks/Call.md")}>
-      open task
-    </button>
+    <>
+      <button onClick={() => editor.open("content://vault/Tasks/Call.md")}>
+        open task
+      </button>
+      <button onClick={() => editor.open("content://vault/Tasks/Call.md", { picker: "due" })}>
+        pick a day
+      </button>
+    </>
   );
 }
 
-function mount() {
-  render(
+function Editor() {
+  return (
     <OverlayHost>
       <TaskEditorProvider>
         <Open />
       </TaskEditorProvider>
-    </OverlayHost>,
+    </OverlayHost>
   );
+}
+
+function mount() {
+  return render(<Editor />);
 }
 
 function openTask() {
@@ -132,16 +148,27 @@ function written(at = 0) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   store.tasks = [task()];
   store.lists = ["Focus", "Work"];
+  store.status = "ready";
   store.edit.mockReset().mockImplementation(async (row: TaskItem, edit) => ({
     ...row,
+    name: edit.name,
     text: `${row.text}\n`,
-    data: { ...row.data, due: edit.due ?? undefined },
+    data: {
+      ...row.data,
+      due: edit.due ?? undefined,
+      recurrence: edit.recurrence ?? undefined,
+      reminders: edit.reminders,
+      list: edit.list == null ? undefined : `[[${edit.list}]]`,
+      "alert weight": edit.alertWeight,
+    },
+    body: edit.body,
   }));
   store.remove.mockReset().mockResolvedValue({ row: task(), text: TEXT });
   store.restore.mockReset().mockResolvedValue(task());
-  store.toggle.mockReset().mockResolvedValue(undefined);
+  store.tick.mockReset().mockResolvedValue(undefined);
 });
 
 describe("the task editor sheet", () => {
@@ -178,7 +205,7 @@ describe("the task editor sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
 
     await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(1));
-    const [, edit, expected] = store.edit.mock.calls[0];
+    const [, edit, base] = store.edit.mock.calls[0];
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const iso = [
@@ -187,7 +214,7 @@ describe("the task editor sheet", () => {
       String(tomorrow.getDate()).padStart(2, "0"),
     ].join("-");
     expect(edit.due).toBe(iso);
-    expect(expected).toBe(TEXT);
+    expect(base).toEqual(task());
   });
 
   it("shows a set value as a tile and clears it from the tile", async () => {
@@ -297,7 +324,7 @@ describe("the task editor sheet", () => {
     ).toBeTruthy();
   });
 
-  it("sends the same draft again on Retry, against the latest text", async () => {
+  it("sends the same draft again on Retry, from the note it opened", async () => {
     store.edit.mockRejectedValueOnce(new Error("disk full"));
     mount();
     openTask();
@@ -309,7 +336,7 @@ describe("the task editor sheet", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
     expect(written(1)).toEqual(written(0));
-    expect(store.edit.mock.calls[1][2]).toBe(TEXT);
+    expect(store.edit.mock.calls[1][2]).toEqual(task());
   });
 
   it("writes a note from the note editor", async () => {
@@ -337,6 +364,10 @@ describe("the task editor sheet", () => {
       ) => void;
     };
     anchor.measureInWindow = (callback) => callback(0, 400, 44, 44);
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    expect(keptDrafts()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "task menu" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
@@ -344,20 +375,103 @@ describe("the task editor sheet", () => {
     await waitFor(() => expect(store.remove).toHaveBeenCalledTimes(1));
     expect(store.remove.mock.calls[0][0].id).toBe(task().id);
     expect(await screen.findByText("Task deleted")).toBeTruthy();
+    expect(keptDrafts()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: "undo delete" }));
     await waitFor(() => expect(store.restore).toHaveBeenCalledTimes(1));
     expect(store.restore.mock.calls[0][0]).toEqual({ row: task(), text: TEXT });
   });
 
-  it("ticks the task through the toggle and closes the sheet", async () => {
+  it("marks the task done through the store and closes the sheet", async () => {
     mount();
     openTask();
 
     fireEvent.click(screen.getByRole("button", { name: "mark done" }));
 
-    await waitFor(() => expect(store.toggle).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(store.tick).toHaveBeenCalledTimes(1));
+    expect(store.tick).toHaveBeenCalledWith(store.tasks[0], "done");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("saves a typed name before the tick", async () => {
+    const calls: string[] = [];
+    store.edit.mockImplementation(async (row: TaskItem) => {
+      calls.push("edit");
+      return row;
+    });
+    store.tick.mockImplementation(async () => {
+      calls.push("tick");
+    });
+    mount();
+    openTask();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mark done" }));
+
+    await waitFor(() => expect(calls).toContain("tick"));
+    expect(calls).toEqual(["edit", "tick"]);
+    expect(written()).toMatchObject({ name: "Call Dad" });
+  });
+
+  it("keeps the task open when the name does not save before a tick", async () => {
+    store.edit.mockRejectedValue(new NoteChangedError("Call.md"));
+    mount();
+    openTask();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "mark done" }));
+
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Task name" })).toHaveProperty("value", "Call Dad");
+    expect(store.tick).not.toHaveBeenCalled();
+  });
+
+  it("calls no task missing until the folder's read is done", () => {
+    const { rerender } = mount();
+    openTask();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task name" }), {
+      target: { value: "Call Dad" },
+    });
+    store.tasks = [];
+    store.status = "loading";
+    rerender(<Editor />);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    store.status = "ready";
+    rerender(<Editor />);
+    expect(screen.getByRole("alert").textContent).toContain("Call Dad");
+  });
+
+  it("does not ask for the day again when a tick's save fails", async () => {
+    store.edit.mockRejectedValue(new Error("no write"));
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "pick a day" }));
+    expect(screen.getByRole("dialog", { name: "Due" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Task name"), { target: { value: "Call Dad" } });
+    fireEvent.click(screen.getByLabelText("mark done"));
+
+    expect(await screen.findByText("Not saved.")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Due" })).toBeNull();
+  });
+
+  it("writes a name typed while an earlier change saves", async () => {
+    const first = Promise.withResolvers<TaskItem>();
+    store.edit.mockImplementationOnce(() => first.promise);
+    mount();
+    openTask();
+    const title = screen.getByRole("textbox", { name: "Task name" });
+    fireEvent.change(title, { target: { value: "Call Dad" } });
+    fireEvent.blur(title);
+    fireEvent.change(title, { target: { value: "Call Gran" } });
+    fireEvent.blur(title);
+    const v2 = task({ name: "Call Dad", text: "file v2" });
+    await act(async () => first.resolve(v2));
+
+    await waitFor(() => expect(store.edit).toHaveBeenCalledTimes(2));
+    expect(written(1)).toMatchObject({ name: "Call Gran" });
+    expect(store.edit.mock.calls[1]?.[2]).toBe(v2);
   });
 
   it("writes a new title on blur, not on every keystroke", async () => {

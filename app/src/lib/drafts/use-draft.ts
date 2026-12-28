@@ -2,19 +2,22 @@ import * as React from "react";
 import {
   dropDraft,
   keepDraft,
+  nextDraftId,
   type Draft,
   type DraftFields,
   type DraftKind,
 } from "./draft-file";
-import { endReturn, isSending, markSending, returnedDraft, waitingDraft } from "./returning";
-
-const RETURN_SETTLED_MS = 1000;
-
-let lastId = 0;
+import {
+  RETURN_SETTLED_MS,
+  endReturn,
+  isSending,
+  markSending,
+  returnedDraft,
+  waitingDraft,
+} from "./returning";
 
 function newDraft<K extends DraftKind>(kind: K, fields: DraftFields<K>): Draft<K> {
-  lastId = Math.max(lastId + 1, Date.now());
-  return { kind, id: lastId, open: false, fields };
+  return { kind, id: nextDraftId(), open: false, fields };
 }
 
 function hasText(fields: DraftFields<DraftKind>): boolean {

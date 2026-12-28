@@ -5,6 +5,7 @@ drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
 
 kills=${1:-10}
+fields=${2:-capture note task_name task_note}
 package=dev.monkey.monkeytasks
 fail=0
 if ! timeout 30 adb wait-for-device; then
@@ -27,7 +28,8 @@ report() {
 start_app() { adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 
 shows() { "$drive" has "$1" >/dev/null 2>&1; }
-sheet_open() { shows "send task" || shows "save note"; }
+task_open() { shows "close the task" || shows "done with the note"; }
+sheet_open() { shows "send task" || shows "save note" || task_open; }
 start_empty() {
   adb shell am force-stop "$package"
   sleep 1
@@ -53,6 +55,29 @@ open_capture() {
 open_note() {
   "$drive" tap "Inbox Notes" >/dev/null && "$drive" tap "add note" >/dev/null && "$drive" keyboard up 30 >/dev/null
 }
+put_task() {
+  adb shell "mkdir -p '$VAULT_DIR/Dock' && printf -- '---\nkind: \"[[tasks]]\"\ncreated: %s\ndue: %s\n---\n' '$(adb shell date +%FT%T | tr -d '\r')' '$(adb shell date +%F | tr -d '\r')' > '$VAULT_DIR/Dock/$1.md'"
+}
+open_task() {
+  target="target$(date +%H%M%S)"
+  put_task "$target"
+  force_stop >/dev/null
+  "$drive" wait "~task-row:" 60 >/dev/null && "$drive" scroll-to "task-row:$target" >/dev/null &&
+    "$drive" tap "task-row:$target" >/dev/null && "$drive" wait "Task name" 20 >/dev/null
+}
+open_task_name() {
+  open_task && "$drive" tap "Task name" >/dev/null && "$drive" keyboard up 30 >/dev/null &&
+    adb shell input keycombination CTRL_LEFT A
+}
+open_task_note() {
+  open_task && "$drive" tap "add note" >/dev/null && "$drive" keyboard up 30 >/dev/null
+}
+send_task_name() {
+  "$drive" key BACK
+  "$drive" keyboard down 10 >/dev/null 2>&1
+  if task_open; then "$drive" key BACK; fi
+}
+send_task_note() { "$drive" tap "done with the note" >/dev/null; }
 send_capture() { "$drive" tap "send task" >/dev/null; }
 send_note() { "$drive" tap "save note" >/dev/null; }
 
@@ -90,7 +115,7 @@ sheet_closed() {
   ! sheet_open
 }
 
-for field in capture note; do
+for field in $fields; do
   for change in change_font_size kill_in_background force_stop; do
     adb shell settings put system font_scale 1.0
     start_empty
@@ -177,6 +202,84 @@ report "a link wins over a waiting note" link_won
 "$drive" shot link-start >/dev/null
 force_stop
 report "the note waits for the next plain start" shown "$word"
+
+adb shell settings put system font_scale 1.0
+start_empty
+word="lost$(date +%H%M%S)"
+open_task_name
+adb shell input text "$word"
+sleep 1
+adb shell am force-stop "$package"
+adb shell rm "$VAULT_DIR/Dock/$target.md"
+start_app
+report "a task deleted elsewhere: the toast offers its text" shown "$word"
+"$drive" shot task-gone >/dev/null
+"$drive" tap "copy the unsaved text" >/dev/null
+report "a task deleted elsewhere: a copy ends the draft" draft_gone
+report "a task deleted elsewhere: no note was written" never_saved "$word"
+
+start_empty
+word="ticked$(date +%H%M%S)"
+open_task_name
+adb shell input text "$word"
+sleep 1
+"$drive" tap "mark done" >/dev/null
+report "a tick saves the name typed before it" is_saved "$word"
+done_with_name() {
+  local deadline=$((SECONDS + 10))
+  until adb shell "cat '$VAULT_DIR/Dock/$word.md'" | grep -q "^completed:"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.5
+  done
+}
+report "a tick lands on the renamed task" done_with_name
+
+elsewhere=2030-01-02
+from_another_device() {
+  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ndue: $elsewhere\n---\n%s\n' '$1' > '$VAULT_DIR/Dock/$target.md'"
+}
+file_has() {
+  local deadline=$((SECONDS + 15))
+  until adb shell "cat '$VAULT_DIR/Dock/$1.md'" 2>/dev/null | tr -d '\r' | grep -q "$2"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 0.5
+  done
+}
+
+start_empty
+word="keepstick$(date +%H%M%S)"
+open_task_name
+from_another_device ""
+adb shell input text "$word"
+sleep 1
+"$drive" tap "mark done" >/dev/null
+report "a due date from another device, then a tick: the name saves" is_saved "$word"
+report "a due date from another device, then a tick: it is done" file_has "$word" "^completed:"
+report "a due date from another device, then a tick: the date stays" file_has "$word" "^due: $elsewhere"
+
+start_empty
+word="keepssave$(date +%H%M%S)"
+open_task_name
+from_another_device ""
+adb shell input text "$word"
+sleep 1
+send_task_name
+report "a due date from another device, then a save: the name saves" is_saved "$word"
+report "a due date from another device, then a save: the date stays" file_has "$word" "^due: $elsewhere"
+
+start_empty
+word="keepsretry$(date +%H%M%S)"
+open_task_note
+from_another_device "Their note."
+adb shell input text "$word"
+sleep 1
+"$drive" tap "done with the note" >/dev/null
+report "a note and a date from another device: the save asks" shown "Not saved."
+report "a note and a date from another device: their note stays" file_has "$target" "Their note."
+"$drive" shot retry-asks >/dev/null
+"$drive" tap "retry save" >/dev/null
+report "a note and a date from another device: Retry writes the note" file_has "$target" "$word"
+report "a note and a date from another device: Retry keeps the date" file_has "$target" "^due: $elsewhere"
 
 keys=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
 kept=0

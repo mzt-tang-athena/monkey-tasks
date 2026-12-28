@@ -1,6 +1,8 @@
 import { TODAY_LIST, tabOf } from "@/lib/list-tabs";
 import { keepDraft, keptDrafts, type Draft, type DraftKind } from "./draft-file";
 
+export const RETURN_SETTLED_MS = 1000;
+
 const sending = new Set<number>();
 let returning: number | null = null;
 
@@ -17,7 +19,7 @@ export function waitingDraft<K extends DraftKind>(kind: K): Draft<K> | undefined
   return waitingDrafts().find((draft): draft is Draft<K> => draft.kind === kind);
 }
 
-function waitingDrafts(): Draft[] {
+export function waitingDrafts(): Draft[] {
   return keptDrafts().filter((draft) => !isSending(draft));
 }
 
@@ -37,6 +39,13 @@ export function returnedDraft<K extends DraftKind>(kind: K): Draft<K> | null {
 
 export function endReturn(): void {
   returning = null;
+}
+
+export function putDraftsAway(): void {
+  endReturn();
+  waitingDrafts()
+    .filter(({ open }) => open)
+    .forEach((draft) => keepDraft({ ...draft, open: false }));
 }
 
 export function listOf({ kind, fields }: Draft): string | null {

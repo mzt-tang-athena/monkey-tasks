@@ -6,7 +6,7 @@ import { formatLocal, parseStoredDate } from "@/utils/dates";
 import type { TaskItem } from "@/types/task";
 import { alertRing, type AlertRing } from "@/lib/alerts/rings";
 import type { ButtonSet } from "@/lib/alerts/choices";
-import { isOptional } from "@/lib/work-rules";
+import { isOptional, taskIsDropped } from "@/lib/work-rules";
 import {
   isAcked,
   loadAcked,
@@ -25,7 +25,6 @@ import {
   type RingNotification,
 } from "@/lib/notifications";
 import { TASKS_KEY, type TaskListData } from "./query";
-import { taskIsDropped } from "./task-actions";
 
 /** A moment the OS should ring, and whether it is the task's due time. */
 type AlarmTime = { when: number; due: boolean };

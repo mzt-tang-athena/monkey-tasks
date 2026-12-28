@@ -36,6 +36,7 @@ import {
   detachReference,
   parseReferences,
 } from "@/lib/references/links";
+import type { TaskDraftKind } from "@/lib/drafts/draft-file";
 import type { Progress } from "@/lib/motion/progress";
 import { useReferenceNotes } from "@/stores/references/use-references";
 import type { TaskEdit, WorkKindLink } from "@/types/task";
@@ -82,10 +83,12 @@ export function EditorSheet({
   progress,
   initialPicker = null,
   draft,
+  unsaved = () => null,
   done,
   today,
   lists,
   write,
+  onType,
   onChange,
   onRetry,
   onClose,
@@ -97,11 +100,13 @@ export function EditorSheet({
   /** The picker already open as the sheet shows. */
   initialPicker?: Picker;
   draft: TaskEdit;
+  unsaved?: (field: TaskDraftKind) => string | null;
   /** The task is already done, so the tick reopens it. */
   done: boolean;
   today: Date;
   lists: string[];
   write: WriteState;
+  onType: (field: TaskDraftKind, text: string) => void;
   onChange: (patch: Partial<TaskEdit>) => void;
   onRetry: () => void;
   onClose: () => void;
@@ -119,7 +124,7 @@ export function EditorSheet({
   const [pendingKind, setPendingKind] = React.useState<WorkKindLink | null>(
     null,
   );
-  const [noteOpen, setNoteOpen] = React.useState(false);
+  const [noteOpen, setNoteOpen] = React.useState(() => unsaved("task-note") != null);
   // The linked note the preview shows, by name, or null.
   const [preview, setPreview] = React.useState<string | null>(null);
   const references = useReferenceNotes();
@@ -128,8 +133,8 @@ export function EditorSheet({
   // A press handler belongs to an earlier render, so the typed text is
   // a ref the field writes on every keystroke. The field reads the
   // draft's name, so a rename that lands elsewhere shows here.
-  const [title, setTitle] = React.useState<string | null>(null);
-  const typed = React.useRef(draft.name);
+  const [title, setTitle] = React.useState(() => unsaved("task-name"));
+  const typed = React.useRef(title);
   const [menu, setMenu] = React.useState(false);
   // The tiles and the strip scroll inside the room above the keyboard,
   // so the title never leaves the screen.
@@ -137,26 +142,16 @@ export function EditorSheet({
   const body = useClampedHeight(cap);
   const menuAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
 
-  // A draft name that changed elsewhere, such as a retried write, reads
-  // back into the field.
-  const [shownName, setShownName] = React.useState(draft.name);
-  if (shownName !== draft.name) {
-    setShownName(draft.name);
-    setTitle(null);
-  }
   React.useEffect(() => {
-    typed.current = draft.name;
-  }, [draft.name]);
+    typed.current = title;
+  }, [title]);
 
   // A title writes on blur, on submit and on close, never per keystroke:
   // a rename writes a new file under SAF. An empty title never writes.
   const commitTitle = () => {
-    const name = typed.current.trim();
+    const name = typed.current?.trim() || draft.name;
+    typed.current = null;
     setTitle(null);
-    if (name === "") {
-      typed.current = draft.name;
-      return;
-    }
     if (name !== draft.name) {
       onChange({ name });
     }
@@ -294,6 +289,7 @@ export function EditorSheet({
           <Pressable
             style={styles.tick}
             onPress={() => {
+              commitTitle();
               celebrate();
               onToggle();
             }}
@@ -316,6 +312,7 @@ export function EditorSheet({
             onChangeText={(text) => {
               typed.current = text;
               setTitle(text);
+              onType("task-name", text);
             }}
             onBlur={commitTitle}
             onSubmitEditing={commitTitle}
@@ -542,6 +539,8 @@ export function EditorSheet({
       <NoteEditor
         open={noteOpen}
         text={noteText(draft.body)}
+        unsaved={unsaved("task-note")}
+        onType={(text) => onType("task-note", text)}
         onClose={(text) => {
           if (text != null) {
             onChange({ body: bodyOf(text) });
