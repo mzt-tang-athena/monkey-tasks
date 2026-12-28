@@ -119,6 +119,16 @@ on a task that already holds the state now changes nothing.
 names the text of a task that the app cannot find. It offers Copy text
 and Discard. It stays until a tap, or until the task comes back.
 
+**A save that fails under a closed sheet shows a toast.** The failed
+save already waits in the editor's state, and the toast reads it from
+there. It names the task, and counts any others. Open brings back the
+sheet with the change and Retry. Discard drops the change and its draft.
+The toast has no timer. It goes when the change lands, when the note
+comes to hold it, or on a tap. It waits while a sheet is open, because a
+switch would leave that sheet's typed text behind. A later message such
+as Task deleted shows first, and then the toast returns. Toasts of the
+capture sheet, the Journal and the Inbox wait until it goes.
+
 **Closing the task sheet does not close its draft.** Closing saves the
 text. A draft that outlives the close holds a save that failed. The next
 start opens that sheet again, which shows the user the text.
@@ -167,6 +177,10 @@ that, because the other order can lose the task.
 
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
+
+**A failed date or list lives as long as the app.** Only a name and a note
+have a draft file. When Android kills the app before a tap on the toast,
+a failed date, list, repeat or reminder goes.
 
 **A task that another device renamed counts as gone.** A task has no
 identity apart from its file. The toast then offers the text to copy.

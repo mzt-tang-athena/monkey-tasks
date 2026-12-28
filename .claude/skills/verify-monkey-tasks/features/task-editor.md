@@ -64,6 +64,8 @@ Preconditions: a fresh page on `/`.
 - **Failure.** `failNextWrite(page, "<name>.md")` before a pick. The alert
   `Not saved.` shows a plain line, never the raw error, with
   `retry save`. Retry writes the same draft.
+  After `close the task`, the same failure is an alert above the bar with
+  `open the unsaved task` and `discard the unsaved change`.
 - **Draft.** Fill `Task name` or `Note`, then load `/` again. The sheet
   comes back with the text, and `noteText` still shows the old one.
   `e2e/specs/drafts.spec.ts` covers it. On the emulator,

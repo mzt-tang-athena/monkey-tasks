@@ -92,6 +92,8 @@ It uses the same JSON store.
   save asks when that field changed on disk, or the task closed there.
 - `use-task-drafts.ts` owns a task's draft. The sheet reads from it each
   time it opens, and Discard ends the draft there.
+- A save that fails after the sheet closes shows a toast. Open brings the
+  sheet back with the change and Retry. That covers every field.
 - A start marks the draft closed before it opens the sheet. A sheet that
   crashes the app opens once.
 

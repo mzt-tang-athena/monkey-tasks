@@ -25,6 +25,8 @@ fails a bullet that wraps or runs past 64 characters.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
 - A first sync of hundreds of tasks now finishes in Chrome.
+- A save that fails after you close a task shows at once.
+- Open on that message brings back the change and Retry.
 
 ## 1.5.1 - 2026-12-28
 
