@@ -18,11 +18,17 @@ fails a bullet that wraps or runs past 64 characters.
 - Ticking a task keeps a name you just typed.
 - A save or a tick keeps a due date set on another device.
 - A save asks first when both devices changed one field.
-- That question shows both values, and you pick one.
+
 - An edit asks first when its task closed or opened elsewhere.
-- Your edit never reopens a task closed on another device.
+
 - Mark done never reopens a task the reminder already closed.
 - A toast offers your text when another app deletes its task.
+- The desktop app no longer gives up on a slow task database.
+- It asks for a reload when the task database cannot start.
+- A first sync of hundreds of tasks now finishes in Chrome.
+- A first sync of hundreds of tasks now finishes in Chrome.
+- Two devices changed one field: see both values and pick one.
+- Your edit never reopens a task closed on another device.
 
 ## 1.5.1 - 2026-12-28
 

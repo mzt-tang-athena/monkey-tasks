@@ -61,7 +61,13 @@ would move the pin to it. Keep the pin until the Expo SDK moves. The
 driver and repository live in `app/src/lib/task-db/` and
 `app/src/stores/tasks/`.
 No screen reads it yet. The browser build runs the same driver in a
-worker, and it needs a secure, cross-origin isolated page. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
+worker, and it needs a secure, cross-origin isolated page. The page
+waits up to 15 seconds for an answer. After one timeout it ends the
+worker, and each later call fails at once. Metro swaps in that wait from
+`app/src/lib/task-db/worker-channel.ts`, and the ADR's amendments of
+2026-12-28 say why. Every answer comes back in one shared buffer. It
+starts at 1 MiB and grows up to 64 MiB. A longer answer is an error,
+never a cut one. A build with `EXPO_PUBLIC_TASK_DB_PROBE=1` logs open and
 read times for the cold-start script.
 
 ## Sync

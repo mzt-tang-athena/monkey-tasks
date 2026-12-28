@@ -100,6 +100,20 @@ describe("dbFromExpo", () => {
     );
   });
 
+  it("keeps the reason a commit failed when the rollback fails too", () => {
+    const { handle } = openFile();
+    const db = dbFromExpo({
+      ...handle,
+      execSync: (source) => {
+        handle.execSync(source);
+        if (source === "COMMIT") {
+          throw new Error("the commit's own reason");
+        }
+      },
+    });
+    expect(() => db.transaction(() => 1)).toThrow("the commit's own reason");
+  });
+
   it("tells a listener after a commit, never after a rollback", () => {
     const heard: string[] = [];
     const db = dbFromExpo(openFile().handle, () => {
