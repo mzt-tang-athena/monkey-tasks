@@ -15,7 +15,11 @@ export const WEB_PRAGMAS =
 
 // expo-sqlite says null for a missing row. The contracts test for undefined.
 // BEGIN IMMEDIATE takes the write lock up front, like the Node driver.
-export function dbFromExpo(handle: ExpoHandle, onCommit?: () => void): Db {
+export function dbFromExpo(
+  handle: ExpoHandle,
+  onCommit?: () => void,
+  onRollback?: () => void,
+): Db {
   return {
     run(sql, ...params) {
       handle.runSync(sql, ...params);
@@ -36,6 +40,7 @@ export function dbFromExpo(handle: ExpoHandle, onCommit?: () => void): Db {
         try {
           handle.execSync("ROLLBACK");
         } catch {}
+        onRollback?.();
         throw error;
       }
       try {

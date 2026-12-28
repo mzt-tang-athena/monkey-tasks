@@ -59,7 +59,7 @@ async function open(): Promise<void> {
   }
   const handle = handleTo(target);
   handle.execSync(WEB_PRAGMAS);
-  const db = dbFromExpo(handle, announceCommit);
+  const db = dbFromExpo(handle, announceCommit, () => forgetClock(db));
   migrate(db);
   opened = db;
 }

@@ -420,7 +420,7 @@ module.exports = defineConfig([
         'expo-sqlite-web/SyncSerializer',
         'expo-sqlite-web/WorkerChannel',
         'expo-sqlite-web/wa-sqlite/AccessHandlePoolVFS',
-        'expo-sqlite-web/wa-sqlite/MemoryVFS',
+
         'expo-sqlite-web/wa-sqlite/sqlite-api',
         'expo-sqlite-web/wa-sqlite/wa-sqlite',
         'expo-sqlite-web/wa-sqlite/wa-sqlite.wasm',
