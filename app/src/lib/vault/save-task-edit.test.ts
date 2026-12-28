@@ -763,6 +763,28 @@ describe("saveTaskEdit over a change from another device", () => {
     expect(vault.hooks.read(PATH)).toBe(text("2027-01-31", "FREQ=MONTHLY;BYMONTHDAY=-1"));
   });
 
+  it("fits the user's last-day rule to a date that is not their month's last day", async () => {
+    const opened = row("2027-01-31", null);
+    const vault = createMemoryVault({ [PATH]: text("2027-02-15", null) });
+    await saveTaskEdit(
+      vault,
+      opened,
+      typed(opened, { recurrence: "FREQ=MONTHLY;BYMONTHDAY=-1" }),
+    );
+
+    expect(vault.hooks.read(PATH)).toBe(text("2027-02-15", "FREQ=MONTHLY"));
+  });
+
+  it("leaves their new date on a task the user makes a quest", async () => {
+    const opened = row("2027-01-31", null);
+    const vault = createMemoryVault({ [PATH]: text("2027-02-15", null) });
+    await saveTaskEdit(vault, opened, typed(opened, { kind: "[[quests]]" }));
+
+    expect(vault.hooks.read(PATH)).toBe(
+      text("2027-02-15", null).replace("[[tasks]]", "[[quests]]"),
+    );
+  });
+
   it("keeps the last-day rule when the date only gets a time", async () => {
     const opened = row("2027-02-28", "FREQ=MONTHLY;BYMONTHDAY=-1");
     const vault = createMemoryVault({ [PATH]: opened.text });
@@ -927,6 +949,24 @@ describe("saveTaskEdit on a deed", () => {
     expect(written).toMatch(/^completed: \d{4}-\d{2}-\d{2}T/m);
     expect(result.data?.status).toBe("[[done]]");
     expect(result.data?.completed).toBeTruthy();
+  });
+
+  it("leaves a completed date alone when a deed that holds one becomes Done", async () => {
+    const item = deed();
+    state.fileText = item.text.replace("status:", "completed: 2026-10-24T09:00\nstatus:");
+    const held = {
+      ...item,
+      text: state.fileText,
+      data: { ...(item.data as DeedFrontmatter), completed: "2026-10-24T09:00" },
+    };
+    const result = await saveTaskEdit(
+      safAdapter,
+      held,
+      edit({ name: "Water the beds", status: "[[done]]" }),
+    );
+
+    expect(result.data?.completed).toBe("2026-10-24T09:00");
+    expect(result.data?.status).toBe("[[done]]");
   });
 
   it("leaves Done by removing the completed date", async () => {

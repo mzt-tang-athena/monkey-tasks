@@ -16,8 +16,11 @@ import { startReturn } from "@/lib/drafts/returning";
 import { makeQueryClient } from "@/lib/react-query";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
+import type { AlertAction } from "@/lib/alerts/actions";
+import { performAlertPress } from "@/stores/tasks/alert-actions";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
+import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
 import { TaskEditorProvider } from "./task-editor-provider";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,6 +101,7 @@ type MeasuredView = {
 
 let vault: MemoryVault;
 let queries: QueryClient;
+let store: StoreSnapshot;
 
 async function flush(turns = 8): Promise<void> {
   await act(async () => {
@@ -110,6 +114,10 @@ async function flush(turns = 8): Promise<void> {
 function Open() {
   const editor = useTaskEditor();
   const { grant } = useVault();
+  const snapshot = useStoreSnapshot();
+  React.useEffect(() => {
+    store = snapshot;
+  });
   return (
     <>
       <button onClick={() => void grant()}>choose a folder</button>
@@ -1107,8 +1115,8 @@ describe("a change from another device", () => {
     },
     status: {
       mine: { status: "[[someday]]" },
-      theirs: { status: "[[dropped]]" },
-      change: (text) => text.replace("[[active]]", "[[dropped]]"),
+      theirs: { status: "[[backlog]]" },
+      change: (text) => text.replace("[[active]]", "[[backlog]]"),
       edit: () => pick("change status", "Someday"),
     },
     due: {
@@ -1468,5 +1476,255 @@ describe("a change from another device", () => {
     await saveNote();
 
     expect(file()).toBe(spaced);
+  });
+
+  const pressReminder = (action: AlertAction) => async () => {
+    await act(async () => {
+      await performAlertPress(vault, {
+        uri: CALL,
+        action,
+        name: "Call",
+        key: `press-${action.kind}`,
+        at: Date.now(),
+      });
+    });
+    await flush();
+  };
+  const inTheApp = (work: () => Promise<unknown> | undefined) => async () => {
+    await act(async () => void (await work()));
+    await flush();
+  };
+  const row = (uri = CALL) => {
+    const found = store.tasks.find((task) => task.uri === uri);
+    if (found == null) {
+      throw new Error(`no row for ${uri}`);
+    }
+    return found;
+  };
+  const writeCall = (change: (text: string) => string) => async () =>
+    vault.hooks.write(PATH, change(file()));
+  const completed = "completed: 2026-11-02T10:00\n";
+  const buttons: Record<string, () => Promise<void>> = {
+    "Done on the reminder": pressReminder({ kind: "done" }),
+    "Didn't do on the reminder": pressReminder({ kind: "drop" }),
+    "Later on the reminder": pressReminder({ kind: "reschedule", target: "2026-11-02T18:00" }),
+    "Tomorrow on the reminder": pressReminder({ kind: "reschedule", target: "2026-11-03T08:00" }),
+  };
+  const changesUnderTheSheet: Record<string, () => Promise<void>> = {
+    ...buttons,
+    "a tick elsewhere in the app": inTheApp(() => store.toggle(row())),
+    "a completion on another device": writeCall((text) =>
+      text.replace("[[active]]", "[[done]]").replace("mood:", `${completed}mood:`),
+    ),
+    "a completion with no status on another device": writeCall((text) =>
+      text.replace("mood:", `${completed}mood:`),
+    ),
+    "a drag on the board": inTheApp(() => store.patch(row(), { status: "[[backlog]]" })),
+    "a drag on the planner": inTheApp(() => store.patch(row(), { due: "2026-11-05" })),
+
+    "a reorder": inTheApp(() => store.reorder([{ task: row(), order: 3 }])),
+    "a capture of the same name": inTheApp(() => store.capture({ name: "Call" }, { kind: "main" })),
+    "a delete and undo of another task": inTheApp(async () => {
+      const deleted = await store.remove(row(BINS));
+      await store.restore(deleted);
+    }),
+  };
+  const keysOf: Record<string, string[]> = {
+    name: ["title"],
+    kind: ["kind", "status"],
+    status: ["kind", "status"],
+    due: ["due"],
+    repeat: ["recurrence"],
+    list: ["list"],
+    reminders: ["reminders"],
+    "alert weight": ["alert weight"],
+    note: ["body"],
+    reference: ["body"],
+  };
+  const endOf = (note: Note) =>
+    note.completed != null ? "done" : note.status === "[[dropped]]" ? "dropped" : "open";
+  const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const openInSeries = () =>
+    Object.entries(vault.hooks.files())
+      .filter(([path]) => path.includes("/Call"))
+      .filter(([, text]) => endOf(noteIn(text)) === "open")
+      .map(([path]) => path);
+  const openWith = async (text: string) => {
+    vault = createMemoryVault({ ...files, [PATH]: text, [BINS_PATH]: bins });
+    await start();
+    await press("open task");
+  };
+
+  const everyPair = Object.keys(changesUnderTheSheet).flatMap((way) =>
+    names.map((mine) => ({ way, mine })),
+  );
+  it.each(everyPair)(
+    "by $way, then a change to the $mine, asks only when the two clash",
+    async ({ way, mine }) => {
+      await openWith(deed);
+      await changesUnderTheSheet[way]();
+      const theirText = file();
+      const theirs = noteIn(theirText);
+      const others = { ...vault.hooks.files(), [PATH]: "" };
+      const opened = noteIn(deed);
+      const asks =
+        endOf(theirs) !== endOf(opened) ||
+        keysOf[mine].some((key) => !sameValue(theirs[key], opened[key]));
+      await fields[mine].edit();
+
+      expect(screen.queryByText("Not saved.") != null).toBe(asks);
+      if (asks) {
+        expect(file()).toBe(theirText);
+        await press("retry save");
+        expect(screen.queryByText("Not saved.")).toBeNull();
+      }
+      const reopened = mine === "status" ? { completed: null, kind: "[[deeds]]" } : {};
+      expect(noteIn(file())).toEqual(merged(theirs, reopened, fields[mine].mine));
+      expect({ ...vault.hooks.files(), [PATH]: "" }).toEqual(others);
+    },
+  );
+
+  const dated = (kind: string, ...lines: string[]) =>
+    ["---", `kind: "[[${kind}]]"`, "created: 2026-10-20T09:00", "title: Call", "due: 2026-11-02", ...lines, "---", "", "Body.", ""].join("\n");
+  const repeats = "recurrence: FREQ=WEEKLY";
+  const series: Record<string, string> = {
+    "one-off task": dated("tasks"),
+    "one-off deed": dated("deeds", 'status: "[[active]]"'),
+    "repeating task": dated("tasks", repeats),
+    "repeating quest": dated("quests", repeats),
+    "repeating deed": dated("deeds", 'status: "[[active]]"', repeats),
+  };
+  const repeating = (kind: string) => series[kind].includes(repeats);
+
+  const presses = Object.keys(series).flatMap((kind) =>
+    ["not read yet", "read by the app"].flatMap((read) =>
+      [false, true].map((blurred) => ({ kind, read, blurred })),
+    ),
+  );
+  it.each(presses)(
+    "by Done on the reminder of a $kind, $read, stays done when a name is typed and the circle tapped (blurred: $blurred)",
+    async ({ kind, read, blurred }) => {
+      await openWith(series[kind]);
+      await changesUnderTheSheet["Done on the reminder"]();
+      await known[read]();
+      const after = vault.hooks.files();
+      type(nameField(), "Call Dad");
+      if (blurred) {
+        fireEvent.blur(nameField());
+        await flush();
+      }
+      await press(/^mark (not )?done$/);
+
+      expect(screen.getByText("Not saved.")).toBeTruthy();
+      expect(vault.hooks.files()).toEqual(after);
+      await press("retry save");
+
+      expect(noteIn(file())).toEqual({ ...noteIn(after[PATH]), title: "Call Dad" });
+      expect(openInSeries()).toHaveLength(repeating(kind) ? 1 : 0);
+      expect(keptDrafts()).toEqual([]);
+    },
+  );
+
+  const ends: Record<string, (() => Promise<void>) | null> = {
+    open: null,
+    done: buttons["Done on the reminder"],
+    dropped: buttons["Didn't do on the reminder"],
+  };
+  const alsoSplitsOnMain = ({ kind, seen, disk, typed }: Record<string, unknown>) =>
+    (typed === true && seen === disk && disk !== "open" && repeating(String(kind))) ||
+    (typed === false && seen !== "done" && disk === "dropped" && kind === "repeating quest");
+  const ticks = Object.keys(series)
+    .flatMap((kind) =>
+      Object.keys(ends).flatMap((seen) =>
+        Object.keys(ends).flatMap((disk) =>
+          [false, true].map((typed) => ({ kind, seen, disk, typed })),
+        ),
+      ),
+    )
+    .filter((tick) => !alsoSplitsOnMain(tick));
+  it.each(ticks)(
+    "that leaves a $kind $disk under a sheet that shows it $seen gives the circle what the user saw (typed: $typed)",
+    async ({ kind, seen, disk, typed }) => {
+      const inState: Record<string, Record<string, string>> = {};
+      for (const [end, reach] of Object.entries(ends)) {
+        vault = createMemoryVault({ ...files, [PATH]: series[kind] });
+        await reach?.();
+        inState[end] = vault.hooks.files();
+      }
+      vault = createMemoryVault(inState[seen]);
+      await start();
+      await press("open task");
+      for (const path of Object.keys(vault.hooks.files())) {
+        if (inState[disk][path] == null) {
+          await vault.remove(`${MEMORY_ROOT}/${path}`);
+        }
+      }
+      Object.entries(inState[disk]).forEach(([path, text]) => vault.hooks.write(path, text));
+      const before = vault.hooks.files();
+      if (typed) {
+        type(nameField(), "Call Dad");
+      }
+      const wanted = seen === "done" ? "open" : "done";
+      await press(seen === "done" ? "mark not done" : "mark done");
+
+      if (typed && seen !== disk) {
+        expect(screen.getByText("Not saved.")).toBeTruthy();
+        expect(vault.hooks.files()).toEqual(before);
+        return;
+      }
+      expect(screen.queryByText("Not saved.")).toBeNull();
+      if ((disk === "done") === (wanted === "done")) {
+        expect(vault.hooks.files()).toEqual(before);
+      }
+      expect(noteIn(file()).completed != null).toBe(wanted === "done");
+      const thisOneIsOpen = wanted === "open" && disk !== "dropped";
+      expect(openInSeries()).toHaveLength(repeating(kind) || thisOneIsOpen ? 1 : 0);
+    },
+  );
+
+  it.each(Object.keys(changesUnderTheSheet))(
+    "by %s is what a delete takes and Undo puts back",
+    async (way) => {
+      await openWith(deed);
+      await changesUnderTheSheet[way]();
+      const before = vault.hooks.files();
+      await deleteTask();
+      expect(vault.hooks.files()).toEqual({ ...before, [PATH]: undefined });
+      await press("undo delete");
+
+      expect(vault.hooks.files()).toEqual(before);
+    },
+  );
+
+  it.each(Object.keys(changesUnderTheSheet))(
+    "by %s stays when the sheet closes with nothing typed",
+    async (way) => {
+      await openWith(deed);
+      await changesUnderTheSheet[way]();
+      const before = vault.hooks.files();
+      await press("edit note");
+      await saveNote();
+      fireEvent.blur(nameField());
+      await press("close the task");
+
+      expect(vault.hooks.files()).toEqual(before);
+      expect(screen.queryByText("Not saved.")).toBeNull();
+    },
+  );
+
+  it("that completes a task asks before a note typed earlier goes onto it after a restart", async () => {
+    await openWith(series["repeating task"]);
+    await press("edit note");
+    type(noteField(), "Ask about Sunday");
+    await buttons["Done on the reminder"]();
+    const after = vault.hooks.files();
+    await settle();
+    await start();
+    await saveNote();
+
+    expect(screen.getByText("Not saved.")).toBeTruthy();
+    expect(vault.hooks.files()).toEqual(after);
+    await press("retry save");
+    expect(noteIn(file())).toEqual({ ...noteIn(after[PATH]), body: "\nAsk about Sunday\n" });
   });
 });

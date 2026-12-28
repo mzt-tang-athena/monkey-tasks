@@ -134,7 +134,14 @@ afterEach(async () => {
 });
 
 describe("the task editor and a press", () => {
-  it("saves a date over a press, and keeps the press", async () => {
+  const retry = async () => {
+    expect(screen.getByText("Not saved.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "retry save" }));
+    await flush();
+    expect(screen.queryByText("Not saved.")).toBeNull();
+  };
+
+  it("asks before a date goes onto a task Done closed, and Retry keeps the press", async () => {
     await mount();
 
     fireEvent.click(screen.getByRole("button", { name: "open task" }));
@@ -155,7 +162,8 @@ describe("the task editor and a press", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
     await flush();
 
-    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(vault.hooks.read("Tasks/Call.md")).not.toContain("due:");
+    await retry();
     const text = vault.hooks.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
     expect(text).toContain("due:");
@@ -196,10 +204,11 @@ describe("the task editor and a press", () => {
     return files[path] ?? "";
   };
 
-  it("puts the date on the repeating task Done closed, and leaves the next one alone", async () => {
+  it("asks before a date goes onto the repeating task Done closed, and Retry leaves the next one alone", async () => {
     await pressThenPickTomorrow(dated("tasks", "2026-12-28"), { kind: "done" });
 
-    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(call()).toContain("due: 2026-12-28");
+    await retry();
     expect(call()).toContain("completed:");
     expect(call()).toContain("due: 2026-12-29");
     expect(nextNote()).toContain("due: 2027-01-04");
@@ -209,10 +218,8 @@ describe("the task editor and a press", () => {
   it("asks when Done moved the date of a quest, and Retry keeps it done", async () => {
     await pressThenPickTomorrow(dated("quests", "2026-12-24"), { kind: "done" });
 
-    expect(screen.getByText("Not saved.")).toBeTruthy();
     expect(call()).toContain("due: 2026-12-28");
-    fireEvent.click(screen.getByRole("button", { name: "retry save" }));
-    await flush();
+    await retry();
     expect(call()).toContain("due: 2026-12-29");
     expect(call()).toContain("completed:");
     expect(nextNote()).toContain("due: 2027-01-04");
