@@ -3,7 +3,7 @@ title: Retry shows what the other device wrote
 created: 2026-12-28
 priority: high
 assignee: work-laptop
-pr:
+pr: 404
 depends: [20261228-a-task-edit-survives-a-new-activity]
 ---
 
