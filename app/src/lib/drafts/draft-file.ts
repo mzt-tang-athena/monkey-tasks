@@ -8,6 +8,7 @@ export type CaptureFields = {
   references: string[];
   target: CaptureTarget | null;
   day: string | null;
+  sentAt?: number;
 };
 export type NoteFields = { title: string; body: string };
 export type EditFields = {

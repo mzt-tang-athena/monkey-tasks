@@ -5,10 +5,12 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { requestCapture } from "@/lib/capture-request";
 import { CaptureDock } from "./capture-dock";
 
-const state = vi.hoisted(() => ({ capture: vi.fn(), focused: true, taskSheet: false }));
+const state = vi.hoisted(() => ({ capture: vi.fn(), focused: true }));
 const oatmeal = vi.hoisted(() => ({
   name: "oatmeal",
   uri: "memory://vault/References/oatmeal.md",
@@ -38,9 +40,7 @@ vi.mock("react-native-keyboard-controller", async () => {
     useKeyboardState: () => 0,
   };
 });
-vi.mock("@/hooks/use-task-editor", () => ({
-  useTaskEditor: () => ({ showing: state.taskSheet }),
-}));
+
 vi.mock("@/stores/references/use-references", () => ({
   useReferenceNotes: () => ({ notes: [oatmeal], error: null }),
 }));
@@ -64,11 +64,13 @@ function Screen({ kind, index, day }: Shown) {
   return (
     <GestureHandlerRootView>
       <OverlayHost>
-        <BottomBar
-          action={
-            <CaptureDock kind={kind} targets={targets} defaultTargetIndex={index} dueDay={day} />
-          }
-        />
+        <UnsavedProvider>
+          <BottomBar
+            action={
+              <CaptureDock kind={kind} targets={targets} defaultTargetIndex={index} dueDay={day} />
+            }
+          />
+        </UnsavedProvider>
       </OverlayHost>
     </GestureHandlerRootView>
   );
@@ -126,7 +128,7 @@ const filed = () =>
 beforeEach(() => {
   localStorage.clear();
   state.focused = true;
-  state.taskSheet = false;
+
   state.capture.mockReset().mockResolvedValue(undefined);
 });
 
@@ -221,7 +223,7 @@ describe.each(kinds)("capture on $tab", ({ kind, day }) => {
     state.capture.mockRejectedValueOnce(new Error("no space"));
     await pickFinance();
     await sendOne("One");
-    tap("retry capture");
+    await pressWhenReady("retry capture");
     await settle(0);
     await add("Two");
 
@@ -282,19 +284,7 @@ describe.each(kinds)("capture on $tab", ({ kind, day }) => {
     expect(screen.getByRole("alert").textContent).toContain("no vault");
   });
 
-  it("holds the failure toast back while a task sheet shows", async () => {
-    state.capture.mockRejectedValueOnce(new Error("no space"));
-    await add("One");
-    state.taskSheet = true;
-    show({});
-    expect(screen.queryByRole("alert")).toBeNull();
-    state.taskSheet = false;
-    show({});
-
-    expect(screen.getByRole("alert").textContent).toContain("no space");
-  });
-
-  it("opens from the command pane, and clears an old failure", async () => {
+  it("opens from the command pane, and tells an old failure again after it", async () => {
     state.capture.mockRejectedValueOnce(new Error("no space"));
     await add("One");
     expect(screen.getByRole("alert")).toBeTruthy();
@@ -302,6 +292,9 @@ describe.each(kinds)("capture on $tab", ({ kind, day }) => {
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("dialog", { name: "Add a task" })).toBeTruthy();
+    expect(field().value).toBe("One");
+    await close();
+    expect(screen.getByRole("alert").textContent).toContain("no space");
   });
 });
 

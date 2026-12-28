@@ -14,7 +14,7 @@ function isSame(a: CaptureTarget, b: CaptureTarget | null): boolean {
 
 export type CaptureDraft = Pick<
   DraftSession<CaptureKind>,
-  "returned" | "canSend" | "sending" | "failure" | "putAway"
+  "returned" | "canSend" | "sending" | "putAway"
 > & {
   text: string;
   setText: (next: string) => void;
@@ -56,9 +56,17 @@ export function useCaptureDraft({
     references: string[],
   ) => void | Promise<void>;
 }): CaptureDraft {
-  const draft = useDraft(kind, BLANK);
-  const { text, references } = draft.fields;
   const screenList = targets[defaultTargetIndex] ?? targets[0];
+  const draft = useDraft(kind, BLANK, async (fields) => {
+    const sentAt = fields.sentAt == null ? new Date() : new Date(fields.sentAt);
+    const sent = parseCapture(fields.text, sentAt);
+    const to = fields.target ?? screenList;
+    const due = to.kind === "today" ? todayIso(sentAt) : fields.day ?? undefined;
+    if (sent != null) {
+      await onSend(sent, to, due, fields.references);
+    }
+  });
+  const { text, references } = draft.fields;
   const [lastScreenList, setLastScreenList] = React.useState(screenList);
   const [pick, setPick] = React.useState(draft.fields.target);
   if (!isSame(screenList, lastScreenList)) {
@@ -79,13 +87,17 @@ export function useCaptureDraft({
   const day = dueDay ?? null;
 
   const change = (edit: (held: CaptureFields) => Partial<CaptureFields>) =>
-    draft.change((held) => ({ target: held.target ?? target, day, ...edit(held) }));
+    draft.change((held) => ({
+      target: held.target ?? target,
+      day,
+      sentAt: undefined,
+      ...edit(held),
+    }));
 
   const send = () => {
     // The latch only stops a second tap on the same draft.
     if (draft.canSend && parsed != null) {
-      const due = target.kind === "today" ? todayIso() : dueDay;
-      draft.send(() => onSend(parsed, target, due, references));
+      draft.send(() => ({ target, day, sentAt: Date.now() }));
     }
   };
 
@@ -105,7 +117,6 @@ export function useCaptureDraft({
     returned: draft.returned,
     canSend: draft.canSend,
     sending: draft.sending,
-    failure: draft.failure,
     putAway: draft.putAway,
     text,
     setText: (next) => change(() => ({ text: next })),

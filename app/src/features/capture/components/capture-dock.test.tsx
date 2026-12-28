@@ -6,6 +6,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { keepDraft, keptDrafts, type CaptureFields } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { CaptureDock } from "./capture-dock";
@@ -80,16 +82,18 @@ function Screen() {
     <GestureHandlerRootView>
       <OverlayHost>
         <Behind />
-        <BottomBar
-          action={
-            <CaptureDock
-              kind="capture-planner"
-              targets={targets}
-              defaultTargetIndex={1}
-              dueDay="2026-10-27"
-            />
-          }
-        />
+        <UnsavedProvider>
+          <BottomBar
+            action={
+              <CaptureDock
+                kind="capture-planner"
+                targets={targets}
+                defaultTargetIndex={1}
+                dueDay="2026-10-27"
+              />
+            }
+          />
+        </UnsavedProvider>
       </OverlayHost>
     </GestureHandlerRootView>
   );
@@ -407,7 +411,7 @@ describe("CaptureDock", () => {
       "create failed: Buy milk.md",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "retry capture" }));
+    await pressWhenReady("retry capture");
     await flush();
 
     expect(state.capture).toHaveBeenCalledTimes(2);
@@ -415,7 +419,7 @@ describe("CaptureDock", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("draws the toast only while its tab is focused", async () => {
+  it("keeps the toast when another tab takes focus", async () => {
     state.capture.mockRejectedValueOnce(new Error("create failed: Buy milk.md"));
     const view = render(<Screen />);
     openSheet();
@@ -425,12 +429,7 @@ describe("CaptureDock", () => {
     await finishMotion();
     expect(screen.getByRole("alert")).toBeTruthy();
 
-    // Another screen takes focus: the toast leaves, the draft stays.
     state.focused = false;
-    view.rerender(<Screen />);
-    expect(screen.queryByRole("alert")).toBeNull();
-
-    state.focused = true;
     view.rerender(<Screen />);
     expect(screen.getByRole("alert").textContent).toContain(
       "create failed: Buy milk.md",
@@ -483,7 +482,8 @@ describe("CaptureDock", () => {
     await flush();
 
     expect(await keptByAKill()).toEqual(["Buy milk"]);
-    fireEvent.click(screen.getByRole("button", { name: "retry capture" }));
+    await finishMotion();
+    await pressWhenReady("retry capture");
     await flush();
 
     expect(await keptByAKill()).toEqual([]);
@@ -498,8 +498,9 @@ describe("CaptureDock", () => {
     type("Buy milk");
     fireEvent.click(screen.getByRole("button", { name: "send task" }));
     await flush();
+    await finishMotion();
     const retry = screen.getByRole("button", { name: "retry capture" });
-    fireEvent.click(retry);
+    await pressWhenReady("retry capture");
     fireEvent.click(retry);
     await flush();
 
@@ -581,9 +582,7 @@ describe("CaptureDock", () => {
     await flush();
     await finishMotion();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "dismiss capture failure" }),
-    );
+    await pressWhenReady("dismiss capture failure");
 
     expect(screen.queryByRole("alert")).toBeNull();
   });

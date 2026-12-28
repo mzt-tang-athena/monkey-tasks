@@ -3,15 +3,13 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { keepDraft, keptDrafts } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { NoteDock } from "./note-dock";
 
-const state = vi.hoisted(() => ({ create: vi.fn(), taskSheet: false }));
-
-vi.mock("@/hooks/use-task-editor", () => ({
-  useTaskEditor: () => ({ showing: state.taskSheet }),
-}));
+const state = vi.hoisted(() => ({ create: vi.fn() }));
 
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -41,7 +39,9 @@ vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
 const dock = () => (
   <GestureHandlerRootView>
     <OverlayHost>
-      <BottomBar action={<NoteDock />} />
+      <UnsavedProvider>
+        <BottomBar action={<NoteDock />} />
+      </UnsavedProvider>
     </OverlayHost>
   </GestureHandlerRootView>
 );
@@ -124,20 +124,6 @@ describe("NoteDock", () => {
     expect(body().value).toBe("Call mum");
   });
 
-  it("holds its toast back while the task editor or its toast shows", async () => {
-    state.create.mockRejectedValueOnce(new Error("create failed"));
-    state.taskSheet = true;
-    const { rerender } = show();
-    press("add note");
-    type(body(), "Pack socks");
-    press("save note");
-    await finishMotion();
-    expect(screen.queryByRole("button", { name: "retry note capture" })).toBeNull();
-
-    state.taskSheet = false;
-    rerender(dock());
-    expect(screen.getByRole("button", { name: "retry note capture" })).toBeTruthy();
-  });
 
   it("keeps a failed note for Add after its toast is dismissed", async () => {
     state.create.mockRejectedValueOnce(new Error("create failed"));
@@ -146,7 +132,7 @@ describe("NoteDock", () => {
     type(body(), "Pack socks");
     press("save note");
     await finishMotion();
-    press("dismiss note failure");
+    await pressWhenReady("dismiss note failure");
 
     expect(startReturn()).toBeNull();
     press("add note");

@@ -8,6 +8,7 @@ import {
   type CaptureKind,
 } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
+import { recordUnsaved } from "@/testing/unsaved";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
 import { useCaptureDraft } from "./use-capture-draft";
 
@@ -24,13 +25,17 @@ let onSend: (
   references: string[],
 ) => void | Promise<void> = () => undefined;
 
+let unsaved: ReturnType<typeof recordUnsaved>;
+
 function mount() {
-  return renderHook(() =>
-    useCaptureDraft({ kind: "capture-lists", targets, defaultTargetIndex, onSend }),
+  return renderHook(
+    () => useCaptureDraft({ kind: "capture-lists", targets, defaultTargetIndex, onSend }),
+    { wrapper: unsaved.wrapper },
   );
 }
 
 beforeEach(() => {
+  unsaved = recordUnsaved();
   defaultTargetIndex = 0;
   targets = [{ kind: "main" }, { kind: "list", name: "Work" }];
   onSend = () => undefined;
@@ -61,7 +66,7 @@ describe("useCaptureDraft", () => {
     expect(sent[0].target).toEqual({ kind: "main" });
     expect(sent[0].references).toEqual([]);
     expect(result.current.text).toBe("");
-    expect(result.current.failure).toBeNull();
+    expect(unsaved.shown()).toBeNull();
     expect(result.current.sending).toBe(false);
   });
 
@@ -83,15 +88,18 @@ describe("useCaptureDraft", () => {
 
     expect(result.current.text).toBe("Buy milk");
     expect(result.current.references).toEqual(["oatmeal"]);
-    expect(result.current.failure?.message).toBe("the vault is read only");
+    expect(unsaved.shown()).toMatchObject({
+      message: "Buy milk is not saved.",
+      reason: "the vault is read only",
+    });
     expect(result.current.sending).toBe(false);
 
-    // Opening the sheet again clears the error and keeps the text.
+    // Opening the sheet again keeps the text, and the failure stays told.
     await act(async () => {
       result.current.open();
     });
     expect(result.current.text).toBe("Buy milk");
-    expect(result.current.failure).toBeNull();
+    expect(unsaved.shown()).not.toBeNull();
   });
 
   it("retries to the list it was sent to, after the screen's list changed", async () => {
@@ -107,7 +115,7 @@ describe("useCaptureDraft", () => {
     await act(async () => result.current.send());
     defaultTargetIndex = 1;
     rerender();
-    await act(async () => result.current.failure?.retry());
+    await act(async () => unsaved.press("Retry"));
 
     expect(sent).toEqual([{ kind: "main" }, { kind: "main" }]);
   });

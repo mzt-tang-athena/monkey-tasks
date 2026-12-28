@@ -15,8 +15,7 @@ export type CaptureSheetState = {
   draft: CaptureDraft;
   /** 0 closed to 1 open. The sheet, its scrim and the bar share it. */
   progress: Progress;
-  /** The failure toast, or null when there is nothing to report. */
-  toast: { message: string; retry: () => void; dismiss: () => void } | null;
+
   /** The reference picker shows over the sheet. */
   referenceOpen: boolean;
   openReferences: () => void;
@@ -30,9 +29,9 @@ export type CaptureSheetState = {
 };
 
 /**
- * The capture sheet's state: open and mounted, the one clock, the
- * draft, and the failure toast. The sheet, its scrim and the bar's
- * slide all read the same `useProgress` value, so they move as one.
+ * The capture sheet's state: open and mounted, the one clock and the
+ * draft. The sheet, its scrim and the bar's slide all read the same
+ * `useProgress` value, so they move as one.
  *
  * Saving leaves in one motion: the sheet closes on the same frame the
  * input drops focus, and the note is written behind it. A failed write
@@ -112,7 +111,7 @@ export function useCaptureSheet({
     mounted,
     draft,
     progress,
-    toast: draft.failure,
+
     referenceOpen,
     openReferences: () => setReferenceOpen(true),
     closeReferences: () => setReferenceOpen(false),
