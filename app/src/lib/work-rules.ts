@@ -74,7 +74,6 @@ export type TickTarget = "done" | "open";
 
 export type TaskEnd = TickTarget | "dropped";
 
-/** A task the operator gave up on: its status is dropped. */
 export function taskIsDropped(data: WorkData): boolean {
   return data.status === "[[dropped]]";
 }

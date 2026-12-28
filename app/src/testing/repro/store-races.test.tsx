@@ -345,7 +345,7 @@ describe("store races (ticket 0052)", () => {
 
   // Finding 3. A second tap before the first lands spawns a second
   // successor, which the compensation deletes, and reports an error.
-  // Both taps ask for done, so the second finds the note done.
+
   it("takes a double tap on a recurring task without an error", async () => {
     disk.set(WATER, WATER_TEXT);
     await mount();

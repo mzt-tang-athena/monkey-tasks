@@ -45,10 +45,6 @@ import type { RowStep } from "./use-patch-task";
 
 export type TickVariables = {
   id: string;
-  /**
-   * What the user asked for, from the task as the screen drew it. A
-   * tick whose note already holds this state changes nothing.
-   */
   to: TickTarget;
   /**
    * The provisional id of the next occurrence, set when a recurring
@@ -72,11 +68,6 @@ type Ticked = {
   notice?: string;
 };
 
-/**
- * Whether the task is already in the state a tick asks for. A retry
- * runs the variables of an old tap, and a later tap can have landed
- * that state since.
- */
 function holds(task: TaskItem, to: TickTarget): boolean {
   return task.data != null && taskIsDone(task.data) === (to === "done");
 }
@@ -253,7 +244,7 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
     return next;
   },
   alarms(r): AlarmMove[] {
-    // A tick that found its state already on disk moved no alarm.
+
     const moves: AlarmMove[] =
       r.after === r.before ? [] : [[r.before, r.after]];
     if (r.successor != null) {
@@ -323,12 +314,6 @@ async function reopen(
   }
 }
 
-/**
- * Mark a task done or open. The caller names the state the user asked
- * for, so a note that reached it another way stays as it is. A recurring
- * tick shows the next occurrence at once. The promise settles when the
- * write does and never rejects: a failure goes to the failure list.
- */
 export function useTickTask(): (task: TaskItem, to: TickTarget) => Promise<void> {
   const client = useQueryClient();
   const { root } = useVault();
