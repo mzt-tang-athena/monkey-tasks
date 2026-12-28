@@ -74,6 +74,23 @@ its own file, in the same JSON store as the presses.
 
 ADR `20261227-a-journal-line-is-kept-until-it-lands` holds the reasons.
 
+## Typed text is a draft file
+
+`app/src/lib/drafts` keeps the text of a capture and of a new Inbox note
+in a file until the user saves it. It uses the same JSON store.
+
+- Each key writes the file. An empty field removes it.
+- The file goes once the note lands. A failed save keeps it.
+- A start puts the text back in its field and writes no note. After a
+  tap on a link or an alert, the text waits under Add.
+- A capture goes to the list on its pill. When the kept list no longer
+  exists, the pill shows the screen's own.
+- A start marks the draft closed before it opens the sheet. A sheet that
+  crashes the app opens once.
+
+ADR `20261228-typed-text-is-a-draft-file-until-it-lands` holds the
+reasons.
+
 ## A note write keeps its planned text
 
 SAF has no atomic write. `write` in
@@ -206,7 +223,7 @@ Each path reads and writes inside the lane.
 | Reorder | `useReorderSection` | each note | checked patch | three tries, then undo |
 | Editor save | `saveTaskEdit` | editor's text | text check | editor shows it |
 | Rename | `renameNote` | editor's text | check, then create | editor shows it |
-| Capture | `createNote` | nothing | provider adds `(1)` | capture bar |
+| Capture | `createNote` | nothing | provider adds `(1)` | draft file |
 | Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
 | Delete | `useDeleteTask` | note, for Undo | none | toast |
 | Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
@@ -216,7 +233,7 @@ Each path reads and writes inside the lane.
 | Later, Tomorrow | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
 | Journal line | `editNote` | whole note | note must equal page | kept line file |
 | Inbox note save | `saveInboxNote` | editor's text | text check | editor shows it |
-| Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | editor shows it |
+| Inbox note create | `createInboxNote` | nothing | provider adds `(1)` | draft file |
 | Daily note create | `editNote` | the folder | drops its own `(1)` copy | kept line file |
 | Folder create | `ensureFolder` | the folder | name checked, drops its own `(1)` copy | the write fails |
 

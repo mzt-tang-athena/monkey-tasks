@@ -6,6 +6,14 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.2 - unreleased
+
+### Tasks
+
+- A task or note you were typing comes back after a closed app.
+- Closing the Add sheet keeps your text for the next Add.
+- Text typed while the last task or note saves is not lost.
+
 ## 1.5.1 - 2026-12-28
 
 ### Inbox
