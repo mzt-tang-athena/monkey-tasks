@@ -249,10 +249,10 @@ number left out and shows every part whole. The buttons stay on screen.
 breaks get a mark when nothing else tells two texts apart. Two repeats
 with the same words show their next dates, and then their rules.
 
-**`Keep mine` leaves plain lines under Reference alone.** The sheet shows
+**`Keep mine` leaves plain lines under Reference alone.** The tiles show
 only the links there. A web address or a door code from the other device
-stays, unless the user changed those lines too. The banner then shows
-them. The two notes do not merge on their own.
+stays. When the user changed those lines too, in the note editor, the
+banner shows both. The two notes do not merge on their own.
 `20261229-two-notes-merge-on-their-own` asks the operator about that.
 
 **`Use theirs` has no undo.** The banner shows both values before the
