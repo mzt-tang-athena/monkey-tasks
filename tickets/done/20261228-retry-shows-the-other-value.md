@@ -49,6 +49,11 @@ says finished or dropped, and `Keep mine` leaves it closed.
 - `saveTaskEdit` takes the fields that the user gave up as `taken`.
 - `use-task-drafts.ts` ends the draft when the answer lands.
 - `Use theirs` has no undo. The ADR says why.
+- `lib/differences.ts` finds every part that differs. The banner shows
+  two for each field, and one tap shows the rest.
+- `Keep mine` leaves plain lines under Reference as the note has them.
+- `clash-rule.test.ts` checks generated notes: `Keep mine` removes
+  nothing that the banner did not show.
 
 A new status or kind no longer opens a task that closed meanwhile. The
 first rule of the ADR let a new status do that.

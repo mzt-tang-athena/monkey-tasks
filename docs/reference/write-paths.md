@@ -205,7 +205,9 @@ changed there too. It refuses any edit when the task closed or opened
 there since the sheet read it. The sheet then shows both values, with
 `Keep mine` and `Use theirs`. `saveTaskEdit` takes the fields that the
 user gave up as `taken`, and leaves them as the note has them. An edit
-never opens a task that closed since the sheet read it.
+never opens a task that closed since the sheet read it. The sheet shows
+only the links under `## Reference`. `keepReferenceText` takes the other
+lines there from the note, unless the user changed them.
 
 ## The checked patch
 

@@ -235,8 +235,25 @@ and the banner says so. This replaces the exception for a new status
 above. The user picked that status before they knew about the close. A
 status picked after that works as before.
 
-**A long text shows the part that differs.** The banner cuts both texts
-around the first difference, with the words on each side of it.
+**Nothing goes unless the user could see it.** `Mine:` is the text that
+`Keep mine` would write, and the banner compares that with the note. The
+banner shows everything that `Keep mine` removes. A property test checks
+this for generated notes. A name that the user gave up
+earlier shows again when `Keep mine` would now write it.
+
+**A long text shows each part that differs.** The banner shows the first
+two parts of a field, with the words on each side. One button gives the
+number left out and shows every part whole. The buttons stay on screen.
+
+**Two different values never look the same.** Spaces, tabs and line
+breaks get a mark when nothing else tells two texts apart. Two repeats
+with the same words show their next dates, and then their rules.
+
+**`Keep mine` leaves plain lines under Reference alone.** The sheet shows
+only the links there. A web address or a door code from the other device
+stays, unless the user changed those lines too. The banner then shows
+them. The two notes do not merge on their own.
+`20261229-two-notes-merge-on-their-own` asks the operator about that.
 
 **`Use theirs` has no undo.** The banner shows both values before the
 tap, and the button's name says which one stays. The sheet still holds
