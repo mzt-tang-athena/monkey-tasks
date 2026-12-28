@@ -13,6 +13,7 @@ fails a bullet that wraps or runs past 64 characters.
 - The desktop app no longer gives up on a slow task database.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
+- The web app takes taps and typing while a sync lands.
 
 ## 1.5.1 - unreleased
 
