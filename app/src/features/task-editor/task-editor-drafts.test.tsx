@@ -1682,6 +1682,30 @@ describe("a change from another device", () => {
     },
   );
 
+  const leavesItOpen = Object.keys(changesUnderTheSheet).filter(
+    (way) => !/^(Done|Didn't do|a tick|a completion)/.test(way),
+  );
+  it.each(leavesItOpen.flatMap((way) => [false, true].map((typed) => ({ way, typed }))))(
+    "by $way stays on the note that the circle then marks done (typed: $typed)",
+    async ({ way, typed }) => {
+      await openWith(deed);
+      await changesUnderTheSheet[way]();
+      const theirs = noteIn(file());
+      if (typed) {
+        type(nameField(), "Call Dad");
+      }
+      await press("mark done");
+
+      expect(screen.queryByText("Not saved.")).toBeNull();
+      expect(noteIn(file())).toEqual({
+        ...theirs,
+        ...(typed ? { title: "Call Dad" } : {}),
+        status: "[[done]]",
+        completed: expect.any(String),
+      });
+    },
+  );
+
   it.each(Object.keys(changesUnderTheSheet))(
     "by %s is what a delete takes and Undo puts back",
     async (way) => {
