@@ -23,6 +23,8 @@ fails a bullet that wraps or runs past 64 characters.
 - A toast offers your text when another app deletes its task.
 - The desktop app no longer gives up on a slow task database.
 - It asks for a reload when the task database cannot start.
+- A first sync of hundreds of tasks now finishes in Chrome.
+- A first sync of hundreds of tasks now finishes in Chrome.
 
 ## 1.5.1 - 2026-12-28
 

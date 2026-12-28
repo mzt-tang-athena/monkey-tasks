@@ -1,10 +1,11 @@
-import { deserialize } from "expo-sqlite-web/SyncSerializer";
-import { invokeWorkerAsync as askWorker } from "expo-sqlite-web/WorkerChannel";
-
-export {
-  sendWorkerResult,
-  workerMessageHandler,
+import { deserialize, serialize } from "expo-sqlite-web/SyncSerializer";
+import {
+  invokeWorkerAsync as askWorker,
+  sendWorkerResult as postWorkerResult,
+  type WorkerReply,
 } from "expo-sqlite-web/WorkerChannel";
+
+export { workerMessageHandler } from "expo-sqlite-web/WorkerChannel";
 
 export const WORKER_NOT_STARTED =
   "The task database did not start. Reload the page.";
@@ -14,11 +15,15 @@ export const WORKER_NOT_ANSWERING =
 
 const ANSWER_LIMIT_MS = 15_000;
 const PENDING = 1;
+const ANSWERED = 2;
 const SPINS_PER_CLOCK_READ = 4096;
 const LENGTH_BYTES = 4;
-const RESULT_BYTES = 1024 * 1024;
+const FIRST_ANSWER_BYTES = 1024 * 1024;
+const LONGEST_ANSWER_BYTES = 64 * 1024 * 1024;
 
 type Link = {
+  lock: Int32Array<SharedArrayBuffer>;
+  answer: SharedArrayBuffer;
   lost?: Error;
   whenLost: Promise<never>;
   lose: (reason: Error) => Error;
@@ -37,6 +42,10 @@ function linkTo(worker: Worker): Link {
   });
   whenLost.catch(() => undefined);
   const link: Link = {
+    lock: new Int32Array(new SharedArrayBuffer(4)),
+    answer: new SharedArrayBuffer(FIRST_ANSWER_BYTES, {
+      maxByteLength: LONGEST_ANSWER_BYTES,
+    }),
     whenLost,
     lose(reason) {
       link.lost = reason;
@@ -76,8 +85,7 @@ export function invokeWorkerSync(
   if (link.lost !== undefined) {
     throw link.lost;
   }
-  const lock = new Int32Array(new SharedArrayBuffer(4));
-  const resultBuffer = new SharedArrayBuffer(RESULT_BYTES);
+  const { lock, answer } = link;
   Atomics.store(lock, 0, PENDING);
   worker.postMessage({
     type,
@@ -85,13 +93,13 @@ export function invokeWorkerSync(
     data,
     isSync: true,
     lockBuffer: lock.buffer,
-    resultBuffer,
+    resultBuffer: answer,
   });
   if (!answered(lock)) {
     throw link.lose(new Error(WORKER_NOT_ANSWERING));
   }
-  const length = new Uint32Array(resultBuffer, 0, 1)[0];
-  const bytes = new Uint8Array(resultBuffer, LENGTH_BYTES, length).slice();
+  const length = new Uint32Array(answer, 0, 1)[0];
+  const bytes = new Uint8Array(answer, LENGTH_BYTES, length).slice();
   const { result, error } = deserialize<{ result: unknown; error?: string }>(
     new TextDecoder().decode(bytes),
   );
@@ -99,6 +107,42 @@ export function invokeWorkerSync(
     throw new Error(error);
   }
   return result;
+}
+
+export function sendWorkerResult(reply: WorkerReply): void {
+  const { result, error, syncTrait } = reply;
+  if (syncTrait === undefined) {
+    postWorkerResult(reply);
+    return;
+  }
+  const { lockBuffer, resultBuffer } = syncTrait;
+  let bytes = encode(
+    error === null ? { result } : { error: error.message || String(error) },
+  );
+  if (!makeRoom(resultBuffer, LENGTH_BYTES + bytes.length)) {
+    bytes = encode({
+      error: `The task database's answer is too long: ${bytes.length} bytes.`,
+    });
+  }
+  new Uint32Array(resultBuffer, 0, 1)[0] = bytes.length;
+  new Uint8Array(resultBuffer).set(bytes, LENGTH_BYTES);
+  Atomics.store(new Int32Array(lockBuffer), 0, ANSWERED);
+}
+
+function encode(answer: { result: unknown } | { error: string }) {
+  return new TextEncoder().encode(serialize(answer));
+}
+
+function makeRoom(buffer: SharedArrayBuffer, bytes: number): boolean {
+  if (bytes <= buffer.byteLength) {
+    return true;
+  }
+  try {
+    buffer.grow(bytes);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function answered(lock: Int32Array): boolean {
