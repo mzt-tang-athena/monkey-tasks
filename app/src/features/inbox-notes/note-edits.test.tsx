@@ -529,19 +529,22 @@ describe("a save that does not land", () => {
     expect(fakeRouter.path()).toBe("/inbox");
   });
 
-  it("keeps a key that arrives during it, and saves that next", async () => {
+  it.each([
+    ["newer text", `${TYPED} late`],
+    ["the text it opened with", "First line\nSecond line\n"],
+  ])("keeps %s typed during it, and saves that next", async (_what, late) => {
     await openAndType();
     const land = holdWrites();
     await backs["the system Back"]();
-    await type(`${TYPED} late`);
+    await type(late);
     await land();
 
     expect(file()).toBe(HEAD + TYPED);
-    expect(shownText()).toBe(`${TYPED} late`);
+    expect(shownText()).toBe(late);
     expect(keptDrafts()).toHaveLength(1);
     await backs["the system Back"]();
     expect(asks()).toBe(false);
-    expect(file()).toBe(`${HEAD}${TYPED} late`);
+    expect(file()).toBe(HEAD + late);
     expect(fakeRouter.path()).toBe("/inbox");
   });
 

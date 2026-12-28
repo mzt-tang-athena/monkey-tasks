@@ -65,10 +65,11 @@ export function createNoteEdits() {
     find,
     end,
     type: ({ folder, uri, fileName }: NoteFile, opened: string, typed: string) => {
-      const old = find(folder, uri)?.draft;
+      const edit = find(folder, uri);
+      const old = edit?.draft;
       const base = old?.fields.base ?? opened;
       const text = typedBody(base, typed);
-      if (text !== splitNote(base).body) {
+      if (text !== splitNote(base).body || edit?.save.kind === "saving") {
         const fields = { folder, uri, fileName, base, text };
         keep({ kind: "inbox-note", id: old?.id ?? nextDraftId(), open: true, fields });
       } else if (old != null) {
