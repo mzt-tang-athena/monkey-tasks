@@ -6,6 +6,16 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.2 - unreleased
+
+### Inbox
+
+- Text typed in a note comes back after the app restarts.
+- Back saves the note, as it does in the Journal and on a task.
+- Back stays on the note when the save fails or clashes.
+- A deleted note offers the text you typed, to copy or discard.
+- A save changes only the lines you typed, endings and all.
+
 ## 1.5.1 - unreleased
 
 ### Inbox

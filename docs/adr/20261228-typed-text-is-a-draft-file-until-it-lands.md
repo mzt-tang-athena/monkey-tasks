@@ -20,14 +20,15 @@ field.** `app/src/lib/drafts` writes the file on each key, through the
 JSON store that the Journal uses. The file is the only copy outside
 React. A new activity and a new process both read it.
 
-**A start never saves a draft.** Only the user's tap on Send writes to
-the vault. A Journal line has an address in a note, so the app can check
+**A start never saves a draft.** Only the user writes to the vault, with
+Send, Save or Back. A Journal line has an address in a note, so the app can check
 whether it landed. A new task has none, so a replay could write it
 twice.
 
 **The file goes when the save lands, or when the user empties the
-field.** Closing the sheet keeps the text, and Add shows it again. A
-failed save keeps it too. No draft expires.
+field.** Closing the sheet keeps the text, and Add shows it again. A tap
+outside the sheet closes it, so it keeps the text too. A failed save
+keeps it as well. No draft expires.
 
 **A start opens the sheet that was open.** It opens the newest such
 draft, on its own tab, and on its own day for the Planner. An alert or a
@@ -123,6 +124,31 @@ and Discard. It stays until a tap, or until the task comes back.
 text. A draft that outlives the close holds a save that failed. The next
 start opens that sheet again, which shows the user the text.
 
+**An Inbox note's draft belongs to its note.** The file holds the vault
+folder, the note's uri, the body, and the note's bytes from the first
+key. `NoteEditsProvider` is its one owner, and it runs the save too. It
+sits above the router, so a save that ends after the screen has gone
+still reports. The editor reads the text from there and holds no copy.
+
+**Back saves an Inbox note.** The Journal and the task sheet do the
+same. The operator chose this on 2026-12-28. The system Back and the
+browser's Back both save, and leave once the note holds the text. A
+clash or a failed save stays on the page and says so. With nothing
+typed, Back leaves at once and writes nothing. Cancel and Reload note
+drop the text.
+
+**A link or a tab does not save.** It leaves the note, and the draft
+waits there. The next start opens that note again.
+
+**A save that fails off the page says so in a toast.** Open leads back
+to the note. A lost note shows the toast of a lost task.
+
+**An Inbox save changes only the lines that the user typed.** A text field
+can turn every line ending into its own. The app shows the body with
+plain line breaks and no byte order mark. It puts the file's own endings
+and mark back before it compares or writes. Text typed back to the
+opened text is no draft, whatever the file's endings.
+
 **A return cannot trap the user.** The app marks the draft closed before
 it opens the sheet. It marks the draft open again once the sheet has
 stayed up for one second, or on the next key. A draft that crashes the
@@ -178,3 +204,7 @@ again, and the text waits under Add.
 
 The caret and the scroll position do not come back. Two web tabs share
 one draft.
+
+**A browser asks before it closes a tab with an unsaved Inbox edit.**
+The router's guard on Back adds that prompt. The text is safe with either
+answer.
