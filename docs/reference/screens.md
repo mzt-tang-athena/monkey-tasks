@@ -58,9 +58,11 @@ Alerts picker also holds the task's Alarm switch.
 
 Each committed change writes at once. `lib/session.ts` is the session
 reducer and its queue: one write per task, last draft wins, and a
-failure keeps the draft. `lib/clash.ts` turns a clash with another
-device into the question that the banner asks. `lib/differences.ts`
-finds each part where two texts differ. `scrolling-sheet.tsx` scrolls a
+failure keeps the draft. `lib/clash.ts` compares the task that
+`Keep mine` leaves with the task that `Use theirs` leaves. The banner
+shows each field that differs. `lib/differences.ts` finds each part
+where two texts differ, and draws it so that the two never look the
+same. `scrolling-sheet.tsx` scrolls a
 sheet that is taller than the screen, and goes to the top when a save
 fails. The feature's `lib/when.ts` and the app's
 `lib/recurrence.ts` turn dates and rules into plain words. A picker is

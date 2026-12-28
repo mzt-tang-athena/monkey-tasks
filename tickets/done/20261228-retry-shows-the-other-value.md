@@ -41,19 +41,23 @@ field and quotes the value now in the note. `Keep mine` writes the draft.
 
 ## Outcome
 
-The banner shows each clashing field with a `Mine:` and a `Theirs:` line.
-One pair of buttons answers for every field. A task that closed meanwhile
-says finished or dropped, and `Keep mine` leaves it closed.
+The banner shows each field that differs between the task `Keep mine`
+leaves and the task `Use theirs` leaves. Each has a `Mine:` and a
+`Theirs:` line. One pair of buttons answers for every field. A task that
+closed meanwhile says finished or dropped, and `Keep mine` leaves it
+closed.
 
 - `lib/clash.ts` builds the question, and `clash-banner.tsx` draws it.
+- `taskAfter` works out both tasks with the code that saves them.
+- A button asks again when any field of the note moved since.
 - `saveTaskEdit` takes the fields that the user gave up as `taken`.
 - `use-task-drafts.ts` ends the draft when the answer lands.
 - `Use theirs` has no undo. The ADR says why.
 - `lib/differences.ts` finds every part that differs. The banner shows
   two for each field, and one tap shows the rest.
 - `Keep mine` leaves plain lines under Reference as the note has them.
-- `clash-rule.test.ts` checks generated notes: `Keep mine` removes
-  nothing that the banner did not show.
+- `clash-rule.test.ts` checks generated tasks: the banner shows each
+  difference between what the two buttons leave.
 
 A new status or kind no longer opens a task that closed meanwhile. The
 first rule of the ADR let a new status do that.

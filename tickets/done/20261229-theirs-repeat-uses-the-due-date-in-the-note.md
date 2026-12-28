@@ -2,8 +2,8 @@
 title: The banner words the other device's repeat with its own due date
 created: 2026-12-29
 priority: low
-assignee:
-pr:
+assignee: work-laptop
+pr: 404
 depends: [20261228-retry-shows-the-other-value]
 ---
 
@@ -20,10 +20,13 @@ does not know the new due date.
 
 ## Acceptance
 
-- [ ] The `Theirs:` line uses the due date now in the note.
-- [ ] A test changes both fields on the other device and only the repeat
+- [x] The `Theirs:` line uses the due date now in the note.
+- [x] A test changes both fields on the other device and only the repeat
       here.
 
 ## Outcome
 
-(filled in before moving to done/)
+Each line now takes its words from the whole task that its button
+leaves. `Theirs:` names the day of the date in the note. `Mine:` had the
+same fault, and names the day of the date that it saves.
+`FieldsChangedError` carries the note, so the banner knows both.

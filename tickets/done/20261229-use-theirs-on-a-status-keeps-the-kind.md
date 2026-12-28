@@ -2,8 +2,8 @@
 title: Use theirs on a status keeps the kind you picked
 created: 2026-12-29
 priority: low
-assignee:
-pr:
+assignee: work-laptop
+pr: 404
 depends: [20261228-retry-shows-the-other-value]
 ---
 
@@ -22,10 +22,17 @@ banner from it.
 
 ## Acceptance
 
-- [ ] The banner names each field that an answer drops.
-- [ ] A test covers a kind and status picked together, with another
+- [x] The banner names each field that an answer drops.
+- [x] A test covers a kind and status picked together, with another
       device's status in the note.
 
 ## Outcome
 
-(filled in before moving to done/)
+`Use theirs` still drops a kind that cannot hold the other device's
+status. The banner now shows it, as a Kind line beside the Status line.
+The banner shows every field that differs between the two answers. The
+same rule covers a kind lost with a date or a repeat.
+
+A later `Keep mine` that needs a kind the user gave up shows that kind
+again. When both devices made the task a deed, `Use theirs` now keeps
+the other device's status. It wrote Backlog before.
