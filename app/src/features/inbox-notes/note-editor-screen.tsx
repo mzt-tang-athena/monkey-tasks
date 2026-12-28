@@ -8,20 +8,19 @@ import {
   type TextStyle,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { router, Stack } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { useRouteId } from "@/hooks/use-route-id";
-import { NoteChangedError } from "@/lib/vault/notes";
-import { splitNote } from "@/lib/inbox-notes/model";
-import type { InboxNote } from "@/lib/inbox-notes/model";
+import { useStableCallback } from "@/hooks/use-stable-callback";
+import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
+import { fieldText } from "@/lib/inbox-notes/body-text";
+import { splitNote, toInboxNote, type InboxNote } from "@/lib/inbox-notes/model";
 import { vaultIdle } from "@/lib/vault/read-gate";
 import { useVault } from "@/lib/vault/vault-provider";
-import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
-import { useSaveNote } from "@/stores/inbox-notes/mutations/use-save-note";
-import { useInboxNotes } from "@/stores/inbox-notes/use-inbox-notes";
+import { isGone, useInboxNotes } from "@/stores/inbox-notes/use-inbox-notes";
 import {
   measure,
   pageGutter,
@@ -31,6 +30,8 @@ import {
   type Palette,
 } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
+import { closeEditor, useBackSaves } from "./hooks/use-back-saves";
+import { useNoteEdits } from "./hooks/use-note-edits";
 
 // The browser's own outline fights the editor's caret on web.
 const noFocusOutline = Platform.select({
@@ -38,18 +39,13 @@ const noFocusOutline = Platform.select({
   default: {},
 });
 
-type Phase = "loading" | "ready" | "error";
+type Page =
+  | { kind: "loading" }
+  | { kind: "open"; text: string }
+  | { kind: "unread"; message: string };
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function closeEditor() {
-  if (router.canGoBack()) {
-    router.back();
-  } else {
-    router.replace("/inbox");
-  }
 }
 
 /** The note route: one encoded vault uri segment. */
@@ -58,14 +54,17 @@ export default function NoteEditorScreen() {
   const insets = useSafeAreaInsets();
   const uri = useRouteId();
   const inbox = useInboxNotes();
-  const note = inbox.notes.find((held) => held.uri === uri) ?? null;
+  const typed = useNoteEdits().of(uri)?.draft.fields;
+  const note =
+    inbox.notes.find((held) => held.uri === uri) ??
+    (typed == null || isGone(inbox, typed) ? null : toInboxNote(typed, ""));
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <Stack.Screen options={{ headerShown: false }} />
       {note == null ? (
         <>
-          <EditorBar saving={false} canSave={false} onSave={() => {}} />
+          <EditorBar saving={false} canSave={false} onSave={() => {}} onCancel={closeEditor} />
           <View style={styles.holder}>
             <Text style={styles.empty}>
               {inbox.status === "loading"
@@ -90,37 +89,39 @@ function NoteEditor({ note }: { note: InboxNote }) {
   const { styles, colors } = useThemedStyles(makeStyles);
   const { adapter } = useVault();
   const client = useQueryClient();
-  const saveNote = useSaveNote();
-  const create = useCreateNote();
+  const edits = useNoteEdits();
+  const focused = useIsFocused();
+  const [page, setPage] = React.useState<Page>({ kind: "loading" });
 
-  const [phase, setPhase] = React.useState<Phase>("loading");
-  const [text, setText] = React.useState("");
-  const [head, setHead] = React.useState("");
-  const [body, setBody] = React.useState("");
-  const [openedBody, setOpenedBody] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
-  const [conflict, setConflict] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
+  const { uri, fileName } = note;
+  const edit = edits.of(uri);
+  const save = edit?.save ?? { kind: "idle" };
+  const saving = save.kind === "saving";
+  const opened = edit?.draft.fields.base ?? (page.kind === "open" ? page.text : null);
+  const body = edit?.draft.fields.text ?? (opened == null ? null : splitNote(opened).body);
 
+  const { leave, leaveAfter } = useBackSaves({
+    changed: edit != null,
+    save: () => edits.save(uri),
+  });
+  const saveNote = () => leaveAfter(() => edits.save(uri));
+
+  const landed = useStableCallback((text: string) => {
+    edits.read(uri, text);
+    setPage({ kind: "open", text });
+  });
   const read = React.useCallback(async () => {
     try {
       // The read joins the vault queue, so it never lands over a write.
       await vaultIdle(client);
-      setPhase("loading");
-      setError(null);
-      const next = await adapter.read(note.uri);
-      const parts = splitNote(next);
-      setText(next);
-      setHead(parts.head);
-      setBody(parts.body);
-      setOpenedBody(parts.body);
-      setConflict(false);
-      setPhase("ready");
+      setPage({ kind: "loading" });
+      landed(await adapter.read(uri));
+      return true;
     } catch (caught) {
-      setError(messageOf(caught));
-      setPhase("error");
+      setPage({ kind: "unread", message: messageOf(caught) });
+      return false;
     }
-  }, [adapter, client, note.uri]);
+  }, [adapter, client, landed, uri]);
 
   React.useEffect(() => {
     // The file is the external system here. Every state change lands
@@ -129,64 +130,35 @@ function NoteEditor({ note }: { note: InboxNote }) {
     void read();
   }, [read]);
 
-  const canSave = phase === "ready" && !saving && body !== openedBody;
+  const settle = useStableCallback(() => edits.settle(uri));
+  React.useEffect(() => {
+    const timer = setTimeout(settle, RETURN_SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [settle]);
 
-  const save = async () => {
-    if (!canSave) {
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await saveNote({
-        uri: note.uri,
-        fileName: note.fileName,
-        head,
-        body,
-        expected: text,
-      });
-      closeEditor();
-    } catch (caught) {
-      if (caught instanceof NoteChangedError) {
-        setConflict(true);
-      } else {
-        setError(messageOf(caught));
-      }
-    } finally {
-      setSaving(false);
+  const show = useStableCallback(() => edits.show(uri));
+  React.useEffect(() => (focused ? show() : undefined), [focused, show]);
+
+  const reload = async () => {
+    if (await read()) {
+      edits.discard(uri);
     }
   };
-
-  const saveCopy = async () => {
-    if (saving) {
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await create({ title: "", body });
-      closeEditor();
-    } catch (caught) {
-      setConflict(false);
-      setError(messageOf(caught));
-    } finally {
-      setSaving(false);
-    }
+  const cancel = () => {
+    edits.discard(uri);
+    leave();
   };
 
   return (
     <>
-      <EditorBar saving={saving} canSave={canSave} onSave={() => void save()} />
-      <KeyboardAwareScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        bottomOffset={spacing.l}
-      >
-        <Text style={styles.title}>{note.title}</Text>
-
-        {conflict ? (
+      <EditorBar
+        saving={saving}
+        canSave={edit != null}
+        onSave={saveNote}
+        onCancel={cancel}
+      />
+      {save.kind === "changed" ? (
+        <View style={styles.alert}>
           <View style={styles.conflict} role="alert">
             <Text style={styles.conflictTitle}>This note changed</Text>
             <Text style={styles.conflictText}>
@@ -198,52 +170,72 @@ function NoteEditor({ note }: { note: InboxNote }) {
                 variant="text"
                 label="Save a copy"
                 accessibilityLabel="save a copy of the draft"
-                onPress={() => void saveCopy()}
+                onPress={() => leaveAfter(() => edits.saveCopy(uri))}
               />
               <Button
                 variant="text"
                 label="Reload note"
                 accessibilityLabel="reload the note, discarding the draft"
-                onPress={() => void read()}
+                onPress={() => void reload()}
               />
               <Button
                 variant="text"
                 label="Keep editing"
                 accessibilityLabel="keep editing the draft"
-                onPress={() => setConflict(false)}
+                onPress={() => edits.keepEditing(uri)}
               />
             </View>
           </View>
-        ) : null}
-
-        {error != null ? (
+        </View>
+      ) : null}
+      {save.kind === "failed" ? (
+        <View style={styles.alert}>
           <Banner
             tone="danger"
-            lines={[error]}
+            lines={[save.message]}
             actions={[
               {
-                label: phase === "error" ? "Retry" : "Retry save",
-                accessibilityLabel:
-                  phase === "error" ? "retry opening the note" : "retry saving the note",
-                onPress: () => {
-                  if (phase === "error") {
-                    void read();
-                  } else {
-                    void save();
-                  }
-                },
+                label: "Retry save",
+                accessibilityLabel: "retry saving the note",
+                onPress: saveNote,
               },
             ]}
           />
-        ) : null}
+        </View>
+      ) : null}
+      {page.kind === "unread" && save.kind !== "failed" ? (
+        <View style={styles.alert}>
+          <Banner
+            tone="danger"
+            lines={[page.message]}
+            actions={[
+              {
+                label: "Retry",
+                accessibilityLabel: "retry opening the note",
+                onPress: () => void read(),
+              },
+            ]}
+          />
+        </View>
+      ) : null}
+      <KeyboardAwareScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        bottomOffset={spacing.l}
+      >
+        <Text style={styles.title}>{note.title}</Text>
 
-        {phase === "loading" ? (
-          <Text style={styles.empty}>Opening note...</Text>
-        ) : phase === "error" ? null : (
+        {opened == null || body == null ? (
+          page.kind === "loading" ? (
+            <Text style={styles.empty}>Opening note...</Text>
+          ) : null
+        ) : (
           <TextInput
             style={[styles.body, noFocusOutline]}
-            value={body}
-            onChangeText={setBody}
+            value={fieldText(body)}
+            onChangeText={(next) => edits.type({ uri, fileName }, opened, next)}
             multiline
             textAlignVertical="top"
             placeholder="Write a note"
@@ -263,10 +255,12 @@ function EditorBar({
   saving,
   canSave,
   onSave,
+  onCancel,
 }: {
   saving: boolean;
   canSave: boolean;
   onSave: () => void;
+  onCancel: () => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
   return (
@@ -276,7 +270,7 @@ function EditorBar({
         tone="muted"
         label="Cancel"
         accessibilityLabel="cancel editing"
-        onPress={closeEditor}
+        onPress={onCancel}
       />
       <View style={styles.spacer} />
       <Button
@@ -332,6 +326,13 @@ const makeStyles = (colors: Palette) => ({
     empty: {
       ...type.body,
       color: colors.inkMuted,
+    },
+    alert: {
+      maxWidth: measure,
+      width: "100%",
+      alignSelf: "center",
+      paddingHorizontal: pageGutter,
+      paddingBottom: spacing.m,
     },
     conflict: {
       gap: spacing.xs,

@@ -1,0 +1,92 @@
+import {
+  dropDraft,
+  keepDraft,
+  keptDrafts,
+  nextDraftId,
+  type Draft,
+} from "@/lib/drafts/draft-file";
+import { typedBody } from "@/lib/inbox-notes/body-text";
+import { splitNote } from "@/lib/inbox-notes/model";
+
+type NoteDraft = Draft<"inbox-note">;
+
+export type SaveState =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "changed" }
+  | { kind: "failed"; message: string };
+
+export type NoteEdit = { draft: NoteDraft; save: SaveState };
+
+export type NoteFile = { folder: string | null; uri: string; fileName: string };
+
+const IDLE: SaveState = { kind: "idle" };
+
+function isNoteDraft(draft: Draft): draft is NoteDraft {
+  return draft.kind === "inbox-note";
+}
+
+export type NoteEdits = ReturnType<typeof createNoteEdits>;
+
+export function createNoteEdits() {
+  let edits = keptDrafts()
+    .filter(isNoteDraft)
+    .map((draft): NoteEdit => ({ draft, save: IDLE }));
+  const listeners = new Set<() => void>();
+
+  const set = (next: NoteEdit[]) => {
+    edits = next;
+    listeners.forEach((listener) => listener());
+  };
+  const find = (folder: string | null, uri: string) =>
+    edits.find(({ draft: { fields } }) => fields.folder === folder && fields.uri === uri) ?? null;
+  const end = (id: number) => {
+    dropDraft({ kind: "inbox-note", id });
+    set(edits.filter(({ draft }) => draft.id !== id));
+  };
+  const keep = (draft: NoteDraft) => {
+    keepDraft(draft);
+    const known = edits.some((edit) => edit.draft.id === draft.id);
+    set(
+      known
+        ? edits.map((edit) => (edit.draft.id === draft.id ? { ...edit, draft } : edit))
+        : [{ draft, save: IDLE }, ...edits],
+    );
+  };
+
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    list: () => edits,
+    find,
+    end,
+    type: ({ folder, uri, fileName }: NoteFile, opened: string, typed: string) => {
+      const old = find(folder, uri)?.draft;
+      const base = old?.fields.base ?? opened;
+      const text = typedBody(base, typed);
+      if (text !== splitNote(base).body) {
+        const fields = { folder, uri, fileName, base, text };
+        keep({ kind: "inbox-note", id: old?.id ?? nextDraftId(), open: true, fields });
+      } else if (old != null) {
+        end(old.id);
+      }
+    },
+    settle: (folder: string | null, uri: string) => {
+      const edit = find(folder, uri);
+      if (edit != null) {
+        keep({ ...edit.draft, open: true });
+      }
+    },
+    sweep: (folder: string | null, uri: string, onDisk: string) => {
+      const { body } = splitNote(onDisk);
+      edits
+        .filter(({ draft: { fields } }) => fields.folder === folder && fields.uri === uri)
+        .filter(({ draft, save }) => save.kind !== "saving" && draft.fields.text === body)
+        .forEach(({ draft }) => end(draft.id));
+    },
+    mark: (id: number, save: SaveState) =>
+      set(edits.map((edit) => (edit.draft.id === id ? { ...edit, save } : edit))),
+  };
+}
