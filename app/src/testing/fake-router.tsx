@@ -125,10 +125,14 @@ function useNavigation() {
 
 function usePreventRemove(on: boolean, prevented: Prevented): () => void {
   const { key } = React.use(ScreenContext);
+  const latest = React.useRef(prevented);
   React.useLayoutEffect(() => {
-    guards.set(key, { on, prevented });
-    return () => void guards.delete(key);
+    latest.current = prevented;
   });
+  React.useLayoutEffect(() => {
+    guards.set(key, { on, prevented: (event) => latest.current(event) });
+    return () => void guards.delete(key);
+  }, [key, on]);
   return () => {
     const guard = guards.get(key);
     if (guard != null) {
