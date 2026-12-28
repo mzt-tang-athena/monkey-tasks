@@ -8,6 +8,20 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.5.2 - unreleased
 
+### Tasks
+
+- A task or note you were typing comes back after a closed app.
+- Closing the Add sheet keeps your text for the next Add.
+- Text typed while the last task or note saves is not lost.
+- A task's name and note you were typing come back too.
+- Two quick changes to one task both save.
+- Ticking a task keeps a name you just typed.
+- A save or a tick keeps a due date set on another device.
+- A save asks first when both devices changed one field.
+- An edit asks first when its task closed or opened elsewhere.
+- Mark done never reopens a task the reminder already closed.
+- A toast offers your text when another app deletes its task.
+
 ### Inbox
 
 - Text typed in a note comes back after the app restarts.
@@ -16,7 +30,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A deleted note offers the text you typed, to copy or discard.
 - A save changes only the lines you typed, endings and all.
 
-## 1.5.1 - unreleased
+## 1.5.1 - 2026-12-28
 
 ### Inbox
 
@@ -72,17 +86,6 @@ fails a bullet that wraps or runs past 64 characters.
 ### App
 
 - Tabs still open after a font, display size or language change.
-- A task or note you were typing comes back after a closed app.
-- Closing the Add sheet keeps your text for the next Add.
-- Text typed while the last task or note saves is not lost.
-- A task's name and note you were typing come back too.
-- Two quick changes to one task both save.
-- Ticking a task keeps a name you just typed.
-- A save or a tick keeps a due date set on another device.
-- A save asks first when both devices changed one field.
-- An edit asks first when its task closed or opened elsewhere.
-- Mark done never reopens a task the reminder already closed.
-- A toast offers your text when another app deletes its task.
 
 ### Reminders
 
