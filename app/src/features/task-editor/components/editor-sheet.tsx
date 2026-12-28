@@ -145,10 +145,7 @@ export function EditorSheet({
   // The tiles and the strip scroll inside the room above the keyboard,
   // so the title never leaves the screen.
   const cap = Math.max(120, window.height * 0.55 - keyboard - insets.top);
-  const clashCap = cap * 0.6;
-  const clashSize = useClampedHeight(clashCap);
-  const tilesCap = clash == null ? cap : cap - (clashSize.height ?? clashCap);
-  const body = useClampedHeight(tilesCap);
+  const body = useClampedHeight(cap);
   const room =
     window.height - insets.top - Math.max(keyboard, insets.bottom) - spacing.s * 2 - spacing.m * 2;
   const menuAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
@@ -240,8 +237,7 @@ export function EditorSheet({
         {clash != null ? (
           <ClashBanner
             clash={clash}
-            size={clashSize}
-            cap={clashCap}
+            cap={room * 0.6}
             onKeepMine={() => {
               commitTitle();
               onRetry();
@@ -352,7 +348,7 @@ export function EditorSheet({
           />
         </View>
         <MotionScrollView
-          style={{ height: body.height, maxHeight: tilesCap }}
+          style={{ height: body.height, maxHeight: cap }}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}

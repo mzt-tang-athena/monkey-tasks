@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { MotionScrollView } from "@/components/motion/scroll-view";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import type { useClampedHeight } from "@/hooks/use-clamped-height";
+import { useClampedHeight } from "@/hooks/use-clamped-height";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { spacing, type, type Palette } from "@/theme/tokens";
 import type { Clash } from "../lib/clash";
@@ -12,21 +12,20 @@ const onItsOwnLines = (text: string) => (text.includes("\n") ? `\n${text}` : tex
 
 export function ClashBanner({
   clash: { lines, rows, canKeepMine },
-  size,
   cap,
   onKeepMine,
   onTakeTheirs,
 }: {
   clash: Clash;
-  size: ReturnType<typeof useClampedHeight>;
   cap: number;
   onKeepMine: () => void;
   onTakeTheirs: () => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const { height, onLayout } = useClampedHeight(cap);
   const [isWhole, setIsWhole] = React.useState(false);
   const focus =
-    size.height === cap ? ({ tabIndex: 0, role: "group", "aria-label": "What changed" } as const) : {};
+    height === cap ? ({ tabIndex: 0, role: "group", "aria-label": "What changed" } as const) : {};
   const hidden = rows.reduce((total, row) => total + row.hidden, 0);
   const more =
     hidden > 0
@@ -35,8 +34,13 @@ export function ClashBanner({
 
   return (
     <Banner tone="danger">
-      <MotionScrollView style={{ height: size.height, maxHeight: cap }} nestedScrollEnabled {...focus}>
-        <View style={styles.question} onLayout={size.onLayout}>
+      <MotionScrollView
+        style={{ height, maxHeight: cap }}
+        nestedScrollEnabled
+        persistentScrollbar
+        {...focus}
+      >
+        <View style={styles.question} onLayout={onLayout}>
           <Text style={styles.title}>Not saved.</Text>
           {lines.map((line) => (
             <Text key={line} style={styles.line}>

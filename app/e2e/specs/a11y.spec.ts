@@ -635,6 +635,7 @@ test.describe("axe", () => {
     const banner = editor.getByRole("alert");
     await expect(banner).toContainText("Call Gran");
     await doubleText(page);
+    await expect(banner.getByText("Theirs: Call Gran")).toBeInViewport({ ratio: 1 });
 
     for (const part of [
       editor.getByRole("button", { name: "add due date" }),
