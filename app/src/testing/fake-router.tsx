@@ -52,9 +52,12 @@ const router = {
   back: () => change("GO_BACK", () => screens.slice(0, -1)),
   push: (path: string) => show([...screens, screenAt(path)]),
   replace: (path: string) => change("REPLACE", () => [...screens.slice(0, -1), screenAt(path)]),
-  navigate: (path: string) => {
+  navigate: (path: string, { dangerouslySingular = false } = {}) => {
     const top = screens[screens.length - 1];
-    if (isTab(path) && isTab(screens[0].path)) {
+    const open = screens.find((screen) => screen.path === path);
+    if (dangerouslySingular && open != null) {
+      show([...screens.filter((screen) => screen.path !== path), open]);
+    } else if (isTab(path) && isTab(screens[0].path)) {
       change("NAVIGATE", () => [{ ...screens[0], path }]);
     } else if (path.startsWith("/note/") && top.path.startsWith("/note/")) {
       show([...screens.slice(0, -1), { ...top, path }]);
@@ -73,6 +76,7 @@ export const fakeRouter = {
     screens = [screenAt(path)];
   },
   path: () => screens[screens.length - 1].path,
+  paths: () => screens.map(({ path }) => path),
   exits: () => exits,
   browserBack: () => {
     if (router.canGoBack()) {

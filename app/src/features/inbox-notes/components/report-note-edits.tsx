@@ -41,7 +41,8 @@ export function ReportNoteEdits({ edits, shown, onEnd, onDismiss }: Props) {
             {
               label: "Open",
               accessibilityLabel: "open the unsaved note",
-              onPress: () => router.navigate(noteRoute(fields.uri)),
+              onPress: () =>
+                router.navigate(noteRoute(fields.uri), { dangerouslySingular: true }),
             },
             {
               label: "Dismiss",

@@ -516,6 +516,25 @@ describe("a save that does not land", () => {
     expect(screen.queryByRole("button", { name: "open the unsaved note" })).toBeNull();
   });
 
+  it("opens from the message on the page that is already open", async () => {
+    await openAndType();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await departures["a link to Settings"]();
+    await land();
+    await press("open the unsaved note");
+    expect(fakeRouter.paths()).toEqual(["/inbox", "/settings", noteRoute(uriOf(PATH))]);
+    expect(screen.getAllByLabelText("note body")).toHaveLength(1);
+
+    await press("retry saving the note");
+    expect(file()).toBe(HEAD + TYPED);
+    expect(fakeRouter.paths()).toEqual(["/inbox", "/settings"]);
+    await does(fakeRouter.browserBack);
+    await does(() => fireEvent.click(screen.getByText("Idea")));
+    expect(shownText()).toBe(TYPED);
+  });
+
   it("does not leave the screen that a link opened during it", async () => {
     await openAndType();
     const land = holdWrites();
