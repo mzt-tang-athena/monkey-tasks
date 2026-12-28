@@ -62,7 +62,18 @@ function answer({ type, data }: WorkerMessage): unknown {
     return land(dbFromExpo(opened()), data as Landing);
   }
   const [source, ...params] = data as [string, ...DbValue[]];
-  return opened()[type as keyof ExpoHandle](source, ...params);
+  switch (type) {
+    case "execSync":
+      return opened().execSync(source);
+    case "runSync":
+      return opened().runSync(source, ...params);
+    case "getFirstSync":
+      return opened().getFirstSync(source, ...params);
+    case "getAllSync":
+      return opened().getAllSync(source, ...params);
+    default:
+      throw new Error(`The task database does not know "${type}"`);
+  }
 }
 
 self.onmessage = ({ data: message }: MessageEvent<WorkerMessage>) => {
