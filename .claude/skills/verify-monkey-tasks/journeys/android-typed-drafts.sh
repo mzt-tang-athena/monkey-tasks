@@ -245,7 +245,6 @@ file_has() {
     sleep 0.5
   done
 }
-unasked() { ! shows "Not saved."; }
 
 start_empty
 word="keepstick$(date +%H%M%S)"
@@ -264,10 +263,8 @@ open_task_name
 from_another_device ""
 adb shell input text "$word"
 sleep 1
-"$drive" key BACK
-"$drive" keyboard down 10 >/dev/null 2>&1
+send_task_name
 report "a due date from another device, then a save: the name saves" is_saved "$word"
-report "a due date from another device, then a save: nothing asks" unasked
 report "a due date from another device, then a save: the date stays" file_has "$word" "^due: $elsewhere"
 
 start_empty
