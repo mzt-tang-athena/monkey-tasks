@@ -45,6 +45,11 @@ Unticking clears `completed` first. If the new note is still the text
 we created, we delete it. If an edit or a completion changed it, we leave both
 and say so.
 
+_Amended 2026-12-28:_ any line the tick did not write is an edit. Examples
+are a property of your own and a comment. A place in the list and a new
+layout of the same lines are not edits. We delete only a note in the task's
+own folder. Two folders can each hold a task with the same name.
+
 The editor shows `title` when present. Renaming a titled note changes
 the title, not the file, because the file name is an address.
 
