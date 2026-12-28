@@ -123,6 +123,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "both",
     why: "the sheet's controls lay out the same under reduce, as one row at 44pt",
   },
+  "drafts.spec.ts": {
+    runsIn: "once",
+    why: "which text and screen a start opens on; no frame is read",
+  },
   "capture-dock.spec.ts": {
     runsIn: "once",
     why: "layout boxes and focus order on a wide window; no frame is read",

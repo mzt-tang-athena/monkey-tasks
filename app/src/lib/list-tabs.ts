@@ -1,4 +1,5 @@
 import type { Toggle } from "@/lib/settings";
+import type { CaptureTarget } from "@/types/task";
 
 /**
  * The list tabs' names and order, with no store behind it. The Lists
@@ -38,6 +39,13 @@ const BUILTIN_TABS: {
   { setting: "todayList", name: TODAY_LIST, beforeMain: true },
   { setting: "boardList", name: BOARD_LIST, beforeMain: false },
 ];
+
+export function tabOf(target: CaptureTarget): string {
+  if (target.kind === "list") {
+    return target.name;
+  }
+  return { main: MAIN_LIST, today: TODAY_LIST, board: BOARD_LIST }[target.kind];
+}
 
 export function listTabs(
   lists: readonly string[],

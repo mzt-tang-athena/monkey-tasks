@@ -235,6 +235,32 @@ else
 fi
 alive "font size change"
 
+step "a typed capture survives a font size change"
+draft="Release smoke draft $(date +%H%M%S)"
+$D tap Lists >/dev/null && $D wait "~task-row:" 60 >/dev/null
+$D tap "add task" >/dev/null && $D wait "send task" 10 >/dev/null
+typed "$draft"
+recreate_with_font_scale 1.15 || fail "font size 1.15 did not recreate the activity"
+$D wait "send task" 60 >/dev/null && $D wait "~$draft" 10 >/dev/null \
+  && pass "the capture came back with its text" || fail "the capture text is gone"
+$D shot s07e-draft >/dev/null
+$D tap "send task" >/dev/null
+expect_file "the capture saved" "the capture did not save" note_has "Dock/$draft.md" .
+recreate_with_font_scale 1.0 || fail "font size 1.0 did not recreate the activity"
+$D wait "~task-row:" 60 >/dev/null
+$D has "send task" >/dev/null 2>&1 && fail "a sent capture came back" || pass "a sent capture stays gone"
+alive "typed capture"
+
+step "backups leave the draft files out"
+aapt=$(ls -d "$HOME"/Android/Sdk/build-tools/*/aapt2 | sort -V | tail -1)
+for rules in secure_store_backup_rules secure_store_data_extraction_rules; do
+  file=$("$aapt" dump resources "$APK" 2>/dev/null | grep -A1 "xml/$rules\$" | sed -n 's/.*(file) \([^ ]*\) .*/\1/p')
+  domains=$("$aapt" dump xmltree --file "$file" "$APK" 2>/dev/null \
+    | grep -o 'domain="[^"]*"' | sort -u)
+  [ "$domains" = 'domain="sharedpref"' ] \
+    && pass "$rules names shared preferences only" || fail "$rules names '${domains:-nothing}'"
+done
+
 step "planner day split reaches both edges"
 $D tap Planner >/dev/null && sleep 2
 $D wait "resize timeline" 10 >/dev/null && pass "split grip shows" || fail "no split grip"

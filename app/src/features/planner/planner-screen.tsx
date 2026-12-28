@@ -12,10 +12,10 @@ import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme-provider";
 import { useTaskList, useStoreMeta } from "@/stores/tasks/task-state";
 import { usePatchTask } from "@/stores/tasks/mutations/use-patch-task";
-import { useToggleTask } from "@/stores/tasks/mutations/use-toggle-task";
+import { useTickTask } from "@/stores/tasks/mutations/use-tick-task";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
-import { isEvergreen, isOptional, showsOn } from "@/lib/work-rules";
+import { isEvergreen, isOptional, showsOn, tickTargetOf } from "@/lib/work-rules";
 import { useRefreshTasks } from "@/stores/tasks/use-vault-read";
 import {
   useAddEvergreen,
@@ -114,7 +114,7 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
   const evergreens = useEvergreens(allTasks, showEvergreens === "on");
   const openTasks = useValid(useOpenTasks(), showQuests === "on");
   const { status, stale } = useStoreMeta();
-  const toggleTask = useToggleTask();
+  const tickTask = useTickTask();
   const patchTask = usePatchTask();
   const placeEvergreen = usePlaceEvergreen();
   const addEvergreen = useAddEvergreen();
@@ -151,9 +151,9 @@ export default function PlannerScreen({ dock }: { dock: DockSlot }) {
   const toggle = React.useCallback(
     (task: TaskItem) => {
       recordBreadcrumb("tick", task.data?.title ?? task.name);
-      void toggleTask(task);
+      void tickTask(task, tickTargetOf(task));
     },
-    [toggleTask],
+    [tickTask],
   );
 
   const { source, cycle, choose, anchor, openMenu, closeMenu } =

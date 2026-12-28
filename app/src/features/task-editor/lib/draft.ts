@@ -1,39 +1,6 @@
 import { parseFrontmatter } from "@mzt-tang-athena/schemas";
-import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
-
-/** The link form of a work note's kind, for the editor's draft. */
-export function kindLinkOf(task: TaskItem): WorkKindLink | null {
-  const kind: unknown = task.data?.kind;
-  return kind === "[[tasks]]" ||
-    kind === "[[deeds]]" ||
-    kind === "[[quests]]" ||
-    kind === "[[series]]"
-    ? kind
-    : null;
-}
-
-/** The draft the editor holds: the vault fields, plain. */
-export function draftOf(task: TaskItem): TaskEdit {
-  return {
-    name: task.data?.title ?? task.name,
-    kind: kindLinkOf(task),
-    status: task.data?.status ?? null,
-    due: task.data?.due ?? null,
-    recurrence: task.data?.recurrence ?? null,
-    list: task.data?.list == null ? null : listName(task.data.list),
-    reminders: task.data?.reminders ?? [],
-    alertWeight: task.data?.["alert weight"] ?? "quiet",
-    body: task.body,
-  };
-}
-
-/** "[[Focus]]" -> "Focus"; a bare value passes through. */
-export function listName(link: string): string {
-  const trimmed = link.trim();
-  return trimmed.startsWith("[[") && trimmed.endsWith("]]")
-    ? trimmed.slice(2, -2)
-    : trimmed;
-}
+import { kindLinkOf } from "@/lib/task-edit";
+import type { TaskItem } from "@/types/task";
 
 /** Reminder datetimes, one per line. */
 export function parseReminders(text: string): string[] {
