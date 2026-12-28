@@ -9,15 +9,35 @@ import { wasmHandle, type Wasm } from "./wasm-handle";
 import { sendWorkerResult, type WorkerMessage } from "./worker-channel";
 
 const FOLDER = "expo-sqlite";
+const LAST_PAGE_LETS_GO_WITHIN_MS = 2500;
 
 type Sqlite = { wasm: Wasm; api: ReturnType<typeof Factory> };
 
 let sqlite: Sqlite | null = null;
 let handle: ExpoHandle | null = null;
+let turn: Promise<void> | null = null;
+
+function untilTheLastPageLetsGo(): Promise<void> {
+  turn ??= new Promise((goOn) => {
+    const holdWhileThisWorkerLives = () => {
+      goOn();
+      return new Promise(() => undefined);
+    };
+    const signal = AbortSignal.timeout(LAST_PAGE_LETS_GO_WITHIN_MS);
+    navigator.locks
+      .request(FOLDER, { signal }, holdWhileThisWorkerLives)
+      .catch(() => {
+        turn = null;
+        goOn();
+      });
+  });
+  return turn;
+}
 
 async function start(): Promise<Sqlite> {
   const wasm = await startSqlite({ locateFile: () => wasmUrl });
   const api = Factory(wasm);
+  await untilTheLastPageLetsGo();
   api.vfs_register(await BrowserFiles.open(FOLDER, wasm), true);
   return { wasm, api };
 }

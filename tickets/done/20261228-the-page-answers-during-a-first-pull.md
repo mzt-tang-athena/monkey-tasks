@@ -62,6 +62,10 @@ Some things stay as they were:
 - Sending changes still runs on the page, 500 at a time.
 - A write made while a pull lands waits for it. No screen writes yet.
 
+One thing changes for a second tab. It now says that the first one has
+the tasks after 2.5 seconds, not at once. That wait lets a quick reload
+in the middle of a pull go on without a false message.
+
 The third amendment of 2026-12-28 in `20261214-tasks-live-in-sqlite`
 has the reasons. `20261228-long-reads-of-waiting-changes-fit` has the
 64 MiB limit on two reads that the PR 399 review found.

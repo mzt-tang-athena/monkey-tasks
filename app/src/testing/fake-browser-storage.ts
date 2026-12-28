@@ -2,15 +2,12 @@ import { vi } from "vitest";
 
 export class FakeBrowserStorage {
   room = Infinity;
-  held = new Set<object>();
+  held = new Set<string>();
   private files = new Map<string, Uint8Array>();
-
-  used(): number {
-    return [...this.files.values()].reduce((sum, { length }) => sum + length, 0);
-  }
 
   install() {
     vi.stubGlobal("navigator", {
+      ...navigator,
       storage: { getDirectory: async () => this.folder() },
     });
   }
@@ -49,7 +46,11 @@ export class FakeBrowserStorage {
   }
 
   private handle(name: string) {
-    const handle = {
+    if (this.held.has(name)) {
+      throw new Error("Access Handles cannot be created");
+    }
+    this.held.add(name);
+    return {
       read: (into: ArrayBufferView, { at }: { at: number }) => {
         const found = this.files.get(name)!.subarray(at, at + into.byteLength);
         new Uint8Array(into.buffer, into.byteOffset, into.byteLength).set(found);
@@ -66,12 +67,7 @@ export class FakeBrowserStorage {
       truncate: (size: number) => this.resize(name, size),
       getSize: () => this.files.get(name)!.length,
       flush: () => undefined,
-      close: () => void this.held.delete(handle),
+      close: () => void this.held.delete(name),
     };
-    if ([...this.held].some((other) => (other as { name: string }).name === name)) {
-      throw new Error("Access Handles cannot be created");
-    }
-    this.held.add(Object.assign(handle, { name }));
-    return handle;
   }
 }
