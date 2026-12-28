@@ -4,6 +4,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { keptDrafts } from "@/lib/drafts/draft-file";
 import { useStart } from "@/lib/drafts/use-start";
 import { fieldText } from "@/lib/inbox-notes/body-text";
@@ -50,6 +52,7 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 vi.mock("react-native-keyboard-controller", async () => ({
   KeyboardAwareScrollView: (await import("react-native")).View,
+  useKeyboardState: () => 0,
 }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
@@ -108,19 +111,21 @@ function App() {
       <VaultProvider adapter={vault}>
         <Grant />
         <OverlayHost>
-          <NoteEditsProvider>
-            <FakeScreens
-              draw={(path) =>
-                path === "/inbox" ? (
-                  <InboxNotesScreen dock={null} />
-                ) : path.startsWith("/note/") ? (
-                  <NoteEditorScreen />
-                ) : (
-                  <p>{path}</p>
-                )
-              }
-            />
-          </NoteEditsProvider>
+          <UnsavedProvider>
+            <NoteEditsProvider>
+              <FakeScreens
+                draw={(path) =>
+                  path === "/inbox" ? (
+                    <InboxNotesScreen dock={null} />
+                  ) : path.startsWith("/note/") ? (
+                    <NoteEditorScreen />
+                  ) : (
+                    <p>{path}</p>
+                  )
+                }
+              />
+            </NoteEditsProvider>
+          </UnsavedProvider>
         </OverlayHost>
       </VaultProvider>
     </QueryClientProvider>
@@ -160,7 +165,10 @@ const does = async (action: () => unknown) => {
   await act(async () => void (await action()));
   await flush();
 };
-const press = (name: string) => does(() => fireEvent.click(screen.getByRole("button", { name })));
+const press = async (name: string) => {
+  await pressWhenReady(name);
+  await flush();
+};
 const field = () => screen.getByLabelText<HTMLTextAreaElement>("note body");
 const shownText = () => screen.queryByLabelText<HTMLTextAreaElement>("note body")?.value ?? null;
 const type = async (value: string) =>
@@ -501,7 +509,7 @@ describe("a save that does not land", () => {
     gate.resolve();
     await land();
 
-    expect(screen.getByRole("alert").textContent).toContain("“Idea” did not save");
+    expect(screen.getByRole("alert").textContent).toContain("“Idea”did not save");
     await press("open the unsaved note");
     expect(shownText()).toBe(TYPED);
     expect(screen.getByRole("alert").textContent).toMatch(/This note changed|write failed/);

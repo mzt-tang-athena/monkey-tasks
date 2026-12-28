@@ -8,7 +8,7 @@ import type { DraftFields } from "@/lib/drafts/draft-file";
 import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
 import { useSaveNote } from "@/stores/inbox-notes/mutations/use-save-note";
 import { inboxKey } from "@/stores/inbox-notes/query";
-import { NoteEditToast } from "./components/note-edit-toast";
+import { ReportNoteEdits } from "./components/report-note-edits";
 import { NoteEditingContext, type NoteEditing } from "./hooks/use-note-edits";
 import { createNoteEdits, type SaveState } from "./lib/note-edits";
 
@@ -91,7 +91,14 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
   return (
     <NoteEditingContext.Provider value={editing}>
       {children}
-      {here.length > 0 ? <NoteEditToast edits={here} shown={shown} onEnd={store.end} /> : null}
+      {here.length > 0 ? (
+        <ReportNoteEdits
+          edits={here}
+          shown={shown}
+          onEnd={store.end}
+          onDismiss={(id) => store.mark(id, { kind: "idle" })}
+        />
+      ) : null}
     </NoteEditingContext.Provider>
   );
 }
