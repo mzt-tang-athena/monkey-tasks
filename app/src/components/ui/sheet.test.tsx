@@ -1,13 +1,14 @@
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BackHandler, Platform, Text, TextInput } from "react-native";
+import { BackHandler, Platform, Text } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useProgress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
 import { spacing } from "@/theme/tokens";
 import { OverlayHost } from "./overlay-host";
 import { Sheet } from "./sheet";
+import { TextInput } from "./text-input";
 
 // The sheet rides the keyboard's shared values. The test moves them.
 const keyboard = vi.hoisted(() => ({

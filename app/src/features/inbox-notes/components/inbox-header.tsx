@@ -3,12 +3,12 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type TextStyle,
 } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
+import { TextInput } from "@/components/ui/text-input";
 import type { InboxColumns } from "@/lib/settings";
 import {
   pageGutter,
