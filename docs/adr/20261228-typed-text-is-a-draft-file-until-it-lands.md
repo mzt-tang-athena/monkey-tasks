@@ -236,6 +236,11 @@ it out. An edit made while the banner shows waits for the answer.
 of the note moves before the tap, the banner asks again. A move of a
 field that is not in the list counts too.
 
+**An answer counts only for the question that showed.** An edit can
+start a save while a later question shows. That save uses no earlier
+answer. It asks about each field that still differs, even one that the
+user answered before.
+
 **The banner names the close, finished or dropped.** `Keep mine` saves
 the edit, and the task stays closed. The banner shows each field that
 the edit changes. A new status or kind that would change how the task

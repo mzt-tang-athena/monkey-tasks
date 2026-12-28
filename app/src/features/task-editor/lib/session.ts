@@ -34,12 +34,14 @@ export type WriteJob = {
   shown?: Shown;
 };
 
+type Answer = Shown & { values: Partial<SeenTask> };
+
 export type Session = {
   draft: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
   taken: readonly EditField[];
-  shown?: Shown;
+  answer?: Answer;
   write: WriteState;
   queued: boolean;
 };
@@ -52,11 +54,20 @@ export type SessionEvent =
   | { type: "takeTheirs" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
-  const { draft: edit, base, expected, taken, shown } = session;
+  const { draft: edit, base, taken, answer } = session;
   return {
     session: { ...session, write: { kind: "writing" }, queued: false },
-    job: { edit, base, expected, taken, shown },
+    job: { edit, base, expected: allExpected(session), taken, shown: answer },
   };
+}
+
+function allExpected({ expected, answer }: Session): Partial<SeenTask> {
+  return { ...expected, ...answer?.values };
+}
+
+function withoutOldAnswers(session: Session): Session {
+  const isAsking = session.write.kind === "failed" && session.write.note != null;
+  return isAsking ? { ...session, taken: [], answer: undefined } : session;
 }
 
 function typedIn({ draft, base }: Session): Partial<SeenTask> {
@@ -113,7 +124,7 @@ export function step(
       if (session.write.kind === "writing") {
         return { session: { ...next, queued: true }, job: null };
       }
-      return stillClashes(next) ? { session: next, job: null } : writing(next);
+      return stillClashes(next) ? { session: next, job: null } : writing(withoutOldAnswers(next));
     }
     case "written": {
       const opened = draftOf(session.base);
@@ -124,7 +135,7 @@ export function step(
           ? typed
           : { ...typed, body: keepReferenceText(typed.body, event.edit.body, event.task.body) };
       const started = pickFields(
-        { ...opened, ...session.expected },
+        { ...opened, ...allExpected(session) },
         (field) => field in newer && !(field in saved),
       );
       const next = {
@@ -133,7 +144,7 @@ export function step(
         base: event.task,
         expected: { ...started, ...event.expected },
         taken: [],
-        shown: undefined,
+        answer: undefined,
       };
       if (session.queued && !isEmptyEdit(newer)) {
         return writing(next);
@@ -148,7 +159,6 @@ export function step(
       return {
         session: {
           ...session,
-          shown: note == null ? session.shown : undefined,
           write: { kind: "failed", reason, found, note },
           queued: false,
         },
@@ -163,11 +173,11 @@ export function step(
       const { found, note } = session.write;
       const taken = fieldsGivenUp(session, session.write)[event.type === "retry" ? "mine" : "theirs"];
       const seen = note == null ? {} : pickFields(seenIn(note), (field) => (taken as string[]).includes(field));
+      const values = { ...session.answer?.values, ...seen, ...found };
       return writing({
         ...session,
-        expected: { ...session.expected, ...seen, ...found },
         taken,
-        shown: note == null ? session.shown : { note, found },
+        answer: note == null ? session.answer : { note, found, values },
       });
     }
   }

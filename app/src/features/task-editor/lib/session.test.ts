@@ -76,10 +76,14 @@ const written = (
   id: "a",
   event: { type: "written", edit, task, expected },
 });
-const failed = (reason: WriteFailure, found?: Partial<SeenTask>): EditorEvent => ({
+const failed = (
+  reason: WriteFailure,
+  found?: Partial<SeenTask>,
+  theirs: Partial<SeenTask> = {},
+): EditorEvent => ({
   type: "session",
   id: "a",
-  event: { type: "failed", reason, found },
+  event: { type: "failed", reason, found, note: found && note("found", { ...theirs, ...found }) },
 });
 const retry: EditorEvent = { type: "session", id: "a", event: { type: "retry" } };
 const takeTheirs: EditorEvent = { type: "session", id: "a", event: { type: "takeTheirs" } };
@@ -213,7 +217,7 @@ describe("the editor's write queue", () => {
       retry,
     ]);
 
-    expect(jobs.at(-1)).toEqual({
+    expect(jobs.at(-1)).toMatchObject({
       edit: draft({ due: "2026-10-27", list: "Focus" }),
       base: OPENED,
       expected: { due: "2026-10-30" },
@@ -282,7 +286,44 @@ describe("the editor's write queue", () => {
       change({ list: "Home" }),
     ]);
 
-    expect(jobs.at(-1)).toMatchObject({ edit: draft({ due: "2026-10-30", list: "Home" }), taken: [] });
+    expect(jobs.at(-1)).toEqual({
+      edit: draft({ due: "2026-10-30", list: "Home" }),
+      base: theirs,
+      expected: {},
+      taken: [],
+    });
+  });
+
+  it.each([
+    ["Retry", retry],
+    ["an edit of another field", change({ list: "Home" })],
+  ])("keeps the answer for %s when its save failed for another reason", (_what, next) => {
+    const answered = [
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      retry,
+      failed("failed"),
+    ];
+    const { jobs } = run([...answered, next]);
+
+    expect(jobs.at(-1)).toMatchObject({
+      expected: { due: "2026-10-30" },
+      shown: { found: { due: "2026-10-30" } },
+    });
+  });
+
+  it("expects the kind that the question showed when the user picks one behind the answer", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30", kind: "[[quests]]" }),
+      takeTheirs,
+      change({ kind: "[[deeds]]" }),
+      written(draft({ due: "2026-10-27" }), note("v2", { due: "2026-10-30" })),
+    ]);
+
+    expect(jobs.at(-1)?.expected).toEqual({ kind: "[[quests]]" });
   });
 
   it("keeps Reference text of the other device in an edit made behind the write", () => {
@@ -305,7 +346,7 @@ describe("the editor's write queue", () => {
       takeTheirs,
     ]);
 
-    expect(jobs[1]).toEqual({
+    expect(jobs[1]).toMatchObject({
       edit: draft({ due: "2026-10-27", list: "Home" }),
       base: OPENED,
       expected: { due: "2026-10-30" },
@@ -333,7 +374,7 @@ describe("the editor's write queue", () => {
       failed("changed", { due: "2026-10-30" }),
       change({ list: "Home" }),
       takeTheirs,
-      failed("changed", { list: "Away" }),
+      failed("changed", { list: "Away" }, { due: "2026-10-30" }),
       retry,
     ];
 

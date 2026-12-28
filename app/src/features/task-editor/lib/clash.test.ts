@@ -404,6 +404,60 @@ describe("a second question", () => {
   });
 });
 
+describe("an edit made while a second question shows", () => {
+  const quest = { kind: '"[[quests]]"', due: "2026-10-31" };
+  const nextYear = { ...quest, due: "2027-10-27" };
+  const deedNextYear = { kind: '"[[deeds]]"', status: '"[[backlog]]"', due: "2027-10-27" };
+  const evergreen = { kind: '"[[series]]"', makes: '"[[tasks]]"' };
+
+  it.each<["keepMine" | "useTheirs", string, Note]>([
+    ["keepMine", "as it was", nextYear],
+    ["useTheirs", "as it was", nextYear],
+    ["keepMine", "on a deed", deedNextYear],
+    ["useTheirs", "on a deed", deedNextYear],
+  ])(
+    "asks about a date that %s answered and that came back %s",
+    async (answer, _how, back) => {
+      const sheet = await clashing(quest, { due: "2026-10-27" }, nextYear);
+      sheet.otherDevice(noteOf(evergreen));
+      await sheet[answer]();
+      const cameBack = noteOf(back);
+      sheet.otherDevice(cameBack);
+      await sheet.change({ body: "\nMine.\n" });
+
+      expect(sheet.note()).toBe(cameBack);
+      expect(sheet.asks()?.rows).toContainEqual(
+        row("Due", { mine: "Tomorrow", theirs: "Wed, 27 Oct 2027" }),
+      );
+    },
+  );
+
+  it("saves a date that the second question shows as mine, once the note is as it was opened", async () => {
+    const sheet = await clashing(quest, { due: "2026-10-27" }, nextYear);
+    sheet.otherDevice(noteOf(evergreen));
+    await sheet.useTheirs();
+    expect(sheet.asks()?.rows).toContainEqual(row("Due", { mine: "Tomorrow", theirs: "No date" }));
+    sheet.otherDevice(noteOf(quest));
+    await sheet.change({ body: "\nMine.\n" });
+
+    expect(sheet.isSaved()).toBe(true);
+    expect(taskIn(sheet.note()).data?.due).toBe("2026-10-27");
+  });
+
+  it("keeps the first answer when it starts no save", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Gran" });
+    await sheet.change({ list: "Home" });
+    sheet.otherDevice(noteOf({ ...task, title: "Call Gran", list: '"[[Away]]"' }));
+    await sheet.useTheirs();
+    await sheet.change({ list: "Work" });
+    expect(sheet.asks()?.rows).toEqual([row("List", { mine: "Work", theirs: "Away" })]);
+    await sheet.keepMine();
+
+    expect(sheet.isSaved()).toBe(true);
+    expect(taskIn(sheet.note()).data).toMatchObject({ title: "Call Gran", list: "[[Work]]" });
+  });
+});
+
 describe("the question about a task that closed", () => {
   it("says that it was finished, and shows the field that Keep mine writes", async () => {
     expect(await ask(task, { name: "Call Dad" }, done)).toEqual({
