@@ -23,6 +23,8 @@ fails a bullet that wraps or runs past 64 characters.
 - A toast offers your text when another app deletes its task.
 - The desktop app no longer gives up on a slow task database.
 - It asks for a reload when the task database cannot start.
+- A first sync of hundreds of tasks now finishes in Chrome.
+- A first sync of hundreds of tasks now finishes in Chrome.
 - Rename a done repeat, then untick it, and one note stays open.
 - Mark a dropped repeat done, and it makes no second next note.
 - An untick says "edited" only when the next note changed.
