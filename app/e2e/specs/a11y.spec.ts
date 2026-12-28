@@ -620,7 +620,7 @@ test.describe("axe", () => {
   test("the open capture sheet", async ({ page }) => {
     await openLists(page);
     await press(page, page.getByRole("button", { name: "add task" }));
-    await expect(page.getByRole("dialog", { name: "Add a task" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Add a task" })).toHaveCSS("opacity", "1");
     await scan(page, "capture sheet");
   });
 

@@ -284,15 +284,25 @@ async function reopen(
     return { before, after };
   }
   const link = `[[${before.fileName.replace(/\.md$/, "")}]]`;
-  const spawn = io
-    .rows()
-    .find(
-      (row) =>
-        row.data?.["recurrence previous"] === link &&
-        !row.uri.startsWith(PENDING),
-    );
+  const rows = io.rows().filter((row) => !row.uri.startsWith(PENDING));
+  const folderOf = (row: TaskItem) => io.adapter.parentOf(row.uri);
+  const linked = rows.filter((row) => row.data?.["recurrence previous"] === link);
+  const spawn = linked.find((row) => folderOf(row) === folderOf(before));
   if (spawn == null) {
-    return { before, after };
+    const moved = linked.some(
+      (row) =>
+        !rows.some(
+          (other) =>
+            other.fileName === before.fileName && folderOf(other) === folderOf(row),
+        ),
+    );
+    return moved
+      ? {
+          before,
+          after,
+          notice: "the next occurrence is in another folder, so both notes stay",
+        }
+      : { before, after };
   }
   try {
     const fresh = taskFromText(spawn, await io.adapter.read(spawn.uri));
