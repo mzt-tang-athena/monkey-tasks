@@ -202,6 +202,11 @@ At 5000 tasks it came to 30 seconds or more.
 - The worker can stay busy for 30 ms after it answers a pull. The next
   statement would stop the page that long. The page first sends one
   empty query, and keeps answering while it waits for that.
+- A browser lets a busy worker run for up to 2 seconds after its page has
+  gone. A quick reload could then find the file held. The card would say
+  that another tab has it, with no such tab. Each worker now holds a
+  browser lock, and the next one waits up to 2.5 seconds for it. A real
+  second tab gets that message 2.5 seconds later than before.
 - The sync card reads nothing while a pull lands. A write made then waits
   for the pull. No screen writes tasks yet.
 - Android calls SQLite directly, as before.
