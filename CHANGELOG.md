@@ -24,9 +24,12 @@ fails a bullet that wraps or runs past 64 characters.
 - The desktop app no longer gives up on a slow task database.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
-- A first sync of hundreds of tasks now finishes in Chrome.
 - A save that fails after you close a task shows at once.
 - Open on that message brings back the change and Retry.
+- Failed saves of tasks, notes and lines share one message.
+- It names the last one to fail and counts the rest.
+- It shows on every tab, and again after the app restarts.
+- Two quick taps on Discard end one change, not two.
 
 ### Inbox
 

@@ -25,14 +25,14 @@ list has the same gap, and no draft file holds it.
 
 ## Outcome
 
-A failed save already waits in the editor's state. `UnsavedTasks` reads it
-and shows a toast that names the task. Open brings the sheet back with the
-change and Retry. Discard ends the change and its draft.
+One queue holds every failed save: a task, a new task or note, an Inbox
+note and a Journal line. `src/lib/unsaved/queue.ts` has its rules as plain
+functions. `UnsavedProvider` shows the last one to fail and counts the rest.
+An entry leaves when its text lands or when the user ends it.
 
-The toast has no timer. It goes when the change lands or when the note
-comes to hold it. `unsaved-tasks.test.tsx` covers each field and two
-failures in a row. It also covers a toast already up, the background and a
-later success.
+A draft file now records its failed save. The message comes back after a
+restart. `unsaved-messages.test.tsx` covers each pair of failures in both
+orders, across a sheet, a tab, a new read and a restart.
 
 One gap stays. A failed date or list has no draft file. It goes when
 Android kills the app before the user taps Open.
