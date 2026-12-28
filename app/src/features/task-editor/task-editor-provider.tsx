@@ -245,8 +245,12 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     }
     setLost(lost.filter((each) => each !== draft));
   });
-  const discard = useStableCallback((task: { id: string; uri: string }): void => {
-    drafts.drop(task);
+  const discard = useStableCallback((task: FailedTask): void => {
+    if (task.draft == null) {
+      drafts.dropWhatFailed(task);
+    } else {
+      drafts.drop(task);
+    }
     apply({ type: "drop", id: task.id });
   });
   React.useEffect(() => {
@@ -290,11 +294,11 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     ...failed
       .filter(({ uri }) => !missing.some(({ fields }) => fields.uri === uri))
       .map((each): UnsavedEntry => {
-        const { id, uri, name, at, task } = each;
+        const { id, name, at, task } = each;
         const drop = {
           label: "Discard",
           accessibilityLabel: "discard the unsaved change",
-          onPress: () => discard({ id, uri }),
+          onPress: () => discard(each),
         };
         return {
           key: `task-${id}`,

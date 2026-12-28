@@ -39,8 +39,8 @@ export function failedTasks(
     .map((uri) => {
       const mine = kept.filter(({ fields }) => fields.uri === uri);
       const task = notes.find((note) => note.uri === uri) ?? null;
-      const typed = mine.find(({ kind }) => kind === "task-name")?.fields.text;
-      const name = typed ?? task?.name ?? mine[0].fields.fileName.replace(/\.md$/, "");
+      const sent = mine.find(({ kind }) => kind === "task-name")?.failure?.text;
+      const name = sent ?? task?.name ?? mine[0].fields.fileName.replace(/\.md$/, "");
       const at = Math.max(...mine.map(({ failure }) => failure?.at ?? 0));
       return { id: task?.id ?? uri, uri, name, at, draft: null, task };
     });

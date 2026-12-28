@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   dropDraft,
+  holdsWhatFailed,
   isTaskDraft,
   keepDraft,
   nextDraftId,
@@ -99,6 +100,7 @@ export type TaskDrafts = {
   type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
   landed: (id: string, edit: TaskEdit, base: TaskItem, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
+  dropWhatFailed: (task: Pick<TaskItem, "id" | "uri">) => void;
   drop: (task: Pick<TaskItem, "id" | "uri">) => void;
 };
 
@@ -164,7 +166,11 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const sent = changedFields(edit, draftOf(base));
         of(id)
           .filter(({ kind }) => FIELDS[kind].field in sent)
-          .forEach((draft) => put(id, { ...draft, failure }));
+          .forEach((draft) => {
+            const typed = draft.fields.text;
+            const text = holds(edit, draft.kind, typed) ? typed : FIELDS[draft.kind].heldBy(edit);
+            put(id, { ...draft, failure: { ...failure, text } });
+          });
       },
       type: (task, kind, typed, { draft: shown, write, base }) => {
         const old = of(task.id).find((draft) => draft.kind === kind);
@@ -196,6 +202,12 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         return expectedBy(of(id), written);
       },
       end,
+      dropWhatFailed: (task) =>
+        every(task).forEach((draft) =>
+          draft.failure != null && holdsWhatFailed(draft)
+            ? end(draft)
+            : put(task.id, { ...draft, failure: undefined }),
+        ),
       drop: (task) => every(task).forEach(end),
     };
   }, [folder, held]);
