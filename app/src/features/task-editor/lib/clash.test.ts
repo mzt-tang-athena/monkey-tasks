@@ -155,6 +155,22 @@ describe("the question about a task that closed", () => {
     });
   });
 
+  it.each<[string, Partial<TaskEdit>, Partial<SeenTask>]>([
+    ["Dropped on a finished task", { status: "[[dropped]]" }, { status: "[[done]]", end: "done" }],
+    ["Someday on a dropped task", { status: "[[someday]]" }, { status: "[[dropped]]", end: "dropped" }],
+  ])("offers no Keep mine for %s", (_what, typed, found) => {
+    expect(ask(typed, found, { base: deed })).toMatchObject({ rows: [], canKeepMine: false });
+  });
+
+  it("quotes no status when a finished deed becomes a task", () => {
+    const typed: Partial<TaskEdit> = { kind: "[[tasks]]", status: null };
+
+    expect(ask(typed, { status: "[[done]]", end: "done" }, { base: deed })).toMatchObject({
+      rows: [],
+      canKeepMine: true,
+    });
+  });
+
   it("keeps the other changes beside a status", () => {
     const typed: Partial<TaskEdit> = { status: "[[someday]]", name: "Call Dad" };
 

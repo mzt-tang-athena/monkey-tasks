@@ -337,6 +337,19 @@ describe("the editor's write queue", () => {
     });
   });
 
+  it("writes a field that the user changes after Use theirs failed to save", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      takeTheirs,
+      failed("failed"),
+      change({ due: "2026-10-28" }),
+    ]);
+
+    expect(jobs.at(-1)).toMatchObject({ edit: draft({ due: "2026-10-28" }), taken: [] });
+  });
+
   it("writes a field that the user changes after Use theirs", () => {
     const taking = run([
       open,

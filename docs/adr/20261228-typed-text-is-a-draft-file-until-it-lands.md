@@ -199,10 +199,10 @@ banner asks again with the new value.
 
 **The banner names the close, finished or dropped.** It gives no value
 for it. `Keep mine` saves the edit, and the task stays
-closed. A new status or kind that would open the task again stays out,
+closed. A new status or kind that would change how it ended stays out,
 and the banner says so. This replaces the exception for a new status
 above. The user picked that status before they knew about the close. A
-status picked after that opens the task as before.
+status picked after that works as before.
 
 **A long text shows the part that differs.** The banner cuts both texts
 around the first difference, with the words on each side of it.

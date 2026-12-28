@@ -1858,6 +1858,17 @@ describe("a change from another device", () => {
     expect(noteIn(file())).toEqual(merged(theirs, fields.name.mine));
   });
 
+  it("that finishes a task keeps it finished when the user picks Dropped", async () => {
+    await openWith(deed);
+    await changesUnderTheSheet["a completion on another device"]();
+    const before = file();
+    await pick("change status", "Dropped");
+    expect(screen.queryByRole("button", { name: /^keep mine/ })).toBeNull();
+    await useTheirs();
+
+    expect(file()).toBe(before);
+  });
+
   it("that finishes a task keeps it finished when the user makes it a deed", async () => {
     await openWith(titled);
     const theirs = titled.replace("created:", `${completed}created:`);

@@ -91,12 +91,14 @@ export function fitsKind(kind: TaskEdit["kind"], typed: Partial<TaskEdit>): bool
   return kind === "[[deeds]]" || typed.status == null;
 }
 
-function wouldReopen(edit: TaskEdit, base: TaskItem, end: TaskEnd): boolean {
+function wouldChangeTheEnd(edit: TaskEdit, base: TaskItem, end: TaskEnd): boolean {
   const { kind, status } = changedFields(edit, draftOf(base));
   if (endOf(base) !== "open" || end === "open" || (kind === undefined && status === undefined)) {
     return false;
   }
-  return edit.status == null ? end === "dropped" : edit.status !== "[[dropped]]";
+  return end === "done"
+    ? edit.status != null && edit.status !== "[[done]]"
+    : edit.status !== "[[dropped]]";
 }
 
 export function keptEdit(
@@ -105,7 +107,7 @@ export function keptEdit(
   now: SeenTask,
   taken: readonly EditField[],
 ): TaskEdit {
-  const given: readonly string[] = wouldReopen(edit, base, now.end)
+  const given: readonly string[] = wouldChangeTheEnd(edit, base, now.end)
     ? [...taken, "kind", "status"]
     : taken;
   if (given.length === 0) {
