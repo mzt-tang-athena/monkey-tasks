@@ -25,6 +25,7 @@ import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import type { Draft, TaskDraftKind } from "@/lib/drafts/draft-file";
 import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
+import { clashOf } from "./lib/clash";
 import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
@@ -95,6 +96,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   const session = openId == null ? null : state.sessions[openId] ?? null;
   const row = openId == null ? null : (findTask(tasks, openId) ?? null);
   const { mounted, progress } = useSheetClock(session != null);
+  const today = new Date();
 
   const commit = (next: EditorState): void => {
     held.current = next;
@@ -114,7 +116,8 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   }, [notice]);
 
   const attempt = React.useCallback(
-    async (id: string, { edit, base, expected }: WriteJob): Promise<SessionEvent> => {
+    async (id: string, job: WriteJob): Promise<SessionEvent> => {
+      const { edit, base, expected, taken } = job;
       const target = findTask(tasks, id);
       if (target == null) {
         return { type: "failed", reason: "gone" };
@@ -123,6 +126,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       // not the display text: only a new file loses the old links.
       if (
         target.data?.title == null &&
+        !taken.includes("name") &&
         `${safeFileName(edit.name)}.md` !== target.fileName &&
         !renameWarned
       ) {
@@ -130,8 +134,8 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         warnRename();
       }
       try {
-        const task = await editTask(target, edit, base, expected);
-        return { type: "written", edit, task, expected: drafts.landed(id, edit, base, task) };
+        const task = await editTask(target, edit, base, expected, taken);
+        return { type: "written", edit, task, expected: drafts.landed(id, job, task) };
       } catch (error) {
         return {
           type: "failed",
@@ -307,11 +311,13 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           unsaved={(field) => drafts.unsaved(row.id, field, session.draft)}
           onType={(field, text) => drafts.type(row, field, text, session)}
           done={row.data != null && taskIsDone(row.data)}
-          today={new Date()}
+          today={today}
           lists={lists}
           write={session.write}
+          clash={clashOf(session, today)}
           onChange={(patch) => apply({ type: "session", id: row.id, event: { type: "change", patch } })}
           onRetry={() => apply({ type: "session", id: row.id, event: { type: "retry" } })}
+          onTakeTheirs={() => apply({ type: "session", id: row.id, event: { type: "takeTheirs" } })}
           onClose={() => apply({ type: "close" })}
           onDelete={() => void remove()}
           onToggle={() => void tick()}

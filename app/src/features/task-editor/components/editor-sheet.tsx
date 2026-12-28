@@ -51,8 +51,10 @@ import {
 import { useThemedStyles } from "@/theme/theme-provider";
 import { useClampedHeight } from "@/hooks/use-clamped-height";
 import { bodyOf, noteText, propertiesFor, type Property } from "../model";
+import type { Clash } from "../lib/clash";
 import type { WriteFailure, WriteState } from "../lib/session";
 import { AlertsPicker } from "./alerts-picker";
+import { ClashBanner } from "./clash-banner";
 import { DuePicker } from "./due-picker";
 import { KindPicker } from "./kind-picker";
 import { ListPicker } from "./list-picker";
@@ -88,9 +90,11 @@ export function EditorSheet({
   today,
   lists,
   write,
+  clash = null,
   onType,
   onChange,
   onRetry,
+  onTakeTheirs,
   onClose,
   onDelete,
   onToggle,
@@ -106,9 +110,11 @@ export function EditorSheet({
   today: Date;
   lists: string[];
   write: WriteState;
+  clash?: Clash | null;
   onType: (field: TaskDraftKind, text: string) => void;
   onChange: (patch: Partial<TaskEdit>) => void;
   onRetry: () => void;
+  onTakeTheirs: () => void;
   onClose: () => void;
   onDelete: () => void;
   onToggle: () => void;
@@ -139,7 +145,11 @@ export function EditorSheet({
   // The tiles and the strip scroll inside the room above the keyboard,
   // so the title never leaves the screen.
   const cap = Math.max(120, window.height * 0.55 - keyboard - insets.top);
-  const body = useClampedHeight(cap);
+  const clashCap = cap * 0.6;
+  const clashSize = useClampedHeight(clashCap);
+  const tilesCap = clash == null ? cap : cap - (clashSize.height ?? clashCap);
+  const titleCap = Math.max(type.title.lineHeight * 2 + spacing.s * 2, cap * 0.25);
+  const body = useClampedHeight(tilesCap);
   const menuAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
 
   React.useEffect(() => {
@@ -224,7 +234,21 @@ export function EditorSheet({
         label="Task"
         closeLabel="close the task"
       >
-        {write.kind === "failed" ? (
+        {clash != null ? (
+          <ClashBanner
+            clash={clash}
+            size={clashSize}
+            cap={clashCap}
+            onKeepMine={() => {
+              commitTitle();
+              onRetry();
+            }}
+            onTakeTheirs={() => {
+              commitTitle();
+              onTakeTheirs();
+            }}
+          />
+        ) : write.kind === "failed" ? (
           // The raw error stays out: it names a file call, not a next step.
           <Banner
             tone="danger"
@@ -321,11 +345,11 @@ export function EditorSheet({
             placeholderTextColor={colors.inkFaint}
             selectionColor={colors.accent}
             aria-label="Task name"
-            style={[styles.title, autoSizedTitle]}
+            style={[styles.title, autoSizedTitle, clash != null && { maxHeight: titleCap }]}
           />
         </View>
         <MotionScrollView
-          style={{ height: body.height, maxHeight: cap }}
+          style={{ height: body.height, maxHeight: tilesCap }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >

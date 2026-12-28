@@ -158,6 +158,9 @@ const press = async (name: string | RegExp) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await flush();
 };
+const keepMine = () => press(/^keep mine/);
+const useTheirs = () => press(/^use theirs/);
+const question = () => screen.getByRole("alert").textContent ?? "";
 const nameField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Task name" });
 const noteField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
@@ -294,7 +297,7 @@ describe("a typed name", () => {
 
     expect(await screen.findByText("Not saved.")).toBeTruthy();
     expect(file()).toBe(theirs);
-    await press("retry save");
+    await keepMine();
     await waitFor(() => expect(file()).toContain("title: Call Dad"));
     expect(keptDrafts()).toEqual([]);
   });
@@ -1202,7 +1205,7 @@ describe("a change from another device", () => {
   );
 
   it.each(pairs.filter(clashes))(
-    "to the $theirs asks first when the user changes the $mine, and Retry keeps the rest",
+    "to the $theirs asks first when the user changes the $mine, and Keep mine keeps the rest",
     async ({ mine, theirs }) => {
       await openDeed();
       const another = mine === "due" ? "list" : "due";
@@ -1212,7 +1215,7 @@ describe("a change from another device", () => {
 
       expect(await screen.findByText("Not saved.")).toBeTruthy();
       expect(file()).toBe(theirNote);
-      await press("retry save");
+      await keepMine();
 
       expect(screen.queryByText("Not saved.")).toBeNull();
       const kind = mine === "status" ? { kind: "[[deeds]]" } : {};
@@ -1222,7 +1225,240 @@ describe("a change from another device", () => {
     },
   );
 
+  it.each(pairs.filter(clashes))(
+    "to the $theirs stays byte for byte when the user changes the $mine and takes theirs",
+    async ({ mine, theirs }) => {
+      await openDeed();
+      const theirNote = fields[theirs].change(deed);
+      vault.hooks.write(PATH, theirNote);
+      await fields[mine].edit();
+      await useTheirs();
+
+      expect(screen.queryByText("Not saved.")).toBeNull();
+      expect(file()).toBe(theirNote);
+      expect(keptDrafts()).toEqual([]);
+      await press("close the task");
+      expect(file()).toBe(theirNote);
+    },
+  );
+
+  const nameClash = async (mine = "Call Dad") => {
+    await openDeed();
+    const theirNote = deed.replace("title: Call", "title: Call Gran");
+    vault.hooks.write(PATH, theirNote);
+    type(nameField(), mine);
+    fireEvent.blur(nameField());
+    await flush();
+    return theirNote;
+  };
+
+  it("shows both names, and the note keeps theirs until the user picks", async () => {
+    const theirNote = await nameClash();
+
+    expect(question()).toContain("Mine: Call Dad");
+    expect(question()).toContain("Theirs: Call Gran");
+    expect(file()).toBe(theirNote);
+    await useTheirs();
+    expect(nameField().value).toBe("Call Gran");
+  });
+
+  it.each(["name", "note"])("never brings a %s back after Use theirs and a restart", async (field) => {
+    await openDeed();
+    const theirNote = fields[field].change(deed);
+    vault.hooks.write(PATH, theirNote);
+    await fields[field].edit();
+    expect(keptDrafts()).toHaveLength(1);
+    await useTheirs();
+    await start();
+
+    expect(keptDrafts()).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(file()).toBe(theirNote);
+  });
+
+  it("asks about a returned name, and Use theirs ends it", async () => {
+    await typeName("Call Dad");
+    const theirNote = titled.replace("title: Call", "title: Call Gran");
+    vault.hooks.write(PATH, theirNote);
+    await start();
+    fireEvent.blur(nameField());
+    await flush();
+    expect(question()).toContain("Mine: Call Dad");
+    await useTheirs();
+
+    expect(nameField().value).toBe("Call Gran");
+    expect(keptDrafts()).toEqual([]);
+    expect(file()).toBe(theirNote);
+  });
+
+  it("asks about a returned note, and leaves a returned name alone", async () => {
+    await typeName("Call Dad");
+    vault.hooks.failNext("write", "Call.md");
+    await press("edit note");
+    type(noteField(), "Ask about Sunday");
+    const theirNote = titled.replace("Body.", "Ask about Monday");
+    vault.hooks.write(PATH, theirNote);
+    await start();
+    await saveNote();
+    expect(question()).toContain("Theirs: Ask about Monday");
+    await useTheirs();
+
+    expect(file()).toContain("Ask about Monday");
+    expect(nameField().value).toBe("Call Dad");
+    await press("close the task");
+    expect(file()).toBe(theirNote.replace("title: Call", "title: Call Dad"));
+  });
+
+  it.each([
+    ["Keep mine", keepMine, "Call Dad"],
+    ["Use theirs", useTheirs, "Call Gran"],
+  ])("saves a list picked while the name waits, after %s", async (_label, answer, name) => {
+    const theirNote = await nameClash();
+    await fields.list.edit();
+    expect(file()).toBe(theirNote);
+    await answer();
+
+    expect(noteIn(file())).toEqual(merged(noteIn(deed), { title: name }, fields.list.mine));
+  });
+
+  it("saves every letter typed before Keep mine", async () => {
+    await nameClash();
+    type(nameField(), "Call Dad at noon");
+    await keepMine();
+
+    expect(file()).toContain("title: Call Dad at noon");
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("drops every letter typed before Use theirs", async () => {
+    const theirNote = await nameClash();
+    type(nameField(), "Call Dad at noon");
+    await useTheirs();
+    fireEvent.blur(nameField());
+    await press("close the task");
+
+    expect(file()).toBe(theirNote);
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("keeps a name typed while Use theirs runs", async () => {
+    const theirNote = await nameClash();
+    await fields.list.edit();
+    const release = holdWrites();
+    fireEvent.click(screen.getByRole("button", { name: /^use theirs/ }));
+    type(nameField(), "Call Mum");
+    await release();
+    expect(nameField().value).toBe("Call Mum");
+    expect(keptDrafts()).toHaveLength(1);
+    fireEvent.blur(nameField());
+    await flush();
+
+    expect(noteIn(file())).toEqual(
+      merged(noteIn(theirNote), { title: "Call Mum" }, fields.list.mine),
+    );
+  });
+
+  it.each([
+    ["Keep mine", keepMine],
+    ["Use theirs", useTheirs],
+  ])("asks again with the newest name when it moved before %s", async (_label, answer) => {
+    await nameClash();
+    const latest = deed.replace("title: Call", "title: Call Mum");
+    vault.hooks.write(PATH, latest);
+    await answer();
+
+    expect(question()).toContain("Mine: Call Dad");
+    expect(question()).toContain("Theirs: Call Mum");
+    expect(file()).toBe(latest);
+    await keepMine();
+    expect(file()).toBe(deed.replace("title: Call", "title: Call Dad"));
+  });
+
+  it("asks once for each field when a second one moves before Use theirs", async () => {
+    await nameClash();
+    await fields.list.edit();
+    const both = fields.list.change(fields.name.change(deed));
+    vault.hooks.write(PATH, both);
+    await useTheirs();
+    expect(question()).toContain("Theirs: Away");
+    expect(question()).not.toContain("Call Gran");
+    await useTheirs();
+
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(file()).toBe(both);
+  });
+
+  it("does what the user picked when the save after Use theirs fails and Retry runs", async () => {
+    const theirNote = await nameClash();
+    await fields.list.edit();
+    vault.hooks.failNext("write", "Call.md");
+    await useTheirs();
+    expect(question()).toContain("The file did not change. Retry writes it again.");
+    expect(file()).toBe(theirNote);
+    await press("retry save");
+
+    expect(noteIn(file())).toEqual(merged(noteIn(theirNote), fields.list.mine));
+    expect(keptDrafts()).toEqual([]);
+  });
+
   const due = (text: string) => text.replace("title:", "due: 2026-11-02\ntitle:");
+  const asEvergreen = (text: string) =>
+    text.replace("[[tasks]]", "[[series]]").replace("title:", 'makes: "[[tasks]]"\ntitle:');
+  const tied: Record<string, { from: string; theirs: string; edit: () => Promise<void> }> = {
+    "a date, under a new evergreen here": {
+      from: titled,
+      theirs: due(titled),
+      edit: () => pick("change kind: Kind Task", "Evergreen"),
+    },
+    "an evergreen, under a new date here": {
+      from: titled,
+      theirs: asEvergreen(titled),
+      edit: async () => {
+        await pick("add due date", "Tomorrow");
+        await press("done with the date");
+      },
+    },
+    "a quest, under a date cleared here": {
+      from: due(titled),
+      theirs: due(titled).replace("[[tasks]]", "[[quests]]"),
+      edit: () => press("clear due date"),
+    },
+    "no date, under a new quest here": {
+      from: due(titled),
+      theirs: titled,
+      edit: () => pick("change kind: Kind Task", "Quest"),
+    },
+    "a status, under a new task kind here": {
+      from: deed,
+      theirs: fields.status.change(deed),
+      edit: fields.kind.edit,
+    },
+  };
+  it.each(Object.keys(tied))("to %s, stays whole after Use theirs", async (name) => {
+    const { from, theirs, edit } = tied[name];
+    await openTask(from);
+    vault.hooks.write(PATH, theirs);
+    await edit();
+    expect(screen.getByText("Not saved.")).toBeTruthy();
+    await useTheirs();
+
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(file()).toBe(theirs);
+  });
+
+  it("to a date keeps a list cleared here when a new evergreen gives way", async () => {
+    await openTask(deed);
+    vault.hooks.write(PATH, fields.due.change(deed));
+    vault.hooks.failNext("write", "Call.md");
+    await fields.note.edit();
+    await pick("change kind: Kind Deed", "Evergreen");
+    await useTheirs();
+
+    expect(noteIn(file())).toEqual(
+      merged(noteIn(deed), fields.due.theirs, fields.note.mine),
+    );
+  });
+
   const known: Record<string, () => Promise<void>> = {
     "not read yet": async () => undefined,
     "read by the app": readAgain,
@@ -1306,9 +1542,9 @@ describe("a change from another device", () => {
     await flush();
     const latest = titled.replace("title: Call", "title: Call Mum");
     vault.hooks.write(PATH, latest);
-    await press("retry save");
+    await keepMine();
     await refuses(latest);
-    await press("retry save");
+    await keepMine();
 
     expect(file()).toBe(titled.replace("title: Call", "title: Call Dad"));
   });
@@ -1319,7 +1555,7 @@ describe("a change from another device", () => {
     vault.hooks.write(PATH, dated);
     await pick("change kind: Kind Task", "Evergreen");
     await refuses(dated);
-    await press("retry save");
+    await keepMine();
 
     expect(noteIn(file())).toEqual({
       ...noteIn(titled),
@@ -1335,7 +1571,7 @@ describe("a change from another device", () => {
     await pick("add due date", "Tomorrow");
     await press("done with the date");
     await refuses(evergreen);
-    await press("retry save");
+    await keepMine();
 
     expect(noteIn(file())).toEqual({ ...noteIn(titled), due: tomorrow() });
   });
@@ -1346,7 +1582,7 @@ describe("a change from another device", () => {
     vault.hooks.write(PATH, quest);
     await press("clear due date");
     await refuses(quest);
-    await press("retry save");
+    await keepMine();
 
     expect(file()).toBe(titled);
   });
@@ -1356,7 +1592,7 @@ describe("a change from another device", () => {
     vault.hooks.write(PATH, titled);
     await pick("change kind: Kind Task", "Quest");
     await refuses(titled);
-    await press("retry save");
+    await keepMine();
 
     expect(noteIn(file())).toEqual({ ...noteIn(due(titled)), kind: "[[quests]]" });
   });
@@ -1368,7 +1604,7 @@ describe("a change from another device", () => {
     await start();
     fireEvent.blur(nameField());
     await refuses(theirs);
-    await press("retry save");
+    await keepMine();
 
     expect(file()).toBe(due(titled).replace("title: Call", "title: Call Dad"));
     expect(keptDrafts()).toEqual([]);
@@ -1573,16 +1809,87 @@ describe("a change from another device", () => {
       await fields[mine].edit();
 
       expect(screen.queryByText("Not saved.") != null).toBe(asks);
+      const closedAs = endOf(theirs);
+      const wouldOpenIt =
+        (mine === "status" && closedAs !== "open") || (mine === "kind" && closedAs === "dropped");
       if (asks) {
         expect(file()).toBe(theirText);
-        await press("retry save");
+        expect(screen.queryByRole("button", { name: /^keep mine/ }) == null).toBe(wouldOpenIt);
+        await (wouldOpenIt ? useTheirs() : keepMine());
         expect(screen.queryByText("Not saved.")).toBeNull();
       }
-      const reopened = mine === "status" ? { completed: null, kind: "[[deeds]]" } : {};
-      expect(noteIn(file())).toEqual(merged(theirs, reopened, fields[mine].mine));
+      expect(noteIn(file())).toEqual(merged(theirs, wouldOpenIt ? {} : fields[mine].mine));
+      expect(endOf(noteIn(file()))).toBe(closedAs);
       expect({ ...vault.hooks.files(), [PATH]: "" }).toEqual(others);
     },
   );
+
+  const closings = Object.keys(changesUnderTheSheet).filter((way) =>
+    /^(Done|Didn't do|a tick|a completion)/.test(way),
+  );
+  it.each(closings.flatMap((way) => names.map((mine) => ({ way, mine }))))(
+    "by $way, then a change to the $mine and Use theirs, leaves every note as it was",
+    async ({ way, mine }) => {
+      await openWith(deed);
+      await changesUnderTheSheet[way]();
+      const before = vault.hooks.files();
+      await fields[mine].edit();
+      expect(question()).toMatch(/This task was (finished|dropped) after you opened it\./);
+      expect(question()).not.toContain("Status");
+      await useTheirs();
+
+      expect(screen.queryByText("Not saved.")).toBeNull();
+      expect(vault.hooks.files()).toEqual(before);
+      expect(keptDrafts()).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["finished", "a completion on another device"],
+    ["dropped", "Didn't do on the reminder"],
+  ])("that leaves a task %s takes the name here and never the status", async (_end, way) => {
+    await openWith(deed);
+    await changesUnderTheSheet[way]();
+    const theirs = noteIn(file());
+    await fields.status.edit();
+    await fields.name.edit();
+    await keepMine();
+
+    expect(noteIn(file())).toEqual(merged(theirs, fields.name.mine));
+  });
+
+  it("that finishes a task keeps it finished when the user makes it a deed", async () => {
+    await openWith(titled);
+    const theirs = titled.replace("created:", `${completed}created:`);
+    vault.hooks.write(PATH, theirs);
+    await pick("change kind: Kind Task", "Deed");
+    expect(screen.queryByRole("button", { name: /^keep mine/ })).toBeNull();
+    await useTheirs();
+
+    expect(file()).toBe(theirs);
+  });
+
+  it("that finishes a task and is then undone asks again before Use theirs drops the name", async () => {
+    await openWith(deed);
+    await writeCall((text) => text.replace("mood:", `${completed}mood:`))();
+    await fields.name.edit();
+    vault.hooks.write(PATH, deed);
+    await useTheirs();
+
+    expect(question()).toContain("It is open again now.");
+    await keepMine();
+    expect(file()).toBe(deed.replace("title: Call", "title: Call Dad"));
+  });
+
+  it("that finishes a task leaves its status free once the user has seen it finished", async () => {
+    await openWith(deed);
+    await changesUnderTheSheet["a completion on another device"]();
+    await fields.name.edit();
+    await useTheirs();
+    await pick("change status", "Someday");
+
+    expect(noteIn(file())).toEqual(merged(noteIn(deed), fields.status.mine));
+  });
 
   const dated = (kind: string, ...lines: string[]) =>
     ["---", `kind: "[[${kind}]]"`, "created: 2026-10-20T09:00", "title: Call", "due: 2026-11-02", ...lines, "---", "", "Body.", ""].join("\n");
@@ -1617,7 +1924,7 @@ describe("a change from another device", () => {
 
       expect(screen.getByText("Not saved.")).toBeTruthy();
       expect(vault.hooks.files()).toEqual(after);
-      await press("retry save");
+      await keepMine();
 
       expect(noteIn(file())).toEqual({ ...noteIn(after[PATH]), title: "Call Dad" });
       expect(openInSeries()).toHaveLength(repeating(kind) ? 1 : 0);
@@ -1763,7 +2070,7 @@ describe("a change from another device", () => {
 
     expect(screen.getByText("Not saved.")).toBeTruthy();
     expect(vault.hooks.files()).toEqual(after);
-    await press("retry save");
+    await keepMine();
     expect(noteIn(file())).toEqual({ ...noteIn(after[PATH]), body: "\nAsk about Sunday\n" });
   });
 });

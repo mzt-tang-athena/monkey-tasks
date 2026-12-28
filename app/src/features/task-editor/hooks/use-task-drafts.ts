@@ -12,7 +12,7 @@ import { endOf } from "@/lib/work-rules";
 import { taskFromText } from "@/stores/tasks/task-notes";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { isWorkNote } from "../lib/draft";
-import type { Session } from "../lib/session";
+import type { Session, WriteJob } from "../lib/session";
 import { noteText } from "../model";
 
 type TaskDraft = Draft<TaskDraftKind>;
@@ -97,7 +97,7 @@ export type TaskDrafts = {
   unsaved: (id: string, kind: TaskDraftKind, shown: TaskEdit) => string | null;
   settle: (id: string) => void;
   type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
-  landed: (id: string, edit: TaskEdit, base: TaskItem, written: TaskItem) => Partial<TaskEdit>;
+  landed: (id: string, job: WriteJob, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
   drop: (task: TaskItem) => void;
 };
@@ -174,14 +174,16 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const fields = { folder, uri, fileName, base: old?.fields.base ?? base.text, text };
         put(task.id, { kind, id: old?.id ?? nextDraftId(), open: true, fields });
       },
-      landed: (id, edit, base, written) => {
+      landed: (id, { edit, base, taken }, written) => {
         const saved = changedFields(edit, draftOf(base));
         const { uri, fileName, text } = written;
         for (const draft of of(id)) {
-          if (holds(draftOf(written), draft.kind, draft.fields.text)) {
+          const { field } = FIELDS[draft.kind];
+          const givenUp = taken.includes(field) && holds(edit, draft.kind, draft.fields.text);
+          if (givenUp || holds(draftOf(written), draft.kind, draft.fields.text)) {
             end(draft);
           } else {
-            const from = FIELDS[draft.kind].field in saved ? text : draft.fields.base;
+            const from = field in saved ? text : draft.fields.base;
             put(id, { ...draft, fields: { ...draft.fields, uri, fileName, base: from } });
           }
         }

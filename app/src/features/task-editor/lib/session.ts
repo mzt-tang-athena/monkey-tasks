@@ -1,8 +1,10 @@
 import {
   changedFields,
   draftOf,
+  fieldsOf,
   isEmptyEdit,
   pickFields,
+  type EditField,
   type SeenTask,
 } from "@/lib/task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
@@ -24,12 +26,14 @@ export type WriteJob = {
   edit: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
+  taken: readonly EditField[];
 };
 
 export type Session = {
   draft: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
+  taken: readonly EditField[];
   write: WriteState;
   queued: boolean;
 };
@@ -38,14 +42,41 @@ export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
   | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<SeenTask> }
   | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask> }
-  | { type: "retry" };
+  | { type: "retry" }
+  | { type: "takeTheirs" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
-  const { draft: edit, base, expected } = session;
+  const { draft: edit, base, expected, taken } = session;
   return {
     session: { ...session, write: { kind: "writing" }, queued: false },
-    job: { edit, base, expected },
+    job: { edit, base, expected, taken },
   };
+}
+
+function typedIn({ draft, base }: Session): Partial<SeenTask> {
+  return changedFields(draft, draftOf(base));
+}
+
+export function stillTaken(
+  session: Session,
+  found: Partial<SeenTask>,
+): readonly EditField[] {
+  const taken = session.taken.filter((field) => !(field in found));
+  const keepsNothing = fieldsOf(typedIn(session)).every((field) => taken.includes(field));
+  return "end" in found && keepsNothing ? [] : taken;
+}
+
+function stillClashes(session: Session): boolean {
+  if (session.write.kind !== "failed" || isEmptyEdit(session.write.found)) {
+    return false;
+  }
+  const { found } = session.write;
+  const typed = typedIn(session);
+  const differs = changedFields(found, session.draft);
+  return (
+    !isEmptyEdit(typed) &&
+    fieldsOf(found).every((field) => field in typed && field in differs)
+  );
 }
 
 /**
@@ -60,14 +91,16 @@ export function step(
   switch (event.type) {
     case "change": {
       const draft = { ...session.draft, ...event.patch };
-      if (isEmptyEdit(changedFields(draft, session.draft))) {
+      const changed = changedFields(draft, session.draft);
+      if (isEmptyEdit(changed)) {
         return { session, job: null };
       }
-      const next = { ...session, draft };
+      const taken = session.taken.filter((field) => !(field in changed));
+      const next = { ...session, draft, taken };
       if (session.write.kind === "writing") {
         return { session: { ...next, queued: true }, job: null };
       }
-      return writing(next);
+      return stillClashes(next) ? { session: next, job: null } : writing(next);
     }
     case "written": {
       const opened = draftOf(session.base);
@@ -82,6 +115,7 @@ export function step(
         draft: { ...draftOf(event.task), ...newer },
         base: event.task,
         expected: { ...started, ...event.expected },
+        taken: [],
       };
       if (session.queued && !isEmptyEdit(newer)) {
         return writing(next);
@@ -101,13 +135,19 @@ export function step(
         job: null,
       };
     case "retry":
+    case "takeTheirs": {
       if (session.write.kind !== "failed") {
         return { session, job: null };
       }
+      const { found } = session.write;
+      const asked = fieldsOf("end" in found ? { ...typedIn(session), ...found } : found);
+      const answered = stillTaken(session, found);
       return writing({
         ...session,
-        expected: { ...session.expected, ...session.write.found },
+        expected: { ...session.expected, ...found },
+        taken: event.type === "retry" ? answered : [...new Set([...answered, ...asked])],
       });
+    }
   }
 }
 
@@ -159,6 +199,7 @@ export function reduce(
         draft: draftOf(task),
         base: task,
         expected,
+        taken: [],
         write: { kind: "idle" },
         queued: false,
       };

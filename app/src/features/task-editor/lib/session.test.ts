@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TaskEdit, TaskItem } from "@/types/task";
-import { draftOf } from "@/lib/task-edit";
+import { draftOf, type SeenTask } from "@/lib/task-edit";
 import {
   EMPTY_EDITOR,
   reduce,
@@ -76,19 +76,20 @@ const written = (
   id: "a",
   event: { type: "written", edit, task, expected },
 });
-const failed = (reason: WriteFailure, found?: Partial<TaskEdit>): EditorEvent => ({
+const failed = (reason: WriteFailure, found?: Partial<SeenTask>): EditorEvent => ({
   type: "session",
   id: "a",
   event: { type: "failed", reason, found },
 });
 const retry: EditorEvent = { type: "session", id: "a", event: { type: "retry" } };
+const takeTheirs: EditorEvent = { type: "session", id: "a", event: { type: "takeTheirs" } };
 
 describe("the editor's write queue", () => {
   it("writes a change at once, from the note the task opened with", () => {
     const { state, jobs } = run([open, change({ due: "2026-10-27" })]);
 
     expect(jobs).toEqual([
-      { edit: draft({ due: "2026-10-27" }), base: OPENED, expected: {} },
+      { edit: draft({ due: "2026-10-27" }), base: OPENED, expected: {}, taken: [] },
     ]);
     expect(state.sessions.a?.write).toEqual({ kind: "writing" });
   });
@@ -97,7 +98,7 @@ describe("the editor's write queue", () => {
     const { jobs } = run([open, change({ alertWeight: "harsh" })]);
 
     expect(jobs).toEqual([
-      { edit: draft({ alertWeight: "harsh" }), base: OPENED, expected: {} },
+      { edit: draft({ alertWeight: "harsh" }), base: OPENED, expected: {}, taken: [] },
     ]);
   });
 
@@ -121,11 +122,12 @@ describe("the editor's write queue", () => {
     // Two writes, not three: the queued changes go as one, built on the
     // text the first write left.
     expect(jobs).toEqual([
-      { edit: first, base: OPENED, expected: {} },
+      { edit: first, base: OPENED, expected: {}, taken: [] },
       {
         edit: draft({ due: "2026-10-28", alertWeight: "harsh" }),
         base: v2,
         expected: { alertWeight: "quiet" },
+        taken: [],
       },
     ]);
     expect(state.sessions.a?.write).toEqual({ kind: "writing" });
@@ -141,7 +143,12 @@ describe("the editor's write queue", () => {
       change({ due: "2026-10-29" }),
     ]);
 
-    expect(jobs[1]).toEqual({ edit: draft({ due: "2026-10-29" }), base: v2, expected: {} });
+    expect(jobs[1]).toEqual({
+      edit: draft({ due: "2026-10-29" }),
+      base: v2,
+      expected: {},
+      taken: [],
+    });
     expect(state.sessions.a?.base).toBe(v2);
   });
 
@@ -210,19 +217,139 @@ describe("the editor's write queue", () => {
       edit: draft({ due: "2026-10-27", list: "Focus" }),
       base: OPENED,
       expected: { due: "2026-10-30" },
+      taken: [],
     });
     expect(state.sessions.a?.write).toEqual({ kind: "writing" });
   });
 
-  it("asks again after a refusal when the user changes the field instead", () => {
+  it("keeps a clash on screen while the user changes that field and another", () => {
+    const clash = [open, change({ due: "2026-10-27" }), failed("changed", { due: "2026-10-30" })];
+    const { state, jobs } = run([...clash, change({ due: "2026-10-28" }), change({ list: "Home" })]);
+
+    expect(jobs).toHaveLength(1);
+    expect(state.sessions.a?.write).toMatchObject({ found: { due: "2026-10-30" } });
+    expect(run([retry], state).jobs[0].edit).toEqual(draft({ due: "2026-10-28", list: "Home" }));
+  });
+
+  it.each([
+    ["the value of the other device", { due: "2026-10-30" }],
+    ["the value from before", { due: null }],
+  ])("saves again when the user changes the field to %s", (_what, patch) => {
     const { jobs } = run([
       open,
       change({ due: "2026-10-27" }),
       failed("changed", { due: "2026-10-30" }),
-      change({ due: "2026-10-28" }),
+      change(patch),
     ]);
 
-    expect(jobs.at(-1)?.expected).toEqual({});
+    expect(jobs).toHaveLength(2);
+    expect(jobs[1].expected).toEqual({});
+  });
+
+  it("leaves the clashing field to the note and still sends the other changes", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      change({ list: "Home" }),
+      takeTheirs,
+    ]);
+
+    expect(jobs[1]).toEqual({
+      edit: draft({ due: "2026-10-27", list: "Home" }),
+      base: OPENED,
+      expected: { due: "2026-10-30" },
+      taken: ["due"],
+    });
+  });
+
+  it("leaves every change to the note when the task closed", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("failed"),
+      change({ list: "Home" }),
+      failed("changed", { end: "done" }),
+      takeTheirs,
+    ]);
+
+    expect(jobs.at(-1)?.taken).toEqual(["due", "list"]);
+  });
+
+  it("remembers an answer while it asks about another field", () => {
+    const answered = [
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      change({ list: "Home" }),
+      takeTheirs,
+      failed("changed", { list: "Away" }),
+      retry,
+    ];
+
+    expect(run(answered).jobs.at(-1)).toMatchObject({
+      expected: { due: "2026-10-30", list: "Away" },
+      taken: ["due"],
+    });
+  });
+
+  it("keeps every change when the task reopens after Use theirs", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { end: "done" }),
+      takeTheirs,
+      failed("changed", { end: "open" }),
+      retry,
+    ]);
+
+    expect(jobs.at(-1)).toMatchObject({ expected: { end: "open" }, taken: [] });
+  });
+
+  it("does not bring back a field given up before the task closed", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      change({ list: "Home" }),
+      takeTheirs,
+      failed("changed", { end: "done" }),
+      retry,
+    ]);
+
+    expect(jobs.at(-1)?.taken).toEqual(["due"]);
+  });
+
+  it("asks afresh about a field that moved after Use theirs", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      takeTheirs,
+      failed("changed", { due: "2026-10-31" }),
+      retry,
+    ]);
+
+    expect(jobs.at(-1)).toMatchObject({
+      edit: draft({ due: "2026-10-27" }),
+      expected: { due: "2026-10-31" },
+      taken: [],
+    });
+  });
+
+  it("writes a field that the user changes after Use theirs", () => {
+    const taking = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      takeTheirs,
+      change({ due: "2026-10-28" }),
+    ]);
+    const theirs = note("v2", { due: "2026-10-30" });
+    const { state, jobs } = run([written(draft({ due: "2026-10-27" }), theirs)], taking.state);
+
+    expect(jobs[0]).toMatchObject({ edit: draft({ due: "2026-10-28" }), base: theirs, taken: [] });
+    expect(state.sessions.a?.draft.due).toBe("2026-10-28");
   });
 
   it("ignores a retry when nothing failed", () => {
@@ -261,6 +388,7 @@ describe("the editor's sessions", () => {
       edit: draft({ due: "2026-10-27", name: "Call Mum about Sunday" }),
       base: v2,
       expected: { name: "Call Mum" },
+      taken: [],
     };
     expect(landed.jobs).toEqual([queued]);
     expect(landed.state.sessions.a).toBeDefined();

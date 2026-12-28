@@ -3,11 +3,15 @@ import { NoteChangedError, keepTypedName, writeNoteIfUnchanged } from "@/lib/vau
 import { replaceBody, setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { monthEndRule } from "@/lib/recurrence";
 import {
+  NOT_ON_AN_EVERGREEN,
   changedFields,
   draftOf,
+  fitsKind,
   isEmptyEdit,
+  keptEdit,
   pickFields,
   seenIn,
+  type EditField,
   type SeenTask,
 } from "@/lib/task-edit";
 import { renameNote } from "@/lib/vault/rename";
@@ -17,15 +21,6 @@ import { nowStamp } from "@/utils/dates";
 import type { TaskEdit, TaskItem, WorkData } from "@/types/task";
 
 const SAVE_TRIES = 3;
-
-const NOT_ON_AN_EVERGREEN = {
-  status: null,
-  due: null,
-  recurrence: null,
-  reminders: [],
-  list: null,
-  alertWeight: "quiet",
-} satisfies Partial<TaskEdit>;
 
 export class FieldsChangedError extends NoteChangedError {
   readonly found: Partial<SeenTask>;
@@ -54,17 +49,6 @@ function rowFrom(item: TaskItem, uri: string, fileName: string, text: string): T
     ...(item.folder == null ? {} : { folder: item.folder }),
     ...(warnings.length > 0 ? { warnings } : {}),
   };
-}
-
-function fitsKind(kind: TaskEdit["kind"], typed: Partial<TaskEdit>): boolean {
-  if (kind === "[[series]]") {
-    const kept = { ...NOT_ON_AN_EVERGREEN, ...typed };
-    return isEmptyEdit(changedFields(NOT_ON_AN_EVERGREEN, kept));
-  }
-  if (kind === "[[quests]]" && typed.due === null) {
-    return false;
-  }
-  return kind === "[[deeds]]" || typed.status == null;
 }
 
 function fieldsToSave(edit: TaskEdit, opened: TaskEdit, now: TaskEdit): Partial<TaskEdit> {
@@ -179,6 +163,7 @@ export async function saveTaskEdit(
   edit: TaskEdit,
   base: TaskItem = item,
   expected: Partial<SeenTask> = {},
+  taken: readonly EditField[] = [],
 ): Promise<TaskItem> {
   const opened = draftOf(base);
   const from = { ...seenIn(base), ...expected };
@@ -189,12 +174,14 @@ export async function saveTaskEdit(
       throw new Error(`${item.fileName} has no readable frontmatter`);
     }
     const now = draftOf(note);
-    const changes = changedFields(fieldsToSave(edit, opened, now), now);
+    const wanted = changedFields(fieldsToSave(edit, opened, now), now);
     const moved = changedFields(seenIn(note), from);
-    const found = pickFields(moved, (field) => field === "end" || field in changes);
-    if (!isEmptyEdit(changes) && !isEmptyEdit(found)) {
+    const found = pickFields(moved, (field) => field === "end" || field in wanted);
+    if (!isEmptyEdit(wanted) && !isEmptyEdit(found)) {
       throw new FieldsChangedError(item.uri, found);
     }
+    const kept = keptEdit(edit, base, seenIn(note), taken);
+    const changes = changedFields(fieldsToSave(kept, opened, now), now);
     const text = withChanges(note.text, note.data, changes, opened, now);
     try {
       const written = await write(adapter, note, disk, text, changes.name);

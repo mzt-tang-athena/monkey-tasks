@@ -64,6 +64,7 @@ function Sheet({
           onType={nothing}
           onChange={nothing}
           onRetry={nothing}
+          onTakeTheirs={nothing}
           onClose={nothing}
           onDelete={nothing}
           onToggle={onToggle}
