@@ -3,7 +3,7 @@ title: Two browser specs fail only when the app is wrong
 created: 2026-12-28
 priority: high
 assignee: work-laptop
-pr:
+pr: 407
 depends: []
 ---
 
