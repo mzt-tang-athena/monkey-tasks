@@ -279,7 +279,7 @@ export default function JournalScreen() {
       <BottomBar
         action={<AddButton label="add entry" onPress={writing.startMention} />}
       />
-      {writing.toast != null ? (
+      {writing.toast != null && !taskEditor.showing ? (
         <Toast
           message={writing.toast.message}
           quote={writing.toast.quote}

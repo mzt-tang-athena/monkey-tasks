@@ -3,6 +3,7 @@ import { Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toast } from "@/components/ui/toast";
 import { TaskEditorContext, type TaskEditorValue } from "@/hooks/use-task-editor";
+import { changedFields, draftOf, isEmptyEdit } from "@/lib/task-edit";
 import { tickTargetOf } from "@/lib/work-rules";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
@@ -20,6 +21,7 @@ import type { TaskItem } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { LostText } from "./components/lost-text";
+import { UnsavedTasks } from "./components/unsaved-tasks";
 import { useTaskDrafts } from "./hooks/use-task-drafts";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
@@ -29,6 +31,7 @@ import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
   reduce,
+  unsavedIds,
   type EditorEvent,
   type EditorState,
   type SessionEvent,
@@ -60,6 +63,7 @@ const TOAST_MS = 5000;
 type Notice = {
   message: string;
   action?: { label: string; accessibilityLabel: string; run: () => void };
+  overUnsaved: string[];
 };
 
 /**
@@ -101,17 +105,40 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     setState(next);
   };
 
-  const notify = React.useCallback((next: Notice) => {
-    setNotice(next);
+  const notify = React.useCallback((next: Omit<Notice, "overUnsaved">) => {
+    setNotice({ ...next, overUnsaved: unsavedIds(held.current) });
   }, []);
 
+  const failed = unsavedIds(state).map((id) => ({
+    id,
+    uri: state.sessions[id].base.uri,
+    draft: state.sessions[id].draft,
+    task: tasks.find((task) => task.id === id && isWorkNote(task)) ?? null,
+  }));
+  const isGone = ({ uri, task }: (typeof failed)[number]) =>
+    task == null && readWell && rootUri != null && uri.startsWith(`${rootUri}/`);
+  const hasLostText = ({ uri }: (typeof failed)[number]) =>
+    lost.some(({ fields }) => fields.uri === uri);
+  const unsaved =
+    openId != null
+      ? []
+      : failed.filter((each) => each.task != null || (isGone(each) && !hasLostText(each)));
+  const newestUnsaved = unsaved.at(-1);
+  const hasUnsaved = newestUnsaved != null;
+  const goneIds = failed
+    .filter(isGone)
+    .map(({ id }) => id)
+    .join("\n");
+  const noticeShows =
+    notice != null && unsaved.every(({ id }) => notice.overUnsaved.includes(id));
+
   React.useEffect(() => {
-    if (notice == null) {
+    if (!noticeShows) {
       return;
     }
     const timer = setTimeout(() => setNotice(null), TOAST_MS);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [notice, noticeShows]);
 
   const attempt = React.useCallback(
     async (id: string, { edit, base, expected }: WriteJob): Promise<SessionEvent> => {
@@ -185,7 +212,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
 
   const opener = React.useMemo<TaskEditorValue>(
     () => ({
-      showing: session != null,
+      showing: session != null || hasUnsaved,
       open: (id, options) => {
         const target = findTask(tasks, id);
         // The editor writes work frontmatter, so a note that is not a
@@ -195,7 +222,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         }
       },
     }),
-    [openTask, session, tasks],
+    [hasUnsaved, openTask, session, tasks],
   );
 
   const afterGoodRead = useStableCallback(() => {
@@ -221,6 +248,29 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       afterGoodRead();
     }
   }, [afterGoodRead, readWell, rootUri]);
+
+  React.useEffect(() => {
+    if (goneIds !== "") {
+      afterGoodRead();
+    }
+  }, [afterGoodRead, goneIds]);
+
+  const dropWhatLanded = useStableCallback(() => {
+    for (const { id, draft, task } of unsaved) {
+      if (task != null && isEmptyEdit(changedFields(draft, draftOf(task)))) {
+        apply({ type: "drop", id });
+        drafts.sweep(tasks);
+      }
+    }
+  });
+  React.useEffect(dropWhatLanded, [dropWhatLanded, tasks]);
+
+  const discard = ({ id, task }: (typeof failed)[number]): void => {
+    apply({ type: "drop", id });
+    if (task != null) {
+      drafts.drop(task);
+    }
+  };
 
   React.useEffect(() => {
     if (openId == null) {
@@ -317,10 +367,18 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           onToggle={() => void tick()}
         />
       ) : null}
-      {notice == null && missing != null ? (
+      {noticeShows || newestUnsaved == null ? null : (
+        <UnsavedTasks
+          name={newestUnsaved.draft.name}
+          count={unsaved.length}
+          onOpen={newestUnsaved.task == null ? null : () => opener.open(newestUnsaved.id)}
+          onDiscard={() => discard(newestUnsaved)}
+        />
+      )}
+      {notice == null && newestUnsaved == null && missing != null ? (
         <LostText text={missing.fields.text} onDone={() => finishLost(missing)} />
       ) : null}
-      {notice == null ? null : (
+      {!noticeShows ? null : (
         <Toast
           message={notice.message}
           tone="info"

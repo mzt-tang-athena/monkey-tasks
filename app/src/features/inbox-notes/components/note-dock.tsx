@@ -7,6 +7,7 @@ import {
 } from "@/components/bottom-bar/add-button";
 import { Sheet } from "@/components/ui/sheet";
 import { Toast } from "@/components/ui/toast";
+import { useTaskEditor } from "@/hooks/use-task-editor";
 import { spacing } from "@/theme/tokens";
 import { useNoteSheet } from "../hooks/use-note-sheet";
 import { NoteForm } from "./note-form";
@@ -19,6 +20,7 @@ import { NoteForm } from "./note-form";
 export function NoteDock() {
   const bar = useBar();
   const focused = useIsFocused();
+  const { showing } = useTaskEditor();
   const sheet = useNoteSheet({ bar, focused });
 
   const addRef = React.useRef<AddButtonRef | null>(null);
@@ -58,7 +60,7 @@ export function NoteDock() {
       {/* A failed write reports above the bar, with the draft kept for
           Retry. The sheet stays closed: the toast takes its place, and
           opening the sheet again seeds the draft. */}
-      {sheet.toast != null && focused ? (
+      {sheet.toast != null && focused && !showing ? (
         <Toast
           message={sheet.toast.message}
           bottom={bar.height + spacing.s}

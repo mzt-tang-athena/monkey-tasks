@@ -7,7 +7,11 @@ import { keepDraft, keptDrafts } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { NoteDock } from "./note-dock";
 
-const state = vi.hoisted(() => ({ create: vi.fn() }));
+const state = vi.hoisted(() => ({ create: vi.fn(), taskSheet: false }));
+
+vi.mock("@/hooks/use-task-editor", () => ({
+  useTaskEditor: () => ({ showing: state.taskSheet }),
+}));
 
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -34,15 +38,15 @@ vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
   useCreateNote: () => state.create,
 }));
 
-function show() {
-  return render(
-    <GestureHandlerRootView>
-      <OverlayHost>
-        <BottomBar action={<NoteDock />} />
-      </OverlayHost>
-    </GestureHandlerRootView>,
-  );
-}
+const dock = () => (
+  <GestureHandlerRootView>
+    <OverlayHost>
+      <BottomBar action={<NoteDock />} />
+    </OverlayHost>
+  </GestureHandlerRootView>
+);
+
+const show = () => render(dock());
 
 function press(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
@@ -118,6 +122,21 @@ describe("NoteDock", () => {
     await act(async () => land());
 
     expect(body().value).toBe("Call mum");
+  });
+
+  it("holds its toast back while the task editor or its toast shows", async () => {
+    state.create.mockRejectedValueOnce(new Error("create failed"));
+    state.taskSheet = true;
+    const { rerender } = show();
+    press("add note");
+    type(body(), "Pack socks");
+    press("save note");
+    await finishMotion();
+    expect(screen.queryByRole("button", { name: "retry note capture" })).toBeNull();
+
+    state.taskSheet = false;
+    rerender(dock());
+    expect(screen.getByRole("button", { name: "retry note capture" })).toBeTruthy();
   });
 
   it("keeps a failed note for Add after its toast is dismissed", async () => {
