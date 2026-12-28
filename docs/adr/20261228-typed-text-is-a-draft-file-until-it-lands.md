@@ -178,3 +178,43 @@ again, and the text waits under Add.
 
 The caret and the scroll position do not come back. Two web tabs share
 one draft.
+
+## Amendment, 2026-12-28: a clash shows both values
+
+Retry after a clash replaced a value that the user could not see. The
+operator approved a banner that shows both.
+
+**The banner asks one question.** It lists each clashing field with two
+lines, `Mine:` and `Theirs:`. `Keep mine` writes what the user typed.
+`Use theirs` takes the note's values and ends the draft. One answer
+covers every field in the list. A question for each field makes the user
+do the same thing many times. A user who wants a mix picks
+`Use theirs` and changes one field again. A failure that is no clash
+keeps the plain Retry.
+
+**Both answers change the clashing fields alone.** The user's other
+unsaved edits save with either answer. An edit made while the banner
+shows waits for the answer. When a value moves before the tap, the
+banner asks again with the new value.
+
+**The banner names the close, finished or dropped.** It gives no value
+for it. `Keep mine` saves the edit, and the task stays
+closed. A new status or kind that would open the task again stays out,
+and the banner says so. This replaces the exception for a new status
+above. The user picked that status before they knew about the close. A
+status picked after that opens the task as before.
+
+**A long text shows the part that differs.** The banner cuts both texts
+around the first difference, with the words on each side of it.
+
+**`Use theirs` has no undo.** The banner shows both values before the
+tap, and the button's name says which one stays. The sheet still holds
+the user's full text at that point. An undo needs a second copy of the
+draft, and a restart could bring that copy back.
+
+**The draft file goes when the answer lands.** A kill between the tap and
+the write brings the text back, and the save asks again.
+
+`use-task-drafts.ts` still ends every draft. The session keeps the names
+of the fields that the user gave up in `taken`. It keeps no second copy
+of a value. `lib/clash.ts` works out the question from the session.
