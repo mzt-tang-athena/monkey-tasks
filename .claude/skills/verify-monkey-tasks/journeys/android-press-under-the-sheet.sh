@@ -130,12 +130,18 @@ press_done "$quest" quest || stop "Done was not in the shade for the quest"
 report "Done under an open sheet: the quest is done" file_has "$quest" "^completed:"
 pressed=$(note_text "$quest")
 "$drive" tap "change due date" >/dev/null
+tomorrow=$(device_date $(($(adb shell date +%s | tr -d '\r') + 86400)))
+tomorrow=${tomorrow%T*}
+[[ $tomorrow == 20??-??-?? ]] || stop "the device gave no date for tomorrow"
 "$drive" tap "Tomorrow" >/dev/null
+"$drive" tap "done with the date" >/dev/null
+"$drive" gone "done with the date" 20 >/dev/null || stop "the calendar stayed open"
 report "a date: the sheet asks" shown "Not saved."
+report "a date: the quest does not have it yet" file_lacks "$quest" "^due: $tomorrow"
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
 "$drive" tap "~keep mine" >/dev/null
-report "Keep mine: the date goes onto the done quest" file_has "$quest" "^due: $(adb shell date -d tomorrow +%F | tr -d '\r')"
+report "Keep mine: the date goes onto the done quest" file_has "$quest" "^due: $tomorrow"
 report "Keep mine: the quest stays done" file_has "$quest" "^completed:"
 report "Keep mine: the next quest note is the one open note" one_open_note "$quest"
 
