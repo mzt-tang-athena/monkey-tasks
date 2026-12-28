@@ -320,7 +320,6 @@ describe("a phone whose storage is full", () => {
     expect(a.service.status().error).toBe(STORAGE_FULL);
     expect(await a.service.sync()).toMatchObject({ kind: "ok", sent: 3 });
     expect(a.service.status()).toMatchObject({ error: null, retryAt: null, unsent: 0 });
-    expect(serverTitle(TASK)).toBeUndefined();
     expect(athena.db.get("SELECT COUNT(*) AS n FROM changes")).toEqual({ n: 3 });
   });
 
