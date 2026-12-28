@@ -87,10 +87,11 @@ function CutAtQuote({
   style: StyleProp<TextStyle>;
 }) {
   const at = message.indexOf(quote);
+  const lead = message.slice(0, at).trimEnd();
   const rest = message.slice(at + quote.length).trimStart();
   return (
     <>
-      <Text style={style}>{message.slice(0, at).trimEnd()}</Text>
+      {lead === "" ? null : <Text style={style}>{lead}</Text>}
       <Text style={style} numberOfLines={1}>
         {quote}
       </Text>
