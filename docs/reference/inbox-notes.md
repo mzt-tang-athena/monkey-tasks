@@ -23,7 +23,7 @@ The search filters by title and body as you type. The view choice is the
 | `components/note-card.tsx` | One card: the name as the title and the body as the preview. A one-column card shows more of the body. |
 | `components/note-dock.tsx` | The Add button and the note sheet. |
 | `components/note-form.tsx` | The body field, the optional title and the send control. |
-| `hooks/use-note-sheet.ts` | The sheet's clock and its title field. The draft is `lib/drafts/use-draft.ts`. |
+| `hooks/use-note-sheet.ts` | The sheet's clock and its title field. The draft is `lib/drafts/use-draft.ts`, and `features/capture/sends-provider.tsx` saves it. |
 
 ## The model
 

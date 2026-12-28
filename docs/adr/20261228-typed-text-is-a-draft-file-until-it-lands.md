@@ -28,7 +28,9 @@ twice.
 **The file goes when the save lands, or when the user empties the
 field.** Closing the sheet keeps the text, and Add shows it again. A tap
 outside the sheet closes it, so it keeps the text too. A failed save
-keeps it as well. No draft expires.
+keeps it as well. No draft expires. ADR
+`20261229-one-queue-tells-every-failed-save` says what a failed text
+does when the user types a new one.
 
 **A start opens the sheet that was open.** It opens the newest such
 draft, on its own tab, and on its own day for the Planner. An alert or a

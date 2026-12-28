@@ -33,6 +33,8 @@ fails a bullet that wraps or runs past 64 characters.
 - Failed saves of tasks, notes and lines share one message.
 - It names the last one to fail and counts the rest.
 - It shows on every tab, and again after the app restarts.
+- Retry saves what failed, on the list and day you sent it to.
+- Text you type after a failure waits beside the first text.
 - Two quick taps on Discard end one change, not two.
 
 ### Inbox

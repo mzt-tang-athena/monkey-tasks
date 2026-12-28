@@ -30,9 +30,9 @@ note and a Journal line. `src/lib/unsaved/queue.ts` has its rules as plain
 functions. `UnsavedProvider` shows the last one to fail and counts the rest.
 An entry leaves when its text lands or when the user ends it.
 
-A draft file now records its failed save. The message comes back after a
-restart. `unsaved-messages.test.tsx` covers each pair of failures in both
-orders, across a sheet, a tab, a new read and a restart.
+An entry is the write that failed, apart from what the user types next. The message comes back after a restart, on whichever page opens.
+`unsaved-messages.test.tsx` covers each pair of failures in both orders,
+across a sheet, a tab, a new read and a restart.
 
 One gap stays. A failed date or list has no draft file. It goes when
 Android kills the app before the user taps Open.
