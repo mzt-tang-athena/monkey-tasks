@@ -1,0 +1,180 @@
+# Typed text is a draft file until it lands
+
+- **Status:** accepted
+- **Date:** 2026-12-28
+
+## Context
+
+A sheet kept its text in React state. Android destroys that state when
+it kills the app. A new font size, bold text, display size or language
+destroys it too. The text went with it.
+
+The Journal has the same problem and an answer of its own (ADR
+`20261227-a-journal-line-is-kept-until-it-lands`). It keeps a line in a
+file, and a start sends that line to the save queue.
+
+## Decision
+
+**Each unsaved text is one file, and a start puts it back in its
+field.** `app/src/lib/drafts` writes the file on each key, through the
+JSON store that the Journal uses. The file is the only copy outside
+React. A new activity and a new process both read it.
+
+**A start never saves a draft.** Only the user's tap on Send writes to
+the vault. A Journal line has an address in a note, so the app can check
+whether it landed. A new task has none, so a replay could write it
+twice.
+
+**The file goes when the save lands, or when the user empties the
+field.** Closing the sheet keeps the text, and Add shows it again. A
+failed save keeps it too. No draft expires.
+
+**A start opens the sheet that was open.** It opens the newest such
+draft, on its own tab, and on its own day for the Planner. An alert or a
+link that started the app wins, and the draft waits under Add. A link
+means any start that the router opens on a page other than Lists. An
+alert also marks every draft closed. A font change just after it would
+otherwise open a sheet over the task.
+
+**The pill names the list a capture goes to.** Each draw works out the target.
+The kept list holds while the screen offers it. After that, the screen's
+own list takes over. The file keeps the user's pick, because the first read
+of the vault may not have found that list yet. The save uses the target
+on the pill.
+
+**A pick lasts until the screen's own list changes.** Three tasks in a
+row go to the list picked for the first. The screen holds that pick, and
+the file carries it over a restart.
+
+**The screen gives the day.** Capture from Today still dates the task
+today, whatever its list (ADR `20261125-today-list`). Today on the pill
+does the same from any tab. The Planner gives the day it shows. A new
+process opens on Today, which could date a task typed on Main. The start
+opens Today only for a capture typed there, and the pill's list for any
+other.
+
+**A start counts once the screen commits.** React may throw away the
+first render of the root layout and draw it again. The second render gets
+the same draft and the same tapped alert.
+
+**A task's draft belongs to its task.** The name and the note have one
+file each. A file holds the vault folder, the task's uri, and the note's
+text from the start of the edit. Opening the task shows the draft, and opens the note
+editor when the note has one. A rename in the app moves the draft. A
+delete drops it. A draft of another vault folder waits for that folder.
+
+**One owner holds a task's draft.** `use-task-drafts.ts` writes the file
+and its own copy in memory in one step. No other code writes or ends a
+task's draft. The sheet asks the hook for the text each time it opens, a
+tick that failed included. Copy text and Discard end the draft there, and
+drop the failed save with it. The editor once kept a second copy. That
+copy went stale, and a failed tick wrote old text over new.
+
+**Text typed back to the saved value clears its draft, except during a
+save.** The save may land before a kill. The file then holds the only
+trace of the newer text.
+
+**The newest draft of a field shows.** An older one stays on disk and
+shows on a later open. Its first save refuses, because the field has
+changed since.
+
+**A save writes only the fields that the user changed.** `saveTaskEdit`
+reads the note on disk again and applies those fields to it. The first
+save, Retry, a tick and a returned draft all use it. The editor once
+wrote every field that the sheet held. A new name then erased a due date
+from another device, and so did Retry.
+
+**A save refuses when the same field moved.** The refusal names the
+value that it found on disk. Retry replaces that value alone. When the
+value moves again before Retry, the save refuses again.
+
+**A save also refuses when the task closed or opened meanwhile.** A done
+or dropped task counts as closed. Any edit then asks first, whatever
+field it changes and whoever closed the task. Done on a repeating task
+makes the next note, and a new date is often meant for that one. The
+filled circle would be the only sign that the date went onto the old
+note. Retry writes the user's field and leaves the task closed. The next
+note keeps the schedule. A new status is the exception, because it says
+what the task becomes. A returned draft remembers the task's state from
+when the user typed, so it asks too.
+
+**A few fields move together.** A repeat rule fits the due day on disk,
+because the rule names that day. A kind decides which fields a note can
+hold. An evergreen holds no date. A new date on a note that turned into
+one brings the sheet's kind back, and the save asks first. A note and its
+reference links share the body, and count as one field.
+
+**A button on a reminder has no rule of its own.** Done and Didn't do
+close the task, so any edit asks. Later and Tomorrow move the date and
+the reminders, so an edit to one of those asks. Another device and a tap
+elsewhere in the app meet the same two rules.
+
+**A tick carries the state that the user saw.** The circle on an open
+task means done, and the circle on a done task means open. The tick once
+read the state again after the save, and took the opposite. A press on
+the reminder had closed the task by then, so mark done opened it. A tick
+on a task that already holds the state now changes nothing.
+
+**A lost task offers its text.** After a good read of the vault, a toast
+names the text of a task that the app cannot find. It offers Copy text
+and Discard. It stays until a tap, or until the task comes back.
+
+**Closing the task sheet does not close its draft.** Closing saves the
+text. A draft that outlives the close holds a save that failed. The next
+start opens that sheet again, which shows the user the text.
+
+**A return cannot trap the user.** The app marks the draft closed before
+it opens the sheet. It marks the draft open again once the sheet has
+stayed up for one second, or on the next key. A draft that crashes the
+app opens once. The next start is a normal one, and the text waits under
+Add.
+
+**Only the text must be readable.** A bad list, day or reference falls
+back to the screen's own. A file with no readable text stays on disk and
+leaves a breadcrumb.
+
+**The app log never holds the text.** A new note's name is the text the
+user typed, so the log says "a new note" in its place.
+
+**Each draft has its own file.** Add during a save starts a second
+draft, so the first save clears the first draft only.
+
+We rejected these options:
+
+- The Journal's kept lines for every field. That file holds block
+  addresses and save attempts, which exist to replay a save.
+- A longer `android:configChanges` list. It does nothing for a killed
+  process.
+- A copy in memory for a new activity, and a file for a new process.
+  Two paths need two sets of tests, and the file covers both.
+- A write after a pause in typing. A kill gives no warning, so the last
+  words would go.
+- A due day kept with the text. The pill then said Today while the task
+  saved with no day.
+- A Retry that takes the note on disk as its new base. The save then
+  still wrote every field, and erased the other device's change.
+- A merge of two edits to one note. The app cannot tell which lines the
+  user meant to keep.
+
+## Consequences
+
+A kill in the middle of a write costs the last key at most.
+
+**A capture can show twice.** The app can die after the note lands and
+before the draft file goes. The next start then shows the text again,
+beside the task it already made. The user empties the field. We accept
+that, because the other order can lose the task.
+
+Each key writes a small file before the next frame. On an emulator that
+adds about 4 ms to a key.
+
+**A task that another device renamed counts as gone.** A task has no
+identity apart from its file. The toast then offers the text to copy.
+
+**An old link can hold a draft back.** Android gives the link that
+started the app to each later activity. The app then opens that page
+again, and the text waits under Add.
+`20261228-an-old-link-does-not-open-again` covers it.
+
+The caret and the scroll position do not come back. Two web tabs share
+one draft.

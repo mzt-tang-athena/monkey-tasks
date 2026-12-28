@@ -87,8 +87,8 @@ vi.mock("@/stores/tasks/task-state", async () => {
   };
 });
 
-vi.mock("@/stores/tasks/mutations/use-toggle-task", () => ({
-  useToggleTask: () => async (task: TaskItem) => {
+vi.mock("@/stores/tasks/mutations/use-tick-task", () => ({
+  useTickTask: () => async (task: TaskItem) => {
     spy.tasks = (spy.tasks as TaskItem[]).map((item) =>
       item.uri === task.uri
         ? { ...item, data: { ...item.data!, completed: "2026-10-26T10:00:00" } }

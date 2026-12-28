@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { StyleSheet } from "react-native";
@@ -15,14 +15,11 @@ import { CommandPaneProvider } from "@/features/command/command-pane-provider";
 import { TaskEditorProvider } from "@/features/task-editor/task-editor-provider";
 import { ThemedStatusBar } from "@/theme/status-bar";
 import { ThemeProvider } from "@/theme/theme-provider";
+import { useStart } from "@/lib/drafts/use-start";
 import { installErrorAlert } from "@/lib/errors";
 import { installCrashTestHooks } from "@/lib/crash-test-hooks";
 import { openTask } from "@/lib/task-route";
-import {
-  addAlertResponseListener,
-  takeAlertResponse,
-  type AlertResponse,
-} from "@/lib/notifications";
+import { addAlertResponseListener, type AlertResponse } from "@/lib/notifications";
 import { acknowledgeRing } from "@/stores/tasks/reminder-sync";
 import { SNOOZE_BUTTON } from "@/lib/alerts/actions";
 import { requestSnooze } from "@/lib/alerts/snooze-request";
@@ -48,7 +45,7 @@ installCrashTestHooks();
  * is up. Either way one press acts once. Snooze is the exception: it
  * opens the app on its own sheet, and the sheet's choice is the press.
  */
-function useAlertResponses(queryClient: QueryClient): void {
+function useAlertResponses(queryClient: QueryClient, first: AlertResponse | null): void {
   useEffect(() => {
     const handle = (alert: AlertResponse) => {
       if (alert.button === SNOOZE_BUTTON) {
@@ -77,21 +74,24 @@ function useAlertResponses(queryClient: QueryClient): void {
       }
       openTask(alert.uri);
     };
-    const last = takeAlertResponse();
-    if (last != null) {
-      handle(last);
+    if (first != null) {
+      handle(first);
     }
     const subscription = addAlertResponseListener(handle);
     return () => subscription.remove();
-  }, [queryClient]);
+  }, [first, queryClient]);
 }
 
 export default function RootLayout() {
+  return <App firstAlert={useStart()} />;
+}
+
+const App = memo(function App({ firstAlert }: { firstAlert: AlertResponse | null }) {
   markOnce("root-render");
   // One client per app instance. Building it during render would throw the
   // cache away on every render, and every mounted query would refetch.
   const [queryClient] = useState(() => makeQueryClient());
-  useAlertResponses(queryClient);
+  useAlertResponses(queryClient, firstAlert);
   useEffect(() => {
     void probeTaskDb("screen");
   }, []);
@@ -159,7 +159,7 @@ export default function RootLayout() {
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: { flex: 1 },

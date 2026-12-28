@@ -1,5 +1,5 @@
-import type { WorkKind } from "@mzt-tang-athena/schemas";
-import type { TaskItem } from "@/types/task";
+import { taskIsDone, type WorkKind } from "@mzt-tang-athena/schemas";
+import type { TaskItem, WorkData } from "@/types/task";
 
 /**
  * One table of rules per work kind, per contracts ADR
@@ -69,6 +69,28 @@ export const WORK_RULES: Record<WorkKind, WorkRules> = {
     },
   },
 };
+
+export type TickTarget = "done" | "open";
+
+export type TaskEnd = TickTarget | "dropped";
+
+export function taskIsDropped(data: WorkData): boolean {
+  return data.status === "[[dropped]]";
+}
+
+export function endOf({ data }: TaskItem): TaskEnd {
+  if (data == null) {
+    return "open";
+  }
+  if (taskIsDone(data)) {
+    return "done";
+  }
+  return taskIsDropped(data) ? "dropped" : "open";
+}
+
+export function tickTargetOf(shown: TaskItem): TickTarget {
+  return endOf(shown) === "done" ? "open" : "done";
+}
 
 /** The kind a note carries, or null when it has none. */
 export function kindOf(item: TaskItem): WorkKind | null {

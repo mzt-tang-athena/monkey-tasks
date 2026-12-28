@@ -8,9 +8,9 @@ import {
   dropTask,
   rescheduleTask,
   statusFor,
-  taskIsDropped,
   type ReadTask,
 } from "./task-actions";
+import { taskIsDropped } from "@/lib/work-rules";
 import { taskFromText } from "./task-notes";
 import type { TaskItem } from "@/types/task";
 
