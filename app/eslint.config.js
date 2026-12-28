@@ -414,6 +414,15 @@ module.exports = defineConfig([
     },
   },
   {
+    files: ['src/lib/task-db/worker-channel.ts'],
+    settings: {
+      'import/core-modules': [
+        'expo-sqlite-web/SyncSerializer',
+        'expo-sqlite-web/WorkerChannel',
+      ],
+    },
+  },
+  {
     ignores: ['dist/*', 'e2e/playwright-report/*', 'e2e/test-results/*'],
   },
 ]);

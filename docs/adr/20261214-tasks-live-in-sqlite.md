@@ -117,3 +117,33 @@ the proposal.
   `docs/reference/architecture.md` says why.
 - Unpin it when the Expo SDK moves and the build passes on the new one.
 - The sync client's choices are in `20261215-app-sync-client`.
+
+## Amendment, 2026-12-28: the page waits by the clock
+
+In a browser the page waits for the database worker in a loop. The
+pinned `expo-sqlite` gives up after one million turns. That is 19 to
+23 ms on a fast laptop. A stalled storage write takes longer, so the page
+reported a healthy database as broken.
+
+- We keep our own wait in `app/src/lib/task-db/worker-channel.ts`. It
+  gives up after 15 seconds, as `expo-sqlite` 58.0.18 does.
+- It also reports a worker script that fails to load. None
+  of the 12 releases from 58.0.13 to 59.0.3 does. We searched each one
+  for a listener on the worker's `error` event. Newer releases do report
+  WebAssembly that fails to load. Ours already returns that error.
+- After one timeout the page ends the worker, and every later call fails
+  at once with the same message. A late answer could otherwise land a
+  statement the page had given up on.
+- The page asks for a reload, because `expo-sqlite` keeps its worker
+  private and cannot start a second one. The file is free about 2
+  seconds after the worker ends. A hung worker left alone keeps it.
+- `app/metro.config.js` swaps the file in on the web only. The phone
+  calls SQLite directly and has no such wait.
+- We rejected the upgrade alone for now. From 58.0.15, the Android
+  library calls a method that `expo-modules-core` 58.0.23 lacks. It
+  needs the whole SDK move, which PR 335 holds.
+- We rejected `patch-package`. A linked worktree shares its
+  `node_modules` files, and its setup reinstalls only when the lockfile
+  moves. A changed patch would go unapplied.
+- When the SDK moves, a unit test fails and says to use their wait. Our
+  handling of a lost worker stays.

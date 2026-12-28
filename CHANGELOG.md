@@ -21,6 +21,8 @@ fails a bullet that wraps or runs past 64 characters.
 - An edit asks first when its task closed or opened elsewhere.
 - Mark done never reopens a task the reminder already closed.
 - A toast offers your text when another app deletes its task.
+- The desktop app no longer gives up on a slow task database.
+- It asks for a reload when the task database cannot start.
 - Rename a done repeat, then untick it, and one note stays open.
 - Mark a dropped repeat done, and it makes no second next note.
 - An untick says "edited" only when the next note changed.
