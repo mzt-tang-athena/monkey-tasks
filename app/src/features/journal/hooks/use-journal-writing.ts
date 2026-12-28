@@ -271,12 +271,9 @@ export function useJournalWriting(
     });
     setWaiting((shown) => (shown.length === 0 && lines.length === 0 ? shown : lines));
   }, [client, standing]);
-  const hideToastOfOpenLine = React.useCallback(() => {
+  const hideNotices = React.useCallback(() => {
     setSavedDays((days) => (days.length === 0 ? days : []));
     setToCheck(withoutFirst);
-    if ([...failing.current.keys()].every((id) => !left.current.has(id))) {
-      setFailedAt(null);
-    }
   }, []);
   const commit = React.useCallback((state: EditorState | null) => {
     const next = state == null ? null : inFolder(state, vault.current.root);
@@ -718,7 +715,7 @@ export function useJournalWriting(
   });
 
   const start = React.useCallback(() => {
-    hideToastOfOpenLine();
+    hideNotices();
     closing.current = null;
     if (current.current != null) {
       // Writing already: a tap on the blank rules puts the caret on the
@@ -730,10 +727,10 @@ export function useJournalWriting(
     commit(openNew(null, nextId()));
     setCaret(null);
     setSession((count) => count + 1);
-  }, [commit, hideToastOfOpenLine]);
+  }, [commit, hideNotices]);
 
   const startMention = React.useCallback(() => {
-    hideToastOfOpenLine();
+    hideNotices();
     closing.current = null;
     // Add starts a new line even while another is open, so the session
     // in the way saves first, as a tap on another line does.
@@ -743,7 +740,7 @@ export function useJournalWriting(
     commit({ ...openNew(null, nextId()), text: "@" });
     setCaret(1);
     setSession((count) => count + 1);
-  }, [commit, hideToastOfOpenLine]);
+  }, [commit, hideNotices]);
 
   const edit = React.useCallback(
     (drawn: DrawnBlock[], drawnOrdinal: number, line: number) => {
@@ -760,7 +757,7 @@ export function useJournalWriting(
       if (ordinal < 0 && !(waits && left.current.has(opens.line))) {
         return;
       }
-      hideToastOfOpenLine();
+      hideNotices();
       closing.current = null;
       const drawnAt = (state: EditorState) =>
         blockAt(blocks, locateOnPage(state, blocks).target) ??
@@ -790,7 +787,7 @@ export function useJournalWriting(
       }
       setSession((count) => count + 1);
     },
-    [client, commit, day, hideToastOfOpenLine, root],
+    [client, commit, day, hideNotices, root],
   );
 
   const setText = React.useCallback(
