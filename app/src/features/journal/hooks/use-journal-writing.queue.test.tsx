@@ -9,7 +9,7 @@ import { createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory
 import { resetLane } from "@/lib/vault/lane";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { useJournalNote } from "@/stores/journal/use-journal-note";
-import { useJournalWriting } from "./use-journal-writing";
+import { useJournalWriting } from "@/testing/journal-writing";
 
 const held = vi.hoisted(() => ({ vault: null as MemoryVault | null }));
 

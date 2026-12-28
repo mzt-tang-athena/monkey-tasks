@@ -69,6 +69,7 @@ import {
   undeletedMessage,
   type ToastText,
 } from "@/features/journal/lib/labels";
+import { nextDraftId } from "@/lib/drafts/draft-file";
 import { useClock } from "./use-clock";
 
 /** A blur and the tap that caused it both close a session. The second
@@ -162,11 +163,8 @@ function failedMessage(waiting: WaitingLine[], today: string): string {
   );
 }
 
-export type JournalToast = ToastText & {
-  waits: boolean;
-  retry: () => void;
-  dismiss: () => void;
-};
+export type JournalToast = ToastText & { dismiss: () => void };
+export type JournalFailure = JournalToast & { failedAt: number; retry: () => void };
 
 export type JournalWriting = {
   day: string;
@@ -179,7 +177,9 @@ export type JournalWriting = {
   caret: number | null;
   /** The live clock, for a new block's rail. */
   clock: string;
-  /** The last failure, or null when there is nothing to report. */
+  /** The lines that did not save, or null while each save runs. */
+  failure: JournalFailure | null;
+  /** A message that holds no unsaved text, or null. */
   toast: JournalToast | null;
   /** A tap on the blank rules or the bar's Add. */
   start: () => void;
@@ -192,7 +192,6 @@ export type JournalWriting = {
   save: (text: string) => void;
   /** The keyboard going down, a tab switch, or a tap outside the page. */
   close: () => void;
-  dismiss: () => void;
   follow: (blocks: JournalBlock[]) => void;
 };
 
@@ -227,7 +226,7 @@ export function useJournalWriting(
   const left = React.useRef(new Map<number, EditorState>());
   const turns = React.useRef(new Map<number, number>());
   const [waiting, setWaiting] = React.useState<WaitingLine[]>([]);
-  const [toastHidden, setToastHidden] = React.useState(false);
+  const [failedAt, setFailedAt] = React.useState<number | null>(null);
   const [away, setAway] = React.useState<EditorState[]>([]);
   const showAway = React.useCallback(() => {
     const lines = [...left.current.values()];
@@ -276,7 +275,7 @@ export function useJournalWriting(
     setSavedDays((days) => (days.length === 0 ? days : []));
     setToCheck(withoutFirst);
     if ([...failing.current.keys()].every((id) => !left.current.has(id))) {
-      setToastHidden(true);
+      setFailedAt(null);
     }
   }, []);
   const commit = React.useCallback((state: EditorState | null) => {
@@ -353,7 +352,7 @@ export function useJournalWriting(
       failing.current.delete(id);
       failing.current.set(id, { day: noteDay, error, lastStoodAt });
       showWaiting();
-      setToastHidden(false);
+      setFailedAt(nextDraftId());
     },
     [showWaiting],
   );
@@ -710,7 +709,7 @@ export function useJournalWriting(
   React.useEffect(() => showWaiting(), [showWaiting, readsOfWaiting]);
   React.useEffect(() => endAnsweredWaits.current(), [waiting]);
   const retryRef = React.useRef(() => {
-    setToastHidden(true);
+    setFailedAt(null);
     resave.current(true);
     const open = current.current;
     if (open != null && failing.current.has(open.id)) {
@@ -912,7 +911,7 @@ export function useJournalWriting(
     }
     showWaiting();
     showAway();
-    setToastHidden(true);
+    setFailedAt(null);
     resave.current(false);
   }, [commit, root, showAway, showWaiting]);
 
@@ -935,32 +934,44 @@ export function useJournalWriting(
     [commit],
   );
 
-  const dismiss = React.useCallback(() => {
+  const dismissMessage = React.useCallback(() => {
     if (toCheck.length > 0) {
       setToCheck(withoutFirst);
       return;
     }
+    setSavedDays([]);
+  }, [toCheck]);
+  const dismissFailure = React.useCallback(() => {
     const named = namedIn(waiting);
     if (named?.undeleted != null && standing(named.id)?.kind === "undeleted") {
       forget(named.id, named.day);
     }
-    setToastHidden(true);
+    setFailedAt(null);
     setSavedDays([]);
-  }, [forget, standing, toCheck, waiting]);
+  }, [forget, standing, waiting]);
+  const tellsFailure = failedAt != null && waiting.length > 0;
+  const failure = React.useMemo<JournalFailure | null>(
+    () =>
+      failedAt == null || waiting.length === 0
+        ? null
+        : {
+            ...toastText(waiting, today),
+            failedAt,
+            retry: () => retryRef.current(),
+            dismiss: dismissFailure,
+          },
+    [dismissFailure, failedAt, today, waiting],
+  );
   const toast = React.useMemo<JournalToast | null>(() => {
-    const retry = () => retryRef.current();
     if (toCheck.length > 0) {
       const [{ lines, time, day: lineDay }] = toCheck;
       const text = checkMessage(lines, time, lineDay === today ? undefined : lineDay);
-      return { ...text, waits: false, retry, dismiss };
+      return { ...text, dismiss: dismissMessage };
     }
-    if (!toastHidden && waiting.length > 0) {
-      return { ...toastText(waiting, today), waits: true, retry, dismiss };
-    }
-    return savedDays.length === 0
+    return tellsFailure || savedDays.length === 0
       ? null
-      : { message: savedMessage(savedDays), waits: false, retry, dismiss };
-  }, [dismiss, savedDays, toCheck, toastHidden, today, waiting]);
+      : { message: savedMessage(savedDays), dismiss: dismissMessage };
+  }, [dismissMessage, savedDays, tellsFailure, toCheck, today]);
 
   return {
     day,
@@ -969,6 +980,7 @@ export function useJournalWriting(
     session,
     caret,
     clock,
+    failure,
     toast,
     start,
     startMention,
@@ -976,7 +988,6 @@ export function useJournalWriting(
     setText,
     save: saveText,
     close,
-    dismiss,
     follow,
   };
 }

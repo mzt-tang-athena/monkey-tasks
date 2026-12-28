@@ -12,7 +12,7 @@ logs today's ticked tasks, read live from the task store (ADR
 
 | Piece | Holds |
 |---|---|
-| `journal-screen.tsx` | The day's query, its ticks from the task store, the page, the header, the Add button and the failure toast. |
+| `journal-screen.tsx` | The day's query, its ticks from the task store, the page, the header, the Add button and the short messages. It reports a failed line to `lib/unsaved`. |
 | `components/block-editor.tsx` | The session's field: one multiline input on the ruled line, with its time. |
 | `components/journal-header.tsx` | The month and today's food count. The seat for later stats. |
 | `components/journal-heading.tsx` | The day's serif title and its accent rule, at the top of the page. |
@@ -20,7 +20,7 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
 | `components/done-row.tsx` | One task ticked today: muted, with a check. A tap opens the task editor. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
-| `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure toast. |
+| `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure's words. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 

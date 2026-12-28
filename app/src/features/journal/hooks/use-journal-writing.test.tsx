@@ -6,7 +6,7 @@ import { parseDailyNote, timeLine } from "@/lib/journal/format";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { journalKey } from "@/stores/journal/query";
 import { targetIn } from "@/testing/block-address";
-import { useJournalWriting } from "./use-journal-writing";
+import { useJournalWriting } from "@/testing/journal-writing";
 
 const spy = vi.hoisted(() => ({
   save: vi.fn<(vars: unknown) => Promise<void>>(),
