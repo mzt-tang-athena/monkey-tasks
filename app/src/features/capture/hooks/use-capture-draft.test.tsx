@@ -1,3 +1,4 @@
+import * as React from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetLabel } from "@/features/capture/lib/chip-labels";
@@ -7,6 +8,7 @@ import {
   keptDrafts,
   type CaptureKind,
 } from "@/lib/drafts/draft-file";
+import { SendsProvider } from "@/features/capture/sends-provider";
 import { startReturn } from "@/lib/drafts/returning";
 import { recordUnsaved } from "@/testing/unsaved";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
@@ -25,13 +27,28 @@ let onSend: (
   references: string[],
 ) => void | Promise<void> = () => undefined;
 
+vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
+  useCaptureTask:
+    () =>
+    (...sent: Parameters<typeof onSend>) =>
+      onSend(...sent),
+}));
+vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
+  useCreateNote: () => vi.fn(),
+}));
+
 let unsaved: ReturnType<typeof recordUnsaved>;
 
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <unsaved.wrapper>
+    <SendsProvider>{children}</SendsProvider>
+  </unsaved.wrapper>
+);
+
 function mount() {
-  return renderHook(
-    () => useCaptureDraft({ kind: "capture-lists", targets, defaultTargetIndex, onSend }),
-    { wrapper: unsaved.wrapper },
-  );
+  return renderHook(() => useCaptureDraft({ kind: "capture-lists", targets, defaultTargetIndex }), {
+    wrapper,
+  });
 }
 
 beforeEach(() => {
@@ -118,6 +135,25 @@ describe("useCaptureDraft", () => {
     await act(async () => unsaved.press("Retry"));
 
     expect(sent).toEqual([{ kind: "main" }, { kind: "main" }]);
+  });
+
+  it("writes once when Retry is pressed twice", async () => {
+    const gate = Promise.withResolvers<void>();
+    const write = vi.fn().mockRejectedValueOnce(new Error("no space")).mockReturnValue(gate.promise);
+    onSend = write;
+    const { result } = mount();
+    await act(async () => result.current.setText("Buy milk"));
+    await act(async () => result.current.send());
+    const [retry] = unsaved.shown()!.actions;
+    await act(async () => {
+      retry.onPress();
+      retry.onPress();
+    });
+
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(unsaved.shown()).toBeNull();
+    await act(async () => gate.resolve());
+    expect(keptDrafts()).toEqual([]);
   });
 
   it("links a reference once, and takes it off", async () => {
@@ -270,16 +306,18 @@ describe("where a kept capture goes", () => {
       });
       startReturn();
       const saved: [CaptureTarget, string | undefined][] = [];
-      const { result, unmount } = renderHook(() =>
-        useCaptureDraft({
-          kind: each.kind,
-          targets: each.offered,
-          defaultTargetIndex: each.defaultIndex,
-          dueDay: each.screenDay,
-          onSend: (_parsed, target, dueDay) => {
-            saved.push([target, dueDay]);
-          },
-        }),
+      onSend = (_parsed, target, dueDay) => {
+        saved.push([target, dueDay]);
+      };
+      const { result, unmount } = renderHook(
+        () =>
+          useCaptureDraft({
+            kind: each.kind,
+            targets: each.offered,
+            defaultTargetIndex: each.defaultIndex,
+            dueDay: each.screenDay,
+          }),
+        { wrapper },
       );
       if (!each.open) {
         await act(async () => result.current.open());
@@ -301,6 +339,49 @@ describe("where a kept capture goes", () => {
       unmount();
       keptDrafts().forEach(dropDraft);
     }
+  });
+
+  describe("sent the day before its Retry", () => {
+    const sent: [string | undefined, string | undefined][] = [];
+    const failOnMonday = async (text: string, target: CaptureTarget) => {
+      sent.length = 0;
+      onSend = async (parsed, _target, dueDay) => {
+        sent.push([parsed.due, dueDay]);
+        if (sent.length === 1) {
+          throw new Error("no space");
+        }
+      };
+      targets = [target];
+      vi.setSystemTime("2026-10-26T23:50:00");
+      const view = mount();
+      await act(async () => view.result.current.setText(text));
+      await act(async () => view.result.current.send());
+      return view;
+    };
+
+    it.each([
+      ["a typed tomorrow", "Buy milk tomorrow", main, ["2026-10-27", undefined]],
+      ["the Today list", "Buy milk", today, [undefined, "2026-10-26"]],
+    ] as const)("keeps %s on the day it meant, after a restart", async (_what, text, to, day) => {
+      const { unmount } = await failOnMonday(text, to);
+      unmount();
+      vi.setSystemTime("2026-10-27T08:00:00");
+      mount();
+      await act(async () => unsaved.press("Retry"));
+
+      expect(sent).toEqual([day, day]);
+    });
+
+    it("dates newer text by the day that text is sent", async () => {
+      const { result } = await failOnMonday("Buy milk tomorrow", main);
+      vi.setSystemTime("2026-10-27T08:00:00");
+      await act(async () => result.current.open());
+      await act(async () => result.current.setText("Buy oat milk tomorrow"));
+      await act(async () => result.current.send());
+
+      expect(sent.at(-1)).toEqual(["2026-10-28", undefined]);
+      expect(unsaved.shown()?.message).toBe("Buy milk tomorrow is not saved.");
+    });
   });
 
   it("stays the pick for the next capture after a restart", async () => {
@@ -371,14 +452,15 @@ describe("where a kept capture goes", () => {
 
   it("comes back on the Planner day that Add opened it on last", async () => {
     const onDay = (dueDay: string) =>
-      renderHook(() =>
-        useCaptureDraft({
-          kind: "capture-planner",
-          targets: [focus, main],
-          defaultTargetIndex: 1,
-          dueDay,
-          onSend: () => undefined,
-        }),
+      renderHook(
+        () =>
+          useCaptureDraft({
+            kind: "capture-planner",
+            targets: [focus, main],
+            defaultTargetIndex: 1,
+            dueDay,
+          }),
+        { wrapper },
       );
     const wednesday = onDay("2026-10-28");
     await act(async () => wednesday.result.current.setText("Buy milk"));

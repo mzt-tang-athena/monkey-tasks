@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { SendsProvider } from "@/testing/sends";
 import { pressWhenReady } from "@/testing/press";
 import { keepDraft, keptDrafts } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
@@ -35,12 +36,17 @@ vi.mock("react-native-keyboard-controller", async () => {
 vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
   useCreateNote: () => state.create,
 }));
+vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
+  useCaptureTask: () => vi.fn(),
+}));
 
 const dock = () => (
   <GestureHandlerRootView>
     <OverlayHost>
       <UnsavedProvider>
-        <BottomBar action={<NoteDock />} />
+        <SendsProvider>
+          <BottomBar action={<NoteDock />} />
+        </SendsProvider>
       </UnsavedProvider>
     </OverlayHost>
   </GestureHandlerRootView>

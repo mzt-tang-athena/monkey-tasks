@@ -24,11 +24,6 @@ export function waitingDrafts(): Draft[] {
   return keptDrafts().filter((draft) => !isSending(draft));
 }
 
-export function failedDrafts<K extends DraftKind>(kind: K): Draft<K>[] {
-  return waitingDrafts().filter(
-    (draft): draft is Draft<K> => draft.failure != null && draft.kind === kind,
-  );
-}
 
 export function startReturn(): Draft | null {
   const draft = waitingDrafts().find(({ open }) => open);

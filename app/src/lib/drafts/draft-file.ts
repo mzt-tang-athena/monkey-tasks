@@ -31,7 +31,7 @@ export type DraftKind = keyof FieldsByKind;
 export type CaptureKind = "capture-lists" | "capture-planner";
 export type TaskDraftKind = "task-name" | "task-note";
 export type DraftFields<K extends DraftKind> = FieldsByKind[K];
-export type Failure = { at: number; message: string };
+export type Failure = { at: number; message: string; text?: string };
 export type Draft<K extends DraftKind = DraftKind> = {
   kind: K;
   id: number;
@@ -157,8 +157,14 @@ function parseDraft(value: unknown): Draft | null {
 }
 
 function parseFailure(value: unknown): Pick<Draft, "failure"> {
-  const { at, message } = rawOf(value);
-  return typeof at === "number" && typeof message === "string" ? { failure: { at, message } } : {};
+  const { at, message, text } = rawOf(value);
+  return typeof at === "number" && typeof message === "string"
+    ? { failure: { at, message, ...(typeof text === "string" ? { text } : {}) } }
+    : {};
+}
+
+export function holdsWhatFailed({ failure, fields }: Draft<TaskDraftKind | "inbox-note">): boolean {
+  return failure?.text == null || failure.text === fields.text;
 }
 
 export function isTaskDraft(draft: Draft): draft is Draft<TaskDraftKind> {

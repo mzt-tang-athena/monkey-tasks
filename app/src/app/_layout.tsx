@@ -12,6 +12,7 @@ import { BarSpaceProvider } from "@/components/bottom-bar/bar-space";
 import { CelebrationProvider } from "@/components/motion/celebration";
 import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { SendsProvider } from "@/features/capture/sends-provider";
 import { CommandPaneProvider } from "@/features/command/command-pane-provider";
 import { NoteEditsProvider } from "@/features/inbox-notes/note-edits-provider";
 import { TaskEditorProvider } from "@/features/task-editor/task-editor-provider";
@@ -142,13 +143,15 @@ const App = memo(function App({ firstAlert }: { firstAlert: AlertResponse | null
                           <UnsavedProvider>
                             <TaskEditorProvider>
                               <NoteEditsProvider>
-                                <Stack>
-                                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                                  <Stack.Screen name="dev" options={{ title: "Diagnostics" }} />
-                                  {/* The screen draws its own back button, so the
-                                      stack's header never covers the page. */}
-                                  <Stack.Screen name="settings" options={{ headerShown: false }} />
-                                </Stack>
+                                <SendsProvider>
+                                  <Stack>
+                                    <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                                    <Stack.Screen name="dev" options={{ title: "Diagnostics" }} />
+                                    {/* The screen draws its own back button, so the
+                                        stack's header never covers the page. */}
+                                    <Stack.Screen name="settings" options={{ headerShown: false }} />
+                                  </Stack>
+                                </SendsProvider>
                               </NoteEditsProvider>
                               <SnoozeHost />
                             </TaskEditorProvider>

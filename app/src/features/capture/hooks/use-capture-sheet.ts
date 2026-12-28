@@ -3,7 +3,6 @@ import type { BarState } from "@/components/bottom-bar/bottom-bar";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
 import type { CaptureKind } from "@/lib/drafts/draft-file";
-import { useCaptureTask } from "@/stores/tasks/mutations/use-capture-task";
 import type { CaptureTarget } from "@/types/task";
 import { useCaptureDraft, type CaptureDraft } from "./use-capture-draft";
 
@@ -53,15 +52,7 @@ export function useCaptureSheet({
   /** The tab shows. The sheet belongs to its tab. */
   focused: boolean;
 }): CaptureSheetState {
-  const capture = useCaptureTask();
-
-  const draft = useCaptureDraft({
-    kind,
-    targets,
-    defaultTargetIndex,
-    dueDay,
-    onSend: capture,
-  });
+  const draft = useCaptureDraft({ kind, targets, defaultTargetIndex, dueDay });
 
   // Open is the user's intent. Mounted keeps the sheet on screen while
   // the exit animation plays. The clock runs to closed with no view

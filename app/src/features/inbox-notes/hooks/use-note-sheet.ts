@@ -3,7 +3,6 @@ import type { BarState } from "@/components/bottom-bar/bottom-bar";
 import { useDraft } from "@/lib/drafts/use-draft";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
-import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
 
 const BLANK = { title: "", body: "" };
 
@@ -46,11 +45,7 @@ export function useNoteSheet({
   /** The tab shows. The sheet belongs to its tab. */
   focused: boolean;
 }): NoteSheetState {
-  const create = useCreateNote();
-
-  const draft = useDraft("new-note", BLANK, (fields) =>
-    create({ title: fields.title.trim(), body: fields.body }),
-  );
+  const draft = useDraft("new-note", BLANK);
   const { title, body } = draft.fields;
   const [titleOpen, setTitleOpen] = React.useState(false);
 

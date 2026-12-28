@@ -8,6 +8,7 @@ import { OverlayHost } from "@/components/ui/overlay-host";
 import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { pressWhenReady } from "@/testing/press";
 import { requestCapture } from "@/lib/capture-request";
+import { SendsProvider } from "@/features/capture/sends-provider";
 import { CaptureDock } from "./capture-dock";
 
 const state = vi.hoisted(() => ({ capture: vi.fn(), focused: true }));
@@ -47,6 +48,9 @@ vi.mock("@/stores/references/use-references", () => ({
 vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
   useCaptureTask: () => state.capture,
 }));
+vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
+  useCreateNote: () => vi.fn(),
+}));
 
 const list = (name: string): CaptureTarget => ({ kind: "list", name });
 const targets: CaptureTarget[] = [{ kind: "main" }, list("Finance"), list("Work")];
@@ -65,11 +69,13 @@ function Screen({ kind, index, day }: Shown) {
     <GestureHandlerRootView>
       <OverlayHost>
         <UnsavedProvider>
-          <BottomBar
-            action={
-              <CaptureDock kind={kind} targets={targets} defaultTargetIndex={index} dueDay={day} />
-            }
-          />
+          <SendsProvider>
+            <BottomBar
+              action={
+                <CaptureDock kind={kind} targets={targets} defaultTargetIndex={index} dueDay={day} />
+              }
+            />
+          </SendsProvider>
         </UnsavedProvider>
       </OverlayHost>
     </GestureHandlerRootView>
@@ -310,5 +316,49 @@ describe("capture on the Planner", () => {
       ["One", "Finance", "2026-10-27"],
       ["Two", "Finance", "2026-10-28"],
     ]);
+  });
+
+  it.each(["on the same run", "after a restart"])(
+    "Retry files it on the day it was sent for, after Add opened on another day, %s",
+    async (when) => {
+      start({ kind: "capture-planner", index: 0, day: "2026-10-27" });
+      state.capture.mockRejectedValueOnce(new Error("no space"));
+      await add("One");
+      show({ day: "2026-10-28", index: 2 });
+      tap("add task");
+      expect(field().value).toBe("One");
+      await close();
+      if (when === "after a restart") {
+        view.unmount();
+        start({ kind: "capture-planner", index: 2, day: "2026-10-28" });
+      }
+      await pressWhenReady("retry capture");
+      await settle(0);
+
+      expect(filed()).toEqual([
+        ["One", "Main", "2026-10-27"],
+        ["One", "Main", "2026-10-27"],
+      ]);
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  it("Send in the sheet files the failed text for the day on screen, and ends its message", async () => {
+    start({ kind: "capture-planner", index: 0, day: "2026-10-27" });
+    state.capture.mockRejectedValueOnce(new Error("no space"));
+    await add("One");
+    show({ day: "2026-10-28" });
+    tap("add task");
+    tap("target list: Main");
+    tap("send task");
+    await settle(320);
+
+    expect(filed()).toEqual([
+      ["One", "Main", "2026-10-27"],
+      ["One", "Finance", "2026-10-28"],
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    tap("add task");
+    expect(field().value).toBe("");
   });
 });

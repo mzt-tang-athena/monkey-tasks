@@ -10,6 +10,7 @@ import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { pressWhenReady } from "@/testing/press";
 import { keepDraft, keptDrafts, type CaptureFields } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
+import { SendsProvider } from "@/features/capture/sends-provider";
 import { CaptureDock } from "./capture-dock";
 
 // The dock reads the route, the safe area, the keyboard and the capture
@@ -63,6 +64,9 @@ vi.mock("@/stores/references/use-references", () => ({
 vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
   useCaptureTask: () => state.capture,
 }));
+vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
+  useCreateNote: () => vi.fn(),
+}));
 
 const targets: CaptureTarget[] = [{ kind: "main" }, { kind: "list", name: "Work" }];
 
@@ -83,16 +87,18 @@ function Screen() {
       <OverlayHost>
         <Behind />
         <UnsavedProvider>
-          <BottomBar
-            action={
-              <CaptureDock
-                kind="capture-planner"
-                targets={targets}
-                defaultTargetIndex={1}
-                dueDay="2026-10-27"
-              />
-            }
-          />
+          <SendsProvider>
+            <BottomBar
+              action={
+                <CaptureDock
+                  kind="capture-planner"
+                  targets={targets}
+                  defaultTargetIndex={1}
+                  dueDay="2026-10-27"
+                />
+              }
+            />
+          </SendsProvider>
         </UnsavedProvider>
       </OverlayHost>
     </GestureHandlerRootView>
