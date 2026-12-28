@@ -596,8 +596,11 @@ before you use it.
 Make a journey safe to run again: `journeys/android-list-swipe.sh` is
 the model, since it undoes its own change.
 `journeys/android-editor-keyboard.sh` proves the keyboard and the text
-handle in the task editor, in both navigation modes. The feature map
-says which recipes run on Android.
+handle in the task editor, in both navigation modes.
+`journeys/android-typed-drafts.sh` and `journeys/android-inbox-edit.sh`
+prove that typed text comes back. Both read their restarts from
+`scripts/android-drafts.sh`. The feature map says which recipes run on
+Android.
 
 ### Evidence
 

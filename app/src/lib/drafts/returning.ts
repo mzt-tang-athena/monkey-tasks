@@ -1,3 +1,4 @@
+import { noteRoute } from "@/lib/inbox-notes/model";
 import { TODAY_LIST, tabOf } from "@/lib/list-tabs";
 import { keepDraft, keptDrafts, type Draft, type DraftKind } from "./draft-file";
 
@@ -58,9 +59,12 @@ export function listOf({ kind, fields }: Draft): string | null {
   return fields.target == null ? null : tabOf(fields.target);
 }
 
-export function routeOf({ kind, fields }: Draft): string | null {
+export function routesOf({ kind, fields }: Draft): string[] {
   if (kind === "capture-planner") {
-    return "day" in fields && fields.day != null ? `/planner?day=${fields.day}` : "/planner";
+    return ["day" in fields && fields.day != null ? `/planner?day=${fields.day}` : "/planner"];
   }
-  return kind === "new-note" ? "/inbox" : null;
+  if (kind === "inbox-note" && "uri" in fields) {
+    return ["/inbox", noteRoute(fields.uri)];
+  }
+  return kind === "new-note" ? ["/inbox"] : [];
 }

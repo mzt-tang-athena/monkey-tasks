@@ -39,6 +39,10 @@ export type InboxNote = {
   sortKey: number | null;
 };
 
+export function noteRoute(uri: string): string {
+  return `/note/${encodeURIComponent(uri)}`;
+}
+
 /** What the composer holds. The title is optional. */
 export type NoteDraft = { title: string; body: string };
 
