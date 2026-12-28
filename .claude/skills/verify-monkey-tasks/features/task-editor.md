@@ -71,6 +71,11 @@ Preconditions: a fresh page on `/`.
   background kill and a force-stop. It also deletes a task that holds
   unsaved text, and ticks one. Pass `2 "task_name task_note"` for two
   kills and the task fields only, which fits a short slot.
+- **Closed under the sheet.** Open a task, close it another way, then
+  change a field or tap the circle. The sheet must ask, and the note must
+  stay as the other way left it. On the emulator,
+  `journeys/android-press-under-the-sheet.sh` presses Done on two real
+  reminders under an open sheet.
 - **Delete.** `task menu`, then the menuitem `Delete`. The alert
   `Task deleted` holds `undo delete`.
 - **Drag to close.** `pullDown(page, input, target, sheetPx.close)` from
