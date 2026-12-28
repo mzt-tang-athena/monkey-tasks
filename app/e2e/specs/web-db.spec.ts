@@ -4,6 +4,8 @@ import { vaultFiles } from "../vault";
 
 const SERVER = "http://sync.test";
 const TOKEN = "t".repeat(40);
+const NOT_ANSWERING = "The task database stopped answering. Reload the page.";
+const STATUS_REFRESH_MS = 10_000;
 
 async function serveEmptyPull(page: Page) {
   const now = await page.evaluate(() => Date.now());
@@ -24,6 +26,51 @@ async function serveEmptyPull(page: Page) {
       body: JSON.stringify({ changes: [], seq: 0, now }),
     });
   });
+}
+
+async function answerFirstReadLate(page: Page, ms: number) {
+  await page.route("**/worker-*.js", async (route) => {
+    const response = await route.fetch();
+    const late = `{
+      let answered = false;
+      self.addEventListener("message", (event) => {
+        if (!event.data.isSync || answered) return;
+        answered = true;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});
+      });
+    }`;
+    await route.fulfill({ response, body: `${late}\n${await response.text()}` });
+  });
+}
+
+async function letWorkerHang(page: Page) {
+  await page.route("**/worker-*.js", async (route) => {
+    const response = await route.fetch();
+    const hang = `{
+      const orders = new BroadcastChannel("hang");
+      orders.onmessage = () => {
+        orders.postMessage("hanging");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+      };
+    }`;
+    await route.fulfill({ response, body: `${hang}\n${await response.text()}` });
+  });
+}
+
+async function hangWorker(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise((hanging) => {
+        const orders = new BroadcastChannel("hang");
+        orders.onmessage = hanging;
+        orders.postMessage("hang");
+      }),
+  );
+}
+
+function stepClockOnEachRead(ms: number) {
+  let now = performance.now();
+  performance.now = () => (now += ms);
 }
 
 async function saveServer(page: Page, url: string) {
@@ -48,6 +95,45 @@ test("Settings shows the sync card, read from the database", async ({ page }) =>
   await expect(page.getByTestId("sync-unsent")).toHaveText("Nothing waiting");
   await expect(page.getByTestId("sync-error")).toHaveText("None");
   await expect(page.getByLabel("Server")).toHaveValue(/^http:\/\/localhost:\d+$/);
+});
+
+test("a database that answers late still opens", async ({ page }) => {
+  await answerFirstReadLate(page, 1000);
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+});
+
+test("a database worker that never loads says so", async ({ page }) => {
+  await page.route("**/worker-*.js", (route) => route.abort());
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-error")).toHaveText(
+    "The task database did not start. Reload the page.",
+  );
+});
+
+test("a database worker that hangs while it opens says so", async ({ page }) => {
+  await answerFirstReadLate(page, Infinity);
+  await page.addInitScript(stepClockOnEachRead, 1000);
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-error")).toHaveText(NOT_ANSWERING);
+});
+
+test("a database worker that hangs later stops the page only once", async ({
+  page,
+}) => {
+  await letWorkerHang(page);
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  await hangWorker(page);
+  await page.evaluate(stepClockOnEachRead, 1000);
+  await page.clock.fastForward(STATUS_REFRESH_MS);
+  await expect(page.getByTestId("sync-error")).toHaveText(NOT_ANSWERING);
+  await page.evaluate(stepClockOnEachRead, 0);
+  await page.clock.fastForward(STATUS_REFRESH_MS);
+  await page.getByRole("button", { name: "Save sync settings" }).click();
+  await expect(page.getByText("Enter the token")).toBeVisible();
+  await expect(page.getByTestId("sync-error")).toHaveText(NOT_ANSWERING);
 });
 
 test("a failed sync leaves its reason in the database across a reload", async ({

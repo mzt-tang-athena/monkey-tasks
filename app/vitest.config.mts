@@ -45,6 +45,10 @@ export default defineConfig({
     alias: [
       { find: /^@\//, replacement: `${src}/` },
       {
+        find: /^expo-sqlite-web\//,
+        replacement: `${path.resolve(import.meta.dirname, "node_modules/expo-sqlite/web")}/`,
+      },
+      {
         find: "expo-file-system/legacy",
         replacement: `${src}/testing/expo-file-system-stub.ts`,
       },
