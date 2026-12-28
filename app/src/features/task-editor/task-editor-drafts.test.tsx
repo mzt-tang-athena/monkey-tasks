@@ -1712,6 +1712,21 @@ describe("a change from another device", () => {
     },
   );
 
+  it("that completes a task and gives it the name the user typed asks nothing", async () => {
+    await openTask();
+    const theirs = titled
+      .replace("title: Call", "title: Call Dad")
+      .replace("created:", `${completed}created:`);
+    vault.hooks.write(PATH, theirs);
+    type(nameField(), "Call Dad");
+    fireEvent.blur(nameField());
+    await flush();
+
+    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(file()).toBe(theirs);
+    expect(screen.getByRole("button", { name: "mark not done" })).toBeTruthy();
+  });
+
   it("that completes a task asks before a note typed earlier goes onto it after a restart", async () => {
     await openWith(series["repeating task"]);
     await press("edit note");
