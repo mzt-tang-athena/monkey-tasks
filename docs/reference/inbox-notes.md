@@ -15,6 +15,10 @@ The search filters by title and body as you type. The view choice is the
 |---|---|
 | `inbox-notes-screen.tsx` | The read, the grid, the header and the bottom bar's action slot. |
 | `note-editor-screen.tsx` | The body-only editor and its conflict notice. |
+| `note-edits-provider.tsx` | The one owner of each note's typed text, and its save. |
+| `components/note-edit-toast.tsx` | The toast for a lost note, or for a save that failed off the page. |
+| `hooks/use-back-saves.ts` | Back in the editor: save, then leave. |
+| `lib/note-edits.ts` | The store of typed texts, over the draft files in `lib/drafts`. |
 | `components/inbox-header.tsx` | The search bar, the view button and the count line. |
 | `components/note-card.tsx` | One card: the name as the title and the body as the preview. A one-column card shows more of the body. |
 | `components/note-dock.tsx` | The Add button, the note sheet and the failure toast. |
@@ -38,5 +42,14 @@ A save writes the body below the frontmatter through
 mark included. A body typed under a fence that ends the file starts on
 its own line. `round-trip.test.ts` checks both on generated notes.
 
+`lib/inbox-notes/body-text.ts` turns the body into the field's text and
+back. A save changes only the lines that the user typed. The other
+lines keep their own endings. A note with CR or mixed endings can
+change more, as `20261228-mixed-line-endings-keep-every-line` says.
+
 A conflict keeps the draft and offers Save a copy, Reload note and Keep
 editing. ADR `20261117-inbox-note-model` records the model.
+
+Typed text is a draft file until the note holds it. Save and Back write
+it. Cancel and Reload note drop it. ADR
+`20261228-typed-text-is-a-draft-file-until-it-lands` has the rules.

@@ -12,6 +12,7 @@ import { BarSpaceProvider } from "@/components/bottom-bar/bar-space";
 import { CelebrationProvider } from "@/components/motion/celebration";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { CommandPaneProvider } from "@/features/command/command-pane-provider";
+import { NoteEditsProvider } from "@/features/inbox-notes/note-edits-provider";
 import { TaskEditorProvider } from "@/features/task-editor/task-editor-provider";
 import { ThemedStatusBar } from "@/theme/status-bar";
 import { ThemeProvider } from "@/theme/theme-provider";
@@ -138,13 +139,15 @@ const App = memo(function App({ firstAlert }: { firstAlert: AlertResponse | null
                               every screen, so a write outlives the sheet
                               that started it. */}
                           <TaskEditorProvider>
-                            <Stack>
-                              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                              <Stack.Screen name="dev" options={{ title: "Diagnostics" }} />
-                              {/* The screen draws its own back button, so the
-                                  stack's header never covers the page. */}
-                              <Stack.Screen name="settings" options={{ headerShown: false }} />
-                            </Stack>
+                            <NoteEditsProvider>
+                              <Stack>
+                                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                                <Stack.Screen name="dev" options={{ title: "Diagnostics" }} />
+                                {/* The screen draws its own back button, so the
+                                    stack's header never covers the page. */}
+                                <Stack.Screen name="settings" options={{ headerShown: false }} />
+                              </Stack>
+                            </NoteEditsProvider>
                             <SnoozeHost />
                           </TaskEditorProvider>
                         </CommandPaneProvider>

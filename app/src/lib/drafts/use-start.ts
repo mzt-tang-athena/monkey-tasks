@@ -2,9 +2,9 @@ import * as React from "react";
 import { router, usePathname } from "expo-router";
 import { takeAlertResponse, type AlertResponse } from "@/lib/notifications";
 import { selectList } from "@/lib/selected-list";
-import { listOf, putDraftsAway, routeOf, startReturn } from "./returning";
+import { listOf, putDraftsAway, routesOf, startReturn } from "./returning";
 
-type Start = { alert: AlertResponse | null; route: string | null };
+type Start = { alert: AlertResponse | null; routes: string[] };
 
 let uncommitted: Start | null = null;
 
@@ -12,14 +12,14 @@ function start(opened: string): Start {
   const alert = takeAlertResponse();
   if (alert != null) {
     putDraftsAway();
-    return { alert, route: null };
+    return { alert, routes: [] };
   }
   const draft = opened === "/" ? startReturn() : null;
   const list = draft == null ? null : listOf(draft);
   if (list != null) {
     selectList(list);
   }
-  return { alert, route: draft == null ? null : routeOf(draft) };
+  return { alert, routes: draft == null ? [] : routesOf(draft) };
 }
 
 function startOncePerCommit(opened: string): Start {
@@ -29,12 +29,10 @@ function startOncePerCommit(opened: string): Start {
 
 export function useStart(): AlertResponse | null {
   const opened = usePathname();
-  const [{ alert, route }] = React.useState(() => startOncePerCommit(opened));
+  const [{ alert, routes }] = React.useState(() => startOncePerCommit(opened));
   React.useEffect(() => {
     uncommitted = null;
-    if (route != null) {
-      router.navigate(route);
-    }
-  }, [route]);
+    routes.forEach((route) => router.navigate(route));
+  }, [routes]);
   return alert;
 }
