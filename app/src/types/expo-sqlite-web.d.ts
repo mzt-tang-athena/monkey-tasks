@@ -47,13 +47,16 @@ declare module "expo-sqlite-web/wa-sqlite/sqlite-api" {
 declare module "expo-sqlite-web/wa-sqlite/AccessHandlePoolVFS" {
   import type { Wasm } from "@/lib/task-db/wasm-handle";
   export class AccessHandlePoolVFS {
-    static create(folder: string, wasm: Wasm): Promise<AccessHandlePoolVFS>;
-  }
-}
-
-declare module "expo-sqlite-web/wa-sqlite/MemoryVFS" {
-  import type { Wasm } from "@/lib/task-db/wasm-handle";
-  export class MemoryVFS {
-    static create(folder: string, wasm: Wasm): Promise<MemoryVFS>;
+    constructor(folder: string, wasm: Wasm);
+    isReady(): Promise<boolean>;
+    getCapacity(): number;
+    addCapacity(files: number): Promise<number>;
+    close(): Promise<void>;
+    jDeviceCharacteristics(file: number): number;
+    jWrite(file: number, bytes: Uint8Array, at: number): number;
+    jTruncate(file: number, size: number): number;
+    jSync(file: number, flags: number): number;
+    jDelete(path: string, syncFolder: number): number;
+    jClose(file: number): number;
   }
 }

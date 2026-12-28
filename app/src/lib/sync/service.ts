@@ -16,10 +16,13 @@ import {
   type SyncDeps,
 } from "./engine";
 import {
+  backoffMs,
+  failuresSoFar,
   readSyncStatus,
   recordSyncFailure,
   recordSyncSuccess,
   unsentCount,
+  type SyncFailure,
   type SyncStatus,
 } from "./state";
 
@@ -83,6 +86,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
   let tail: Promise<unknown> = Promise.resolve();
   let flight: { promise: Promise<SyncOutcome>; pull: boolean } | null = null;
   let stopped = false;
+  let unsavedFailure: SyncFailure | null = null;
 
   const announce = () => {
     for (const listener of listeners) {
@@ -93,7 +97,28 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     }
   };
 
+  const failed = (cause: unknown): SyncOutcome => {
+    const error = describeSyncError(cause);
+    let failures = unsavedFailure?.failures ?? 0;
+    try {
+      failures = Math.max(failures, failuresSoFar(db));
+    } catch {
+    }
+    failures++;
+    const failure = { error, failures, retryAt: deps.now() + backoffMs(failures) };
+    try {
+      recordSyncFailure(db, failure);
+      unsavedFailure = null;
+    } catch {
+      unsavedFailure = failure;
+    }
+    return { kind: "failed", error };
+  };
+
   const retryAt = (): number => {
+    if (unsavedFailure !== null) {
+      return unsavedFailure.retryAt;
+    }
     const row = db.get<{ v: string }>("SELECT v FROM meta WHERE k='sync_retry'");
     return row === undefined || row.v === "" ? 0 : Number(row.v);
   };
@@ -114,13 +139,9 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     try {
       run.first?.();
     } catch (error) {
-      const message = describeSyncError(error);
-      try {
-        recordSyncFailure(db, message, deps.now());
-      } catch {
-      }
+      const outcome = failed(error);
       announce();
-      return { kind: "failed", error: message };
+      return outcome;
     }
     const config = deps.config();
     if (config === null) {
@@ -149,14 +170,10 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     try {
       const { sent, received } = await pushThenPull(transport, run.pull);
       recordSyncSuccess(db, deps.now());
+      unsavedFailure = null;
       outcome = { kind: "ok", sent, received };
     } catch (error) {
-      const message = describeSyncError(error);
-      try {
-        recordSyncFailure(db, message, deps.now());
-      } catch {
-      }
-      outcome = { kind: "failed", error: message };
+      outcome = failed(error);
     } finally {
       cancelBudget?.();
     }
@@ -216,7 +233,16 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
           }
         },
       }),
-    status: () => readSyncStatus(db, deps.config() !== null),
+    status() {
+      const saved = readSyncStatus(db, deps.config() !== null);
+      return unsavedFailure === null
+        ? saved
+        : {
+            ...saved,
+            error: unsavedFailure.error,
+            retryAt: unsavedFailure.retryAt,
+          };
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {

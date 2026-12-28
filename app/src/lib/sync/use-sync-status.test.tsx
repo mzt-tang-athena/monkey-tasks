@@ -6,6 +6,7 @@ const world = vi.hoisted(() => ({
   busy: false,
   ready: Promise.resolve(),
   reads: 0,
+  unreadable: null as Error | null,
   listeners: new Set<() => void>(),
 }));
 
@@ -18,6 +19,9 @@ vi.mock("./task-sync", () => ({
   taskSync: () => ({
     status: () => {
       world.reads++;
+      if (world.unreadable !== null) {
+        throw world.unreadable;
+      }
       return { configured: true, unsent: world.reads } as unknown as SyncStatus;
     },
     subscribe: (listener: () => void) => {
@@ -27,6 +31,7 @@ vi.mock("./task-sync", () => ({
   }),
 }));
 
+import { STORAGE_FULL } from "./engine";
 import { useSyncStatus } from "./use-sync-status";
 
 function startLanding() {
@@ -46,11 +51,26 @@ beforeEach(() => {
   world.busy = false;
   world.ready = Promise.resolve();
   world.reads = 0;
+  world.unreadable = null;
   world.listeners.clear();
 });
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("the sync status of a database that is too full to read", () => {
+  it("says so in plain words, and shows the status once there is room", async () => {
+    const { result } = renderHook(() => useSyncStatus());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    world.unreadable = new Error("Error code 13: database or disk is full");
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(result.current.unavailable).toBe(STORAGE_FULL);
+    world.unreadable = null;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(result.current.unavailable).toBeNull();
+    expect(result.current.status?.unsent).toBe(world.reads);
+  });
 });
 
 describe("the sync status while a pull lands", () => {

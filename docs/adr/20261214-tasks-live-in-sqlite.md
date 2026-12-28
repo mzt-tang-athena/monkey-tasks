@@ -212,3 +212,38 @@ At 5000 tasks it came to 30 seconds or more.
 - Android calls SQLite directly, as before.
 - When the SDK moves, run the unit tests of `open.web.ts`. They load the
   installed SQLite, so a changed export fails there.
+
+## Amendment, 2026-12-28: a full disk rolls back
+
+A browser throws when a write does not fit. The storage layer in
+`expo-sqlite` lets that error jump out through SQLite's own code. SQLite
+never cleaned up, so its transaction could stay open. Each later sync in
+that tab then failed until a reload.
+
+- `app/src/lib/task-db/browser-files.ts` extends that storage layer. It
+  catches the error and returns `SQLITE_FULL`, or `SQLITE_IOERR` for any
+  other. SQLite then rolls back by itself, as it does on the phone.
+- We rejected a fresh worker after the error. It would hide the cause.
+  The page would also need a new handle, a new clock and a wait for the
+  files. The old one is sound once the error arrives as a code.
+- The failure itself may not fit on the disk. The sync service then keeps
+  it in memory until a sync succeeds or the database can take it. The
+  database still owns it otherwise.
+- That memory also keeps the wait between tries. Before, a sync that
+  could not save its failure asked the server again at once, in a loop.
+- A rollback also drops the clock in memory, on the phone too. It could
+  otherwise run ahead of the one in the database.
+- The web database empties its journal at each commit
+  (`journal_mode=TRUNCATE`) and no longer deletes it. The shipped storage
+  layer forgets a file's name before it writes that to the disk. When
+  that write failed, SQLite saw no journal and did not roll back. The
+  next start found the old journal and put old data over newer data.
+- `browser-files.ts` claims none of the extra promises a storage layer
+  can make to SQLite. The shipped one says that nobody can delete an open
+  file. SQLite then keeps a journal that never opened, and each later
+  write in that tab fails.
+- Each start fills the set of six files up. The shipped layer only makes
+  them when it finds none. A first start that failed after one file left
+  the app unable to open for good.
+- No newer `expo-sqlite` or `wa-sqlite` catches the error, as of today.
+  Drop our file when one does.

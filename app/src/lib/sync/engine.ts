@@ -117,6 +117,9 @@ async function call(
   }
 }
 
+export const STORAGE_FULL =
+  "This device's storage is full. Free some space, then sync again.";
+
 export function describeSyncError(error: unknown): string {
   if (error instanceof SyncError) {
     return error.message;
@@ -127,7 +130,8 @@ export function describeSyncError(error: unknown): string {
   if (error instanceof Error && error.name === "ZodError") {
     return "The server's reply was not understood";
   }
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("database or disk is full") ? STORAGE_FULL : message;
 }
 
 export async function pushPending(deps: SyncDeps): Promise<number> {

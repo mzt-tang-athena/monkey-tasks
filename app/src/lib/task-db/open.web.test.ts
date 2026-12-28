@@ -16,30 +16,15 @@ import {
   stubDatabaseWorker,
   wasmUrl,
 } from "@/testing/database-worker";
-import type { Wasm } from "./wasm-handle";
+import { FakeBrowserStorage } from "@/testing/fake-browser-storage";
 
-const world = {
-  files: { fails: null as string | null, pause: null as Promise<void> | null, opens: 0 },
-  migrateFails: false,
-};
+const POOL = 6;
+const STORAGE_PAGE = 4096;
+
+const world = { storage: new FakeBrowserStorage(), migrateFails: false };
 
 vi.mock("expo-sqlite-web/wa-sqlite/wa-sqlite.wasm", () => ({ default: wasmUrl() }));
 
-vi.mock("expo-sqlite-web/wa-sqlite/AccessHandlePoolVFS", async () => {
-  const { MemoryVFS } = await import("expo-sqlite-web/wa-sqlite/MemoryVFS");
-  return {
-    AccessHandlePoolVFS: {
-      create: async (folder: string, wasm: Wasm) => {
-        world.files.opens++;
-        await world.files.pause;
-        if (world.files.fails !== null) {
-          throw new Error(world.files.fails);
-        }
-        return MemoryVFS.create(folder, wasm);
-      },
-    },
-  };
-});
 
 vi.mock("@mzt-tang-athena/schemas", async (original) => {
   const real = await original<typeof import("@mzt-tang-athena/schemas")>();
@@ -80,6 +65,15 @@ function reply(changes: Change[], seq = changes.length): PullResponse {
   return { changes, seq, now: NOW } as PullResponse;
 }
 
+function contents(db: Db) {
+  const tables = db.all<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+  );
+  return Object.fromEntries(
+    tables.map(({ name }) => [name, db.all(`SELECT * FROM "${name}" ORDER BY 1,2`)]),
+  );
+}
+
 async function openPage() {
   const page = await import("./open.web");
   await page.prepareTaskDb();
@@ -87,12 +81,18 @@ async function openPage() {
 }
 
 beforeEach(() => {
-  world.files = { fails: null, pause: null, opens: 0 };
   world.migrateFails = false;
-  vi.resetModules();
+  vi.restoreAllMocks();
   vi.stubGlobal("crossOriginIsolated", true);
-  stubDatabaseWorker();
+  newBrowser();
 });
+
+function newBrowser() {
+  vi.resetModules();
+  world.storage = new FakeBrowserStorage();
+  stubDatabaseWorker();
+  world.storage.install();
+}
 
 describe("the browser's task database", () => {
   it("refuses a page that is not cross-origin isolated, and says why", async () => {
@@ -110,16 +110,12 @@ describe("the browser's task database", () => {
   });
 
   it("opens once however many callers wait", async () => {
-    let release: () => void = () => undefined;
-    world.files.pause = new Promise<void>((resolve) => (release = resolve));
     const { prepareTaskDb } = await import("./open.web");
-    const first = prepareTaskDb();
-    const second = prepareTaskDb();
-    release();
-    await Promise.all([first, second]);
+    await Promise.all([prepareTaskDb(), prepareTaskDb()]);
     await prepareTaskDb();
-    expect(DatabaseWorker.opened).toHaveLength(1);
-    expect(world.files.opens).toBe(1);
+    const [worker, ...others] = DatabaseWorker.opened;
+    expect(others).toHaveLength(0);
+    expect(worker.asked.filter((type) => type === "open")).toHaveLength(1);
   });
 
   it("waits for a page that has just gone to let go of the files", async () => {
@@ -127,18 +123,20 @@ describe("the browser's task database", () => {
     const { openTaskDb, prepareTaskDb } = await import("./open.web");
     const ready = prepareTaskDb();
     await vi.waitFor(() => expect(DatabaseLock.asked).toBe(1));
-    expect(world.files.opens).toBe(0);
+    expect(world.storage.held.size).toBe(0);
     letGo();
     await ready;
     expect(openTaskDb().get("SELECT 1 AS one")).toEqual({ one: 1 });
   });
 
   it("says so when another tab holds the file, and opens once it is free", async () => {
-    world.files.fails =
-      "Failed to execute 'createSyncAccessHandle': Access Handles cannot be created";
+    await openPage();
+    vi.resetModules();
+    stubDatabaseWorker();
+    world.storage.install();
     const { openTaskDb, prepareTaskDb, OPEN_ELSEWHERE } = await import("./open.web");
     await expect(prepareTaskDb()).rejects.toThrow(OPEN_ELSEWHERE);
-    world.files.fails = null;
+    world.storage.held.clear();
     await prepareTaskDb();
     expect(openTaskDb().get("SELECT 1 AS one")).toEqual({ one: 1 });
   });
@@ -153,7 +151,7 @@ describe("a browser database that opened but could not migrate", () => {
     world.migrateFails = false;
     await prepareTaskDb();
     expect(openTaskDb().get("SELECT COUNT(*) AS n FROM tasks")).toEqual({ n: 0 });
-    expect(world.files.opens).toBe(1);
+    expect(world.storage.held.size).toBe(POOL);
   });
 });
 
@@ -266,14 +264,8 @@ describe("a pull on the browser's task database", () => {
     }
     writeCells(phone, clock, "tasks", row, { title: "Later" });
     writeCells(db, openTaskClock(), "tasks", row, { title: "Later" });
-    const tables = phone.all<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-    );
-    expect(tables.length).toBeGreaterThan(3);
-    for (const { name } of tables) {
-      const all = `SELECT * FROM "${name}" ORDER BY 1,2`;
-      expect(db.all(all), name).toEqual(phone.all(all));
-    }
+    expect(Object.keys(contents(phone)).length).toBeGreaterThan(3);
+    expect(contents(db)).toEqual(contents(phone));
   });
 
   it("stamps a later write after a pull from a device that runs ahead", async () => {
@@ -359,5 +351,86 @@ describe("a pull on the browser's task database", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a browser whose storage is full", () => {
+  const FULL = "database or disk is full";
+  const TASK = "00000000000000000001" as RowId;
+  const next = reply(feed(120, 20), 640);
+
+  async function pageWithAnUnsentEdit() {
+    vi.spyOn(Date, "now").mockReturnValue(NOW + 5000);
+    const page = await openPage();
+    await page.landPull(reply(feed(40)));
+    writeCells(page.db, page.openTaskClock(), "tasks", TASK, { title: "Mine, unsent" });
+    return page;
+  }
+
+  it("takes a pull whole or not at all, with any amount of room left", async () => {
+    const { db, landPull } = await pageWithAnUnsentEdit();
+    const before = contents(db);
+    const outcomes: string[] = [];
+    for (let left = 0; outcomes.at(-1) !== "landed"; left += STORAGE_PAGE) {
+      world.storage.room = left;
+      outcomes.push(
+        await landPull(next).then(
+          () => "landed",
+          (error: Error) => error.message,
+        ),
+      );
+      if (outcomes.at(-1) !== "landed") {
+        expect(outcomes.at(-1)).toContain(FULL);
+        expect(contents(db)).toEqual(before);
+      }
+    }
+    expect(outcomes.length).toBeGreaterThan(10);
+    expect(db.all("SELECT val FROM log WHERE pushed=0")).toEqual([
+      { val: JSON.stringify("Mine, unsent") },
+    ]);
+    expect(db.get("PRAGMA integrity_check")).toEqual({ integrity_check: "ok" });
+  });
+
+  it("ends with what a browser that never filled up holds", async () => {
+    const roomy = await pageWithAnUnsentEdit();
+    await roomy.landPull(next);
+    const expected = contents(roomy.db);
+    newBrowser();
+    const { db, landPull, openTaskClock } = await pageWithAnUnsentEdit();
+    world.storage.room = STORAGE_PAGE;
+    await expect(landPull(next)).rejects.toThrow(FULL);
+    expect(() =>
+      writeCells(db, openTaskClock(), "tasks", TASK, { body: "x".repeat(100_000) }),
+    ).toThrow(FULL);
+    world.storage.room = Infinity;
+    await landPull(next);
+    const named = (tables: object) =>
+      JSON.parse(JSON.stringify(tables).replace(/web-[0-9a-z]{8}/g, "this-browser"));
+    expect(named(contents(db))).toEqual(named(expected));
+  });
+
+  it("reads the clock again after a write that did not fit", async () => {
+    const { db, openTaskClock } = await pageWithAnUnsentEdit();
+    const saved = db.get("SELECT v FROM meta WHERE k='offset'");
+    const offset = openTaskClock().offset;
+    world.storage.room = 0;
+    expect(() =>
+      db.transaction(() => {
+        openTaskClock().observeServerTime(NOW + 60_000);
+        db.run("INSERT INTO meta(k,v) VALUES('big',?)", "x".repeat(100_000));
+      }),
+    ).toThrow(FULL);
+    expect(db.get("SELECT v FROM meta WHERE k='offset'")).toEqual(saved);
+    expect(openTaskClock().offset).toBe(offset);
+  });
+
+  it("opens in the same page once there is room for its first files", async () => {
+    world.storage.room = 2 * STORAGE_PAGE;
+    const { openTaskDb, prepareTaskDb } = await import("./open.web");
+    await expect(prepareTaskDb()).rejects.toThrow(FULL);
+    expect(world.storage.held.size).toBe(0);
+    world.storage.room = Infinity;
+    await prepareTaskDb();
+    expect(openTaskDb().get("SELECT COUNT(*) AS n FROM tasks")).toEqual({ n: 0 });
   });
 });

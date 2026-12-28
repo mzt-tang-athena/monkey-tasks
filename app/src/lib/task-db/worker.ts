@@ -1,8 +1,8 @@
 import type { DbValue } from "@mzt-tang-athena/schemas";
-import { AccessHandlePoolVFS } from "expo-sqlite-web/wa-sqlite/AccessHandlePoolVFS";
 import { Factory } from "expo-sqlite-web/wa-sqlite/sqlite-api";
 import startSqlite from "expo-sqlite-web/wa-sqlite/wa-sqlite";
 import wasmUrl from "expo-sqlite-web/wa-sqlite/wa-sqlite.wasm";
+import { BrowserFiles } from "./browser-files";
 import { dbFromExpo, type ExpoHandle } from "./driver";
 import { land, type Landing } from "./landing";
 import { wasmHandle, type Wasm } from "./wasm-handle";
@@ -38,7 +38,7 @@ async function start(): Promise<Sqlite> {
   const wasm = await startSqlite({ locateFile: () => wasmUrl });
   const api = Factory(wasm);
   await untilTheLastPageLetsGo();
-  api.vfs_register(await AccessHandlePoolVFS.create(FOLDER, wasm), true);
+  api.vfs_register(await BrowserFiles.open(FOLDER, wasm), true);
   return { wasm, api };
 }
 
