@@ -154,11 +154,13 @@ async function write(
   disk: string,
   text: string,
   name: string | undefined,
+  keepsFileName: (note: TaskItem) => Promise<boolean>,
 ): Promise<{ uri: string; fileName: string; text: string }> {
   const { uri, fileName } = note;
   const titled = note.data?.title != null;
   const requested = name === undefined ? fileName : `${safeFileName(name)}.md`;
-  if (name !== undefined && !titled && requested !== fileName) {
+  const wantsFile = name !== undefined && !titled && requested !== fileName;
+  if (wantsFile && !(await keepsFileName(note))) {
     return renameNote(adapter, uri, requested, text, disk, name);
   }
   const named =
@@ -179,6 +181,7 @@ export async function saveTaskEdit(
   edit: TaskEdit,
   base: TaskItem = item,
   expected: Partial<SeenTask> = {},
+  keepsFileName: (note: TaskItem) => Promise<boolean> = async () => false,
 ): Promise<TaskItem> {
   const opened = draftOf(base);
   const from = { ...seenIn(base), ...expected };
@@ -197,7 +200,7 @@ export async function saveTaskEdit(
     }
     const text = withChanges(note.text, note.data, changes, opened, now);
     try {
-      const written = await write(adapter, note, disk, text, changes.name);
+      const written = await write(adapter, note, disk, text, changes.name, keepsFileName);
       return rowFrom(item, written.uri, written.fileName, written.text);
     } catch (error) {
       if (!(error instanceof NoteChangedError) || attempt === SAVE_TRIES) {

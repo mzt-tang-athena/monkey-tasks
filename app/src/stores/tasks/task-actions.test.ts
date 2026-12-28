@@ -14,6 +14,12 @@ import { taskIsDropped } from "@/lib/work-rules";
 import { taskFromText } from "./task-notes";
 import type { TaskItem } from "@/types/task";
 
+vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+vi.mock("expo-file-system", async () => {
+  const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
+  return { File: files.File, Directory: files.Directory, Paths: { document: files.document } };
+});
+
 const TASKS = `${MEMORY_ROOT}/Tasks`;
 
 const NOW = new Date(2026, 10, 25, 10, 0, 0);

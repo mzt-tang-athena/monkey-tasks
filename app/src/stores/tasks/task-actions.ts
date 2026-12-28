@@ -5,9 +5,11 @@ import { setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { NoteChangedError, createNote, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { tickPauseMs } from "@/lib/vault/test-hooks";
 import { formatLocal, nowStamp, parseStoredDate, startOfDay } from "@/utils/dates";
-import { isOptional, kindOf, rulesOf } from "@/lib/work-rules";
+import { endOf, isOptional, kindOf, rulesOf } from "@/lib/work-rules";
 import { healDeedKind } from "@/lib/work-note";
 import type { TaskItem, WorkData, WorkPatch } from "@/types/task";
+import { dropMadeNote, followMadeNote, keepMadeNote } from "./made-notes";
+import { nextNotesOf, type NextNotes } from "./next-notes";
 import { applyPatchText } from "./patch";
 import { spawnContent, spawnFileName, type SpawnInput } from "./spawn";
 import { taskFromText } from "./task-notes";
@@ -258,6 +260,7 @@ export type CompleteOptions = {
   successorId?: string;
   /** File names already in the task's folder. */
   taken: ReadonlySet<string>;
+  rows?: readonly TaskItem[];
   /** The moment the tick counts from. Defaults to now. */
   at?: Date;
 };
@@ -312,66 +315,56 @@ export function dropTask(
   return settleTask(adapter, before, patch, options, options.at ?? new Date());
 }
 
-/** The counter a next note's file name holds, or null for another name. */
-function counterOf(name: string, stem: string): number | null {
-  if (name === `${stem}.md`) {
-    return 1;
-  }
-  if (!name.startsWith(`${stem} `)) {
-    return null;
-  }
-  const match = /^(\d+)\.md$/.exec(name.slice(stem.length + 1));
-  if (match == null) {
-    return null;
-  }
-  const counter = Number(match[1]);
-  return counter >= 2 ? counter : null;
+type Look = { rows: readonly TaskItem[]; at: Date };
+
+export function endedAt(task: TaskItem): Date | null {
+  const completed = task.data?.completed;
+  return completed == null ? null : (parseStoredDate(completed)?.date ?? null);
 }
 
-/**
- * The next note this tick already made, or null, beside the names a
- * create has to avoid. A kill can leave that note beside an open task,
- * so the tick looks before it makes one.
- */
+export async function findNextNotes(
+  adapter: VaultReader,
+  task: TaskItem,
+  { rows, at }: Look,
+): Promise<NextNotes> {
+  const when = endedAt(task) ?? at;
+  const due = nextDue(task, when);
+  const name =
+    due == null ? null : spawnFileName(spawnInput(task, due, when).title, due, new Set());
+  return nextNotesOf(adapter, task, rows, name);
+}
+
+async function seriesGoesOn(
+  adapter: VaultReader,
+  notes: readonly TaskItem[],
+  look: Look,
+  seen: ReadonlySet<string> = new Set(),
+): Promise<boolean> {
+  const fresh = notes.filter(({ uri }) => !seen.has(uri));
+  if (fresh.some((note) => endOf(note) === "open")) {
+    return true;
+  }
+  const walked = new Set([...seen, ...fresh.map(({ uri }) => uri)]);
+  for (const note of fresh) {
+    const { notes: after } = await findNextNotes(adapter, note, look);
+    if (await seriesGoesOn(adapter, after, look, walked)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 async function findNextNote(
   adapter: VaultReader,
   task: TaskItem,
-  input: SpawnInput,
+  look: Look,
 ): Promise<{ found: TaskItem | null; names: ReadonlySet<string> }> {
-  const first = spawnFileName(input.title, input.due, new Set());
-  const stem = first.slice(0, -".md".length);
-  const folder = adapter.parentOf(task.uri);
-  const entries = await adapter.list(folder);
-  const names = new Set(entries.map((entry) => entry.name));
-  const candidates = entries
-    .flatMap((entry) => {
-      const counter = entry.isFolder ? null : counterOf(entry.name, stem);
-      return counter == null ? [] : [{ entry, counter }];
-    })
-    .sort((a, b) => a.counter - b.counter)
-    .map(({ entry }) => entry);
-  const link = `[[${task.fileName.replace(/\.md$/, "")}]]`;
-  for (const entry of candidates) {
-    let text: string;
-    try {
-      text = await adapter.read(entry.uri);
-    } catch (error) {
-      // The list that named it can be stale. Only a file the folder no
-      // longer has is a skip; any other read error must reach the tick.
-      if ((await adapter.list(folder)).some((it) => it.name === entry.name)) {
-        throw error;
-      }
-      continue;
-    }
-    const found = taskFromText(
-      { id: entry.uri, uri: entry.uri, fileName: entry.name, name: stem },
-      text,
-    );
-    if (found?.data?.["recurrence previous"] === link) {
-      return { found, names };
-    }
+  const { notes, named, names } = await findNextNotes(adapter, task, look);
+  const found = notes.find((note) => endOf(note) === "open") ?? named;
+  if (found != null || notes.length === 0) {
+    return { found, names };
   }
-  return { found: null, names };
+  return { found: (await seriesGoesOn(adapter, notes, look)) ? notes[0] : null, names };
 }
 
 export async function findSuccessor(
@@ -379,12 +372,17 @@ export async function findSuccessor(
   task: TaskItem,
   at: Date,
 ): Promise<TaskItem | null> {
-  const due = nextDue(task, at);
-  if (due == null) {
-    return null;
-  }
-  const { found } = await findNextNote(adapter, task, spawnInput(task, due, at));
-  return found;
+  return (await findNextNote(adapter, task, { rows: [], at })).found;
+}
+
+export async function patchEnd(
+  adapter: VaultWriter,
+  base: TaskItem,
+  patch: WorkPatch,
+): Promise<PatchedTask> {
+  const written = await patchTaskNote(adapter, base, patch);
+  followMadeNote(base.uri, written.before.text, written.after.text);
+  return written;
 }
 
 async function holdBeforeCompletion(): Promise<void> {
@@ -403,13 +401,16 @@ async function settleTask(
 ): Promise<Completion> {
   const due = options.spawn ? nextDue(before, at) : null;
   if (due == null) {
-    const written = await patchTaskNote(adapter, before, patch);
+    const written = await patchEnd(adapter, before, patch);
     return { before: written.before, after: written.after };
   }
   const input = spawnInput(before, due, at);
-  const { found, names } = await findNextNote(adapter, before, input);
+  const { found, names } = await findNextNote(adapter, before, {
+    rows: options.rows ?? [],
+    at,
+  });
   if (found != null) {
-    const written = await patchTaskNote(adapter, before, patch);
+    const written = await patchEnd(adapter, before, patch);
     return { before: written.before, after: written.after, successor: found };
   }
   const taken = new Set([...options.taken, ...names]);
@@ -420,6 +421,7 @@ async function settleTask(
     spawnContent(input, nowStamp()),
     input.title,
   );
+  keepMadeNote({ previous: before.uri, uri: created.uri, text: created.text });
   const successor = taskFromText(
     {
       id: options.successorId ?? created.uri,
@@ -434,11 +436,12 @@ async function settleTask(
   }
   await holdBeforeCompletion();
   try {
-    const written = await patchTaskNote(adapter, before, patch);
+    const written = await patchEnd(adapter, before, patch);
     return { before: written.before, after: written.after, successor };
   } catch (error) {
     try {
       await adapter.remove(created.uri);
+      dropMadeNote(created.uri);
     } catch (removal) {
       throw new SuccessorKeptError(error, removal, successor);
     }

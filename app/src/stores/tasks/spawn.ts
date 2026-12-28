@@ -1,7 +1,7 @@
-import type { AlertWeight } from "@mzt-tang-athena/schemas";
+import { parseFrontmatter, type AlertWeight } from "@mzt-tang-athena/schemas";
 import { safeFileName } from "@/lib/vault/file-name";
 import { updateProperty } from "@/lib/vault/frontmatter";
-import type { TaskItem, WorkKindLink } from "@/types/task";
+import type { WorkKindLink } from "@/types/task";
 
 /** Everything the next occurrence of a recurring task keeps. */
 export type SpawnInput = {
@@ -71,40 +71,35 @@ export function spawnContent(input: SpawnInput, created: string): string {
   return `${text}${input.body}`;
 }
 
-function sameOrder(
-  actual: readonly string[] | null | undefined,
-  expected: readonly string[],
-): boolean {
-  const values = actual ?? [];
-  return (
-    values.length === expected.length &&
-    values.every((value, index) => value === expected[index])
-  );
+const KEYS_THE_TICK_WRITES = new Set([
+  "kind",
+  "created",
+  "title",
+  "due",
+  "recurrence",
+  "list",
+  "reminders",
+  "alert weight",
+  "series",
+]);
+
+const KEYS_NO_EDIT_CHANGES = new Set(["recurrence previous", "order"]);
+
+function contentOf(text: string): string {
+  const { values, body } = parseFrontmatter("", text);
+  const fields = Object.entries(values)
+    .filter(([key, value]) => {
+      const isEmpty = value == null || value.length === 0;
+      return !KEYS_NO_EDIT_CHANGES.has(key) && !(isEmpty && KEYS_THE_TICK_WRITES.has(key));
+    })
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  const linesTheParserSkips = text
+    .slice(0, text.length - body.length)
+    .split(/\r?\n/)
+    .filter((line) => !/^(---|\s*|[^:\s][^:]*:.*|[ \t]*- .*)$/.test(line));
+  return JSON.stringify([fields, linesTheParserSkips, body]);
 }
 
-/**
- * Whether the note still holds exactly the occurrence spawn wrote.
- * Unticking deletes such a note; an edited or completed one is left
- * alone, because deleting it would drop the user's work.
- */
-export function isUntouchedSpawn(
-  spawn: TaskItem,
-  expected: SpawnInput,
-): boolean {
-  const data = spawn.data;
-  if (data == null || data.completed != null) {
-    return false;
-  }
-  return (
-    data.title === expected.title &&
-    data.kind === expected.kind &&
-    (data.series ?? null) === (expected.series ?? null) &&
-    data.due === expected.due &&
-    data.recurrence === expected.recurrence &&
-    (data.list ?? null) === (expected.list ?? null) &&
-    sameOrder(data.reminders, expected.reminders) &&
-    data["alert weight"] === expected.alertWeight &&
-    data["recurrence previous"] === link(expected.previous) &&
-    spawn.body === expected.body
-  );
+export function sameNote(a: string, b: string): boolean {
+  return contentOf(a) === contentOf(b);
 }

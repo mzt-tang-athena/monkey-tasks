@@ -6,6 +6,11 @@ import { load } from "js-yaml";
 // lines cost more than the model does. The log is not what this test
 // checks.
 vi.mock("@/lib/breadcrumbs", () => ({ recordBreadcrumb: () => undefined }));
+vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+vi.mock("expo-file-system", async () => {
+  const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
+  return { File: files.File, Directory: files.Directory, Paths: { document: files.document } };
+});
 import type { VaultWriter } from "@/lib/vault/adapter";
 import {
   MEMORY_ROOT,

@@ -9,7 +9,6 @@ import type { TaskItem } from "@/types/task";
 import { applyPatch } from "../patch";
 import { cachedRows } from "../query";
 import {
-  PENDING,
   insertRow,
   liveRowId,
   patchRow,
@@ -20,18 +19,22 @@ import {
   rowById,
   settleRow,
 } from "../rows";
-import { isUntouchedSpawn, spawnContent, spawnFileName } from "../spawn";
+import { dropMadeNote, keepMadeNote, madeNote } from "../made-notes";
+import { strayNextOf } from "../next-notes";
+import { sameNote, spawnContent, spawnFileName } from "../spawn";
 import {
   SuccessorKeptError,
   completeTask,
+  endedAt,
+  findNextNotes,
   messageOf,
   nextDue,
-  patchTaskNote,
+  patchEnd,
   spawnInput,
   statusFor,
   tickedDue,
 } from "../task-actions";
-import { kindOf, type TickTarget } from "@/lib/work-rules";
+import { endOf, kindOf, type TickTarget } from "@/lib/work-rules";
 import { taskFromText } from "../task-notes";
 import {
   readRow,
@@ -63,7 +66,7 @@ type Ticked = {
   /** The next occurrence a tick made. */
   successor?: TaskItem;
   /** The next occurrence an untick took back. */
-  removed?: TaskItem;
+  removed?: TaskItem[];
   /** Shown in the failure list, though the write landed. */
   notice?: string;
 };
@@ -203,6 +206,7 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
           .filter((row) => row.id !== successorId)
           .map((row) => row.fileName),
       ),
+      rows: io.rows(),
       at: now,
     });
   },
@@ -225,7 +229,7 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
     if (successorId != null) {
       next = placeSuccessor(next, successorId, c.successorText, r.successor);
     }
-    return r.removed == null ? next : removeRow(next, r.removed.id);
+    return (r.removed ?? []).reduce((left, { id: gone }) => removeRow(left, gone), next);
   },
   rollback(rows, { id: tapped, successorId }, c, error) {
     if (c == null) {
@@ -250,8 +254,8 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
     if (r.successor != null) {
       moves.push([null, r.successor]);
     }
-    if (r.removed != null) {
-      moves.push([r.removed, null]);
+    for (const gone of r.removed ?? []) {
+      moves.push([gone, null]);
     }
     return moves;
   },
@@ -264,53 +268,99 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
   },
 };
 
-/**
- * Reopen an occurrence. Its successor goes too, but only while it still
- * holds the text the tick wrote. An edited or completed one stays,
- * because deleting it would drop the user's work.
- */
+function wouldMake(task: TaskItem, next: TaskItem, at: Date): string | null {
+  const when = endedAt(task) ?? at;
+  const due = nextDue(task, when);
+  return due == null
+    ? null
+    : spawnContent(spawnInput(task, due, when), next.data?.created ?? "");
+}
+
+const EDITED = "the next occurrence was edited, so both notes stay";
+
+function whyItStays(
+  next: TaskItem,
+  task: TaskItem,
+  at: Date,
+  tookBackAnother: boolean,
+): string | null {
+  const end = endOf(next);
+  if (end !== "open") {
+    return `the next occurrence is already ${end}, so it stays`;
+  }
+  if (!task.data?.recurrence) {
+    return "this task no longer repeats, so the next occurrence stays";
+  }
+  const made = madeNote(next.uri)?.text;
+  if (made != null) {
+    return sameNote(next.text, made) ? null : EDITED;
+  }
+  if (tookBackAnother) {
+    return "another note follows this task, so it stays";
+  }
+  const expected = wouldMake(task, next, at);
+  return expected != null && sameNote(next.text, expected)
+    ? null
+    : "the next occurrence may have been edited, so both notes stay";
+}
+
+async function takeBackNext(
+  task: TaskItem,
+  io: VaultIo,
+  at: Date,
+): Promise<Pick<Ticked, "removed" | "notice">> {
+  const rows = io.rows();
+  const { notes, names } = await findNextNotes(io.adapter, task, { rows, at });
+  if (notes.length === 0) {
+    const stray = strayNextOf(task, rows, names);
+    return stray == null
+      ? {}
+      : { notice: `${stray.fileName} may be the next occurrence, so both notes stay` };
+  }
+  const removed: TaskItem[] = [];
+  let notice: string | undefined;
+  const isMade = (next: TaskItem) => madeNote(next.uri)?.text != null;
+  const madeFirst = [...notes.filter(isMade), ...notes.filter((next) => !isMade(next))];
+  for (const next of madeFirst) {
+    const reason = whyItStays(next, task, at, removed.length > 0);
+    if (reason != null) {
+      if (madeNote(next.uri) == null) {
+        keepMadeNote({ previous: task.uri, uri: next.uri, text: null });
+      }
+      notice ??= reason;
+      continue;
+    }
+    try {
+      if ((await io.adapter.read(next.uri)) !== next.text) {
+        notice ??= EDITED;
+        continue;
+      }
+      await io.adapter.remove(next.uri);
+      dropMadeNote(next.uri);
+      removed.push(next);
+    } catch (error) {
+      notice ??= notTakenBack(error);
+    }
+  }
+  return { removed, notice };
+}
+
+const notTakenBack = (error: unknown) =>
+  `the next occurrence could not be taken back: ${messageOf(error)}`;
+
 async function reopen(
   before: TaskItem,
   io: VaultIo,
   at: Date,
 ): Promise<Ticked> {
-  const written = await patchTaskNote(io.adapter, before, {
+  const { after } = await patchEnd(io.adapter, before, {
     completed: null,
     status: statusFor(before, "open"),
   });
-  const after = written.after;
-  const due = nextDue(before, at);
-  if (due == null) {
-    return { before, after };
-  }
-  const link = `[[${before.fileName.replace(/\.md$/, "")}]]`;
-  const spawn = io
-    .rows()
-    .find(
-      (row) =>
-        row.data?.["recurrence previous"] === link &&
-        !row.uri.startsWith(PENDING),
-    );
-  if (spawn == null) {
-    return { before, after };
-  }
   try {
-    const fresh = taskFromText(spawn, await io.adapter.read(spawn.uri));
-    if (fresh == null || !isUntouchedSpawn(fresh, spawnInput(before, due, at))) {
-      return {
-        before,
-        after,
-        notice: "the next occurrence was edited, so both notes stay",
-      };
-    }
-    await io.adapter.remove(spawn.uri);
-    return { before, after, removed: spawn };
+    return { before, after, ...(await takeBackNext(before, io, at)) };
   } catch (error) {
-    return {
-      before,
-      after,
-      notice: `the next occurrence could not be taken back: ${messageOf(error)}`,
-    };
+    return { before, after, notice: notTakenBack(error) };
   }
 }
 

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { validateNote, taskFrontmatter } from "@mzt-tang-athena/schemas";
 import { load } from "js-yaml";
+import { updateProperty } from "@/lib/vault/frontmatter";
 import {
-  isUntouchedSpawn,
+  sameNote,
   spawnContent,
   spawnFileName,
   type SpawnInput,
 } from "./spawn";
-import type { TaskItem, WorkData } from "@/types/task";
+
 
 /** What a standard YAML parser makes of the note spawn wrote. */
 function frontmatter(text: string): Record<string, unknown> {
@@ -41,22 +42,6 @@ const sample: SpawnInput = {
 };
 
 const created = "2026-10-24";
-
-/** The row loadTasks would build for the note spawn wrote. */
-function spawnItem(input: SpawnInput): TaskItem {
-  const fileName = spawnFileName(input.title, input.due, new Set());
-  const text = spawnContent(input, created);
-  const { note, data } = validateNote(fileName, text, taskFrontmatter);
-  return {
-    id: `content://vault/Tasks/${fileName}`,
-    uri: `content://vault/Tasks/${fileName}`,
-    fileName,
-    name: fileName.replace(/\.md$/, ""),
-    text,
-    data,
-    body: note.body,
-  };
-}
 
 describe("spawnFileName", () => {
   it("names a plain occurrence by title and due day", () => {
@@ -158,105 +143,37 @@ describe("spawnContent", () => {
   });
 });
 
-describe("isUntouchedSpawn", () => {
-  it("accepts the note spawn wrote", () => {
-    expect(isUntouchedSpawn(spawnItem(sample), sample)).toBe(true);
+describe("sameNote", () => {
+  const made = spawnContent(sample, created);
+  const same = (text: string) => sameNote(made, text);
+
+  it.each<[string, (text: string) => string]>([
+    ["the link to a renamed task", (text) => text.replace("[[Call Mum 2026-10-18]]", "[[Call Gran]]")],
+    ["a place in the list", (text) => updateProperty(text, "order", 3)],
+    ["other quotes", (text) => text.replace('"[[Focus]]"', "'[[Focus]]'")],
+    ["lists with no indent", (text) => text.replaceAll("\n  - ", "\n- ")],
+    ["keys in another order", (text) => updateProperty(updateProperty(text, "due", null), "due", sample.due)],
+    ["an empty key that the tick writes", (text) => updateProperty(text, "series", "")],
+  ])("holds for %s", (_name, change) => {
+    expect(change(made)).not.toBe(made);
+    expect(same(change(made))).toBe(true);
   });
 
-  it("accepts a different created date, which the tick does not own", () => {
-    const item = spawnItem(sample);
-    expect(
-      isUntouchedSpawn(
-        { ...item, data: { ...item.data!, created: "2026-10-01" } },
-        sample,
-      ),
-    ).toBe(true);
-  });
-
-  it("rejects an edited body", () => {
-    const item = spawnItem(sample);
-    expect(
-      isUntouchedSpawn({ ...item, body: `${item.body}One more thing.\n` }, sample),
-    ).toBe(false);
-  });
-
-  it("rejects a changed list", () => {
-    const item = spawnItem(sample);
-    expect(
-      isUntouchedSpawn(
-        { ...item, data: { ...item.data!, list: "[[Later]]" } },
-        sample,
-      ),
-    ).toBe(false);
-  });
-
-  it("rejects a cleared list", () => {
-    const item = spawnItem(sample);
-    const cleared = { ...item.data! };
-    delete cleared.list;
-    expect(
-      isUntouchedSpawn({ ...item, data: cleared }, sample),
-    ).toBe(false);
-  });
-
-  it("accepts an absent list when the spawn wrote none", () => {
-    const unlisted = { ...sample, list: null };
-    const item = spawnItem(unlisted);
-    expect(item.data?.list).toBeUndefined();
-    expect(isUntouchedSpawn(item, unlisted)).toBe(true);
-  });
-
-  it("rejects a changed due date", () => {
-    const item = spawnItem(sample);
-    expect(
-      isUntouchedSpawn(
-        {
-          ...item,
-          data: { ...item.data!, due: "2026-11-01" } as WorkData,
-        },
-        sample,
-      ),
-    ).toBe(false);
-  });
-
-  it("rejects a completed note", () => {
-    const item = spawnItem(sample);
-    expect(
-      isUntouchedSpawn(
-        { ...item, data: { ...item.data!, completed: "2026-10-25" } },
-        sample,
-      ),
-    ).toBe(false);
-  });
-
-  it("rejects a note spawned from another occurrence", () => {
-    const item = spawnItem(sample);
-    expect(
-      isUntouchedSpawn(
-        {
-          ...item,
-          data: {
-            ...item.data!,
-            "recurrence previous": "[[Call Mum 2026-10-11]]",
-          },
-        },
-        sample,
-      ),
-    ).toBe(false);
-  });
-
-  it("compares the alert weight the spawn wrote", () => {
-    const alarm = spawnItem(sample);
-    expect(alarm.data?.["alert weight"]).toBe("harsh");
-
-    const madeNormal = {
-      ...alarm,
-      data: { ...alarm.data!, "alert weight": "quiet" as const },
-    };
-    expect(isUntouchedSpawn(madeNormal, sample)).toBe(false);
-
-    const quiet = { ...sample, alertWeight: "quiet" } as const;
-    expect(isUntouchedSpawn(spawnItem(quiet), quiet)).toBe(true);
-    expect(isUntouchedSpawn(alarm, quiet)).toBe(false);
+  it.each<[string, (text: string) => string]>([
+    ["the body", (text) => `${text}One more thing.\n`],
+    ["the title", (text) => updateProperty(text, "title", "Call Gran")],
+    ["the list", (text) => updateProperty(text, "list", "[[Later]]")],
+    ["a cleared list", (text) => updateProperty(text, "list", null)],
+    ["the due date", (text) => updateProperty(text, "due", "2026-11-01")],
+    ["one reminder", (text) => text.replace("  - 2026-10-25T18:30\n", "")],
+    ["the alert weight", (text) => updateProperty(text, "alert weight", "quiet")],
+    ["a completion", (text) => updateProperty(text, "completed", "2026-10-25")],
+    ["a property of the user's own", (text) => updateProperty(text, "mood", "calm")],
+    ["an empty property of the user's own", (text) => updateProperty(text, "mood", "")],
+    ["a nested property", (text) => text.replace("\ndue:", "\nmood:\n  why: calm\ndue:")],
+    ["a comment", (text) => text.replace("\ndue:", "\n# ask first\ndue:")],
+  ])("fails for %s", (_name, change) => {
+    expect(change(made)).not.toBe(made);
+    expect(same(change(made))).toBe(false);
   });
 });
