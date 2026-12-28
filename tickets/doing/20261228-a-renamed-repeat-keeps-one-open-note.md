@@ -2,7 +2,7 @@
 title: A renamed repeat keeps one open note
 created: 2026-12-28
 priority: low
-assignee:
+assignee: work-laptop
 pr:
 depends: []
 ---
