@@ -122,13 +122,10 @@ and Discard. It stays until a tap, or until the task comes back.
 
 **A save that fails under a closed sheet shows a toast.** The failed
 save already waits in the editor's state, and the toast reads it from
-there. It names the task, and counts any others. Open brings back the
-sheet with the change and Retry. Discard drops the change and its draft.
-The toast has no timer. It goes when the change lands, when the note
-comes to hold it, or on a tap. It waits while a sheet is open, because a
-switch would leave that sheet's typed text behind. A later message such
-as Task deleted shows first, and then the toast returns. Toasts of the
-capture sheet, the Journal and the Inbox wait until it goes.
+there. It names the task. Open brings back the sheet with the change and
+Retry. Discard drops the change and its draft. The message also goes when
+the change lands, or when the note comes to hold it. ADR
+`20261229-one-queue-tells-every-failed-save` says which failure shows.
 
 **Closing the task sheet does not close its draft.** Closing saves the
 text. A draft that outlives the close holds a save that failed. The next

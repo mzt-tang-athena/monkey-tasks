@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskItem } from "@/types/task";
 import { dayLabel, formatTime } from "@/utils/dates";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { NoteChangedError } from "@/lib/vault/notes";
 import { keptDrafts } from "@/lib/drafts/draft-file";
 import { useTaskEditor } from "@/hooks/use-task-editor";
@@ -111,9 +112,11 @@ function Open() {
 function Editor() {
   return (
     <OverlayHost>
-      <TaskEditorProvider>
-        <Open />
-      </TaskEditorProvider>
+      <UnsavedProvider>
+        <TaskEditorProvider>
+          <Open />
+        </TaskEditorProvider>
+      </UnsavedProvider>
     </OverlayHost>
   );
 }

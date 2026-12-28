@@ -79,7 +79,7 @@ const written = (
 const failed = (reason: WriteFailure, found?: Partial<TaskEdit>): EditorEvent => ({
   type: "session",
   id: "a",
-  event: { type: "failed", reason, found },
+  event: { type: "failed", reason, found, at: 1 },
 });
 const retry: EditorEvent = { type: "session", id: "a", event: { type: "retry" } };
 
@@ -193,6 +193,7 @@ describe("the editor's write queue", () => {
       kind: "failed",
       reason: "failed",
       found: {},
+      at: 1,
     });
   });
 

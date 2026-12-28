@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { keptDrafts } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
@@ -84,7 +86,6 @@ const FILES = {
 let vault: MemoryVault;
 let queries: QueryClient;
 let writeAgain: () => void;
-let editorShowing: boolean;
 
 const flush = (turns = 8) =>
   act(async () => {
@@ -99,9 +100,7 @@ function Screen() {
   const editor = useTaskEditor();
   const { grant } = useVault();
   const tasks = useTaskList();
-  React.useEffect(() => {
-    editorShowing = editor.showing;
-  });
+
   return (
     <>
       <button onClick={() => void grant()}>choose a folder</button>
@@ -126,9 +125,11 @@ async function start(): Promise<void> {
           <VaultProvider adapter={vault}>
             <TasksProvider>
               <OverlayHost>
-                <TaskEditorProvider>
-                  <Screen />
-                </TaskEditorProvider>
+                <UnsavedProvider>
+                  <TaskEditorProvider>
+                    <Screen />
+                  </TaskEditorProvider>
+                </UnsavedProvider>
               </OverlayHost>
             </TasksProvider>
           </VaultProvider>
@@ -140,14 +141,19 @@ async function start(): Promise<void> {
 }
 
 const press = async (name: string | RegExp) => {
-  fireEvent.click(screen.getByRole("button", { name }));
+  await pressWhenReady(name);
   await flush();
 };
 const nameField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Task name" });
 const sheet = () => screen.queryByRole("dialog", { name: "Task" });
 const toast = () =>
   screen.queryAllByRole("alert").find((each) => !(sheet()?.contains(each) ?? false)) ?? null;
-const said = () => toast()?.textContent ?? "";
+const said = () =>
+  screen
+    .queryAllByRole("alert")
+    .filter((each) => !(sheet()?.contains(each) ?? false))
+    .map((each) => each.textContent)
+    .join(" | ");
 const stored = (name: string) => vault.hooks.read(`Tasks/${name}.md`) ?? "";
 const readAgain = async () => {
   await act(async () => queries.invalidateQueries());
@@ -291,7 +297,7 @@ describe("a save that fails after the sheet closes", () => {
     failWrites();
     await rename("Call", "Call Dad");
     await rename("Bins", "Bins out");
-    expect(said()).toContain("and 1 more are not saved.");
+    expect(said()).toContain("Bins outis not saved.1 more not saved.");
 
     await press("open the unsaved task");
     const first = nameField().value;
@@ -346,13 +352,49 @@ describe("a save that fails after the sheet closes", () => {
     expect(keptDrafts()).toEqual([]);
   });
 
-  it("keeps the other toasts of the screen back until it goes", async () => {
+  it("goes when the note comes to hold the change under another task's sheet", async () => {
     failWrites();
     await rename("Call", "Call Dad");
-    expect(editorShowing).toBe(true);
+    await press("row Bins");
+    vault.hooks.write("Tasks/Call.md", noteOf("Call Dad"));
+    await readAgain();
+    await press("close the task");
 
+    expect(toast()).toBeNull();
+  });
+
+  it("drops one task's change on two quick taps of Discard", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await rename("Bins", "Bins out");
     await press("discard the unsaved change");
-    expect(editorShowing).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "discard the unsaved change" }));
+    await flush();
+
+    expect(said()).toContain("Call Dad");
+    expect(keptDrafts()).toHaveLength(1);
+  });
+
+  it("takes the next press once the message has been up for a moment", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await rename("Bins", "Bins out");
+    await press("discard the unsaved change");
+    await press("discard the unsaved change");
+
+    expect(toast()).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("names the task that failed last, not the one opened last", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await rename("Bins", "Bins out");
+    await press("row Call");
+    await press("retry save");
+    await press("close the task");
+
+    expect(said()).toContain("Call Dad");
   });
 
   it("shows no message for a tick whose save fails, because the sheet comes back", async () => {
@@ -367,7 +409,7 @@ describe("a save that fails after the sheet closes", () => {
 });
 
 describe("a failed save beside the message of a delete", () => {
-  it("shows at once over a message that is already up, which then comes back", async () => {
+  it("shows with a message that is already up", async () => {
     const { remove } = vault;
     const held = Promise.withResolvers<void>();
     vault.remove = async (uri) => {
@@ -380,21 +422,22 @@ describe("a failed save beside the message of a delete", () => {
     held.resolve();
     await flush(20);
     expect(said()).toContain("Call Dad");
+    expect(said()).toContain("Task deleted");
 
     writeAgain();
-    await press("discard the unsaved change");
-    expect(said()).toContain("Task deleted");
     await press("undo delete");
     expect(stored("Milk")).toContain("title: Milk");
   });
 
-  it("gives way to the Undo of a later delete, then shows again", async () => {
+  it("stays through the Undo of a later delete", async () => {
     failWrites();
     await rename("Call", "Call Dad");
     await deleteTask("Milk");
     expect(said()).toContain("Task deleted");
+    expect(said()).toContain("Call Dad");
 
     await wait(5_200);
+    expect(said()).not.toContain("Task deleted");
     expect(said()).toContain("Call Dad");
   }, 10_000);
 });

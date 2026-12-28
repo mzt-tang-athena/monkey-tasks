@@ -30,10 +30,12 @@ export type DraftKind = keyof FieldsByKind;
 export type CaptureKind = "capture-lists" | "capture-planner";
 export type TaskDraftKind = "task-name" | "task-note";
 export type DraftFields<K extends DraftKind> = FieldsByKind[K];
+export type Failure = { at: number; message: string };
 export type Draft<K extends DraftKind = DraftKind> = {
   kind: K;
   id: number;
   open: boolean;
+  failure?: Failure;
   fields: FieldsByKind[K];
 };
 
@@ -44,6 +46,10 @@ let lastId = 0;
 export function nextDraftId(): number {
   lastId = Math.max(lastId + 1, Date.now());
   return lastId;
+}
+
+export function failureOf(error: unknown): Failure {
+  return { at: nextDraftId(), message: error instanceof Error ? error.message : String(error) };
 }
 
 function fileOf({ kind, id }: Pick<Draft, "kind" | "id">): string {
