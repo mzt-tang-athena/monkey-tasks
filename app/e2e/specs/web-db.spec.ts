@@ -10,6 +10,8 @@ const NOT_ANSWERING = "The task database stopped answering. Reload the page.";
 const STATUS_REFRESH_MS = 10_000;
 const PULL_PAGE = 500;
 const WRITES_BEFORE_THE_STOP = 5;
+const WORKER_STOPPED = "the test stopped the database worker";
+const PAGE_ANSWERS_WITHIN_MS = 5_000;
 const DESK = "desk-bbbbbbbb";
 
 type UnstampedChange = Omit<Change, "stamp">;
@@ -115,6 +117,7 @@ async function hangWorker(page: Page) {
 type Gated = Window & { gate?: Int32Array };
 
 async function stopWorkerHalfwayThrough(page: Page, title: string) {
+  const stopped = page.waitForEvent("console", (said) => said.text() === WORKER_STOPPED);
   await page.addInitScript(() => {
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -140,6 +143,7 @@ async function stopWorkerHalfwayThrough(page: Page, title: string) {
         if (writesLeft-- === 0) {
           const gate = new Int32Array(new SharedArrayBuffer(4));
           self.postMessage({ gate });
+          console.log(${JSON.stringify(WORKER_STOPPED)});
           while (Atomics.load(gate, 0) === 0);
         }
         return write.apply(this, args);
@@ -147,11 +151,9 @@ async function stopWorkerHalfwayThrough(page: Page, title: string) {
     }`;
     await route.fulfill({ response, body: `${stop}\n${await response.text()}` });
   }, { times: 1 });
+  return { workerStopped: () => stopped };
 }
 
-function workerStopped(page: Page) {
-  return page.waitForFunction(() => (window as Gated).gate !== undefined);
-}
 
 function letWorkerGoOn(page: Page) {
   return page.evaluate(() => Atomics.store((window as Gated).gate!, 0, 1));
@@ -272,14 +274,16 @@ test("a first pull longer than one page lands and stays after a reload", async (
 });
 
 test("the page takes typing while a pull lands", async ({ page }) => {
-  await stopWorkerHalfwayThrough(page, "Made-up task 0");
+  const { workerStopped } = await stopWorkerHalfwayThrough(page, "Made-up task 0");
   await page.goto("/settings");
   await expect(page.getByTestId("sync-last")).toHaveText("Never");
   const feed = madeUpTasks(1);
   await serveFeed(page, feed);
   await saveServer(page, SERVER);
-  await workerStopped(page);
-  await page.getByLabel("Server").fill("http://typed-meanwhile.test");
+  await workerStopped();
+  await page
+    .getByLabel("Server")
+    .fill("http://typed-meanwhile.test", { timeout: PAGE_ANSWERS_WITHIN_MS });
   await expect(page.getByLabel("Server")).toHaveValue("http://typed-meanwhile.test");
   await page.clock.fastForward(STATUS_REFRESH_MS);
   await page.getByLabel("Token").fill("typed too");
@@ -293,15 +297,15 @@ test("the page takes typing while a pull lands", async ({ page }) => {
 test("a page left while a pull lands goes on from the last whole page", async ({
   page,
 }) => {
-  await stopWorkerHalfwayThrough(page, "Made-up task 149");
+  const { workerStopped } = await stopWorkerHalfwayThrough(page, "Made-up task 149");
   await page.goto("/settings");
   await expect(page.getByTestId("sync-last")).toHaveText("Never");
   const feed = madeUpTasks(150);
   await serveFeed(page, feed);
   await saveServer(page, SERVER);
-  await workerStopped(page);
+  await workerStopped();
   const asked = page.waitForRequest(`${SERVER}/pull?**`);
-  await page.reload();
+  await page.reload({ timeout: PAGE_ANSWERS_WITHIN_MS });
   expect(new URL((await asked).url()).searchParams.get("since")).toBe(
     String(PULL_PAGE),
   );
