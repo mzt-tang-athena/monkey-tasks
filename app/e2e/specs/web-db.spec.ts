@@ -280,6 +280,40 @@ test("a page left while a pull lands goes on from the last whole page", async ({
   await expect(page.getByTestId("sync-error")).toHaveText("None");
 });
 
+test("a pull that fills the storage says so, and lands once there is room", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(145);
+  const first = 80;
+  const shown = feed.slice(0, first);
+  await serveFeed(page, shown);
+  await saveServer(page, SERVER);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  shown.push(...feed.slice(first));
+  const browser = await page.context().newCDPSession(page);
+  const origin = new URL(page.url()).origin;
+  const { usage } = await browser.send("Storage.getUsageAndQuota", { origin });
+  await browser.send("Storage.overrideQuotaForOrigin", {
+    origin,
+    quotaSize: usage + 4096,
+  });
+  const syncNow = async () => {
+    const asked = page.waitForRequest(`${SERVER}/pull?**`);
+    await page.getByRole("button", { name: "Sync now" }).click();
+    return Number(new URL((await asked).url()).searchParams.get("since"));
+  };
+  expect(await syncNow()).toBe(first);
+  await expect(page.getByTestId("sync-error")).toHaveText(
+    "This device's storage is full. Free some space, then sync again.",
+  );
+  await browser.send("Storage.overrideQuotaForOrigin", { origin });
+  expect(await syncNow()).toBe(first);
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+  expect(await syncNow()).toBe(feed.length);
+});
+
 test("the card shows held back changes of more than a megabyte", async ({
   page,
 }) => {
