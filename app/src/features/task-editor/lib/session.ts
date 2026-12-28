@@ -1,4 +1,10 @@
-import { changedFields, draftOf, isEmptyEdit, pickFields } from "@/lib/task-edit";
+import {
+  changedFields,
+  draftOf,
+  isEmptyEdit,
+  pickFields,
+  type SeenTask,
+} from "@/lib/task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
 /**
@@ -12,26 +18,26 @@ export type WriteFailure = "changed" | "gone" | "failed";
 export type WriteState =
   | { kind: "idle" }
   | { kind: "writing" }
-  | { kind: "failed"; reason: WriteFailure; found: Partial<TaskEdit> };
+  | { kind: "failed"; reason: WriteFailure; found: Partial<SeenTask> };
 
 export type WriteJob = {
   edit: TaskEdit;
   base: TaskItem;
-  expected: Partial<TaskEdit>;
+  expected: Partial<SeenTask>;
 };
 
 export type Session = {
   draft: TaskEdit;
   base: TaskItem;
-  expected: Partial<TaskEdit>;
+  expected: Partial<SeenTask>;
   write: WriteState;
   queued: boolean;
 };
 
 export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
-  | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<TaskEdit> }
-  | { type: "failed"; reason: WriteFailure; found?: Partial<TaskEdit> }
+  | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<SeenTask> }
+  | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask> }
   | { type: "retry" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
@@ -116,7 +122,7 @@ export type EditorState = {
 };
 
 export type EditorEvent =
-  | { type: "open"; task: TaskItem; expected: Partial<TaskEdit> }
+  | { type: "open"; task: TaskItem; expected: Partial<SeenTask> }
   | { type: "close" }
   /** Forget a task: it was deleted, ticked, or its failure dismissed. */
   | { type: "drop"; id: string }

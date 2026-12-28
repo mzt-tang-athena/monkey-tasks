@@ -2,7 +2,14 @@ import type { VaultWriter } from "@/lib/vault/adapter";
 import { NoteChangedError, keepTypedName, writeNoteIfUnchanged } from "@/lib/vault/notes";
 import { replaceBody, setBlockList, updateProperty } from "@/lib/vault/frontmatter";
 import { monthEndRule } from "@/lib/recurrence";
-import { changedFields, draftOf, isEmptyEdit, pickFields } from "@/lib/task-edit";
+import {
+  changedFields,
+  draftOf,
+  isEmptyEdit,
+  pickFields,
+  seenIn,
+  type SeenTask,
+} from "@/lib/task-edit";
 import { renameNote } from "@/lib/vault/rename";
 import { safeFileName } from "@/lib/vault/file-name";
 import { healDeedKind, parseWorkNote } from "@/lib/work-note";
@@ -21,9 +28,9 @@ const NOT_ON_AN_EVERGREEN = {
 } satisfies Partial<TaskEdit>;
 
 export class FieldsChangedError extends NoteChangedError {
-  readonly found: Partial<TaskEdit>;
+  readonly found: Partial<SeenTask>;
 
-  constructor(uri: string, found: Partial<TaskEdit>) {
+  constructor(uri: string, found: Partial<SeenTask>) {
     super(uri);
     this.name = "FieldsChangedError";
     this.found = found;
@@ -171,10 +178,10 @@ export async function saveTaskEdit(
   item: TaskItem,
   edit: TaskEdit,
   base: TaskItem = item,
-  expected: Partial<TaskEdit> = {},
+  expected: Partial<SeenTask> = {},
 ): Promise<TaskItem> {
   const opened = draftOf(base);
-  const from = { ...opened, ...expected };
+  const from = { ...seenIn(base), ...expected };
   for (let attempt = 1; ; attempt += 1) {
     const disk = await adapter.read(item.uri);
     const note = rowFrom(item, item.uri, item.fileName, healDeedKind(disk));
@@ -183,9 +190,9 @@ export async function saveTaskEdit(
     }
     const now = draftOf(note);
     const changes = changedFields(fieldsToSave(edit, opened, now), now);
-    const moved = changedFields(now, from);
-    const found = pickFields(moved, (field) => field in changes);
-    if (!isEmptyEdit(found)) {
+    const moved = changedFields(seenIn(note), from);
+    const found = pickFields(moved, (field) => field === "end" || field in changes);
+    if (!isEmptyEdit(changes) && !isEmptyEdit(found)) {
       throw new FieldsChangedError(item.uri, found);
     }
     const text = withChanges(note.text, note.data, changes, opened, now);

@@ -7,7 +7,8 @@ import {
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
 import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
-import { changedFields, draftOf } from "@/lib/task-edit";
+import { changedFields, draftOf, type SeenTask } from "@/lib/task-edit";
+import { endOf } from "@/lib/work-rules";
 import { taskFromText } from "@/stores/tasks/task-notes";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { isWorkNote } from "../lib/draft";
@@ -62,6 +63,13 @@ function expectedBy(drafts: TaskDraft[], task: TaskItem): Partial<TaskEdit> {
   );
 }
 
+function endWhenTyped(drafts: TaskDraft[], task: TaskItem): Partial<SeenTask> {
+  const before = drafts
+    .map(whenTyped)
+    .find((each) => each?.data != null && endOf(each) !== endOf(task));
+  return before == null ? {} : { end: endOf(before) };
+}
+
 function isSameTask(draft: TaskDraft, task: TaskItem): boolean {
   if (task.uri === draft.fields.uri) {
     return true;
@@ -85,7 +93,7 @@ function isTaskDraft(draft: Draft): draft is TaskDraft {
 export type TaskDrafts = {
   returned: () => TaskDraft | null;
   sweep: (tasks: TaskItem[]) => TaskDraft[];
-  open: (task: TaskItem) => Partial<TaskEdit>;
+  open: (task: TaskItem) => Partial<SeenTask>;
   unsaved: (id: string, kind: TaskDraftKind, shown: TaskEdit) => string | null;
   settle: (id: string) => void;
   type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
@@ -146,7 +154,7 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
           (draft) => left.find(({ kind }) => kind === draft.kind) === draft,
         );
         held.set(task.id, newest);
-        return expectedBy(newest, task);
+        return { ...expectedBy(newest, task), ...endWhenTyped(newest, task) };
       },
       unsaved: (id, kind, shown) =>
         of(id).find((draft) => draft.kind === kind && !holds(shown, kind, draft.fields.text))

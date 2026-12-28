@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { SeenTask } from "@/lib/task-edit";
 import { saveTaskEdit } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { rowById, settleRow } from "../rows";
@@ -13,7 +14,7 @@ export type EditVariables = {
   id: string;
   edit: TaskEdit;
   base: TaskItem;
-  expected: Partial<TaskEdit>;
+  expected: Partial<SeenTask>;
 };
 
 const spec: VaultMutationSpec<EditVariables, Written, string | undefined> = {
@@ -50,7 +51,7 @@ export function useEditTask(): (
   task: TaskItem,
   edit: TaskEdit,
   base?: TaskItem,
-  expected?: Partial<TaskEdit>,
+  expected?: Partial<SeenTask>,
 ) => Promise<TaskItem> {
   const { mutateAsync } = useVaultMutation(spec);
   return React.useCallback(

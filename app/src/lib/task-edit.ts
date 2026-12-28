@@ -1,6 +1,7 @@
+import { endOf, type TaskEnd } from "@/lib/work-rules";
 import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
-export type EditField = keyof TaskEdit;
+export type SeenTask = TaskEdit & { end: TaskEnd };
 
 export function kindLinkOf(task: TaskItem): WorkKindLink | null {
   const kind: unknown = task.data?.kind;
@@ -33,15 +34,19 @@ export function draftOf(task: TaskItem): TaskEdit {
   };
 }
 
+export function seenIn(task: TaskItem): SeenTask {
+  return { ...draftOf(task), end: endOf(task) };
+}
+
 export function pickFields(
-  edit: Partial<TaskEdit>,
-  keep: (field: EditField) => boolean,
-): Partial<TaskEdit> {
+  edit: Partial<SeenTask>,
+  keep: (field: keyof SeenTask) => boolean,
+): Partial<SeenTask> {
   return Object.fromEntries(
     Object.entries(edit).filter(
-      ([field, value]) => value !== undefined && keep(field as EditField),
+      ([field, value]) => value !== undefined && keep(field as keyof SeenTask),
     ),
-  ) as Partial<TaskEdit>;
+  ) as Partial<SeenTask>;
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -51,12 +56,12 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 export function changedFields(
-  edit: Partial<TaskEdit>,
-  from: Partial<TaskEdit>,
-): Partial<TaskEdit> {
+  edit: Partial<SeenTask>,
+  from: Partial<SeenTask>,
+): Partial<SeenTask> {
   return pickFields(edit, (field) => !same(edit[field], from[field]));
 }
 
-export function isEmptyEdit(edit: Partial<TaskEdit>): boolean {
+export function isEmptyEdit(edit: Partial<SeenTask>): boolean {
   return Object.keys(edit).length === 0;
 }
