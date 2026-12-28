@@ -2,6 +2,8 @@ import { vi } from "vitest";
 
 export class FakeBrowserStorage {
   room = Infinity;
+  changes = 0;
+  fails: (change: number) => boolean = () => false;
   held = new Set<string>();
   private files = new Map<string, Uint8Array>();
 
@@ -33,6 +35,13 @@ export class FakeBrowserStorage {
     return { kind: "file", createSyncAccessHandle: async () => this.handle(name) };
   }
 
+  private change() {
+    this.changes++;
+    if (this.fails(this.changes)) {
+      throw new DOMException("No space available", "QuotaExceededError");
+    }
+  }
+
   private resize(name: string, size: number) {
     const bytes = this.files.get(name)!;
     const growth = size - bytes.length;
@@ -57,6 +66,7 @@ export class FakeBrowserStorage {
         return found.length;
       },
       write: (from: ArrayBufferView, { at }: { at: number }) => {
+        this.change();
         if (at + from.byteLength > this.files.get(name)!.length) {
           this.resize(name, at + from.byteLength);
         }
@@ -64,9 +74,12 @@ export class FakeBrowserStorage {
         this.files.get(name)!.set(bytes, at);
         return bytes.length;
       },
-      truncate: (size: number) => this.resize(name, size),
+      truncate: (size: number) => {
+        this.change();
+        this.resize(name, size);
+      },
       getSize: () => this.files.get(name)!.length,
-      flush: () => undefined,
+      flush: () => this.change(),
       close: () => void this.held.delete(name),
     };
   }
