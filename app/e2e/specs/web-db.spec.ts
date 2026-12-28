@@ -342,6 +342,8 @@ test("a pull that fills the storage says so, and lands once there is room", asyn
   expect(await syncNow()).toBe(first);
   await expect(page.getByTestId("sync-error")).toHaveText("None");
   expect(await syncNow()).toBe(feed.length);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
 test("the card shows held back changes of more than a megabyte", async ({
