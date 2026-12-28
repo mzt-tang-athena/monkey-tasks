@@ -24,6 +24,7 @@ documents its props, and each primitive has a component test.
 | `TabStrip`, `SegmentedControl` | Tabs that scroll, with a fade over an edge that hides more tabs, and segments. Every target is at least 44 by 44. A segment draws a 36 high pill inside its target. With a `PageFollow`, the selected rule tracks the pager's swipe. |
 | `EdgeFade` | The stepped fade over the edge of a sideways strip that hides more items. The tab strip and the editor's add strip share it. |
 | `Pressable` | Every press target. React Native's press on the web, because it takes the browser click. A row that mounts or re-renders under the finger still presses. It needs no layout report. Gesture handler's on native, where a pan cancels it. A surface swallows the one click a pan activation leaves behind. A web keyboard focus draws the shared focus mark, in the active palette. |
+| `TextInput` | Every text field but the Journal line. It keeps typed letters in order inside an overlay (ADR `20261229-one-text-input-for-the-app`). |
 | `TextField` | A labelled input, with a hint or an error. |
 
 Icon buttons carry their state in the glyph. They draw outline at rest
