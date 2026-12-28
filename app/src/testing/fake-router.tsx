@@ -81,6 +81,7 @@ export const fakeRouter = {
       exits += 1;
     }
   },
+  swipeBack: () => change("POP", () => screens.slice(0, -1)),
   systemBack: () => {
     if (backPresses.findLast((press) => press()) != null) {
       return;

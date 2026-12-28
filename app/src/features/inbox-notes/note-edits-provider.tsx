@@ -70,11 +70,13 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
         setShown((old) => [...old, uri]);
         return () => setShown((old) => old.filter((_, at) => at !== old.indexOf(uri)));
       },
-      save: (uri) =>
+      save: (uri, onWritten) =>
         write(uri, async ({ fileName, base, text }) => {
           const { head } = splitNote(base);
           await saveNote({ uri, fileName, head, body: text, expected: base });
-          return joinBody(head, text);
+          const written = joinBody(head, text);
+          onWritten(written);
+          return written;
         }),
       saveCopy: (uri) =>
         write(uri, async ({ base, text }) => {

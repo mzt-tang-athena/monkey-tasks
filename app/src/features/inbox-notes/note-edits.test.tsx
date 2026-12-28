@@ -297,6 +297,7 @@ describe.each(OPENINGS)("a note opened by %s", (opening) => {
   it.each(Object.entries(departures))("keeps its text over %s, unsaved", async (_way, leave) => {
     await typeInto();
     await leave();
+    expect(screen.queryByRole("alert")).toBeNull();
     await start();
 
     expect(writes).toEqual([]);
@@ -369,7 +370,9 @@ describe.each(OPENINGS)("a note opened by %s", (opening) => {
         await comeBack();
 
         expect(offersText()).toBe(true);
-        expect(screen.getByRole("alert").textContent).toContain(TYPED);
+        const { textContent } = screen.getByRole("alert");
+        expect(textContent).toContain("The app cannot find the note you were editing.");
+        expect(textContent).toContain(TYPED);
         expect(vault.hooks.files()).toEqual(before);
       },
     );
@@ -516,6 +519,39 @@ describe("a save that does not land", () => {
     expect(fakeRouter.path()).toBe(noteRoute(uriOf(OTHER_PATH)));
     expect(shownText()).toBe(OTHER);
     expect(keptDrafts()).toEqual([]);
+  });
+
+  it("shows the saved text when a link covered the note during it", async () => {
+    await openAndType();
+    const land = holdWrites();
+    await backs["the system Back"]();
+    await departures["a link to Settings"]();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await land();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fakeRouter.path()).toBe("/settings");
+    await does(fakeRouter.browserBack);
+
+    expect(shownText()).toBe(TYPED);
+    await type(`${TYPED} more`);
+    await backs["the system Back"]();
+    expect(asks()).toBe(false);
+    expect(file()).toBe(`${HEAD}${TYPED} more`);
+  });
+
+  it("shows the saved text when a key typed during it is taken back", async () => {
+    await openAndType();
+    const land = holdWrites();
+    await press("save note");
+    await type(`${TYPED} late`);
+    await land();
+    await type(TYPED);
+
+    expect(shownText()).toBe(TYPED);
+    expect(keptDrafts()).toEqual([]);
+    await backs["the system Back"]();
+    expect(file()).toBe(HEAD + TYPED);
+    expect(writes).toEqual([uriOf(PATH)]);
   });
 
   it("writes once when Back is pressed twice", async () => {
@@ -760,6 +796,15 @@ describe("a draft that comes back", () => {
     await start();
     expect(shownText()).toBe(TYPED);
   });
+});
+
+it("saves its text on a native swipe back", async () => {
+  await openAndType();
+  await does(fakeRouter.swipeBack);
+
+  expect(file()).toBe(HEAD + TYPED);
+  expect(fakeRouter.path()).toBe("/inbox");
+  expect(keptDrafts()).toEqual([]);
 });
 
 it("offers Save only while the text differs", async () => {

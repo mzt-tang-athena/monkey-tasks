@@ -7,7 +7,7 @@ export type NoteEditing = {
   read: (uri: string, onDisk: string) => void;
   settle: (uri: string) => void;
   show: (uri: string) => () => void;
-  save: (uri: string) => Promise<boolean>;
+  save: (uri: string, onWritten: (text: string) => void) => Promise<boolean>;
   saveCopy: (uri: string) => Promise<boolean>;
   keepEditing: (uri: string) => void;
   discard: (uri: string) => void;

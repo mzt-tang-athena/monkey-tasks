@@ -46,6 +46,8 @@ describe("a body in a text field", () => {
     ["One\r\nTwo", "One\nNew\nTwo", "One\r\nNew\r\nTwo"],
     ["One\r\nTwo", "One\nTwo\nNew", "One\r\nTwo\r\nNew"],
     ["One\nTwo\r\nThree", "One\nThree", "One\nThree"],
+    ["a\nb\r\nc", "x\na\nb\nc", "x\r\na\nb\r\nc"],
+    ["a\r\nb\nc\r\nd", "b\nc\nd", "b\nc\r\nd"],
     ["\uFEFFOne", "", "\uFEFF"],
     ["", "One\nTwo", "One\nTwo"],
   ])("%j typed as %j is %j", (note, typed, want) => {

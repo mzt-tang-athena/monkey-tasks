@@ -100,11 +100,9 @@ function NoteEditor({ note }: { note: InboxNote }) {
   const opened = edit?.draft.fields.base ?? (page.kind === "open" ? page.text : null);
   const body = edit?.draft.fields.text ?? (opened == null ? null : splitNote(opened).body);
 
-  const { leave, leaveAfter } = useBackSaves({
-    changed: edit != null,
-    save: () => edits.save(uri),
-  });
-  const saveNote = () => leaveAfter(() => edits.save(uri));
+  const write = () => edits.save(uri, (text) => setPage({ kind: "open", text }));
+  const { leave, leaveAfter } = useBackSaves({ changed: edit != null, save: write });
+  const saveNote = () => leaveAfter(write);
 
   const landed = useStableCallback((text: string) => {
     edits.read(uri, text);

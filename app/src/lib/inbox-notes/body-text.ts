@@ -29,13 +29,9 @@ export function typedBody(note: string, typed: string): string {
   const old = linesOf(body.slice(mark.length));
   const next = linesOf(typed);
   const shorter = Math.min(old.length, next.length);
-  let head = 0;
-  while (head < shorter && old[head].text === next[head].text) {
-    head += 1;
-  }
   let tail = 0;
   while (
-    tail < shorter - head &&
+    tail < shorter &&
     old[old.length - 1 - tail].text === next[next.length - 1 - tail].text
   ) {
     tail += 1;
