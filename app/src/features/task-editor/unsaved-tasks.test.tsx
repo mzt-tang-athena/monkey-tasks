@@ -1,0 +1,451 @@
+import "@/testing/reduced-motion";
+import * as React from "react";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OverlayHost } from "@/components/ui/overlay-host";
+import { useTaskEditor } from "@/hooks/use-task-editor";
+import { keptDrafts } from "@/lib/drafts/draft-file";
+import { startReturn } from "@/lib/drafts/returning";
+import { makeQueryClient } from "@/lib/react-query";
+import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
+import { VaultProvider, useVault } from "@/lib/vault/vault-provider";
+import { TasksProvider } from "@/stores/tasks/tasks-provider";
+import { sharedFakeAppFiles } from "@/testing/fake-app-files";
+import { useTaskList } from "@/stores/tasks/task-state";
+import { TaskEditorProvider } from "./task-editor-provider";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const phone = vi.hoisted(() => ({
+  copied: [] as string[],
+  appState: [] as ((state: string) => void)[],
+}));
+
+vi.mock("expo-clipboard", () => ({
+  setStringAsync: async (text: string) => phone.copied.push(text) > 0,
+}));
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  Platform: { OS: "android", select: () => undefined },
+  AppState: {
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      phone.appState.push(listener);
+      return { remove: () => undefined };
+    },
+  },
+}));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+vi.mock("react-native-keyboard-controller", async () => {
+  const { useSharedValue } = await import("react-native-reanimated");
+  return {
+    useReanimatedKeyboardAnimation: () => ({
+      height: useSharedValue(0),
+      progress: useSharedValue(0),
+    }),
+    useKeyboardState: () => 0,
+  };
+});
+vi.mock("expo-file-system", async () => {
+  const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
+  return { File: files.File, Directory: files.Directory, Paths: { document: files.document } };
+});
+vi.mock("@/lib/notifications", () => ({
+  ensureNotificationPermission: async () => true,
+  ensureChannels: async () => undefined,
+  refreshChannels: async () => undefined,
+  scheduleRing: async () => "alarm",
+  cancelScheduled: async () => undefined,
+  listScheduledDetailed: async () => [],
+  listDeliveredDetailed: async () => [],
+  dismissDelivered: async () => undefined,
+  postActionFailure: async () => undefined,
+  clearActionFailureNotice: async () => undefined,
+}));
+vi.mock("@/lib/alerts/acked", () => ({
+  loadAcked: () => ({}),
+  isAcked: () => false,
+  recordAcks: () => undefined,
+}));
+
+const noteOf = (title: string) =>
+  `---\nkind: "[[tasks]]"\ncreated: 2026-10-20T09:00\ntitle: ${title}\n---\n\nBody.\n`;
+const FILES = {
+  "Tasks/Call.md": noteOf("Call"),
+  "Tasks/Bins.md": noteOf("Bins"),
+  "Tasks/Milk.md": noteOf("Milk"),
+  "Other/Tasks/Else.md": noteOf("Else"),
+  "Dock/Work.md": '---\nkind: "[[lists]]"\ncreated: 2026-10-20\n---\n',
+};
+
+let vault: MemoryVault;
+let queries: QueryClient;
+let writeAgain: () => void;
+let editorShowing: boolean;
+
+const flush = (turns = 8) =>
+  act(async () => {
+    for (let turn = 0; turn < turns; turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  });
+const wait = (ms: number) =>
+  act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+
+function Screen() {
+  const editor = useTaskEditor();
+  const { grant } = useVault();
+  const tasks = useTaskList();
+  React.useEffect(() => {
+    editorShowing = editor.showing;
+  });
+  return (
+    <>
+      <button onClick={() => void grant()}>choose a folder</button>
+      <output aria-label="tasks">{tasks.map(({ name }) => name).join(", ")}</output>
+      {["Call", "Bins", "Milk"].map((name) => (
+        <button key={name} onClick={() => editor.open(`${MEMORY_ROOT}/Tasks/${name}.md`)}>
+          {`row ${name}`}
+        </button>
+      ))}
+    </>
+  );
+}
+
+async function start(): Promise<void> {
+  cleanup();
+  startReturn();
+  queries = makeQueryClient();
+  await act(async () => {
+    render(
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <QueryClientProvider client={queries}>
+          <VaultProvider adapter={vault}>
+            <TasksProvider>
+              <OverlayHost>
+                <TaskEditorProvider>
+                  <Screen />
+                </TaskEditorProvider>
+              </OverlayHost>
+            </TasksProvider>
+          </VaultProvider>
+        </QueryClientProvider>
+      </GestureHandlerRootView>,
+    );
+  });
+  await flush();
+}
+
+const press = async (name: string | RegExp) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await flush();
+};
+const nameField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Task name" });
+const sheet = () => screen.queryByRole("dialog", { name: "Task" });
+const toast = () =>
+  screen.queryAllByRole("alert").find((each) => !(sheet()?.contains(each) ?? false)) ?? null;
+const said = () => toast()?.textContent ?? "";
+const stored = (name: string) => vault.hooks.read(`Tasks/${name}.md`) ?? "";
+const readAgain = async () => {
+  await act(async () => queries.invalidateQueries());
+  await flush();
+};
+const failWrites = () => {
+  const { write, create } = vault;
+  vault.write = async () => {
+    throw new Error("disk full");
+  };
+  vault.create = async () => {
+    throw new Error("disk full");
+  };
+  writeAgain = () => {
+    vault.write = write;
+    vault.create = create;
+  };
+};
+const rename = async (task: string, name: string) => {
+  await press(`row ${task}`);
+  fireEvent.change(nameField(), { target: { value: name } });
+  await press("close the task");
+};
+const deleteTask = async (task: string) => {
+  await press(`row ${task}`);
+  (
+    screen.getByTestId("task-menu-anchor") as unknown as {
+      measureInWindow: (done: (...frame: number[]) => void) => void;
+    }
+  ).measureInWindow = (done) => done(0, 400, 44, 44);
+  await press("task menu");
+  fireEvent.click(screen.getByText("Delete"));
+  await flush();
+};
+
+const edits = {
+  "a name": {
+    make: async () => fireEvent.change(nameField(), { target: { value: "Call Dad" } }),
+    shows: () => expect(nameField().value).toBe("Call Dad"),
+    lands: "title: Call Dad",
+  },
+  "a note": {
+    make: async () => {
+      await press(/note/);
+      fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
+        target: { value: "New body." },
+      });
+      await press("done with the note");
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Note" })).toBeNull());
+    },
+    shows: () => expect(within(sheet()!).getByText(/New body\./)).toBeTruthy(),
+    lands: "New body.",
+  },
+  "a due date": {
+    make: async () => {
+      await press("add due date");
+      await press("Tomorrow");
+    },
+    shows: () => expect(screen.getByRole("button", { name: "change due date" })).toBeTruthy(),
+    lands: "due: ",
+  },
+  "a list": {
+    make: async () => {
+      await press(/^change list/);
+      fireEvent.click(screen.getByRole("button", { name: "Work" }));
+      await flush();
+    },
+    shows: () => expect(screen.getByRole("button", { name: "change list, Work" })).toBeTruthy(),
+    lands: 'list: "[[Work]]"',
+  },
+};
+
+beforeEach(async () => {
+  sharedFakeAppFiles.reset();
+  phone.copied = [];
+  phone.appState = [];
+  vault = createMemoryVault(FILES);
+  await start();
+});
+
+afterEach(async () => {
+  await flush();
+});
+
+describe("a save that fails after the sheet closes", () => {
+  it.each(Object.entries(edits))(
+    "of %s shows, and one tap brings it back with Retry",
+    async (_kind, { make, shows, lands }) => {
+      failWrites();
+      await press("row Call");
+      await make();
+      await press("close the task");
+      await waitFor(() => expect(sheet()).toBeNull());
+      expect(said()).toContain("is not saved.");
+
+      await press("open the unsaved task");
+      shows();
+      expect(toast()).toBeNull();
+      expect(within(sheet()!).getByText("Not saved.")).toBeTruthy();
+
+      writeAgain();
+      await press("retry save");
+      expect(stored("Call")).toContain(lands);
+      await press("close the task");
+      expect(toast()).toBeNull();
+    },
+  );
+
+  it("shows as soon as a slow save fails", async () => {
+    const { promise, reject } = Promise.withResolvers<void>();
+    vault.write = () => promise;
+    await rename("Call", "Call Dad");
+    expect(toast()).toBeNull();
+
+    reject(new Error("disk full"));
+    await flush();
+    expect(said()).toContain("Call Dad");
+  });
+
+  it("stays past the time of a short message, and while the app is in the background", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await act(async () => phone.appState.forEach((tell) => tell("background")));
+    await wait(5_200);
+    await act(async () => phone.appState.forEach((tell) => tell("active")));
+    await flush();
+
+    expect(said()).toContain("Call Dad");
+  }, 10_000);
+
+  it("shows again when the user closes the sheet and has not saved", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await press("open the unsaved task");
+    await press("close the task");
+
+    expect(said()).toContain("Call Dad");
+  });
+
+  it("counts two tasks, and brings back one after the other", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await rename("Bins", "Bins out");
+    expect(said()).toContain("and 1 more are not saved.");
+
+    await press("open the unsaved task");
+    const first = nameField().value;
+    writeAgain();
+    await press("retry save");
+    await press("close the task");
+    const [second] = ["Call Dad", "Bins out"].filter((name) => name !== first);
+    expect(said()).toContain(`${second}is not saved.`);
+
+    await press("open the unsaved task");
+    expect(nameField().value).toBe(second);
+    await press("retry save");
+    await press("close the task");
+    expect(toast()).toBeNull();
+    expect(stored("Call")).toContain("title: Call Dad");
+    expect(stored("Bins")).toContain("title: Bins out");
+  });
+
+  it("waits while another task's sheet is open, then shows", async () => {
+    const { promise, reject } = Promise.withResolvers<void>();
+    vault.write = () => promise;
+    await rename("Call", "Call Dad");
+    await press("row Bins");
+    reject(new Error("disk full"));
+    await flush();
+    expect(toast()).toBeNull();
+
+    await press("close the task");
+    expect(said()).toContain("Call Dad");
+  });
+
+  it("goes when the user discards it, and so does the typed text", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await press("discard the unsaved change");
+    expect(toast()).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+
+    writeAgain();
+    await press("row Call");
+    expect(nameField().value).toBe("Call");
+  });
+
+  it("goes when the note comes to hold the change", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    expect(said()).toContain("Call Dad");
+    vault.hooks.write("Tasks/Call.md", noteOf("Call Dad"));
+    await readAgain();
+
+    expect(toast()).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+  });
+
+  it("keeps the other toasts of the screen back until it goes", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    expect(editorShowing).toBe(true);
+
+    await press("discard the unsaved change");
+    expect(editorShowing).toBe(false);
+  });
+
+  it("shows no message for a tick whose save fails, because the sheet comes back", async () => {
+    failWrites();
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await press("mark done");
+
+    expect(nameField().value).toBe("Call Dad");
+    expect(toast()).toBeNull();
+  });
+});
+
+describe("a failed save beside the message of a delete", () => {
+  it("shows at once over a message that is already up, which then comes back", async () => {
+    const { remove } = vault;
+    const held = Promise.withResolvers<void>();
+    vault.remove = async (uri) => {
+      await held.promise;
+      return remove(uri);
+    };
+    await deleteTask("Milk");
+    failWrites();
+    await rename("Call", "Call Dad");
+    held.resolve();
+    await flush(20);
+    expect(said()).toContain("Call Dad");
+
+    writeAgain();
+    await press("discard the unsaved change");
+    expect(said()).toContain("Task deleted");
+    await press("undo delete");
+    expect(stored("Milk")).toContain("title: Milk");
+  });
+
+  it("gives way to the Undo of a later delete, then shows again", async () => {
+    failWrites();
+    await rename("Call", "Call Dad");
+    await deleteTask("Milk");
+    expect(said()).toContain("Task deleted");
+
+    await wait(5_200);
+    expect(said()).toContain("Call Dad");
+  }, 10_000);
+});
+
+describe("a failed save of a task that is gone", () => {
+  const goes = async () => {
+    failWrites();
+    await press("row Call");
+  };
+  const leaves = async () => {
+    await press("close the task");
+    await vault.remove(`${MEMORY_ROOT}/Tasks/Call.md`);
+    await readAgain();
+  };
+
+  it("says so for a due date, which no file holds", async () => {
+    await goes();
+    await edits["a due date"].make();
+    await leaves();
+    expect(said()).toContain("The app cannot find this task.");
+    expect(screen.queryByRole("button", { name: "open the unsaved task" })).toBeNull();
+
+    await press("discard the unsaved change");
+    expect(toast()).toBeNull();
+  });
+
+  it("offers Copy text for typed text", async () => {
+    await goes();
+    await edits["a name"].make();
+    await leaves();
+    await press("copy the unsaved text");
+
+    expect(phone.copied).toEqual(["Call Dad"]);
+    expect(toast()).toBeNull();
+  });
+
+  it("waits while another vault folder is open", async () => {
+    await goes();
+    await edits["a due date"].make();
+    await press("close the task");
+    const first = vault.savedRoot;
+    const other = `${MEMORY_ROOT}/Other`;
+    vault.requestRoot = async () => other;
+    vault.savedRoot = async () => other;
+    await press("choose a folder");
+    expect(screen.getByRole("status", { name: "tasks" }).textContent).toBe("Else");
+    expect(toast()).toBeNull();
+
+    vault.requestRoot = async () => MEMORY_ROOT;
+    vault.savedRoot = first;
+    await press("choose a folder");
+    expect(said()).toContain("Call");
+  });
+});
