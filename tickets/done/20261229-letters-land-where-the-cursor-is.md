@@ -3,7 +3,7 @@ title: Letters land where the cursor is in a task note
 created: 2026-12-29
 priority: high
 assignee: work-laptop
-pr:
+pr: 409
 depends: []
 ---
 
@@ -50,4 +50,5 @@ Fields that never had it:
 
 Every release since v1.0.0 has the fault. We measured v1.5.1 and inferred
 the older ones from the code. The app saved and synced such text in the
-wrong order. It cannot tell that text from other text, so it repairs none.
+wrong order. An emoji put inside a text cut off everything after it. The app
+cannot tell such text from other text, so it repairs none.
