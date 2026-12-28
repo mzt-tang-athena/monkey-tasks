@@ -1385,7 +1385,9 @@ describe("a change from another device", () => {
     await release();
     await flush();
 
-    expect(screen.queryByText("Not saved.")).toBeNull();
+    expect(file()).toContain("door code 4411");
+    expect(question()).toContain("Mine: Mine too.");
+    await keepMine();
     expect(file()).toBe(titled.replace("Body.", refs("Mine too.", "door code 4411")));
   });
 
