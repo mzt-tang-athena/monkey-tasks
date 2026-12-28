@@ -201,6 +201,19 @@ describe("a statement on the browser's task database", () => {
     expect(db.get("SELECT * FROM grows")).toEqual({ a: 1, b: 2 });
   });
 
+  it("says so when a transaction cannot commit, and keeps none of it", async () => {
+    const { db } = await openPage();
+    db.run("PRAGMA foreign_keys=ON");
+    db.run("CREATE TABLE parents(id PRIMARY KEY)");
+    db.run(
+      "CREATE TABLE children(parent REFERENCES parents DEFERRABLE INITIALLY DEFERRED)",
+    );
+    expect(() =>
+      db.transaction(() => db.run("INSERT INTO children VALUES('nobody')")),
+    ).toThrow("FOREIGN KEY constraint failed");
+    expect(db.all("SELECT * FROM children")).toEqual([]);
+  });
+
   it("takes back a transaction that throws", async () => {
     const { db } = await openPage();
     expect(() =>
@@ -263,6 +276,20 @@ describe("a pull on the browser's task database", () => {
     }
   });
 
+  it("stamps a later write after a pull from a device that runs ahead", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const { db, landPull, openTaskClock } = await openPage();
+    openTaskClock();
+    const ahead = feed(1).map((change, counter) => ({
+      ...change,
+      stamp: formatStamp({ ms: NOW + 60_000, counter, node: DESK }),
+    }));
+    await landPull(reply(ahead));
+    const row = "00000000000000000000" as RowId;
+    writeCells(db, openTaskClock(), "tasks", row, { title: "Mine" });
+    expect(db.get("SELECT title FROM tasks")).toEqual({ title: "Mine" });
+  });
+
   it("is told to the page's listeners once it has landed", async () => {
     const { db, landPull, onTaskDbCommit } = await openPage();
     const heard: unknown[] = [];
@@ -299,6 +326,19 @@ describe("a pull on the browser's task database", () => {
     worker.land();
     await Promise.all([landing, waiting]);
     expect(taskDbIsBusy()).toBe(false);
+  });
+
+  it("keeps a worker that landed a page in time", async () => {
+    const { landPull, openTaskClock, worker } = await openPage();
+    openTaskClock();
+    vi.useFakeTimers();
+    try {
+      await landPull(reply(feed(1)));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(worker.terminate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives up on a worker that takes a minute over one page", async () => {

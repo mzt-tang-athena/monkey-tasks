@@ -275,7 +275,8 @@ test("the page takes typing while a pull lands", async ({ page }) => {
   await stopWorkerHalfwayThrough(page, "Made-up task 0");
   await page.goto("/settings");
   await expect(page.getByTestId("sync-last")).toHaveText("Never");
-  await serveFeed(page, madeUpTasks(1));
+  const feed = madeUpTasks(1);
+  await serveFeed(page, feed);
   await saveServer(page, SERVER);
   await workerStopped(page);
   await page.getByLabel("Server").fill("http://typed-meanwhile.test");
@@ -286,6 +287,7 @@ test("the page takes typing while a pull lands", async ({ page }) => {
   await letWorkerGoOn(page);
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   await expect(page.getByTestId("sync-error")).toHaveText("None");
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
 test("a page left while a pull lands goes on from the last whole page", async ({
@@ -305,6 +307,7 @@ test("a page left while a pull lands goes on from the last whole page", async ({
   );
   await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   await expect(page.getByTestId("sync-error")).toHaveText("None");
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
 test("the card shows held back changes of more than a megabyte", async ({
