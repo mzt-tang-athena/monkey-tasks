@@ -1,5 +1,6 @@
 import * as React from "react";
-import { prepareTaskDb } from "@/lib/task-db/open";
+import { prepareTaskDb, taskDbIsBusy } from "@/lib/task-db/open";
+import { describeSyncError } from "./engine";
 import type { SyncStatus } from "./state";
 import { taskSync } from "./task-sync";
 
@@ -12,6 +13,9 @@ type Reading = {
 };
 
 function readNow(): Reading {
+  if (taskDbIsBusy()) {
+    return { status: null, now: Date.now(), unavailable: null };
+  }
   try {
     return { status: taskSync().status(), now: Date.now(), unavailable: null };
   } catch {
@@ -27,6 +31,13 @@ export function useSyncStatus(): Reading {
     let cancelled = false;
     let prepared = false;
     const read = () => {
+      if (cancelled) {
+        return;
+      }
+      if (taskDbIsBusy()) {
+        void prepareTaskDb().then(read);
+        return;
+      }
       try {
         setState({
           status: taskSync().status(),
@@ -40,7 +51,7 @@ export function useSyncStatus(): Reading {
         setState({
           status: null,
           now: Date.now(),
-          unavailable: error instanceof Error ? error.message : String(error),
+          unavailable: describeSyncError(error),
         });
       }
     };
@@ -78,7 +89,7 @@ export function useSyncStatus(): Reading {
           setState({
             status: null,
             now: Date.now(),
-            unavailable: error instanceof Error ? error.message : String(error),
+            unavailable: describeSyncError(error),
           });
         }
       },

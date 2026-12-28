@@ -1,5 +1,6 @@
 import { AppState } from "react-native";
 import {
+  landPull,
   onTaskDbCommit,
   openTaskClock,
   openTaskDb,
@@ -15,9 +16,12 @@ export function taskSync(): SyncService {
   if (service === null) {
     service = createSyncService({
       db: openTaskDb(),
-      clock: openTaskClock(),
+      get clock() {
+        return openTaskClock();
+      },
       config: loadSyncConfig,
       fetch: (input, init) => fetch(input, init),
+      landPull,
       now: Date.now,
       setTimer: (fn, ms) => {
         const id = setTimeout(fn, ms);

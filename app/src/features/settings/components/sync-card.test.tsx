@@ -59,6 +59,7 @@ vi.mock("@/lib/sync/task-sync", () => {
 
 vi.mock("@/lib/task-db/open", () => ({
   prepareTaskDb: async () => undefined,
+  taskDbIsBusy: () => false,
 }));
 
 vi.mock("@/lib/sync/config", async (original) => ({

@@ -9,6 +9,9 @@ const TOKEN = "t".repeat(40);
 const NOT_ANSWERING = "The task database stopped answering. Reload the page.";
 const STATUS_REFRESH_MS = 10_000;
 const PULL_PAGE = 500;
+const WRITES_BEFORE_THE_STOP = 5;
+const WORKER_STOPPED = "the test stopped the database worker";
+const PAGE_ANSWERS_WITHIN_MS = 5_000;
 const DESK = "desk-bbbbbbbb";
 
 type UnstampedChange = Omit<Change, "stamp">;
@@ -109,6 +112,51 @@ async function hangWorker(page: Page) {
         orders.postMessage("hang");
       }),
   );
+}
+
+type Gated = Window & { gate?: Int32Array };
+
+async function stopWorkerHalfwayThrough(page: Page, title: string) {
+  const stopped = page.waitForEvent("console", (said) => said.text() === WORKER_STOPPED);
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", ({ data }) => {
+          (window as Gated).gate ??= data.gate;
+        });
+      }
+    };
+  });
+  await page.route("**/worker-*.js", async (route) => {
+    const response = await route.fetch();
+    const stop = `{
+      let writesLeft = Infinity;
+      self.addEventListener("message", ({ data }) => {
+        if (JSON.stringify(data.data).includes(${JSON.stringify(title)})) {
+          writesLeft = Math.min(writesLeft, ${WRITES_BEFORE_THE_STOP});
+        }
+      });
+      const files = FileSystemSyncAccessHandle.prototype;
+      const { write } = files;
+      files.write = function (...args) {
+        if (writesLeft-- === 0) {
+          const gate = new Int32Array(new SharedArrayBuffer(4));
+          self.postMessage({ gate });
+          console.log(${JSON.stringify(WORKER_STOPPED)});
+          while (Atomics.load(gate, 0) === 0);
+        }
+        return write.apply(this, args);
+      };
+    }`;
+    await route.fulfill({ response, body: `${stop}\n${await response.text()}` });
+  }, { times: 1 });
+  return { workerStopped: () => stopped };
+}
+
+
+function letWorkerGoOn(page: Page) {
+  return page.evaluate(() => Atomics.store((window as Gated).gate!, 0, 1));
 }
 
 function stepClockOnEachRead(ms: number) {
@@ -222,6 +270,112 @@ test("a first pull longer than one page lands and stays after a reload", async (
   expect(new URL((await asked).url()).searchParams.get("since")).toBe(
     String(feed.length),
   );
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
+});
+
+type Counted = Window & { waitsWithAChange?: number };
+
+async function countWaitsWithAChange(page: Page) {
+  await page.addInitScript(() => {
+    const counted = window as Counted;
+    counted.waitsWithAChange = 0;
+    const { postMessage } = Worker.prototype;
+    Worker.prototype.postMessage = function (message, options?: object) {
+      if (message.isSync && JSON.stringify(message.data).includes("Made-up task")) {
+        counted.waitsWithAChange!++;
+      }
+      postMessage.call(this, message, options);
+    };
+  });
+  return () => page.evaluate(() => (window as Counted).waitsWithAChange);
+}
+
+test("the page never waits for the database to take in a change", async ({ page }) => {
+  const waitsWithAChange = await countWaitsWithAChange(page);
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(150);
+  await serveFeed(page, feed);
+  await saveServer(page, SERVER);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  expect(await waitsWithAChange()).toBe(0);
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
+});
+
+test("the page takes typing while a pull lands", async ({ page }) => {
+  const { workerStopped } = await stopWorkerHalfwayThrough(page, "Made-up task 0");
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(1);
+  await serveFeed(page, feed);
+  await saveServer(page, SERVER);
+  await workerStopped();
+  await page
+    .getByLabel("Server")
+    .fill("http://typed-meanwhile.test", { timeout: PAGE_ANSWERS_WITHIN_MS });
+  await expect(page.getByLabel("Server")).toHaveValue("http://typed-meanwhile.test");
+  await page.clock.fastForward(STATUS_REFRESH_MS);
+  await page.getByLabel("Token").fill("typed too");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  await letWorkerGoOn(page);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
+});
+
+test("a page left while a pull lands goes on from the last whole page", async ({
+  page,
+}) => {
+  const { workerStopped } = await stopWorkerHalfwayThrough(page, "Made-up task 149");
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(150);
+  await serveFeed(page, feed);
+  await saveServer(page, SERVER);
+  await workerStopped();
+  const asked = page.waitForRequest(`${SERVER}/pull?**`);
+  await page.reload({ timeout: PAGE_ANSWERS_WITHIN_MS });
+  expect(new URL((await asked).url()).searchParams.get("since")).toBe(
+    String(PULL_PAGE),
+  );
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
+});
+
+test("a pull that fills the storage says so, and lands once there is room", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(page.getByTestId("sync-last")).toHaveText("Never");
+  const feed = madeUpTasks(145);
+  const first = 80;
+  const shown = feed.slice(0, first);
+  await serveFeed(page, shown);
+  await saveServer(page, SERVER);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
+  shown.push(...feed.slice(first));
+  const browser = await page.context().newCDPSession(page);
+  const origin = new URL(page.url()).origin;
+  const { usage } = await browser.send("Storage.getUsageAndQuota", { origin });
+  await browser.send("Storage.overrideQuotaForOrigin", {
+    origin,
+    quotaSize: usage + 4096,
+  });
+  const syncNow = async () => {
+    const asked = page.waitForRequest(`${SERVER}/pull?**`);
+    await page.getByRole("button", { name: "Sync now" }).click();
+    return Number(new URL((await asked).url()).searchParams.get("since"));
+  };
+  expect(await syncNow()).toBe(first);
+  await expect(page.getByTestId("sync-error")).toHaveText(
+    "This device's storage is full. Free some space, then sync again.",
+  );
+  await browser.send("Storage.overrideQuotaForOrigin", { origin });
+  expect(await syncNow()).toBe(first);
+  await expect(page.getByTestId("sync-error")).toHaveText("None");
+  expect(await syncNow()).toBe(feed.length);
+  await expect(page.getByTestId("sync-last")).toHaveText("Just now");
   expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
