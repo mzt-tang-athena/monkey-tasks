@@ -52,7 +52,7 @@ A series has no id. Its occurrences form a chain, so grouping the
 whole series means walking `recurrence previous`. We accept that until
 a feature needs more.
 
-## Amendment, 2026-12-28: the app remembers the note it made
+## Amendment, 2026-12-28: a next note needs proof
 
 An untick worked out the next note again from the completed one, then
 compared the two. A new name on the completed note made them differ. The
@@ -60,35 +60,53 @@ next note then stayed, and the app said that somebody edited it. A tick
 on a dropped quest looked for a file name that the drop never used. It
 made a second open note.
 
-**The link finds the next note.** The tick and the untick both look for a
-note whose link names the task. They also try the file name the tick would
-use. Last come the notes this device remembers. A press with
-no screen has no rows, so it relies on those two. An open next note means
-the tick makes none.
+The link alone cannot repair that. A link holds a bare name, and names come
+back. A user can clear a done `Call` and add another. `Dock/` and `Tasks/`
+can each hold a `Call`. A lookup by name gives one task the next note of
+another, and an untick then deletes it.
 
-**The app keeps the text it wrote.** The text of each next note goes in
-the app's folder, for the last 100 notes. An untick compares the next note with it. The text follows a tick or an
-untick of the next note itself, because that is the app's own write.
+**A next note counts only with proof that a tick of this task made it.**
+Its link must name the task, in the same folder. The note then needs one of
+these:
+
+| Proof | What it checks |
+| --- | --- |
+| This device's record | It names the `created` stamps of both notes |
+| The tick's own stamps, on a done task | The next note's `created` is within a minute after `completed` |
+| The text, on a task not yet done | A note newer than the task holds what this tick would write |
+
+The last two also need the exact file name that a tick gives. The stamps
+prove nothing when a second note has them too, such as a copy.
+
+**In doubt, an extra note stays.** A tick with no proven next note makes
+one. An untick deletes at most one note, and only a proven one.
 
 | The next note | The untick |
 | --- | --- |
-| Holds the text the app wrote | Deletes it |
-| Holds anything else | Keeps both, and names the edit |
-| Has an end already | Keeps both, and says so |
-| Has no kept text, and matches the task | Deletes it |
-| Has no kept text, and differs | Keeps both, and names a possible edit |
-| Belongs to a task that no longer repeats | Keeps both, and says so |
+| Proven, and holds what the app wrote | Deletes it |
+| Proven, and holds anything else | Keeps both, and names the edit |
+| Proven, and has an end already | Keeps both, and says so |
+| Proven, on a task that no longer repeats | Keeps both, and says so |
+| Not proven, or two that could be it | Keeps them all, and says so |
 
-A place in the list and the link itself do not count as edits. A property
-that the app does not know does. The app used to delete a next note that
-held one.
+A place in the list, the link and `created` do not count as edits. A
+property that the app does not know does. The app used to delete a next
+note that held one.
+
+**The record holds a hash, not the text.** `made-notes.ts` keeps one small
+file for each of the last 100 next notes. It has both addresses, both
+`created` stamps and a hash. The hash follows a tick or an untick of the
+next note itself, because that is the app's own write. A delete, a clear
+or a new file name in the app ends the record. One that no longer matches
+the stamps counts as none.
 
 **A note that a next note names keeps its file name.** A rename in the app
 sets its `title` instead. An untitled note got a new file before, and the
 link pointed at nothing.
 
-We rejected three other signs:
+We rejected these other signs:
 
+- **The link, or the file name.** Both only prove a name.
 - **A property in the note.** Every device would see it, but it adds a key
   to the vault that only this app reads. ADR
   `20261214-tasks-live-in-sqlite` replaces these files.
@@ -96,10 +114,16 @@ We rejected three other signs:
 - **A looser comparison.** It would delete a next note whose name or list
   a person changed.
 
-What stays open:
+What stays open. Each case leaves an extra note and loses nothing:
 
-- The kept text is on one device. An untick on another one compares with
-  the task, as before. A renamed task then keeps both notes.
+- The record is on one device. On another one, a renamed task keeps both
+  notes, and so does one ticked after Didn't do.
+- A next note that a person gives another file name stays on an untick.
 - A rename outside the app that leaves the link behind breaks the lookup.
-  The untick names a note made in the same minute and keeps both. A tick
-  can still make a second note.
+  The untick names a note made in the same minute. A tick can still make a
+  second note.
+
+One case can still leave a note short. An older task can take the file name
+of a cleared one, with the same title, date, rule and text. On a device with
+no record, its tick then takes over the old open note. The app deletes
+nothing, and the two notes would hold the same text.

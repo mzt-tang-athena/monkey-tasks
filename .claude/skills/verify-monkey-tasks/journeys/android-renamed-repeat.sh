@@ -17,6 +17,7 @@ today=$(adb shell date +%F | tr -d '\r')
 next_week=$(adb shell date -d "@$(($(adb shell date +%s | tr -d '\r') + 604800))" +%F | tr -d '\r')
 plain="Probe Plain $tag"
 edited="Probe Edited $tag"
+reused="Probe Reused $tag"
 renamed="Renamed$tag"
 
 report() {
@@ -42,7 +43,10 @@ within() {
 }
 has_line() { note_text "$1" | grep -q "$2"; }
 lacks_line() { ! has_line "$1" "$2"; }
-notes_are() { [[ "$(adb shell "ls '$tasks'" | tr -d '\r' | grep -F "$1" | sort | paste -sd, -)" == "$2" ]]; }
+in_order() { sort | paste -sd, -; }
+notes_are() {
+  [[ "$(adb shell "ls '$tasks'" | tr -d '\r' | grep -F "$1" | in_order)" == "$(tr , '\n' <<<"$2" | in_order)" ]]
+}
 shown() { "$drive" wait "~$1" 20 >/dev/null 2>&1; }
 not_shown() { ! "$drive" has "~$1" >/dev/null 2>&1; }
 open_row() {
@@ -62,7 +66,7 @@ open_done_row() {
 }
 write_note() {
   local file="$run/seed-$1.md"
-  printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-25\ndue: %s\nrecurrence: FREQ=WEEKLY\n---\nProbe body.\n' "$today" >"$file"
+  printf -- '---\nkind: "[[tasks]]"\ncreated: %s\ndue: %s\nrecurrence: FREQ=WEEKLY\n---\nProbe body.\n' "${2:-2026-11-25}" "$today" >"$file"
   adb push "$file" "$tasks/$1.md" >/dev/null
 }
 type_name() {
@@ -76,10 +80,11 @@ type_name() {
 adb shell "mkdir -p '$tasks'; rm -f '$tasks'/Probe*"
 write_note "$plain"
 write_note "$edited"
+write_note "$reused"
 "$drive" restart >/dev/null
 "$drive" tap Today >/dev/null
 
-for name in "$plain" "$edited"; do
+for name in "$plain" "$edited" "$reused"; do
   open_row "$name" || stop "the app shows no row for $name"
   "$drive" tap "mark done" >/dev/null
   report "$name: the tick makes one next note" within 20 notes_are "$name" "$name $next_week.md,$name.md"
@@ -106,8 +111,22 @@ report "an edited next note: both notes stay" notes_are "$edited" "$edited $next
 report "an edited next note: its line stays" has_line "$edited $next_week" "A line from another app."
 "$drive" shot edited >/dev/null
 
+write_note "$reused" "$(adb shell date +%FT%T | tr -d '\r')"
+"$drive" restart >/dev/null
+"$drive" tap Today >/dev/null
+open_row "$reused" || stop "Today shows no row for the new $reused"
+"$drive" tap "mark done" >/dev/null
+report "a new task under a used name: its tick makes its own next note" within 20 \
+  notes_are "$reused" "$reused $next_week 2.md,$reused $next_week.md,$reused.md"
+open_done_row "$reused" || stop "Completed shows no row for $reused"
+"$drive" tap "mark not done" >/dev/null
+report "a new task under a used name: the untick takes only that note" within 20 \
+  notes_are "$reused" "$reused $next_week.md,$reused.md"
+report "a new task under a used name: the app claims no edit" not_shown "next occurrence"
+"$drive" shot reused >/dev/null
+
 adb shell "rm -f '$tasks'/Probe*"
 "$drive" log >/dev/null 2>&1
 echo "evidence: $run"
 ((fail == 0)) || exit 1
-echo "pass: a renamed repeat keeps one open note, and an edited one stays"
+echo "pass: a renamed repeat keeps one open note, and an edited or unrelated one stays"

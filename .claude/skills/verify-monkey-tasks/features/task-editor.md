@@ -78,8 +78,8 @@ Preconditions: a fresh page on `/`.
   reminders under an open sheet.
 - **Renamed repeat.** Tick a repeating task, restart, rename it, then tap
   `mark not done`. One open note stays, under its old file name. On the
-  emulator, `journeys/android-renamed-repeat.sh` does this, and edits the
-  next note of a second task from outside.
+  emulator, `journeys/android-renamed-repeat.sh` does this. It also edits
+  a next note from outside, and gives a used name to a new task.
 - **Delete.** `task menu`, then the menuitem `Delete`. The alert
   `Task deleted` holds `undo delete`.
 - **Drag to close.** `pullDown(page, input, target, sheetPx.close)` from

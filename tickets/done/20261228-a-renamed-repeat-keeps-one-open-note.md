@@ -43,20 +43,26 @@ next note, which does not come from the source.
 
 ## Outcome
 
-`next-notes.ts` finds the next note by its link, by the name a tick would
-use, or by this device's record. `made-notes.ts` is that record. It keeps
-the text of each next note the app wrote. An untick deletes a next note
-only when it still holds that text. ADR 0027 has the rules.
+A next note now counts only with proof that a tick of this task made it. A
+link or a file name is not proof, because names come back. `next-notes.ts`
+holds the three proofs, and ADR 0027 has the rules. In doubt, an extra note
+stays.
+
+`made-notes.ts` keeps a record of each next note the app wrote. It holds a
+hash and the two `created` stamps, and no text. An untick deletes at most
+one note. That note needs proof, and must match its hash.
 
 A rename in the app gave an untitled note a new file, and broke the link.
 A note that a next note names now keeps its file and gets a `title`.
 
 `one-open-note.test.tsx` takes every order of up to four steps on four
-kinds of repeat. It fails on 1630 of 6952 orders with the old code.
+kinds of repeat. It also takes every order of five steps on two tasks named
+`Call`. Those run on two devices, with deletes, copies and a used name.
 
-Two gaps stay. Both leave two notes and lose nothing:
+These gaps stay. Each leaves an extra note:
 
-- Another device has no record. An untick there compares with the task, so
-  a renamed task keeps both notes.
+- Another device has no record. An untick there compares with the task. A
+  renamed task then keeps both notes.
+- A next note that a person gives another file name stays on an untick.
 - A rename outside the app can leave the link behind. The untick then names
   the likely next note and keeps both.

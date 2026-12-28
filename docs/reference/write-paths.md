@@ -255,8 +255,9 @@ Notes on the table:
 - The screen names a tick's state from the row that it drew. A tick
   never works out its direction from the cache or the disk.
 - A tick on a repeating task also creates the next note. Untick
-  deletes that note when nobody edited it (ADR 0027). `made-notes.ts`
-  keeps the text of each next note, which is how the untick knows.
+  deletes that note when a tick of this task made it and nobody edited it
+  (ADR 0027). `made-notes.ts` keeps a hash of each next note, which is how
+  the untick knows. A delete, a clear or a new file name ends that record.
 - A rename of a note that a next note names sets its `title`. The file
   keeps its name, so the link holds.
 - The reminder writes are plain functions in `task-actions.ts`, so a
