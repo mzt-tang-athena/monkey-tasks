@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { formatStamp, type Change } from "@mzt-tang-athena/schemas";
 import { expect, test } from "../fixtures";
+import { storedTaskValues } from "../task-db";
 import { vaultFiles } from "../vault";
 
 const SERVER = "http://sync.test";
@@ -204,6 +205,7 @@ test("a first pull longer than one page lands and stays after a reload", async (
   expect(new URL((await asked).url()).searchParams.get("since")).toBe(
     String(feed.length),
   );
+  expect(await storedTaskValues(page, feed)).toEqual(feed.map(({ value }) => value));
 });
 
 test("the card shows held back changes of more than a megabyte", async ({
