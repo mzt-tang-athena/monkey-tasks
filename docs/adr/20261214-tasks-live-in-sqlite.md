@@ -233,5 +233,17 @@ that tab then failed until a reload.
   could not save its failure asked the server again at once, in a loop.
 - A rollback also drops the clock in memory, on the phone too. It could
   otherwise run ahead of the one in the database.
+- The web database empties its journal at each commit
+  (`journal_mode=TRUNCATE`) and no longer deletes it. The shipped storage
+  layer forgets a file's name before it writes that to the disk. When
+  that write failed, SQLite saw no journal and did not roll back. The
+  next start found the old journal and put old data over newer data.
+- `browser-files.ts` claims none of the extra promises a storage layer
+  can make to SQLite. The shipped one says that nobody can delete an open
+  file. SQLite then keeps a journal that never opened, and each later
+  write in that tab fails.
+- Each start fills the set of six files up. The shipped layer only makes
+  them when it finds none. A first start that failed after one file left
+  the app unable to open for good.
 - No newer `expo-sqlite` or `wa-sqlite` catches the error, as of today.
   Drop our file when one does.

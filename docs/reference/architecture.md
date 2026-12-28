@@ -73,7 +73,9 @@ at once. The ADR's amendments of 2026-12-28 say why.
 
 `browser-files.ts` turns a browser's storage error into the code SQLite
 expects. A full disk then rolls back cleanly, and the next sync works in
-the same tab. The sync card says that the storage is full.
+the same tab. The sync card says that the storage is full. The web
+database empties its journal at each commit instead of deleting it. The
+ADR says why.
 
 Every answer to such a statement comes back in one shared buffer. It
 starts at 1 MiB and grows up to 64 MiB. A longer answer is an error,

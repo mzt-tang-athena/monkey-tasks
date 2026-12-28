@@ -49,7 +49,10 @@ declare module "expo-sqlite-web/wa-sqlite/AccessHandlePoolVFS" {
   export class AccessHandlePoolVFS {
     constructor(folder: string, wasm: Wasm);
     isReady(): Promise<boolean>;
+    getCapacity(): number;
+    addCapacity(files: number): Promise<number>;
     close(): Promise<void>;
+    jDeviceCharacteristics(file: number): number;
     jWrite(file: number, bytes: Uint8Array, at: number): number;
     jTruncate(file: number, size: number): number;
     jSync(file: number, flags: number): number;

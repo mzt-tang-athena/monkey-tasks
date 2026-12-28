@@ -58,6 +58,12 @@ A unit test tries every amount of room, 4 KB at a time, on the real
 SQLite and storage layer. Each pull lands whole or changes nothing. An
 unsent edit stays. The end state matches a browser that never filled.
 
+A second unit test refuses each file change in turn, once or from then
+on, and then reloads. It found two faults in the shipped storage layer:
+
+- A refused journal delete put old data over newer data at the next start.
+- A first start refused after its first file never opened again.
+
 The work found three more faults, all fixed here:
 
 - The card showed no error when the disk could not take that either.
