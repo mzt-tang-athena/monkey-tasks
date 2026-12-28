@@ -56,5 +56,10 @@ it. That proves #399 with changes that land. #402 makes the pull faster
 and does not fix this cause. The old spec still fails on its build with
 the processor slowed 16 times.
 
+One limit stays on `main` until #402 lands. The pull itself stops the
+page, and a much slower machine can still need over 5 seconds. With the
+processor slowed 10 times, 1 of 50 runs did. On #402's build 50 of 50
+passed.
+
 `20261228-the-sync-card-stays-quick-with-many-held-back-changes` has the
 card's cost for a user.
