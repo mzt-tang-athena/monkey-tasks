@@ -6,6 +6,7 @@ const world = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   appState: new Set<(state: string) => void>(),
   opened: 0,
+  clock: (() => null) as () => unknown,
   prepare: (() => Promise.resolve()) as () => Promise<void>,
   db: null as unknown,
   fetch: vi.fn(),
@@ -22,12 +23,13 @@ vi.mock("react-native", async (original) => ({
 }));
 
 vi.mock("@/lib/task-db/open", () => ({
+  landPull: undefined,
   prepareTaskDb: () => world.prepare(),
   openTaskDb: () => {
     world.opened++;
     return world.db as Db;
   },
-  openTaskClock: () => ({ node: "phone-aaaaaaaa", offset: 0 }) as unknown as Clock,
+  openTaskClock: () => world.clock() as Clock,
   onTaskDbCommit: (listener: () => void) => {
     world.listeners.add(listener);
     return () => world.listeners.delete(listener);
@@ -53,6 +55,7 @@ function commit() {
 }
 
 beforeEach(() => {
+  world.clock = () => ({ node: "phone-aaaaaaaa", offset: 0 });
   world.config = null;
   world.listeners.clear();
   world.appState.clear();
@@ -136,6 +139,20 @@ describe("startTaskSync", () => {
     await Promise.resolve();
     expect(world.listeners.size).toBe(0);
     expect(() => stop()).not.toThrow();
+  });
+});
+
+describe("a sync whose clock cannot be read", () => {
+  it("fails with the reason instead of throwing", async () => {
+    world.config = { url: "http://athena.test", token: "t".repeat(40) };
+    world.clock = () => {
+      throw new Error("The task database stopped answering");
+    };
+    await expect(taskSync().sync()).resolves.toEqual({
+      kind: "failed",
+      error: "The task database stopped answering",
+    });
+    expect(world.fetch).not.toHaveBeenCalled();
   });
 });
 

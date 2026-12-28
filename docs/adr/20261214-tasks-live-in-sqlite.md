@@ -171,3 +171,44 @@ None of the 400 stayed, and each reload started again from 0.
   the limit and does not remove it. It would shorten the pull, though.
 - When the SDK moves, keep the one buffer. Check first that the
   `expo-sqlite` worker still answers through `sendWorkerResult`.
+
+## Amendment, 2026-12-28: a pull lands in the worker
+
+The page asked the worker for each step of a pull and waited each time.
+One page of 500 changes took about 12,000 calls. The screen stopped for
+0.2 to 0.6 seconds a page on a quiet laptop. A busy one took twice that.
+At 5000 tasks it came to 30 seconds or more.
+
+- The page now hands the worker a whole page of changes in one message.
+  The worker runs the same `applyPull` in one transaction. The cursor
+  still commits with the changes it covers.
+- The worker is ours now, `app/src/lib/task-db/worker.ts`. It uses the
+  SQLite and the storage layer in `expo-sqlite`, so old and new builds
+  open the same file. Each statement takes one call instead of three.
+- Metro no longer swaps a file into `expo-sqlite`. The page's side of
+  that package stays out of the web build.
+- Fewer calls alone were not enough. A prototype cut them 19 times, and
+  the page still stopped for up to 0.35 seconds. Writes to the browser's
+  storage take most of the time, about 0.1 ms each. The page must not
+  wait for them.
+- We rejected smaller pages. The server gives a cursor for a whole page
+  only, so part of a page has no cursor to commit.
+- We rejected a second worker for pulls. Only one can hold the file.
+- The clock lives in the database. The worker reads it, moves it and
+  saves it with the pull. The page drops its copy when it hands over a
+  pull. It reads the clock again afterwards.
+- The page gives a pull 60 seconds, not 15. It keeps answering, so a
+  slow disk costs the user nothing.
+- The worker can stay busy for 30 ms after it answers a pull. The next
+  statement would stop the page that long. The page first sends one
+  empty query, and keeps answering while it waits for that.
+- A browser lets a busy worker run for up to 2 seconds after its page has
+  gone. A quick reload could then find the file held. The card would say
+  that another tab has it, with no such tab. Each worker now holds a
+  browser lock, and the next one waits up to 2.5 seconds for it. A real
+  second tab gets that message 2.5 seconds later than before.
+- The sync card reads nothing while a pull lands. A write made then waits
+  for the pull. No screen writes tasks yet.
+- Android calls SQLite directly, as before.
+- When the SDK moves, run the unit tests of `open.web.ts`. They load the
+  installed SQLite, so a changed export fails there.

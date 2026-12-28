@@ -4,6 +4,7 @@ import {
   type Clock,
   type Db,
 } from "@mzt-tang-athena/schemas";
+import type { LandPull } from "@/lib/task-db/shared";
 import {
   DEFAULT_TIMEOUT_MS,
   describeSyncError,
@@ -35,6 +36,7 @@ export type SyncServiceDeps = {
   clock: Clock;
   config: () => SyncConfig | null;
   fetch: FetchLike;
+  landPull?: LandPull;
   now: () => number;
   setTimer: (fn: () => void, ms: number) => () => void;
 };
@@ -132,11 +134,14 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       run.budgetMs === undefined
         ? null
         : deps.setTimer(() => budget.abort(), run.budgetMs);
-    const transport = {
+    const transport: SyncDeps = {
       db,
-      clock: deps.clock,
+      get clock() {
+        return deps.clock;
+      },
       config,
       fetch: deps.fetch,
+      landPull: deps.landPull,
       timeoutMs: run.timeoutMs,
       signal: budget.signal,
     };

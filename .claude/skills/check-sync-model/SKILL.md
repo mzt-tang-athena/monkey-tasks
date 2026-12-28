@@ -144,7 +144,7 @@ task cell through the server. The phone runs the older app.
 | `ServerAnswersAPull` | `centralChangesSince` |
 | `PushAccepted` | `applyPushResponse`, `markPushedIn`, `keepAcked`, `keepRejected`, `restampPastGuard` |
 | `PushRefused` | `pushThenPull` still pulls after a refusal |
-| `PullArrives` | `pullChanges`, `applyPull`, `takeRemote`, `landPulls`, `Clock.seen`, `restampPastGuard` |
+| `PullArrives` | `pullChanges`, `applyPull`, `takeRemote`, `landPulls`, `Clock.seen`, `restampPastGuard`. On the web `landPull` hands the page to `land` in the worker |
 | `YouRetryAPush`, `YouRetryAPull` | `settle` with `retry`, `retryRejected`, `queueAgain`, `takeRemote` |
 | `YouDropAPush`, `YouDropAPull` | `settle` with `drop`, `dropRejected`, `restoreCell`, `landPulls` |
 | `TimesOut...` | `call`'s timeout and abort signal |
@@ -194,7 +194,10 @@ never names it. The phone keeps its value and refuses the server's.
 other checks refuse every `rule` change, so they can check the rest.
 
 The model takes each server request and each SQLite transaction
-as one step, as the code runs them. A stamp is a Lamport counter
+as one step, as the code runs them. On the web a pull lands in the
+database worker, still as one transaction. An edit made meanwhile
+waits its turn there, and `forgetClock` makes the page read the
+clock again after the pull. A stamp is a Lamport counter
 plus the node rank. A restore keeps the clock, because the wall
 clock has moved on. Each change also carries `gen`, which open of
 the database made it. A pull leaves out only the changes of its

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { prepareTaskDb } from "@/lib/task-db/open";
+import { prepareTaskDb, taskDbIsBusy } from "@/lib/task-db/open";
 import type { SyncStatus } from "./state";
 import { taskSync } from "./task-sync";
 
@@ -12,6 +12,9 @@ type Reading = {
 };
 
 function readNow(): Reading {
+  if (taskDbIsBusy()) {
+    return { status: null, now: Date.now(), unavailable: null };
+  }
   try {
     return { status: taskSync().status(), now: Date.now(), unavailable: null };
   } catch {
@@ -27,6 +30,13 @@ export function useSyncStatus(): Reading {
     let cancelled = false;
     let prepared = false;
     const read = () => {
+      if (cancelled) {
+        return;
+      }
+      if (taskDbIsBusy()) {
+        void prepareTaskDb().then(read);
+        return;
+      }
       try {
         setState({
           status: taskSync().status(),

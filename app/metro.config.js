@@ -29,20 +29,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     );
   }
   if (platform === "web" && moduleName.startsWith(sqliteWebAlias)) {
-    return {
-      type: "sourceFile",
-      filePath: path.join(sqliteWeb, `${moduleName.slice(sqliteWebAlias.length)}.ts`),
-    };
-  }
-  if (
-    platform === "web" &&
-    moduleName === "./WorkerChannel" &&
-    path.dirname(context.originModulePath) === sqliteWeb
-  ) {
-    return {
-      type: "sourceFile",
-      filePath: path.join(projectRoot, "src/lib/task-db/worker-channel.ts"),
-    };
+    return context.resolveRequest(
+      context,
+      path.join(sqliteWeb, moduleName.slice(sqliteWebAlias.length)),
+      platform,
+    );
   }
   return context.resolveRequest(context, moduleName, platform);
 };
