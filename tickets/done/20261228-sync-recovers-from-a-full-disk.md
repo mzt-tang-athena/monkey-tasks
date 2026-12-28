@@ -3,7 +3,7 @@ title: Sync recovers from a full disk
 created: 2026-12-28
 priority: low
 assignee: work-laptop
-pr:
+pr: 405
 depends: [20261228-the-page-answers-during-a-first-pull]
 ---
 
