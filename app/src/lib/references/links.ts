@@ -107,6 +107,90 @@ function sectionOf(
   return { heading, end, code };
 }
 
+const LINK_LINE = /^\s*(?:[-*+][ \t]+)?(?:\[\[[^\]]+\]\][ \t]*)+$/;
+
+type Parts = {
+  head: string[];
+  heading: string;
+  section: { line: string; isLink: boolean }[];
+  tail: string[];
+};
+
+function partsOf(body: string): Parts | null {
+  const lines = body.split(/\r?\n/);
+  const found = sectionOf(lines);
+  if (found == null) {
+    return null;
+  }
+  const { heading, end, code } = found;
+  return {
+    head: lines.slice(0, heading),
+    heading: lines[heading],
+    section: lines.slice(heading + 1, end).map((line, at) => ({
+      line,
+      isLink: !code[heading + 1 + at] && LINK_LINE.test(line),
+    })),
+    tail: lines.slice(end),
+  };
+}
+
+function textUnder(parts: Parts | null): string {
+  return (parts?.section ?? [])
+    .filter(({ line, isLink }) => !isLink && line.trim() !== "")
+    .map(({ line }) => line)
+    .join("\n");
+}
+
+export function referenceLines(body: string): Parts["section"] {
+  const parts = partsOf(body);
+  if (parts == null) {
+    return [];
+  }
+  const { heading, section } = parts;
+  const lines = section.filter(({ line }) => line.trim() !== "");
+  return heading === `## ${REFERENCE_HEADING}`
+    ? lines
+    : [{ line: heading, isLink: false }, ...lines];
+}
+
+export function keepReferenceText(mine: string, seen: string, now: string): string {
+  const [own, other] = [partsOf(mine), partsOf(now)];
+  const [typed, opened, after] = [own, partsOf(seen), other].map(textUnder);
+  if (typed !== opened || after === opened) {
+    return mine;
+  }
+  const { heading, section } = (other ?? own)!;
+  const links = (own?.section ?? []).filter(({ isLink }) => isLink).map(({ line }) => line);
+  const kept = section
+    .filter(({ line, isLink }) =>
+      isLink ? links.includes(line) : other != null || line.trim() === "",
+    )
+    .map(({ line }) => line);
+  const missing = links.filter((line) => !kept.includes(line));
+  const filled = trimTrailingBlanks(
+    missing.reduce(
+      (all, link) =>
+        insertLink(all, { heading: 0, end: all.length, code: fencedLines(all) }, link),
+      [own?.heading ?? heading, ...kept],
+    ),
+  );
+  const { head, section: replaced, tail } = own ?? {
+    head: [...trimTrailingBlanks(mine.split(/\r?\n/)), ""],
+    section: [{ line: "" }],
+    tail: [],
+  };
+  const under = replaced.map(({ line }) => line);
+  const blanks = under.slice(trimTrailingBlanks(under).length);
+  const isEmpty = filled.length === 1;
+  const lines = isEmpty
+    ? tail.length > 0
+      ? [...head, ...tail]
+      : [...trimTrailingBlanks(head), ...blanks]
+    : [...head, ...filled, ...blanks, ...tail];
+  const body = lines.join(newlineOf(mine));
+  return textUnder(partsOf(body)) === after ? body : mine;
+}
+
 function newlineOf(body: string): string {
   return body.includes("\r\n") ? "\r\n" : "\n";
 }

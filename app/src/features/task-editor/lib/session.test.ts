@@ -246,6 +246,56 @@ describe("the editor's write queue", () => {
     expect(jobs[1].expected).toEqual({});
   });
 
+  it("saves again when the user takes back the last edit while a close waits", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { end: "done" }),
+      change({ due: null }),
+    ]);
+
+    expect(jobs).toHaveLength(2);
+    expect(jobs[1].edit).toEqual(draft());
+  });
+
+  it("saves again when only one of two clashing fields still differs", () => {
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("failed"),
+      change({ list: "Home" }),
+      failed("changed", { due: "2026-10-30", list: "Away" }),
+      change({ due: null }),
+    ]);
+
+    expect(jobs).toHaveLength(3);
+  });
+
+  it("writes the next edit of a field after Use theirs has landed", () => {
+    const theirs = note("v2", { due: "2026-10-30" });
+    const { jobs } = run([
+      open,
+      change({ due: "2026-10-27" }),
+      failed("changed", { due: "2026-10-30" }),
+      takeTheirs,
+      written(draft({ due: "2026-10-27" }), theirs),
+      change({ list: "Home" }),
+    ]);
+
+    expect(jobs.at(-1)).toMatchObject({ edit: draft({ due: "2026-10-30", list: "Home" }), taken: [] });
+  });
+
+  it("keeps Reference text of the other device in an edit made behind the write", () => {
+    const refs = (...lines: string[]) => ["", "## Reference", "", ...lines, ""].join("\n");
+    const mine = draft({ body: refs("[[Gran]]") });
+    const running = run([open, change({ body: mine.body }), change({ body: refs("[[Gran]]", "[[Dad]]") })]);
+    const landed = note("v2", { body: refs("[[Gran]]", "door code 4411") });
+
+    expect(run([written(mine, landed)], running.state).jobs[0].edit.body).toBe(
+      refs("[[Gran]]", "[[Dad]]", "door code 4411"),
+    );
+  });
+
   it("leaves the clashing field to the note and still sends the other changes", () => {
     const { jobs } = run([
       open,

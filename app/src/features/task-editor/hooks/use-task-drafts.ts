@@ -9,6 +9,7 @@ import {
 import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
 import { changedFields, draftOf, type SeenTask } from "@/lib/task-edit";
 import { endOf } from "@/lib/work-rules";
+import { replaceBody } from "@/lib/vault/frontmatter";
 import { taskFromText } from "@/stores/tasks/task-notes";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { isWorkNote } from "../lib/draft";
@@ -179,11 +180,13 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const { uri, fileName, text } = written;
         for (const draft of of(id)) {
           const { field } = FIELDS[draft.kind];
-          const givenUp = taken.includes(field) && holds(edit, draft.kind, draft.fields.text);
-          if (givenUp || holds(draftOf(written), draft.kind, draft.fields.text)) {
+          const { text: typed, base: before } = draft.fields;
+          if (holds(edit, draft.kind, typed) || holds(draftOf(written), draft.kind, typed)) {
             end(draft);
           } else {
-            const from = field in saved ? text : draft.fields.base;
+            const wroteBody = field === "body" && !taken.includes(field);
+            const shown = wroteBody ? replaceBody(text, edit.body) : text;
+            const from = field in saved ? shown : before;
             put(id, { ...draft, fields: { ...draft.fields, uri, fileName, base: from } });
           }
         }

@@ -7,6 +7,7 @@ import {
   type EditField,
   type SeenTask,
 } from "@/lib/task-edit";
+import { keepReferenceText } from "@/lib/references/links";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
 /**
@@ -105,7 +106,11 @@ export function step(
     case "written": {
       const opened = draftOf(session.base);
       const saved = changedFields(event.edit, opened);
-      const newer = changedFields(session.draft, event.edit);
+      const typed = changedFields(session.draft, event.edit);
+      const newer =
+        typed.body === undefined
+          ? typed
+          : { ...typed, body: keepReferenceText(typed.body, event.edit.body, event.task.body) };
       const started = pickFields(
         { ...opened, ...session.expected },
         (field) => field in newer && !(field in saved),

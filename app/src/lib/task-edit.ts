@@ -1,4 +1,5 @@
 import { endOf, type TaskEnd } from "@/lib/work-rules";
+import { keepReferenceText } from "@/lib/references/links";
 import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
 export type SeenTask = TaskEdit & { end: TaskEnd };
@@ -89,6 +90,12 @@ export function fitsKind(kind: TaskEdit["kind"], typed: Partial<TaskEdit>): bool
     return false;
   }
   return kind === "[[deeds]]" || typed.status == null;
+}
+
+export function overReferenceText(edit: TaskEdit, base: TaskItem, now: TaskEdit): TaskEdit {
+  return same(edit.body, base.body)
+    ? edit
+    : { ...edit, body: keepReferenceText(edit.body, base.body, now.body) };
 }
 
 function wouldChangeTheEnd(edit: TaskEdit, base: TaskItem, end: TaskEnd): boolean {

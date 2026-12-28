@@ -9,6 +9,7 @@ import {
   fitsKind,
   isEmptyEdit,
   keptEdit,
+  overReferenceText,
   pickFields,
   seenIn,
   type EditField,
@@ -174,13 +175,14 @@ export async function saveTaskEdit(
       throw new Error(`${item.fileName} has no readable frontmatter`);
     }
     const now = draftOf(note);
-    const wanted = changedFields(fieldsToSave(edit, opened, now), now);
+    const own = overReferenceText(edit, base, now);
+    const wanted = changedFields(fieldsToSave(own, opened, now), now);
     const moved = changedFields(seenIn(note), from);
     const found = pickFields(moved, (field) => field === "end" || field in wanted);
     if (!isEmptyEdit(wanted) && !isEmptyEdit(found)) {
       throw new FieldsChangedError(item.uri, found);
     }
-    const kept = keptEdit(edit, base, seenIn(note), taken);
+    const kept = keptEdit(own, base, seenIn(note), taken);
     const changes = changedFields(fieldsToSave(kept, opened, now), now);
     const text = withChanges(note.text, note.data, changes, opened, now);
     try {
