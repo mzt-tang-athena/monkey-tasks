@@ -68,15 +68,17 @@ export function ClashBanner({
           ))}
         </View>
       </MotionScrollView>
-      <View style={styles.actions}>
-        {rows.some((row) => row.isCut) ? (
+      {rows.some((row) => row.isCut) ? (
+        <View style={styles.actions}>
           <Button
             variant="text"
             tone="danger"
             label={isWhole ? "Show less" : more}
             onPress={() => setIsWhole(!isWhole)}
           />
-        ) : null}
+        </View>
+      ) : null}
+      <View style={styles.actions}>
         {canKeepMine ? (
           <Button
             variant="text"

@@ -651,6 +651,52 @@ test.describe("axe", () => {
     }
   });
 
+  for (const { screen, width, height, isLarge } of [
+    { screen: "a phone", width: 412, height: 915, isLarge: false },
+    { screen: "a small phone with doubled text", width: 320, height: 568, isLarge: true },
+  ]) {
+    test(`the show control stays above both answers on ${screen}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openLists(page);
+      await press(
+        page,
+        row(livePage(page), undated.second).getByRole("button", { name: undated.second }),
+      );
+      const editor = page.getByRole("dialog", { name: "Task" });
+      await expect(editor).toHaveCSS("opacity", "1");
+      const lines = (first: string, second: string, third: string) =>
+        [
+          `${first} the blue folder and the spare keys, then park behind the hall near the gate.`,
+          `Ask ${second} about the ramp, the lift and the chairs for the back of the room.`,
+          `The door code is ${third}, and the desk closes at noon, so ring before you set off.`,
+        ].join("\n\n");
+      const text = (await noteText(page, undated.secondPath)) ?? "";
+      await putNote(page, undated.secondPath, `${text}\n${lines("Fetch", "Kim", "4411")}\n`);
+      await press(page, editor.getByRole("button", { name: /note$/ }));
+      await page.getByRole("textbox", { name: "Note", exact: true }).fill(lines("Take", "Ann", "1111"));
+      await press(page, page.getByRole("button", { name: "done with the note" }));
+      const banner = editor.getByRole("alert");
+      await expect(banner).toContainText("Not saved.");
+      if (isLarge) {
+        await doubleText(page);
+      }
+
+      const answersBelow = async (show: RegExp) => {
+        await expect(banner.getByRole("button")).toHaveText([show, "Keep mine", "Use theirs"]);
+        const [control, mine, theirs] = await banner
+          .getByRole("button")
+          .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+        expect(Math.min(mine.top, theirs.top)).toBeGreaterThanOrEqual(control.bottom);
+        expect(isLarge || mine.top === theirs.top).toBe(true);
+        return [mine, theirs].map(({ left, top }) => [left, Math.round(top - control.bottom)]);
+      };
+      const closed = await answersBelow(/^Show \d+ more/);
+      await press(page, banner.getByRole("button", { name: /^Show \d+ more/ }));
+      await expect(banner).toContainText("4411");
+      expect(await answersBelow(/^Show less/)).toEqual(closed);
+    });
+  }
+
   for (const palette of ["budget", "midnight"] as const) {
     test(`the question after a clash fits a small phone in ${palette}`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 568 });
