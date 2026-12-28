@@ -51,7 +51,7 @@ export function useSyncStatus(): Reading {
         setState({
           status: null,
           now: Date.now(),
-          unavailable: error instanceof Error ? error.message : String(error),
+          unavailable: describeSyncError(error),
         });
       }
     };
