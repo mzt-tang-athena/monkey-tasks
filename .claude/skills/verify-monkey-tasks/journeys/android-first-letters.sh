@@ -39,7 +39,7 @@ within() {
 }
 keyboard_listed() { adb shell ime list -a -s | tr -d '\r' | grep -qxF "$keyboard/.LateKeyboard"; }
 connections() { adb logcat -d -v raw -s LateKeyboard; }
-connected() { connections | grep -qE '^start handled, .* type [1-9]'; }
+connected() { connections | grep -qE "^start handled, $1 type [1-9]"; }
 field_text() { "$drive" peek >/dev/null; node "$UI" "$UIXML" focused; }
 field_holds() { [[ $(field_text) == "$1" ]]; }
 
@@ -93,7 +93,7 @@ open() {
     stock) adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null ;;
   esac
 }
-opens() { adb logcat -c && open "$1" && within 30 connected && sleep 1; }
+opens() { adb logcat -c && open "$1" && within 30 connected "$package" && sleep 1; }
 composed() {
   reach new_task && opens new_task || return 1
   order COMPOSE --es text teh && order CORRECT --es text "'the '" && order COMPOSE --es text dog &&
@@ -129,14 +129,15 @@ keeps_text() {
   echo "  field: $(field_text | head -c 60 | tr '\n' '|')"
 }
 takes_letters() {
-  local field=$1 late=$2 turn=$3 name
+  local field=$1 late=$2 turn=$3 app=$package name
+  [[ $field != stock ]] || app=$stock
   name="$field, keyboard $late ms late, turn $turn"
   if ! { order LATE --ei ms 0 && reach "$field" && order LATE --ei ms "$late"; }; then
     report "$name: the way to the field" false
     return
   fi
   adb logcat -c
-  if ! { open "$field" && within 30 connected; }; then
+  if ! { open "$field" && within 30 connected "$app"; }; then
     report "$name: the field opens and the keyboard connects" false
     return
   fi
