@@ -17,7 +17,7 @@ echo "start $(date +%T) $(git -C "$src" rev-parse --short HEAD) clean=${CLEAN:-0
 if [ "${CLEAN:-0}" = 1 ]; then
   work=$src
 else
-  work=$HOME/code/monkey-tasks/apk-builder-2
+  work=$HOME/code/monkey-tasks/apk-builder
   mkdir -p "$work"
   rsync -a --delete --exclude=/.git --exclude=/app/android --exclude=/app/build --exclude=/app/dist \
     --exclude=/node_modules --exclude=/app/node_modules "$src"/ "$work"/ || { echo "sync failed"; exit 1; }
@@ -26,7 +26,19 @@ else
   done
 fi
 cd "$work/app" || exit 1
-npx expo prebuild --platform android --no-install > "$logs/prebuild.log" 2>&1 || { echo "prebuild failed"; exit 1; }
+fresh_native_project() {
+  local kept
+  rm -rf android.last
+  if [ "${CLEAN:-0}" = 1 ]; then rm -rf android; fi
+  if [ -d android ]; then mv android android.last || return 1; fi
+  npx expo prebuild --platform android --no-install > "$logs/prebuild.log" 2>&1 || return 1
+  for kept in .gradle .kotlin build app/build app/.cxx; do
+    if [ -d "android.last/$kept" ]; then mv "android.last/$kept" "android/$kept" || return 1; fi
+  done
+  rm -rf android.last
+}
+if [ "$work" != "$src" ]; then trap 'rm -rf "$work/app/android/app/src"' EXIT; fi
+fresh_native_project || { echo "prebuild failed"; exit 1; }
 cd android && ./gradlew assembleRelease --no-daemon \
   -PreactNativeArchitectures="${ARCHS:-$HOST_ABI}" > "$logs/gradle.log" 2>&1
 rc=$?
