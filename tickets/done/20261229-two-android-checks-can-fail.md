@@ -47,8 +47,9 @@ Midnight can't fail either journey on a good app:
 - Both wait for the new day when midnight is under 15 minutes away. A
   quest leaves Today when its day ends, and the next Supplements shows
   on its own day.
-- The press journey reads the phone's day before and after it taps
-  Tomorrow. When the day changed, it taps again.
+- The press journey reads tomorrow before it opens the quest and again
+  after it taps Tomorrow. The note must hold one of those two dates. The
+  old date is neither, so a lost date still fails.
 
 No Android script gives the phone's `date` a word. Five others still ask
 the computer for a date. Ticket

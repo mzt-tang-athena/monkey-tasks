@@ -84,22 +84,9 @@ tap_circle() {
   "$drive" tap "$label"
 }
 
-read_tomorrow() {
-  tomorrow=$(phone_tomorrow)
-  [[ $tomorrow =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
-    stop "the phone gave no date for tomorrow, only '$tomorrow'"
-}
-pick_tomorrow() {
-  local picked="" asked
-  read_tomorrow
-  until [[ $picked == "$tomorrow" ]]; do
-    picked=$tomorrow
-    "$drive" tap "Tomorrow" >/dev/null || return 1
-    shown "Not saved."
-    asked=$?
-    read_tomorrow
-  done
-  return "$asked"
+need_whole_date() {
+  [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+    stop "the phone gave no date for tomorrow, only '$1'"
 }
 
 wait_out_midnight 900 || stop "the time left before midnight is unknown"
@@ -144,17 +131,22 @@ report "Retry: the banner goes" banner_goes
 "$drive" keyboard down 10 >/dev/null 2>&1
 if "$drive" has "close the task" >/dev/null 2>&1; then "$drive" tap "close the task" >/dev/null; fi
 
+tomorrow_before_open=$(phone_tomorrow)
+need_whole_date "$tomorrow_before_open"
 open_task "$quest" || stop "the app shows no row for $quest"
 press_done "$quest" quest || stop "Done was not in the shade for the quest"
 report "Done under an open sheet: the quest is done" file_has "$quest" "^completed:"
 pressed=$(note_text "$quest")
 "$drive" tap "change due date" >/dev/null
-report "a date: the sheet asks" pick_tomorrow
+"$drive" tap "Tomorrow" >/dev/null
+report "a date: the sheet asks" shown "Not saved."
+tomorrow_after_pick=$(phone_tomorrow)
+need_whole_date "$tomorrow_after_pick"
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
 "$drive" tap "done with the date" >/dev/null
 "$drive" tap "retry save" >/dev/null
-report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $tomorrow"
+report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $tomorrow_before_open"$'\n'"^due: $tomorrow_after_pick"
 report "Retry: the quest stays done" file_has "$quest" "^completed:"
 report "Retry: the next quest note is the one open note" one_open_note "$quest"
 
