@@ -28,25 +28,34 @@ expect_notes() {
   echo "FAIL $step: $name has $got notes, wanted $want" >&2
   exit 1
 }
-reveal() {
-  "$drive" scroll-to "$1" down >/dev/null 2>&1 ||
-    "$drive" scroll-to "$1" up >/dev/null
+fail() {
+  echo "FAIL: $1" >&2
+  exit 1
 }
-height_of() { "$drive" bounds "$1" | cut -d' ' -f2; }
+last_seen_y() { node "$UI" "$UIXML" find "$1" | cut -d' ' -f2; }
+completed_open=no
 open_completed() {
-  reveal "~COMPLETED"
-  if ! "$drive" scroll-to "task-row:$1" down >/dev/null 2>&1; then
-    reveal "~COMPLETED"
+  local row header
+  "$drive" scroll-to "~COMPLETED" down >/dev/null
+  if [[ $completed_open == no ]]; then
     "$drive" tap "~COMPLETED" >/dev/null
-    "$drive" scroll-to "task-row:$1" down >/dev/null
+    completed_open=yes
   fi
-  if "$drive" has "~COMPLETED" && (("$(height_of "task-row:$1")" < "$(height_of "~COMPLETED")")); then
-    echo "FAIL: $1 shows in the open groups on Main, above Completed" >&2
-    exit 1
+  "$drive" scroll-to "task-row:$1" down >/dev/null ||
+    fail "$1 does not show under Completed on Main"
+  row=$(last_seen_y "task-row:$1") || true
+  [[ $row =~ ^[0-9]+$ ]] || fail "the screen gave no place for $1, so its group is unknown"
+  header=$(last_seen_y "~COMPLETED") || true
+  if [[ -n $header ]] && ((row < header)); then
+    fail "$1 shows in the open groups on Main, above Completed"
   fi
 }
 
 run=$("$drive" new-run)
+wait_out_midnight 900
+today=$(adb shell date +%F | tr -d '\r')
+adb shell "sed -i 's/^due:.*/due: ${today}T19:00/' '$vault/$repeat.md'"
+"$drive" restart >/dev/null
 "$drive" tap Today >/dev/null
 "$drive" wait "task-row:$repeat" 20 >/dev/null
 
@@ -75,7 +84,7 @@ for name in "$plain" "$repeat"; do
     "$drive" tap "$name" >/dev/null
     sleep 2
     expect_notes "$name" 1 "untick $again"
-    reveal "task-row:$name"
+    "$drive" scroll-to "task-row:$name" up >/dev/null
     "$drive" shot "$slug-4-unticked-$again" >/dev/null
     "$drive" tap "$name" >/dev/null
     sleep 2
@@ -84,7 +93,7 @@ for name in "$plain" "$repeat"; do
     "$drive" shot "$slug-5-reticked-$again" >/dev/null
   done
 
-  reveal "task-row:$name"
+  "$drive" scroll-to "task-row:$name" down >/dev/null
   "$drive" tap "$name" >/dev/null
   sleep 2
   expect_notes "$name" 1 "final untick"
