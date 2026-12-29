@@ -31,6 +31,7 @@ import TaskEditorScreen from "./task-editor-screen";
 
 const phone = vi.hoisted(() => ({
   rings: new Map<string, AlertRing>(),
+  failures: [] as unknown[],
   show: (_path: string | null) => {},
 }));
 
@@ -81,7 +82,7 @@ vi.mock("@/lib/notifications", () => ({
     [...phone.rings.values()].map((ring) => ({ id: ring.id, data: ring })),
   listDeliveredDetailed: async () => [],
   dismissDelivered: async () => undefined,
-  postActionFailure: async () => undefined,
+  postActionFailure: async (failure: unknown) => void phone.failures.push(failure),
   clearActionFailureNotice: async () => undefined,
 }));
 
@@ -182,6 +183,7 @@ async function tapReminder(name: string): Promise<string | null> {
 
 beforeEach(async () => {
   phone.rings.clear();
+  phone.failures = [];
   sharedFakeAppFiles.reset();
   vault = createMemoryVault({ "Tasks/Kept.md": note("Kept body.") });
   await start();
@@ -252,6 +254,19 @@ describe("Done on a reminder", () => {
     expect(await pressDone("Kept longer")).toEqual(["Tasks/Kept longer.md"]);
   });
 
+  it("says so and changes no file when its task has moved since", async () => {
+    await add("Made");
+    const ring = [...phone.rings.values()].find((each) => each.title === "Made")!;
+    await rename("Made", "Made later");
+    const before = vault.hooks.files();
+    const press = pressOf({ ...ring, button: DONE_BUTTON, name: "Made", key: "Made" });
+    await act(async () => void (await performAlertPress(vault, press!)));
+    await flush();
+
+    expect(vault.hooks.files()).toEqual(before);
+    expect(phone.failures).toHaveLength(1);
+  });
+
   it("closes the note that took the old name, not the renamed task", async () => {
     await rename("Kept", "Kept longer");
     await add("Kept", LATER);
@@ -305,6 +320,20 @@ describe("a sheet whose file another app renames", () => {
     expect(store.tasks.map((task) => task.name)).toEqual(["Kept elsewhere"]);
     expect(screen.queryByRole("textbox", { name: "Task name" })).toBeNull();
     expect(screen.queryByText(/no longer here/)).toBeNull();
+  });
+});
+
+describe("a reminder whose file another app renamed", () => {
+  it("opens no other task", async () => {
+    const { uri } = named("Kept");
+    await vault.remove(uri);
+    vault.hooks.write("Tasks/Kept elsewhere.md", note("Kept body."));
+    await start();
+    act(() => openTask(uri));
+    await flush();
+
+    expect(screen.queryByRole("textbox", { name: "Task name" })).toBeNull();
+    expect(screen.queryByText("That note is no longer here.")).not.toBeNull();
   });
 });
 
