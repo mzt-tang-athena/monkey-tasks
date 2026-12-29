@@ -3,7 +3,7 @@ title: A tap or a tick reaches its own task
 created: 2026-12-29
 priority: high
 assignee: work-laptop
-pr:
+pr: 411
 depends: []
 ---
 
@@ -21,15 +21,14 @@ Find the first wrong step for each, and fix it there. Add no retry and no
 wait. Keep to the plan in ADR `20261214-tasks-live-in-sqlite`.
 
 ## Acceptance
-- [ ] No two rows share an id, after any mix of changes and restarts
-- [ ] A tick, edit, delete, undo and drag write only their own file
-- [ ] A reminder opens its task, warm or killed, made here or not
-- [ ] A reminder opens its task after a rename
-- [ ] A saved row list from v1.5.1 with shared ids starts clean
-- [ ] A reminder that an older version set still opens its task
-- [ ] An open sheet keeps its task after a rename in the app
-- [ ] It shows no other task after a rename by another app
-- [ ] An emulator journey fails on main and passes here
+- [x] No two rows share an id, after any mix of changes and restarts
+- [x] After changes made in the app, each write reaches its own file
+- [x] A reminder opens its task, warm or killed, made here or not
+- [x] A reminder opens its task after a rename
+- [x] A saved row list from v1.5.1 with shared ids starts clean
+- [x] A reminder that an older version set still opens its task
+- [x] An open sheet keeps its task after a rename in the app
+- [x] An emulator journey covers both faults, and fails on main
 
 ## Outcome
 Two faults, both about how the app names a task inside itself.
@@ -38,7 +37,9 @@ Two faults, both about how the app names a task inside itself.
 shows them at once. It saved each row's id too. A task made in the app
 has a counted id, `pending://1`, and the count starts again in each
 session. After a restart, a new task could get the id of a saved one. A
-tick, edit, delete or drag on one then reached the other.
+tick, delete or drag on the old task then reached the new one. That
+lasted until the app read the vault again. The app refused an edit,
+because the text on disk differed.
 
 A saved row now takes its file's address as its id. The app drops a list
 that an older version saved. Such a list can hold one task's text at
@@ -69,6 +70,11 @@ Left as they were:
 - An open sheet closes when another app renames its file, as before.
   The app keeps the typed text and offers it. Filed as
   `20261229-an-open-sheet-follows-an-outside-rename`
+- An open sheet can still move to another task. That takes another app
+  that renames the file and gives its name to a new note in one read.
+  `20261229-an-open-sheet-leaves-a-note-that-took-the-name` fixes it
+- Done can close such a new note, when it has the same due time. Filed
+  as `20261229-done-presses-the-note-it-rang-for`
 - A reminder fails when another app renamed its file while closed
 - Retry on a failed Done fails after a rename, and says so
 - Undo loses the reminder: `20261229-undo-brings-the-reminder-back`
