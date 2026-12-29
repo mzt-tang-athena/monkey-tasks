@@ -4,7 +4,6 @@ import { parseCapture } from "@/features/capture/parse";
 import type { CaptureFields, CaptureKind } from "@/lib/drafts/draft-file";
 import { useDraft, type DraftSession } from "@/lib/drafts/use-draft";
 import type { CaptureTarget, ParsedCapture } from "@/types/task";
-import { todayIso } from "@/utils/dates";
 
 const BLANK: CaptureFields = { text: "", references: [], target: null, day: null };
 
@@ -14,7 +13,7 @@ function isSame(a: CaptureTarget, b: CaptureTarget | null): boolean {
 
 export type CaptureDraft = Pick<
   DraftSession<CaptureKind>,
-  "returned" | "canSend" | "sending" | "failure" | "putAway"
+  "returned" | "canSend" | "sending" | "putAway"
 > & {
   text: string;
   setText: (next: string) => void;
@@ -30,35 +29,20 @@ export type CaptureDraft = Pick<
   open: () => void;
 };
 
-/**
- * The capture draft and its send lifecycle. The text, the target pill
- * and the write behind a send live here so the sheet only renders
- * them. A send is latched while its write is in flight: the latch
- * stops a second tap on the same draft, it never greys the arrow for
- * the write. A failure keeps the draft and reports it; a successful
- * send clears it.
- */
 export function useCaptureDraft({
   kind,
   targets,
   defaultTargetIndex,
   dueDay,
-  onSend,
 }: {
   kind: CaptureKind;
   targets: CaptureTarget[];
   defaultTargetIndex: number;
   dueDay?: string;
-  onSend: (
-    parsed: ParsedCapture,
-    target: CaptureTarget,
-    dueDay: string | undefined,
-    references: string[],
-  ) => void | Promise<void>;
 }): CaptureDraft {
+  const screenList = targets[defaultTargetIndex] ?? targets[0];
   const draft = useDraft(kind, BLANK);
   const { text, references } = draft.fields;
-  const screenList = targets[defaultTargetIndex] ?? targets[0];
   const [lastScreenList, setLastScreenList] = React.useState(screenList);
   const [pick, setPick] = React.useState(draft.fields.target);
   if (!isSame(screenList, lastScreenList)) {
@@ -79,13 +63,16 @@ export function useCaptureDraft({
   const day = dueDay ?? null;
 
   const change = (edit: (held: CaptureFields) => Partial<CaptureFields>) =>
-    draft.change((held) => ({ target: held.target ?? target, day, ...edit(held) }));
+    draft.change((held) => ({
+      target: held.target ?? target,
+      day,
+      ...edit(held),
+    }));
 
   const send = () => {
     // The latch only stops a second tap on the same draft.
     if (draft.canSend && parsed != null) {
-      const due = target.kind === "today" ? todayIso() : dueDay;
-      draft.send(() => onSend(parsed, target, due, references));
+      draft.send(() => ({ target, day, sentAt: Date.now() }));
     }
   };
 
@@ -105,7 +92,6 @@ export function useCaptureDraft({
     returned: draft.returned,
     canSend: draft.canSend,
     sending: draft.sending,
-    failure: draft.failure,
     putAway: draft.putAway,
     text,
     setText: (next) => change(() => ({ text: next })),

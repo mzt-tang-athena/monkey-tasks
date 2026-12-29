@@ -10,7 +10,7 @@ import { resetLane } from "@/lib/vault/lane";
 import { journalKey } from "@/stores/journal/query";
 import { useJournalNote } from "@/stores/journal/use-journal-note";
 import { isoOf } from "@/utils/dates";
-import { useJournalWriting } from "./use-journal-writing";
+import { useJournalWriting } from "@/testing/journal-writing";
 
 const held = vi.hoisted(() => ({ vault: null as MemoryVault | null }));
 

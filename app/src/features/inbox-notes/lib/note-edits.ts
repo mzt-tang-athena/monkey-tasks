@@ -1,9 +1,11 @@
 import {
   dropDraft,
+  failureOf,
   keepDraft,
   keptDrafts,
   nextDraftId,
   type Draft,
+  type Failure,
 } from "@/lib/drafts/draft-file";
 import { typedBody } from "@/lib/inbox-notes/body-text";
 import { splitNote } from "@/lib/inbox-notes/model";
@@ -26,12 +28,26 @@ function isNoteDraft(draft: Draft): draft is NoteDraft {
   return draft.kind === "inbox-note";
 }
 
+function failureIn(save: SaveState, text: string): Failure | undefined {
+  switch (save.kind) {
+    case "failed":
+      return { ...failureOf(save.message), text };
+    case "changed":
+      return { ...failureOf("Another app changed this note after you opened it."), text };
+    default:
+      return undefined;
+  }
+}
+
 export type NoteEdits = ReturnType<typeof createNoteEdits>;
 
 export function createNoteEdits() {
   let edits = keptDrafts()
     .filter(isNoteDraft)
-    .map((draft): NoteEdit => ({ draft, save: IDLE }));
+    .map((draft): NoteEdit => {
+      const { failure } = draft;
+      return { draft, save: failure == null ? IDLE : { kind: "failed", message: failure.message } };
+    });
   const listeners = new Set<() => void>();
 
   const set = (next: NoteEdit[]) => {
@@ -44,8 +60,15 @@ export function createNoteEdits() {
     dropDraft({ kind: "inbox-note", id });
     set(edits.filter(({ draft }) => draft.id !== id));
   };
-  const mark = (id: number, save: SaveState) =>
+  const mark = (id: number, save: SaveState, sent = "") => {
+    if (save.kind !== "saving") {
+      const draft = edits.find((edit) => edit.draft.id === id)?.draft;
+      if (draft != null) {
+        keep({ ...draft, failure: failureIn(save, sent) });
+      }
+    }
     set(edits.map((edit) => (edit.draft.id === id ? { ...edit, save } : edit)));
+  };
   const keep = (draft: NoteDraft) => {
     keepDraft(draft);
     const known = edits.some((edit) => edit.draft.id === draft.id);
@@ -71,7 +94,8 @@ export function createNoteEdits() {
       const text = typedBody(base, typed);
       if (text !== splitNote(base).body || edit?.save.kind === "saving") {
         const fields = { folder, uri, fileName, base, text };
-        keep({ kind: "inbox-note", id: old?.id ?? nextDraftId(), open: true, fields });
+        const { id = nextDraftId(), failure } = old ?? {};
+        keep({ kind: "inbox-note", id, open: true, failure, fields });
       } else if (old != null) {
         end(old.id);
       }

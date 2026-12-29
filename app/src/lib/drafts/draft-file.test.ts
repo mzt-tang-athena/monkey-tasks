@@ -11,6 +11,7 @@ vi.mock("expo-file-system", async () => {
 });
 
 import { readBreadcrumbs, resetBreadcrumbs } from "@/lib/breadcrumbs";
+import { DRAFTS_BEFORE_FAILURES } from "@/testing/drafts-before-failures";
 import { sharedFakeAppFiles as appFiles } from "@/testing/fake-app-files";
 import { dropDraft, keepDraft, keptDrafts, type Draft } from "./draft-file";
 import { endReturn, markSending, returnedDraft, routesOf, startReturn } from "./returning";
@@ -95,7 +96,39 @@ describe("a kept draft", () => {
   });
 });
 
+describe("a draft file from before a draft held its failure", () => {
+  it("keeps every field, and says nothing of a save", () => {
+    for (const [name, text] of Object.entries(DRAFTS_BEFORE_FAILURES)) {
+      new appFiles.File(appFiles.document, name).writeSync(text);
+    }
+
+    expect(keptDrafts().reverse()).toEqual(
+      Object.values(DRAFTS_BEFORE_FAILURES).map((text) => JSON.parse(text)),
+    );
+    expect(keptDrafts().every((draft) => draft.failure === undefined)).toBe(true);
+  });
+});
+
 describe("a draft file with bad values", () => {
+  it.each([
+    ["text for a failure", "disk full"],
+    ["a failure with no time", { message: "disk full" }],
+    ["a failure with a time in words", { at: "now", message: "disk full" }],
+    ["a failure with no message", { at: 5 }],
+    ["no failure", null],
+  ])("keeps the draft and reads no failure from %s", (_what, failure) => {
+    putFile("new-note", { ...note, failure });
+
+    expect(keptDrafts()).toEqual([note]);
+  });
+
+  it("keeps a draft with fields this version does not know", () => {
+    const failure = { at: 5, message: "disk full" };
+    putFile("new-note", { ...note, color: "red", failure: { ...failure, code: 28 } });
+
+    expect(keptDrafts()).toEqual([{ ...note, failure }]);
+  });
+
   it("keeps the text of a capture and leaves out the rest", () => {
     putFile("capture-lists", {
       kind: "capture-lists",

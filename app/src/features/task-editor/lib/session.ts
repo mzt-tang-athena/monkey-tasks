@@ -18,7 +18,7 @@ export type WriteFailure = "changed" | "gone" | "failed";
 export type WriteState =
   | { kind: "idle" }
   | { kind: "writing" }
-  | { kind: "failed"; reason: WriteFailure; found: Partial<SeenTask> };
+  | { kind: "failed"; reason: WriteFailure; found: Partial<SeenTask>; at: number };
 
 export type WriteJob = {
   edit: TaskEdit;
@@ -37,7 +37,7 @@ export type Session = {
 export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
   | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<SeenTask> }
-  | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask> }
+  | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask>; at: number }
   | { type: "retry" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
@@ -95,7 +95,12 @@ export function step(
       return {
         session: {
           ...session,
-          write: { kind: "failed", reason: event.reason, found: event.found ?? {} },
+          write: {
+            kind: "failed",
+            reason: event.reason,
+            found: event.found ?? {},
+            at: event.at,
+          },
           queued: false,
         },
         job: null,

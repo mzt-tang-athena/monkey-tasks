@@ -6,6 +6,8 @@ import type { BannerAction } from "./banner";
 import { Button } from "./button";
 import { Overlay } from "./overlay-host";
 
+export const ToastFloor = React.createContext(0);
+
 /**
  * A banner that floats above the page at `layers.toast`, such as a
  * failed capture. It holds a message and up to two actions: the first
@@ -17,21 +19,32 @@ import { Overlay } from "./overlay-host";
 export function Toast({
   message,
   quote,
+  details = [],
   actions = [],
+  takesPresses = true,
   bottom,
   tone = "danger",
+  onHeight,
 }: {
   message: string;
   quote?: string;
+  details?: string[];
   actions?: [BannerAction] | [BannerAction, BannerAction] | [];
+  takesPresses?: boolean;
   bottom: number;
   tone?: "danger" | "info";
+  onHeight?: (height: number) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const floor = React.useContext(ToastFloor);
   const textStyle = [styles.message, tone === "info" && styles.info];
   return (
     <Overlay layer="toast">
-      <View pointerEvents="box-none" style={[styles.dock, { bottom }]}>
+      <View
+        pointerEvents="box-none"
+        style={[styles.dock, { bottom: Math.max(bottom, floor) }]}
+        onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
+      >
         <View role="alert" aria-live="polite" style={styles.toast}>
           <View style={styles.words}>
             {quote == null ? (
@@ -41,6 +54,11 @@ export function Toast({
             ) : (
               <CutAtQuote message={message} quote={quote} style={textStyle} />
             )}
+            {details.map((detail) => (
+              <Text key={detail} style={[styles.message, styles.info]} numberOfLines={2}>
+                {detail}
+              </Text>
+            ))}
           </View>
           {actions.map((action, index) => (
             <Button
@@ -48,6 +66,7 @@ export function Toast({
               variant="text"
               tone={index === 0 ? "accent" : "muted"}
               label={action.label}
+              disabled={!takesPresses}
               accessibilityLabel={action.accessibilityLabel}
               onPress={action.onPress}
             />
@@ -68,10 +87,11 @@ function CutAtQuote({
   style: StyleProp<TextStyle>;
 }) {
   const at = message.indexOf(quote);
+  const lead = message.slice(0, at).trimEnd();
   const rest = message.slice(at + quote.length).trimStart();
   return (
     <>
-      <Text style={style}>{message.slice(0, at).trimEnd()}</Text>
+      {lead === "" ? null : <Text style={style}>{lead}</Text>}
       <Text style={style} numberOfLines={1}>
         {quote}
       </Text>
@@ -95,6 +115,8 @@ const makeStyles = (colors: Palette) => ({
       width: "100%",
       maxWidth: measure,
       flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "flex-end",
       alignItems: "center",
       gap: spacing.s,
       backgroundColor: colors.surface,
@@ -107,6 +129,7 @@ const makeStyles = (colors: Palette) => ({
     },
     words: {
       flex: 1,
+      minWidth: 96,
     },
     message: {
       ...type.meta,

@@ -1,111 +1,99 @@
 import * as React from "react";
-import {
-  dropDraft,
-  keepDraft,
-  nextDraftId,
-  type Draft,
-  type DraftFields,
-  type DraftKind,
-} from "./draft-file";
-import {
-  RETURN_SETTLED_MS,
-  endReturn,
-  isSending,
-  markSending,
-  returnedDraft,
-  waitingDraft,
-} from "./returning";
+import { dropDraft, keepDraft, nextDraftId, type Draft, type DraftFields } from "./draft-file";
+import { RETURN_SETTLED_MS, endReturn, returnedDraft, waitingDraft } from "./returning";
+import { useSends, wordsOf, type SentKind } from "./sends";
 
-function newDraft<K extends DraftKind>(kind: K, fields: DraftFields<K>): Draft<K> {
+function newDraft<K extends SentKind>(kind: K, fields: DraftFields<K>): Draft<K> {
   return { kind, id: nextDraftId(), open: false, fields };
 }
 
-function hasText(fields: DraftFields<DraftKind>): boolean {
+function hasText(fields: DraftFields<SentKind>): boolean {
   const typed = "body" in fields ? fields.title + fields.body : fields.text;
   return typed.trim() !== "";
 }
 
-function save(draft: Draft): void {
-  if (hasText(draft.fields)) {
-    keepDraft(draft);
-  } else {
-    dropDraft(draft);
-  }
-}
+type Edit<K extends SentKind> = (fields: DraftFields<K>) => Partial<DraftFields<K>>;
 
-type Failure = { message: string; retry: () => void; dismiss: () => void };
-type Edit<K extends DraftKind> = (fields: DraftFields<K>) => Partial<DraftFields<K>>;
-
-export type DraftSession<K extends DraftKind> = {
+export type DraftSession<K extends SentKind> = {
   fields: DraftFields<K>;
   returned: boolean;
   canSend: boolean;
   sending: boolean;
-  failure: Failure | null;
   open: (edit?: Edit<K>) => void;
   change: (edit: Edit<K>) => void;
   putAway: () => void;
-  send: (write: () => unknown) => void;
+  send: (edit?: Edit<K>) => void;
 };
 
-export function useDraft<K extends DraftKind>(kind: K, blank: DraftFields<K>): DraftSession<K> {
+export function useDraft<K extends SentKind>(kind: K, blank: DraftFields<K>): DraftSession<K> {
+  const sends = useSends();
   const [returned] = React.useState(() => returnedDraft(kind));
   const [first] = React.useState(() => returned ?? newDraft(kind, blank));
   const [fields, setFields] = React.useState(first.fields);
   const [sending, setSending] = React.useState(false);
-  const [failure, setFailure] = React.useState<Failure | null>(null);
 
   const [session] = React.useState(() => {
     let held = first;
-    const hold = (draft: Draft<K>) => {
+    let copy: Draft<K> | null = null;
+    const failedTwin = () =>
+      sends
+        .failed()
+        .find((each) => each.kind === kind && wordsOf(each.fields) === wordsOf(held.fields));
+    const save = () => {
+      if (hasText(held.fields) && failedTwin() == null) {
+        keepDraft(held);
+      } else {
+        dropDraft(held);
+      }
+    };
+    const show = (draft: Draft<K>) => {
       held = draft;
       setFields(draft.fields);
-      save(draft);
     };
-    const change = (edit: Edit<K>) =>
-      hold({ ...held, open: true, fields: { ...held.fields, ...edit(held.fields) } });
-
-    const run = async (sent: Draft<K>, write: () => unknown) => {
-      const settle = markSending(sent);
-      setSending(true);
-      try {
-        await write();
-        dropDraft(sent);
-        setFailure(null);
-        if (held.id === sent.id) {
-          hold(newDraft(kind, blank));
-        }
-      } catch (error) {
-        setFailure({
-          message: error instanceof Error ? error.message : String(error),
-          retry: () => {
-            if (!isSending(sent)) {
-              void run(sent, write);
-            }
-          },
-          dismiss: () => {
-            setFailure(null);
-            save({ ...sent, open: false });
-          },
-        });
-      } finally {
-        settle();
-        setSending(false);
-      }
+    const showCopy = () => {
+      copy = newDraft(kind, held.fields);
+      show(copy);
+      return copy;
+    };
+    const change = (edit: Edit<K>) => {
+      show({ ...held, open: true, fields: { ...held.fields, ...edit(held.fields) } });
+      save();
+    };
+    const nextUnderAdd = (): Draft<K> => {
+      const waiting = waitingDraft(kind);
+      return waiting != null && waiting.failure == null
+        ? waiting
+        : newDraft(kind, waiting?.fields ?? blank);
     };
 
     return {
       change,
       open: (edit: Edit<K> = () => ({})) => {
-        setFailure(null);
-        if (!hasText(held.fields) || isSending(held)) {
-          held = waitingDraft(kind) ?? newDraft(kind, blank);
+        if (held === copy || !hasText(held.fields)) {
+          held = nextUnderAdd();
         }
         change(edit);
       },
-      putAway: () => hold({ ...held, open: false }),
-      saveIfOpen: () => held.open && save(held),
-      send: (write: () => unknown) => void run(held, write),
+      putAway: () => {
+        show({ ...held, open: false });
+        save();
+        if (failedTwin() != null) {
+          showCopy();
+        }
+      },
+      saveIfOpen: () => held.open && save(),
+      send: async (edit: Edit<K> = () => ({})) => {
+        change(edit);
+        const sent = { ...held, id: failedTwin()?.id ?? held.id };
+        keepDraft(sent);
+        const shown = showCopy();
+        setSending(true);
+        const landed = await sends.send(sent);
+        setSending(false);
+        if (landed && held === shown) {
+          show(newDraft(kind, blank));
+        }
+      },
     };
   });
 
@@ -125,7 +113,6 @@ export function useDraft<K extends DraftKind>(kind: K, blank: DraftFields<K>): D
     returned: returned != null,
     canSend: hasText(fields) && !sending,
     sending,
-    failure,
     ...session,
   };
 }

@@ -8,7 +8,9 @@ import { ReferencePicker } from "@/components/references/reference-picker";
 import { CommandPane } from "@/components/ui/command-pane";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { PickerSheet } from "@/components/ui/picker-sheet";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { CaptureDock } from "@/features/capture/components/capture-dock";
+import { SendsProvider } from "@/features/capture/sends-provider";
 import { NoteDock } from "@/features/inbox-notes/components/note-dock";
 import { NewEvergreenSheet } from "@/features/planner/components/new-evergreen-sheet";
 import { EditorSheet } from "@/features/task-editor/components/editor-sheet";
@@ -181,7 +183,11 @@ describe("letters typed before the end of a sheet's field, on Android", () => {
   it.each(sheets)("keep their order in %s", (_what, sheet, name, steps) => {
     render(
       <GestureHandlerRootView>
-        <OverlayHost>{sheet}</OverlayHost>
+        <OverlayHost>
+          <UnsavedProvider>
+            <SendsProvider>{sheet}</SendsProvider>
+          </UnsavedProvider>
+        </OverlayHost>
       </GestureHandlerRootView>,
     );
     for (const step of steps) {
@@ -202,7 +208,11 @@ describe("letters typed before the end of a sheet's field, on Android", () => {
     render(
       <GestureHandlerRootView>
         <OverlayHost>
-          <BottomBar action={<NoteDock />} />
+          <UnsavedProvider>
+            <SendsProvider>
+              <BottomBar action={<NoteDock />} />
+            </SendsProvider>
+          </UnsavedProvider>
         </OverlayHost>
       </GestureHandlerRootView>,
     );

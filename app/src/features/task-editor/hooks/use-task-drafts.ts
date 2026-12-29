@@ -1,9 +1,12 @@
 import * as React from "react";
 import {
   dropDraft,
+  holdsWhatFailed,
+  isTaskDraft,
   keepDraft,
   nextDraftId,
   type Draft,
+  type Failure,
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
 import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
@@ -86,9 +89,6 @@ function hasLanded(draft: TaskDraft, task: TaskItem): boolean {
   return isSameTask(draft, task) && holds(draftOf(task), draft.kind, draft.fields.text);
 }
 
-function isTaskDraft(draft: Draft): draft is TaskDraft {
-  return draft.kind === "task-name" || draft.kind === "task-note";
-}
 
 export type TaskDrafts = {
   returned: () => TaskDraft | null;
@@ -96,10 +96,12 @@ export type TaskDrafts = {
   open: (task: TaskItem) => Partial<SeenTask>;
   unsaved: (id: string, kind: TaskDraftKind, shown: TaskEdit) => string | null;
   settle: (id: string) => void;
+  fail: (id: string, edit: TaskEdit, base: TaskItem, failure: Failure) => void;
   type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
   landed: (id: string, edit: TaskEdit, base: TaskItem, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
-  drop: (task: TaskItem) => void;
+  dropWhatFailed: (task: Pick<TaskItem, "id" | "uri">) => void;
+  drop: (task: Pick<TaskItem, "id" | "uri">) => void;
 };
 
 export function useTaskDrafts(folder: string | null): TaskDrafts {
@@ -123,7 +125,7 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
       }
       return holder;
     };
-    const every = (task: TaskItem) => {
+    const every = (task: Pick<TaskItem, "id" | "uri">) => {
       const mine = of(task.id);
       const others = waiting().filter(
         ({ id, fields }) => fields.uri === task.uri && !mine.some((each) => each.id === id),
@@ -160,6 +162,16 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         of(id).find((draft) => draft.kind === kind && !holds(shown, kind, draft.fields.text))
           ?.fields.text ?? null,
       settle: (id) => of(id).forEach((draft) => put(id, { ...draft, open: true })),
+      fail: (id, edit, base, failure) => {
+        const sent = changedFields(edit, draftOf(base));
+        of(id)
+          .filter(({ kind }) => FIELDS[kind].field in sent)
+          .forEach((draft) => {
+            const typed = draft.fields.text;
+            const text = holds(edit, draft.kind, typed) ? typed : FIELDS[draft.kind].heldBy(edit);
+            put(id, { ...draft, failure: { ...failure, text } });
+          });
+      },
       type: (task, kind, typed, { draft: shown, write, base }) => {
         const old = of(task.id).find((draft) => draft.kind === kind);
         const back = holds(shown, kind, typed);
@@ -172,7 +184,8 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const { uri, fileName } = task;
         const text = back ? FIELDS[kind].heldBy(shown) : typed;
         const fields = { folder, uri, fileName, base: old?.fields.base ?? base.text, text };
-        put(task.id, { kind, id: old?.id ?? nextDraftId(), open: true, fields });
+        const { id = nextDraftId(), failure } = old ?? {};
+        put(task.id, { kind, id, open: true, failure, fields });
       },
       landed: (id, edit, base, written) => {
         const saved = changedFields(edit, draftOf(base));
@@ -182,12 +195,19 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
             end(draft);
           } else {
             const from = FIELDS[draft.kind].field in saved ? text : draft.fields.base;
-            put(id, { ...draft, fields: { ...draft.fields, uri, fileName, base: from } });
+            const fields = { ...draft.fields, uri, fileName, base: from };
+            put(id, { ...draft, failure: undefined, fields });
           }
         }
         return expectedBy(of(id), written);
       },
       end,
+      dropWhatFailed: (task) =>
+        every(task).forEach((draft) =>
+          draft.failure != null && holdsWhatFailed(draft)
+            ? end(draft)
+            : put(task.id, { ...draft, failure: undefined }),
+        ),
       drop: (task) => every(task).forEach(end),
     };
   }, [folder, held]);

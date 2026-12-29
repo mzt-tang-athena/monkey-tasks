@@ -3,6 +3,9 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { SendsProvider } from "@/testing/sends";
+import { pressWhenReady } from "@/testing/press";
 import { keepDraft, keptDrafts } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { NoteDock } from "./note-dock";
@@ -33,16 +36,23 @@ vi.mock("react-native-keyboard-controller", async () => {
 vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
   useCreateNote: () => state.create,
 }));
+vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
+  useCaptureTask: () => vi.fn(),
+}));
 
-function show() {
-  return render(
-    <GestureHandlerRootView>
-      <OverlayHost>
-        <BottomBar action={<NoteDock />} />
-      </OverlayHost>
-    </GestureHandlerRootView>,
-  );
-}
+const dock = () => (
+  <GestureHandlerRootView>
+    <OverlayHost>
+      <UnsavedProvider>
+        <SendsProvider>
+          <BottomBar action={<NoteDock />} />
+        </SendsProvider>
+      </UnsavedProvider>
+    </OverlayHost>
+  </GestureHandlerRootView>
+);
+
+const show = () => render(dock());
 
 function press(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
@@ -127,7 +137,7 @@ describe("NoteDock", () => {
     type(body(), "Pack socks");
     press("save note");
     await finishMotion();
-    press("dismiss note failure");
+    await pressWhenReady("dismiss note failure");
 
     expect(startReturn()).toBeNull();
     press("add note");

@@ -6,15 +6,12 @@ import {
   type AddButtonRef,
 } from "@/components/bottom-bar/add-button";
 import { Sheet } from "@/components/ui/sheet";
-import { Toast } from "@/components/ui/toast";
-import { spacing } from "@/theme/tokens";
 import { useNoteSheet } from "../hooks/use-note-sheet";
 import { NoteForm } from "./note-form";
 
 /**
- * The Inbox dock: the bar's Add button, the sheet it opens, and the
- * toast for a failed write. The sheet and the toast draw
- * in the overlay host, above every screen.
+ * The Inbox dock: the bar's Add button and the sheet it opens. The
+ * sheet draws in the overlay host, above every screen.
  */
 export function NoteDock() {
   const bar = useBar();
@@ -53,28 +50,6 @@ export function NoteDock() {
         >
           <NoteForm sheet={sheet} />
         </Sheet>
-      ) : null}
-
-      {/* A failed write reports above the bar, with the draft kept for
-          Retry. The sheet stays closed: the toast takes its place, and
-          opening the sheet again seeds the draft. */}
-      {sheet.toast != null && focused ? (
-        <Toast
-          message={sheet.toast.message}
-          bottom={bar.height + spacing.s}
-          actions={[
-            {
-              label: "Retry",
-              accessibilityLabel: "retry note capture",
-              onPress: sheet.toast.retry,
-            },
-            {
-              label: "Dismiss",
-              accessibilityLabel: "dismiss note failure",
-              onPress: sheet.toast.dismiss,
-            },
-          ]}
-        />
       ) : null}
     </>
   );

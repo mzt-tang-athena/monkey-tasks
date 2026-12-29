@@ -7,7 +7,7 @@ import { parseDailyNote } from "@/lib/journal/format";
 import { createMemoryVault, MEMORY_ROOT, type MemoryVault } from "@/lib/vault/adapters/memory";
 import { resetLane } from "@/lib/vault/lane";
 import { journalKey } from "@/stores/journal/query";
-import { useJournalWriting } from "./use-journal-writing";
+import { useJournalWriting } from "@/testing/journal-writing";
 
 const day = "2026-12-25";
 const held = vi.hoisted(() => ({ vault: null as MemoryVault | null }));

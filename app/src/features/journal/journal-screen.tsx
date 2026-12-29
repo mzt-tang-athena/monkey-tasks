@@ -17,7 +17,9 @@ import { useLessMotion } from "@/components/motion/less-motion";
 import { MotionScrollView, type MotionScrollRef } from "@/components/motion/scroll-view";
 import { TapArea } from "@/components/motion/tap-area";
 import { ErrorState, LoadingState } from "@/components/ui/list-states";
-import { Toast } from "@/components/ui/toast";
+import { Toast, ToastFloor } from "@/components/ui/toast";
+import type { UnsavedEntry } from "@/lib/unsaved/queue";
+import { useReportUnsaved } from "@/lib/unsaved/use-report-unsaved";
 import { VaultPrompt } from "@/components/ui/vault-prompt";
 import { useToday } from "@/hooks/use-today";
 import { useTaskEditor } from "@/hooks/use-task-editor";
@@ -39,20 +41,19 @@ import { JournalHeader } from "./components/journal-header";
 import { JournalHeading } from "./components/journal-heading";
 import { JournalPaper } from "./components/journal-paper";
 import { ReferenceSheet } from "./components/reference-sheet";
-import { useJournalWriting, type JournalToast } from "./hooks/use-journal-writing";
+import { useJournalWriting, type JournalFailure } from "./hooks/use-journal-writing";
 import { growthScroll } from "./lib/follow";
 import { STICK_SLOP } from "./lib/page-grid";
 
-function toastActions(toast: JournalToast): React.ComponentProps<typeof Toast>["actions"] {
-  if (!toast.waits) {
-    return [
-      { label: "Dismiss", accessibilityLabel: "dismiss the message", onPress: toast.dismiss },
-    ];
-  }
-  return [
-    { label: "Retry", accessibilityLabel: "retry the line", onPress: toast.retry },
-    { label: "Dismiss", accessibilityLabel: "dismiss the failure", onPress: toast.dismiss },
-  ];
+function unsavedLine({ retry, dismiss, ...failure }: JournalFailure): UnsavedEntry {
+  return {
+    ...failure,
+    key: "journal",
+    actions: [
+      { label: "Retry", accessibilityLabel: "retry the line", onPress: retry },
+      { label: "Dismiss", accessibilityLabel: "dismiss the failure", onPress: dismiss },
+    ],
+  };
 }
 
 /** The heading's height, so the page knows where its rules start. */
@@ -97,7 +98,8 @@ export default function JournalScreen() {
     [foodNames],
   );
   const writing = useJournalWriting(today, isFood);
-  const { day } = writing;
+  const { day, failure } = writing;
+  useReportUnsaved("journal", failure == null ? [] : [unsavedLine(failure)]);
   useJournalNote(today);
   const read = useJournalNote(day);
   const refresh = useRefreshJournal();
@@ -105,6 +107,7 @@ export default function JournalScreen() {
   const bar = useBarSpace();
   const focused = useIsFocused();
   const keyboard = useKeyboardState((state) => state.height);
+  const toastFloor = React.useContext(ToastFloor);
 
   // The page is derived from the note's text on every read of it, so
   // there is no second copy of the journal anywhere.
@@ -173,7 +176,7 @@ export default function JournalScreen() {
 
   // The keyboard covers the bar and the page's bottom. The content takes
   // that room back, so the line being written can scroll clear of it.
-  const hidden = Math.max(0, keyboard - (bar?.height ?? 0));
+  const hidden = Math.max(0, Math.max(keyboard, toastFloor) - (bar?.height ?? 0));
   const [editorY, setEditorY] = React.useState(0);
   React.useEffect(() => {
     if (keyboard <= 0) {
@@ -279,12 +282,18 @@ export default function JournalScreen() {
       <BottomBar
         action={<AddButton label="add entry" onPress={writing.startMention} />}
       />
-      {writing.toast != null ? (
+      {writing.toast != null && !taskEditor.showing ? (
         <Toast
           message={writing.toast.message}
           quote={writing.toast.quote}
           bottom={(bar?.height ?? 0) + spacing.s}
-          actions={toastActions(writing.toast)}
+          actions={[
+            {
+              label: "Dismiss",
+              accessibilityLabel: "dismiss the message",
+              onPress: writing.toast.dismiss,
+            },
+          ]}
         />
       ) : null}
       <ReferenceSheet name={reference} onClose={() => setReference(null)} />

@@ -16,6 +16,7 @@ export const motion = {
     sheet: 220,
     menu: 140,
     longPress: 450,
+    secondTap: 400,
   },
   /** Elements entering decelerate into place. One curve for the app. */
   easeOut: Easing.bezier(0.16, 1, 0.3, 1),

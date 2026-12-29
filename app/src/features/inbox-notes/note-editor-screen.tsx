@@ -6,13 +6,14 @@ import {
   View,
   type TextStyle,
 } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { Stack, useIsFocused } from "expo-router";
+import { KeyboardAwareScrollView, useKeyboardState } from "react-native-keyboard-controller";
+import { Stack, useIsFocused, useNavigation, useRoute } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { TextInput } from "@/components/ui/text-input";
+import { ToastFloor } from "@/components/ui/toast";
 import { useRouteId } from "@/hooks/use-route-id";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { RETURN_SETTLED_MS } from "@/lib/drafts/returning";
@@ -91,6 +92,8 @@ function NoteEditor({ note }: { note: InboxNote }) {
   const client = useQueryClient();
   const edits = useNoteEdits();
   const focused = useIsFocused();
+  const keyboard = useKeyboardState((state) => state.height);
+  const toastFloor = React.useContext(ToastFloor);
   const [page, setPage] = React.useState<Page>({ kind: "loading" });
 
   const { uri, fileName } = note;
@@ -134,8 +137,17 @@ function NoteEditor({ note }: { note: InboxNote }) {
     return () => clearTimeout(timer);
   }, [settle]);
 
-  const show = useStableCallback(() => edits.show(uri));
-  React.useEffect(() => (focused ? show() : undefined), [focused, show]);
+  const navigation = useNavigation();
+  const { name, params } = useRoute();
+  const comeBack = useStableCallback(() =>
+    navigation.dispatch({
+      type: "POP_TO",
+      payload: { name, params },
+      target: navigation.getState()?.key,
+    }),
+  );
+  const hold = useStableCallback(edits.hold);
+  React.useEffect(() => hold({ uri, focused, comeBack }), [comeBack, focused, hold, uri]);
 
   const reload = async () => {
     if (await read()) {
@@ -221,7 +233,7 @@ function NoteEditor({ note }: { note: InboxNote }) {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        bottomOffset={spacing.l}
+        bottomOffset={spacing.l + Math.max(0, toastFloor - keyboard)}
       >
         <Text style={styles.title}>{note.title}</Text>
 
