@@ -86,11 +86,12 @@ Preconditions: a fresh page on `/`.
   `journeys/android-press-under-the-sheet.sh` presses Done on two real
   reminders under an open sheet.
 - **The right task.** Add a task due today, restart the app, add another
-  and tick the first. Only the first may close. Then tap three
+  and tick the first. Only the first may close. Do it again with a
+  delete, and only the first may go. Then tap three
   reminders: a task from the vault, one made in the app and one renamed
   in it. Do it with the app up, then killed. On the emulator,
   `journeys/android-reminder-opens-its-task.sh` does both. It takes the
-  parts to run, from `tick`, `warm` and `cold`.
+  parts to run, from `tick`, `delete`, `warm` and `cold`.
 - **Delete.** `task menu`, then the menuitem `Delete`. The alert
   `Task deleted` holds `undo delete`.
 - **Drag to close.** `pullDown(page, input, target, sheetPx.close)` from

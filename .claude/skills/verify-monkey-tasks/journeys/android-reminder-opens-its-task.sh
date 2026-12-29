@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/android-env.sh"
 source "$here/../scripts/android-drafts.sh"
 shade="$here/../scripts/android-shade.mjs"
-parts=${*:-tick warm cold}
+parts=${*:-tick delete warm cold}
 
 tag=$(adb shell date +%H%M | tr -d '\r')
 no_keyboard() {
@@ -31,6 +31,7 @@ within() {
   done
 }
 made() { [[ -n $(path_of "$1") ]]; }
+gone() { ! made "$1"; }
 is_done() { adb shell "cat '$(path_of "$1")'" | grep -q "^completed:"; }
 is_open() { ! is_done "$1"; }
 open_row() {
@@ -73,15 +74,29 @@ leave() {
   [[ -z $(adb shell pidof "$package") ]] || echo "the app is still running" >&2
 }
 
-tick_after_restart() {
-  local early="Probe Early $tag" late="Probe Late $tag"
+open_early_after_restart() {
   capture "$early today"
   within 20 made "$early"
   "$drive" restart >/dev/null
   capture "$late today"
   within 20 made "$late"
   open_row "$early"
-  "$drive" shot tick-open >/dev/null
+  "$drive" shot "$1-open" >/dev/null
+}
+
+delete_after_restart() {
+  local early="Probe Unwanted $tag" late="Probe Wanted $tag"
+  open_early_after_restart delete
+  "$drive" tap "task menu" >/dev/null && "$drive" wait Delete 20 >/dev/null
+  "$drive" tap Delete >/dev/null
+  within 20 gone "$early"
+  report "a delete after a restart: the task you deleted is gone" gone "$early"
+  report "a delete after a restart: the other task is still there" made "$late"
+}
+
+tick_after_restart() {
+  local early="Probe Early $tag" late="Probe Late $tag"
+  open_early_after_restart tick
   "$drive" tap "mark done" >/dev/null
   within 20 is_done "$early"
   report "a tick after a restart: the task you ticked is done" is_done "$early"
@@ -125,8 +140,9 @@ adb shell "find '$VAULT_DIR' -name 'Probe *.md' -delete"
 for part in $parts; do
   case $part in
     tick) tick_after_restart ;;
+    delete) delete_after_restart ;;
     warm | cold) reminders "$part" ;;
-    *) echo "a part is tick, warm or cold" >&2; exit 2 ;;
+    *) echo "a part is tick, delete, warm or cold" >&2; exit 2 ;;
   esac
 done
 
