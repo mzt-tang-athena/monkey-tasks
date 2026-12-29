@@ -17,6 +17,9 @@ public final class LateKeyboard extends InputMethodService {
   private static final String TAG = "LateKeyboard";
   private static final String LATE = "dev.monkey.latekeyboard.LATE";
   private static final String TYPE = "dev.monkey.latekeyboard.TYPE";
+  private static final String COMPOSE = "dev.monkey.latekeyboard.COMPOSE";
+  private static final String CORRECT = "dev.monkey.latekeyboard.CORRECT";
+  private static final String ERASE = "dev.monkey.latekeyboard.ERASE";
   private static final int HEIGHT = 700;
 
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -26,14 +29,18 @@ public final class LateKeyboard extends InputMethodService {
       new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-          if (LATE.equals(intent.getAction())) {
-            lateMs = intent.getIntExtra("ms", 0);
-            setResultCode(1);
-            return;
-          }
           InputConnection field = getCurrentInputConnection();
-          for (char letter : intent.getStringExtra("text").toCharArray()) {
-            field.commitText(String.valueOf(letter), 1);
+          String text = intent.getStringExtra("text");
+          switch (intent.getAction()) {
+            case LATE -> lateMs = intent.getIntExtra("ms", 0);
+            case TYPE -> text.chars().forEach(key -> field.commitText(Character.toString(key), 1));
+            case COMPOSE -> {
+              for (int end = 1; end <= text.length(); end++) {
+                field.setComposingText(text.substring(0, end), 1);
+              }
+            }
+            case CORRECT -> field.commitText(text, 1);
+            case ERASE -> field.deleteSurroundingText(intent.getIntExtra("letters", 1), 0);
           }
           setResultCode(1);
         }
@@ -44,6 +51,9 @@ public final class LateKeyboard extends InputMethodService {
     super.onCreate();
     IntentFilter filter = new IntentFilter(LATE);
     filter.addAction(TYPE);
+    filter.addAction(COMPOSE);
+    filter.addAction(CORRECT);
+    filter.addAction(ERASE);
     registerReceiver(orders, filter, Context.RECEIVER_EXPORTED);
   }
 

@@ -4,12 +4,16 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/android-env.sh"
 source "$here/../scripts/android-drafts.sh"
 
-fields=${*:-reference list task_note new_task capture_reference inbox_note evergreen command stock}
+fields="reference list task_note new_task capture_reference inbox_note evergreen command journal_line stock"
+texts="composed cleared_by_user cleared_by_save cleared_by_another_device"
+checks=${*:-$fields $texts}
 late_ms=${LATE_MS:-1000}
 turns=${TURNS:-1}
 keyboard=dev.monkey.latekeyboard
 stock=com.google.android.settings.intelligence
 target="$VAULT_DIR/Dock/first-letters.md"
+daily="$VAULT_DIR/Journal/Daily/$(adb shell date +%F | tr -d '\r').md"
+adb shell "test ! -f '$daily' || cp '$daily' /data/local/tmp/first-letters-daily"
 own_keyboard=$(adb shell settings get secure default_input_method | tr -d '\r')
 
 "$here/../scripts/android-late-keyboard.sh" "$run/late-keyboard.apk" >/dev/null || exit 1
@@ -18,25 +22,33 @@ leave() {
   adb shell ime set "$own_keyboard" >/dev/null
   adb uninstall "$keyboard" >/dev/null
   adb shell am force-stop "$package"
-  adb shell "rm -f '$target' /data/data/$package/files/monkey-tasks-draft-*"
+  forget_typing
+  adb shell "rm -f '$target' '$daily'; find '$VAULT_DIR' -name 'First letters sent*' -delete
+    test ! -f /data/local/tmp/first-letters-daily || mv /data/local/tmp/first-letters-daily '$daily'"
+}
+forget_typing() {
+  adb shell "rm -f /data/data/$package/files/monkey-tasks-draft-* /data/data/$package/files/monkey-tasks-journal-line-*"
 }
 trap leave EXIT
-adb shell "ime enable $keyboard/.LateKeyboard; ime set $keyboard/.LateKeyboard" >/dev/null
 
 order() { adb shell am broadcast -a "$keyboard.$1" "${@:2}" | grep -q 'result=1'; }
 within() {
   local deadline=$((SECONDS + $1))
   until "${@:2}"; do ((SECONDS < deadline)) || return 1; sleep 0.2; done
 }
+keyboard_listed() { adb shell ime list -a -s | tr -d '\r' | grep -qxF "$keyboard/.LateKeyboard"; }
 connections() { adb logcat -d -v raw -s LateKeyboard; }
 connected() { connections | grep -qE '^start handled, .* type [1-9]'; }
 field_text() { "$drive" peek >/dev/null; node "$UI" "$UIXML" focused; }
 field_holds() { [[ $(field_text) == "$1" ]]; }
 
+put_task() {
+  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ntitle: First letters\ndue: %s\n---\n$1' \$(date +%F) > '$target'"
+}
 start_fresh() {
   adb shell am force-stop "$package"
-  adb shell "rm -f /data/data/$package/files/monkey-tasks-draft-*"
-  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ntitle: First letters\ndue: %s\n---\n' \$(date +%F) > '$target'"
+  forget_typing
+  put_task "${1:-}"
   start_app
   "$drive" wait "~task-row:" 60 >/dev/null
 }
@@ -51,6 +63,7 @@ reach() {
     capture_reference) start_fresh && tap "add task" && tap "~target list:" ;;
     inbox_note) start_fresh && tap "Inbox Notes" ;;
     evergreen) start_fresh && tap Planner && tap Week ;;
+    journal_line) start_fresh && tap Journal && "$drive" wait "Tap to write" 20 >/dev/null ;;
     stock) adb shell am force-stop "$stock" ;;
     *) start_fresh ;;
   esac
@@ -64,8 +77,45 @@ open() {
     inbox_note) tap "add note" ;;
     evergreen) tap "new evergreen" ;;
     command) "$drive" swipe add-button 0 120 200 >/dev/null ;;
+    journal_line) tap "Tap to write" ;;
     stock) adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null ;;
   esac
+}
+opens() { adb logcat -c && open "$1" && within 30 connected && sleep 1; }
+composed() {
+  reach new_task && opens new_task || return 1
+  order COMPOSE --es text teh && order CORRECT --es text "'the '" && order COMPOSE --es text dog &&
+    within 5 field_holds "the dog"
+}
+cleared_by_user() {
+  reach new_task && opens new_task || return 1
+  order TYPE --es text walk && within 5 field_holds walk || return 1
+  order ERASE --ei letters 4 && sleep 1 && order TYPE --es text run && within 5 field_holds run
+}
+cleared_by_save() {
+  reach new_task && opens new_task || return 1
+  order COMPOSE --es text "'First letters sent'" && within 5 field_holds "First letters sent" || return 1
+  tap "send task" && "$drive" gone "send task" 20 >/dev/null || return 1
+  opens new_task && order TYPE --es text run && within 5 field_holds run
+}
+cleared_by_another_device() {
+  start_fresh '\nwalk\n' && open_task && opens_note || return 1
+  within 5 field_holds walk || return 1
+  put_task
+  "$drive" key HOME >/dev/null
+  sleep 2
+  start_app
+  "$drive" wait "done with the note" 20 >/dev/null && "$drive" gone walk 20 >/dev/null || return 1
+  tap "Write a note in markdown" && sleep 2 || return 1
+  order TYPE --es text run && within 5 field_holds run
+}
+opens_note() { adb logcat -c && tap "edit note" && within 30 connected && sleep 1; }
+
+keeps_text() {
+  "$1"
+  report "$1: the field holds the right text" test $? = 0
+  "$drive" shot "$1" >/dev/null
+  echo "  field: $(field_text | head -c 60 | tr '\n' '|')"
 }
 takes_letters() {
   local field=$1 late=$2 turn=$3 name
@@ -85,14 +135,25 @@ takes_letters() {
   connections | sed 's/^/  /'
 }
 
+if ! within 30 keyboard_listed; then
+  echo "fail: Android did not list the late keyboard in 30 s" >&2
+  exit 1
+fi
+adb shell "ime enable $keyboard/.LateKeyboard && ime set $keyboard/.LateKeyboard" >/dev/null ||
+  { echo "fail: Android did not switch to the late keyboard" >&2; exit 1; }
 if ! within 30 order LATE --ei ms 0; then
   echo "fail: the late keyboard did not start" >&2
   exit 1
 fi
-for field in $fields; do
+for check in $checks; do
   for ((turn = 1; turn <= turns; turn++)); do
-    takes_letters "$field" 0 "$turn"
-    takes_letters "$field" "$late_ms" "$turn"
+    if [[ " $texts " == *" $check "* ]]; then
+      order LATE --ei ms 0
+      keeps_text "$check"
+    else
+      takes_letters "$check" 0 "$turn"
+      takes_letters "$check" "$late_ms" "$turn"
+    fi
   done
 done
 
