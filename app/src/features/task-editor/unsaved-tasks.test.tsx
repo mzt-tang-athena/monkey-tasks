@@ -493,6 +493,27 @@ describe("a failed save after a restart", () => {
     expect(said()).toBe("");
   });
 
+  it("names the text that failed, and Discard keeps the text typed during the save", async () => {
+    const { write } = vault;
+    const gate = Promise.withResolvers<void>();
+    vault.write = () => gate.promise;
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    fireEvent.blur(nameField());
+    await flush();
+    fireEvent.change(nameField(), { target: { value: "Call Mum" } });
+    gate.reject(new Error("disk full"));
+    await flush();
+    vault.write = write;
+    await restart();
+    expect(said()).toContain("Call Dadis not saved.");
+
+    await press("discard the unsaved change");
+    expect(said()).toBe("");
+    await press("row Call");
+    expect(nameField().value).toBe("Call Mum");
+  });
+
   it("goes by the field that failed, though a note typed later never went", async () => {
     failWrites();
     await rename("Bins", "Bins out");

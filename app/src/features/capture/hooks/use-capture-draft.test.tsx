@@ -111,7 +111,6 @@ describe("useCaptureDraft", () => {
     });
     expect(result.current.sending).toBe(false);
 
-    // Opening the sheet again keeps the text, and the failure stays told.
     await act(async () => {
       result.current.open();
     });
@@ -496,6 +495,28 @@ describe("a capture's references", () => {
 
     expect(sent).toEqual([["oatmeal", "miso-soup"]]);
     expect(result.current.references).toEqual([]);
+  });
+
+  it("keeps two failed sends apart when only their references differ", async () => {
+    const sent: string[][] = [];
+    onSend = async (_parsed, _target, _dueDay, references) => {
+      sent.push(references);
+      if (sent.length <= 2) {
+        throw new Error("no space");
+      }
+    };
+    const { result } = mount();
+    await act(async () => result.current.setText("Read this"));
+    await act(async () => result.current.addReference("oatmeal"));
+    await act(async () => result.current.send());
+    await act(async () => result.current.removeReference("oatmeal"));
+    await act(async () => result.current.addReference("rice"));
+    await act(async () => result.current.send());
+    await act(async () => unsaved.press("Retry"));
+    await act(async () => unsaved.press("Retry"));
+
+    expect(sent.slice(2).sort()).toEqual([["oatmeal"], ["rice"]]);
+    expect(unsaved.shown()).toBeNull();
   });
 
   it("takes a name off again", async () => {
