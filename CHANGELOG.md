@@ -31,6 +31,7 @@ fails a bullet that wraps or runs past 64 characters.
 - Android keeps the order of letters typed inside a text.
 - An emoji inside a text no longer cuts off the words after it.
 - A change never lands on another task after a restart or Undo.
+- A reminder opens its task, even one you just added or renamed.
 
 ### Inbox
 

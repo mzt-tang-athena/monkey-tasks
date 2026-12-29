@@ -10,7 +10,7 @@ import { fonts, pageGutter, spacing, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import { EditorHeader } from "./components/editor-header";
 import { NoteViewer } from "./components/note-viewer";
-import { findTask, isWorkNote } from "./lib/draft";
+import { isWorkNote, taskAt } from "./lib/draft";
 
 /**
  * The note route. A note that is not a task opens read-only. A task
@@ -21,14 +21,14 @@ import { findTask, isWorkNote } from "./lib/draft";
 export default function TaskEditorScreen() {
   const { styles } = useThemedStyles(makeStyles);
   const params = useLocalSearchParams();
-  const id = useRouteId();
+  const uri = useRouteId();
   const picker = params.picker === "due" ? "due" : undefined;
   const tasks = useTaskList();
   const { status } = useStoreMeta();
   const insets = useSafeAreaInsets();
   const editor = useTaskEditor();
 
-  const task = React.useMemo(() => findTask(tasks, id), [tasks, id]);
+  const task = React.useMemo(() => taskAt(tasks, uri), [tasks, uri]);
   const editorId = task != null && isWorkNote(task) ? task.id : null;
 
   const handOff = useStableCallback((taskId: string) => {
