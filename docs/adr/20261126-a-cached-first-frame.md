@@ -31,8 +31,8 @@ frame, while the read runs.
 - **Dated rows.** The file names its granted folder and its Tasks
   folder. A different grant drops it. A read that names another Tasks
   folder drops it too. A vault that moved never draws.
-- **New ids.** A cached row starts with its file's uri as its id. Each
-  session numbers new rows from 1. An old id could then name two tasks.
+- **New ids.** A cached row starts with its file's uri as its id. New
+  rows take their number from the clock, so no session repeats one.
 - **Untappable, dimmed, with a line.** A cached row draws at 55%
   opacity under a "Syncing your vault" line. It takes no tick, no press
   and no drag. A tap on a stale row could tick a note the user no longer
