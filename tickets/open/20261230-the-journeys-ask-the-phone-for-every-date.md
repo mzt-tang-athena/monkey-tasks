@@ -38,9 +38,10 @@ What an empty answer does in each, in
   milliseconds. The script then stops on the sum.
 
 Take each date from the phone, as `android-press-under-the-sheet.sh`
-does. Android's `date` takes `-d @<seconds>`. `phone_tomorrow` in
-`scripts/android-env.sh` gives the next day, and holds over a clock
-change. Stop with a reason when an answer is not a whole date.
+does. Android's `date` takes `-d @<seconds>`. In `scripts/android-env.sh`,
+`phone_to_midday` moves the phone away from midnight and clock changes.
+Call it before the app starts. After it, `phone_tomorrow` gives the next
+day. Stop with a reason when an answer is not a whole date.
 
 ## Acceptance
 

@@ -35,21 +35,27 @@ passed and the new one fails. On a good build the app writes the date.
 
 The phone works out tomorrow, from seconds. The first version of this
 fix asked the computer. The `date` on a Mac gave nothing, so any date
-passed again. The journey now stops when the phone gives no whole date.
+passed again. The journey now stops when either answer from the phone is
+not whole.
 
 The tick journey restarts the app, so the Completed group starts folded.
 It opens the group once. On a good build the old journey failed and the
 new one passes. It fails on a build where a ticked row stays in its open
 group. It also fails when the screen gives no place for the row.
 
-Midnight can't fail either journey on a good app:
+Neither journey runs near midnight on the phone. A quest leaves Today
+when its day ends. The next Supplements shows on its own day. That made a
+good app fail. An earlier version waited up to 15 minutes for the new
+day. The idle watcher stops an unused emulator after 5.
 
-- Both wait for the new day when midnight is under 15 minutes away. A
-  quest leaves Today when its day ends, and the next Supplements shows
-  on its own day.
-- The press journey reads tomorrow before it opens the quest and again
-  after it taps Tomorrow. The note must hold one of those two dates. The
-  old date is neither, so a lost date still fails.
+- `phone_to_midday` in `android-env.sh` moves the phone to a zone whose
+  time is between 12:00 and 13:00. It runs before the app starts.
+- The phone goes back to Pacific/Auckland when the journey ends. A
+  failure or an interrupt does that too.
+- It needs no root. It turns off automatic zone detection, because the
+  phone's network put the old zone back in a test.
+- A running app keeps the zone it started with. Each journey restarts
+  the app after the change.
 
 No Android script gives the phone's `date` a word. Five others still ask
 the computer for a date. Ticket
