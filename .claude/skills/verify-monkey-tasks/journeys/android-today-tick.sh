@@ -32,12 +32,18 @@ reveal() {
   "$drive" scroll-to "$1" down >/dev/null 2>&1 ||
     "$drive" scroll-to "$1" up >/dev/null
 }
+height_of() { "$drive" bounds "$1" | cut -d' ' -f2; }
 open_completed() {
-  if ! "$drive" has "task-row:$1"; then
-    "$drive" scroll-to "~COMPLETED" down >/dev/null
+  reveal "~COMPLETED"
+  if ! "$drive" scroll-to "task-row:$1" down >/dev/null 2>&1; then
+    reveal "~COMPLETED"
     "$drive" tap "~COMPLETED" >/dev/null
+    "$drive" scroll-to "task-row:$1" down >/dev/null
   fi
-  "$drive" scroll-to "task-row:$1" down >/dev/null
+  if "$drive" has "~COMPLETED" && (("$(height_of "task-row:$1")" < "$(height_of "~COMPLETED")")); then
+    echo "FAIL: $1 shows in the open groups on Main, above Completed" >&2
+    exit 1
+  fi
 }
 
 run=$("$drive" new-run)
@@ -62,7 +68,6 @@ for name in "$plain" "$repeat"; do
     echo "FAIL: $name shows in the open groups on Main after a tick on Today" >&2
     exit 1
   fi
-  "$drive" scroll-to "~COMPLETED" down >/dev/null
   open_completed "$name"
   "$drive" shot "$slug-3-completed" >/dev/null
 
