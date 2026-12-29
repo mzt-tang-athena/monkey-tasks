@@ -1,0 +1,40 @@
+---
+title: A field that opens with the keyboard takes every letter
+created: 2026-12-29
+priority: high
+assignee: work-laptop
+pr:
+depends: []
+---
+
+## Spec
+On Android, a field that opens with the keyboard up sometimes ignores
+all typing. The keyboard shows and its keys press, but the field stays
+empty. A tap on the field does not help. Reopening it often does.
+
+Measured on the emulator, 60 turns a field and build:
+
+| Field | v1.5.1 | dcab29d3 |
+| --- | --- | --- |
+| Find a reference | 4 lost | 6 lost |
+| New task | 0 lost | 0 lost |
+| New Inbox note | 0 lost | 0 lost |
+
+A task's own note lost its text in 1 of its first 20 turns on dcab29d3.
+A stock Android field lost none.
+
+Find the step that leaves the keyboard's connection dead. Prove it by
+switching it on and off. Fix it in one shared place, with no timer,
+delay, retry or refocus.
+
+## Acceptance
+- [ ] A forced check loses the letters on main, every time
+- [ ] The same check passes with the fix, for every field that focuses itself
+- [ ] A stock Android field passes the same check, before and after
+- [ ] The Outcome names the cause and every field that had it
+
+Changelog line, to add after 1.5.2 is out:
+
+- Fields that open with the keyboard keep every letter
+
+## Outcome
