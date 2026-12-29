@@ -68,7 +68,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$version" ] || { usage >&2; exit 2; }
-printf '%s\n' "$version" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | cat >/dev/null ||
+grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' < <(printf '%s\n' "$version") ||
     refuse "$version is not a version such as 1.3.0"
 
 root="$(git rev-parse --show-toplevel)"
