@@ -45,6 +45,10 @@ that an older version saved. Such a list can hold one task's text at
 another task's file. A task that Undo brings back starts like a new task.
 Another row can hold its old id or address by then.
 
+The count now starts from the clock, as draft ids do. A name typed into a
+task whose file did not exist yet kept the counted address. After a
+restart, it showed in the next new task.
+
 **The reminder.** A reminder carries its file's address. The task route
 compared that with the row's id. The two differ for a task made or renamed
 in the app. The saved ids carried the fault across a restart. The route
@@ -62,7 +66,9 @@ What else holds an id, and what happens now:
 
 Left as they were:
 
-- An open sheet closes when another app renames its file, as before
+- An open sheet closes when another app renames its file, as before.
+  The app keeps the typed text and offers it. Filed as
+  `20261229-an-open-sheet-follows-an-outside-rename`
 - A reminder fails when another app renamed its file while closed
 - Retry on a failed Done fails after a rename, and says so
 - Undo loses the reminder: `20261229-undo-brings-the-reminder-back`
