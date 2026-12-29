@@ -40,6 +40,8 @@ fails a bullet that wraps or runs past 64 characters.
 - An emoji inside a text no longer cuts off the words after it.
 - A tick or delete never hits another task after a restart.
 - A reminder opens its task, even one you just added or renamed.
+- An open task closes when a new one takes its name elsewhere.
+- The app then offers the text you typed, for you to copy.
 
 ### Inbox
 
