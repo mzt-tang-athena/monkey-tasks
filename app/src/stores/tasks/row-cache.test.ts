@@ -63,6 +63,19 @@ describe("the row cache", () => {
     expect(read?.lists).toEqual(rows.lists);
   });
 
+  it("gives each row its uri as its id, and drops a row whose file was never made", () => {
+    writeCachedRows({
+      ...rows,
+      tasks: [
+        { ...row("Made"), id: "pending://1" },
+        { ...row("Renamed"), id: row("Before").id },
+        { ...row("Unsaved"), id: "pending://2", uri: "pending://2" },
+      ],
+    });
+
+    expect(readCachedRows()?.tasks).toEqual([row("Made"), row("Renamed")]);
+  });
+
   it("has nothing before the first write", () => {
     expect(readCachedRows()).toBeNull();
   });
