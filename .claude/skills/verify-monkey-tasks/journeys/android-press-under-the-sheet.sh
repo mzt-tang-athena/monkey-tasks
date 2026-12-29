@@ -129,13 +129,15 @@ open_task "$quest" || stop "the app shows no row for $quest"
 press_done "$quest" quest || stop "Done was not in the shade for the quest"
 report "Done under an open sheet: the quest is done" file_has "$quest" "^completed:"
 pressed=$(note_text "$quest")
+tomorrow=$(date -d "$(adb shell date +%F | tr -d '\r') +1 day" +%F)
 "$drive" tap "change due date" >/dev/null
 "$drive" tap "Tomorrow" >/dev/null
 report "a date: the sheet asks" shown "Not saved."
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
+"$drive" tap "done with the date" >/dev/null
 "$drive" tap "retry save" >/dev/null
-report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $(adb shell date -d tomorrow +%F | tr -d '\r')"
+report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $tomorrow"
 report "Retry: the quest stays done" file_has "$quest" "^completed:"
 report "Retry: the next quest note is the one open note" one_open_note "$quest"
 
