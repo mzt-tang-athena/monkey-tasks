@@ -3,7 +3,7 @@ title: An open sheet leaves a note that took its task's name
 created: 2026-12-29
 priority: high
 assignee: work-laptop
-pr:
+pr: 412
 depends: [20261229-a-reminder-opens-its-task]
 ---
 
