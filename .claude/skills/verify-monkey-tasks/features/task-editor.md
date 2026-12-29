@@ -63,6 +63,9 @@ Preconditions: a fresh page on `/`.
   on-screen keyboard inside a note, a name and a new task. It then types
   in five more fields. The web cannot show a cursor that React Native
   moves.
+  `journeys/android-first-letters.sh` opens each field that focuses
+  itself, with its own keyboard on time and one second late. It also
+  composes text and clears it. Name fields or cases to run only those.
 - **Title.** Fill `Task name`, then click `close the task`. The row
   reads the new name after a vault reread.
 - **Failure.** `failNextWrite(page, "<name>.md")` before a pick. The alert
