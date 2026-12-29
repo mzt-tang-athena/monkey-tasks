@@ -686,6 +686,8 @@ test.describe("axe", () => {
         const [control, mine, theirs] = await banner
           .getByRole("button")
           .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+        const box = await banner.evaluate((alert) => alert.getBoundingClientRect().toJSON());
+        expect(control.right).toBeLessThanOrEqual(box.right);
         expect(Math.min(mine.top, theirs.top)).toBeGreaterThanOrEqual(control.bottom);
         expect(isLarge || mine.top === theirs.top).toBe(true);
         return [mine, theirs].map(({ left, top }) => [left, Math.round(top - control.bottom)]);

@@ -69,7 +69,7 @@ export function ClashBanner({
         </View>
       </MotionScrollView>
       {rows.some((row) => row.isCut) ? (
-        <View style={styles.actions}>
+        <View style={styles.show}>
           <Button
             variant="text"
             tone="danger"
@@ -132,6 +132,9 @@ const makeStyles = (colors: Palette) => ({
     whose: {
       fontWeight: "600",
       color: colors.danger,
+    },
+    show: {
+      alignItems: "flex-start",
     },
     actions: {
       flexDirection: "row",
