@@ -63,9 +63,17 @@ A check for absent text still passes there, as it did.
 - Bash only. `sh` and `dash` refuse the syntax.
 - `set -e` stays on inside `< <(...)`, so a function there stops at its
   first failed command. That changes no writer in the repo.
-- The watcher's writer is `exec pgrep`. Without `exec`, some bash
-  versions leave a subshell with the watcher's own command line, and
-  `pgrep -f` finds it.
+- The watcher's writer is `exec pgrep`, as a guard for Linux. Without
+  `exec`, bash 3.2 keeps a subshell with the script's own command line
+  as the parent of `pgrep`. A `pgrep` that counts its ancestors takes it
+  for a running script.
+- On macOS `exec` changes nothing, because `pgrep -f` leaves ancestors
+  out there. Without `exec` it gave 0 false matches in 200, on bash 3.2
+  and on 5.3.
+- With ancestors added by `pgrep -fa`, bash 3.2 gave 200 in 200 and bash
+  5.3 gave 0.
+- Linux `pgrep` counts ancestors by default. The watcher accepts bash 5.0
+  to 5.2, and nobody has measured those.
 
 ### What the check misses
 
