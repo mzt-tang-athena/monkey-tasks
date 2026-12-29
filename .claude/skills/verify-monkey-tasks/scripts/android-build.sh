@@ -17,7 +17,7 @@ echo "start $(date +%T) $(git -C "$src" rev-parse --short HEAD) clean=${CLEAN:-0
 if [ "${CLEAN:-0}" = 1 ]; then
   work=$src
 else
-  work=$HOME/code/monkey-tasks/apk-builder
+  work=$HOME/code/monkey-tasks/apk-builder-2
   mkdir -p "$work"
   rsync -a --delete --exclude=/.git --exclude=/app/android --exclude=/app/build --exclude=/app/dist \
     --exclude=/node_modules --exclude=/app/node_modules "$src"/ "$work"/ || { echo "sync failed"; exit 1; }
