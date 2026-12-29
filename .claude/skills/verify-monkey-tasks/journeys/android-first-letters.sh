@@ -12,6 +12,7 @@ turns=${TURNS:-1}
 keyboard=dev.monkey.latekeyboard
 stock=com.google.android.settings.intelligence
 target="$VAULT_DIR/Dock/first-letters.md"
+note="$VAULT_DIR/Inbox/first-letters.md"
 daily="$VAULT_DIR/Journal/Daily/$(adb shell date +%F | tr -d '\r').md"
 adb shell "test ! -f '$daily' || cp '$daily' /data/local/tmp/first-letters-daily"
 own_keyboard=$(adb shell settings get secure default_input_method | tr -d '\r')
@@ -23,7 +24,7 @@ leave() {
   adb uninstall "$keyboard" >/dev/null
   adb shell am force-stop "$package"
   forget_typing
-  adb shell "rm -f '$target' '$daily'; find '$VAULT_DIR' -name 'First letters sent*' -delete
+  adb shell "rm -f '$target' '$note' '$daily'; find '$VAULT_DIR' -name 'First letters sent*' -delete
     test ! -f /data/local/tmp/first-letters-daily || mv /data/local/tmp/first-letters-daily '$daily'"
 }
 forget_typing() {
@@ -43,12 +44,15 @@ field_text() { "$drive" peek >/dev/null; node "$UI" "$UIXML" focused; }
 field_holds() { [[ $(field_text) == "$1" ]]; }
 
 put_task() {
-  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ntitle: First letters\ndue: %s\n---\n$1' \$(date +%F) > '$target'"
+  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ntitle: First letters\ndue: %s\n---\n' \$(date +%F) > '$target'"
+}
+put_note() {
+  adb shell "printf -- '---\nkind: \"[[resources]]\"\ncreated: 2026-10-20T03:04\n---\n$1' > '$note'"
 }
 start_fresh() {
   adb shell am force-stop "$package"
   forget_typing
-  put_task "${1:-}"
+  put_task
   start_app
   "$drive" wait "~task-row:" 60 >/dev/null
 }
@@ -107,17 +111,16 @@ cleared_by_save() {
   opens new_task && order TYPE --es text run && within 5 field_holds run
 }
 cleared_by_another_device() {
-  start_fresh '\nwalk\n' && open_task && opens_note || return 1
-  within 5 field_holds walk || return 1
-  put_task
-  "$drive" key HOME >/dev/null
-  sleep 2
-  start_app
-  "$drive" wait "done with the note" 20 >/dev/null && "$drive" gone walk 20 >/dev/null || return 1
-  tap "Write a note in markdown" && sleep 2 || return 1
-  order TYPE --es text run && within 5 field_holds run
+  put_note walk
+  start_fresh && tap "Inbox Notes" && "$drive" scroll-to "note-card:first-letters.md" >/dev/null &&
+    tap "note-card:first-letters.md" && "$drive" wait "note body" 25 >/dev/null || return 1
+  tap_to_type && order TYPE --es text er && within 5 field_holds walker || return 1
+  put_note ""
+  tap "save note" && "$drive" wait "This note changed" 20 >/dev/null || return 1
+  tap "reload the note, discarding the draft" && "$drive" gone walker 20 >/dev/null || return 1
+  tap_to_type && order TYPE --es text run && within 5 field_holds run
 }
-opens_note() { adb logcat -c && tap "edit note" && within 30 connected && sleep 1; }
+tap_to_type() { tap "note body" && "$drive" keyboard up 30 >/dev/null && sleep 1; }
 
 keeps_text() {
   "$1"
