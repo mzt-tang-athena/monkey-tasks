@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, vi } from "vitest";
 import { useToday } from "@/hooks/use-today";
-import { useJournalWriting } from "@/features/journal/hooks/use-journal-writing";
+import { useJournalWriting } from "@/testing/journal-writing";
 import { dailyPath } from "@/lib/journal/daily-note";
 import { journalPage } from "@/lib/journal/format";
 import { drawWaiting, type FoodCheck } from "@/lib/journal/writing";

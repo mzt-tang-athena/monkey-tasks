@@ -23,8 +23,8 @@ export function formatLocal(date: Date, withTime: boolean): string {
   return `${datePart}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function todayIso(): string {
-  return formatLocal(new Date(), false);
+export function todayIso(now: Date = new Date()): string {
+  return formatLocal(now, false);
 }
 
 /**

@@ -51,7 +51,8 @@ Preconditions: a fresh page on `/`, then
 - **Side effect.** `noteText(page, "Journal/Daily/2026-10-26.md")` shows
   the bytes before and after. Assert every other line is identical.
 - **Failure.** `failNextWrite(page, "2026-10-26.md")` before a save. A
-  toast offers `retry the line`, and the field keeps the text.
+  toast offers `retry the line`, and the field keeps the text. It follows
+  the user to every tab.
 - **Changed.** `putNote` the note without `returnToTab`, then save. The
   write stops with `Your note changed in another app.`, and a retry
   merges the session's line into the note as it now reads.

@@ -15,6 +15,11 @@ type Host = {
 };
 
 const HostContext = React.createContext<Host | null>(null);
+const SheetOpenContext = React.createContext(false);
+
+export function useSheetOpen(): boolean {
+  return React.useContext(SheetOpenContext);
+}
 
 let nextId = 1;
 
@@ -75,7 +80,7 @@ export function OverlayHost({ children }: { children: React.ReactNode }) {
     <HostContext.Provider value={host}>
       <View style={styles.fill}>
         <View ref={content} style={styles.fill} {...(modal ? hidden : null)}>
-          {children}
+          <SheetOpenContext.Provider value={modal}>{children}</SheetOpenContext.Provider>
         </View>
         {sorted.map((entry) => (
           <LayerView key={entry.id} layer={entry.layer}>

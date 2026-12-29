@@ -2,7 +2,15 @@ import type { Page } from "@playwright/test";
 import { expect, pauseClock, test } from "../fixtures";
 import { undated } from "../data";
 import { listTab, livePage, openMain, press, row } from "../locators";
-import { failNextWrite, notePaths, noteText, putNote, returnToTab, slowVault } from "../vault";
+import {
+  failNextCreate,
+  failNextWrite,
+  notePaths,
+  noteText,
+  putNote,
+  returnToTab,
+  slowVault,
+} from "../vault";
 
 const captureText = "Buy oat milk";
 const SHORTER_THAN_A_SETTLED_RETURN_MS = 400;
@@ -441,4 +449,56 @@ test("a draft with bad values returns its text", async ({ page }) => {
   await closeCapture(page);
   await page.getByRole("tab", { name: "Lists", exact: true }).click();
   await expectNoSheet(page);
+});
+
+async function renameAndFail(page: Page) {
+  await failNextCreate(page, "Book the ferry.md");
+  await taskName(page).fill("Book the ferry");
+  await page.keyboard.press("Escape");
+}
+
+const unsavedToast = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "is not saved." });
+
+test("a name whose save fails after the sheet closes shows, and Open brings it back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openTask(page);
+  await renameAndFail(page);
+
+  await expect(unsavedToast(page)).toContainText("Book the ferry");
+  await expect(unsavedToast(page)).toBeInViewport({ ratio: 1 });
+  await expect(taskName(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "open the unsaved task" }).click();
+  await expect(taskName(page)).toHaveValue("Book the ferry");
+  await expect(unsavedToast(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "retry save" }).click();
+  await expect.poll(() => notePaths(page, "")).toContain("Tasks/Book the ferry.md");
+  await expect(page.getByRole("button", { name: "retry save" })).toHaveCount(0);
+});
+
+test("a journal line that failed waits behind an unsaved task", async ({ page }) => {
+  const lineToast = page.getByText(/Couldn't save the line\./);
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  await failNextWrite(page, "2026-10-26.md");
+  await page.getByRole("button", { name: "Tap to write" }).click();
+  await page.getByLabel("journal line").pressSequentially("kept for retry");
+  await page.getByLabel("journal line").press("Enter");
+  await expect(lineToast).toBeVisible();
+
+  await failNextWrite(page, "2026-10-26.md");
+  await page.getByRole("tab", { name: "Lists", exact: true }).click();
+  await openTask(page);
+  await renameAndFail(page);
+  await expect(unsavedToast(page)).toBeVisible();
+  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  await expect(unsavedToast(page)).toBeVisible();
+  await expect(lineToast).toHaveCount(0);
+  expect(await noteText(page, "Journal/Daily/2026-10-26.md")).not.toContain("kept for retry");
+
+  await page.getByRole("button", { name: "discard the unsaved change" }).click();
+  await expect(lineToast).toBeVisible();
 });

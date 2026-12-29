@@ -102,7 +102,7 @@ test("a failed capture shows the toast, and Retry sends the same draft", async (
   await expect(page.getByText(/create failed/)).toHaveCount(0);
 });
 
-test("a failed capture toast belongs to its tab and shows over no other screen", async ({
+test("a failed capture toast shows on every tab and over no sheet", async ({
   page,
 }) => {
   // The repair notice is an alert too, so the spec counts the toast.
@@ -132,9 +132,8 @@ test("a failed capture toast belongs to its tab and shows over no other screen",
   await expect(page.getByRole("dialog", { name: "Task", exact: true })).toHaveCount(0);
   await expect(toast).toHaveCount(1);
 
-  // The other tab shows no toast of this tab.
   await page.getByRole("tab", { name: "Planner" }).click();
-  await expect(toast).toHaveCount(0);
+  await expect(toast).toBeVisible();
 });
 
 test.describe("the sheet belongs to its tab", () => {

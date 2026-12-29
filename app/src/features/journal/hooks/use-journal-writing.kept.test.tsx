@@ -85,6 +85,28 @@ describe("a line whose save failed", () => {
     expect(next.writing().toast).toBeNull();
   });
 
+  it("is told alone while a line of another day lands", async () => {
+    const app = await lineThatFailed();
+    const run = "7:00\n- run\n";
+    const next = await restartApp(app, {
+      at: `${nextDay}T08:00:00`,
+      failedWrites: [day],
+      change: (notes) => ({ ...notes, [dailyPath(nextDay)]: run }),
+    });
+    await typeLine(next, "toast");
+    next.failWrites(nextDay);
+    await next.step(() => next.writing().close());
+    const last = await restartApp(next, {
+      at: "2026-12-27T08:00:00",
+      failedWrites: [nextDay, nextDay],
+    });
+
+    expect(last.note(day)).toBe(`${breakfast}\n22:00\n- eggs\n`);
+    expect(last.note(nextDay)).toBe(run);
+    expect(last.writing().toast?.waits).toBe(true);
+    expect(last.writing().toast?.message).not.toContain("Saved the line");
+  });
+
   it("lands beside what another app wrote while this one was closed", async () => {
     const app = await lineThatFailed();
     const next = await restartApp(app, {

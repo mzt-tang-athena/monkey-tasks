@@ -4,6 +4,7 @@ import { router, useIsFocused, useNavigation, usePreventRemove } from "expo-rout
 import { useStableCallback } from "@/hooks/use-stable-callback";
 
 const BACK_ACTIONS = new Set(["GO_BACK", "POP", "RESET"]);
+const OPEN_ACTION = "POP_TO";
 
 export function closeEditor(): void {
   if (router.canGoBack()) {
@@ -39,9 +40,12 @@ export function useBackSaves({
   const letGo = usePreventRemove(changed, ({ data, repeat }) => {
     if (BACK_ACTIONS.has(data.action.type)) {
       void goAfter(save, repeat);
-    } else {
-      repeat();
+      return;
     }
+    if (data.action.type === OPEN_ACTION) {
+      void save();
+    }
+    repeat();
   });
 
   const backOutOfTheApp = useStableCallback(() => {

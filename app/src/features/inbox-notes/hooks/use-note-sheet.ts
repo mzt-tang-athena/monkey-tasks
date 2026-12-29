@@ -3,7 +3,6 @@ import type { BarState } from "@/components/bottom-bar/bottom-bar";
 import { useDraft } from "@/lib/drafts/use-draft";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
-import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
 
 const BLANK = { title: "", body: "" };
 
@@ -23,8 +22,6 @@ export type NoteSheetState = {
   sending: boolean;
   /** 0 closed to 1 open. The sheet, its scrim and the bar share it. */
   progress: Progress;
-  /** The failure toast, or null when there is nothing to report. */
-  toast: { message: string; retry: () => void; dismiss: () => void } | null;
   /** The Add button: opens the sheet, or closes it when it is open. */
   toggle: () => void;
   close: () => void;
@@ -32,8 +29,7 @@ export type NoteSheetState = {
 };
 
 /**
- * The note sheet's state: open and mounted, the one clock, the draft
- * and the failure toast.
+ * The note sheet's state: open and mounted, the one clock and the draft.
  *
  * The body takes the focus and the title stays behind a quiet reveal,
  * so the fast path is a body and no title. Send leaves in one motion:
@@ -49,8 +45,6 @@ export function useNoteSheet({
   /** The tab shows. The sheet belongs to its tab. */
   focused: boolean;
 }): NoteSheetState {
-  const create = useCreateNote();
-
   const draft = useDraft("new-note", BLANK);
   const { title, body } = draft.fields;
   const [titleOpen, setTitleOpen] = React.useState(false);
@@ -82,7 +76,7 @@ export function useNoteSheet({
       return;
     }
     setOpenState(false);
-    draft.send(() => create({ title: title.trim(), body }));
+    draft.send();
   };
 
   const openSheet = () => {
@@ -107,7 +101,6 @@ export function useNoteSheet({
     canSend: draft.canSend,
     sending: draft.sending,
     progress,
-    toast: draft.failure,
     toggle: () => (open ? close() : openSheet()),
     close,
     send,

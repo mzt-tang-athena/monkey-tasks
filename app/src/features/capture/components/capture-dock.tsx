@@ -7,27 +7,19 @@ import {
   type AddButtonRef,
 } from "@/components/bottom-bar/add-button";
 import { Sheet } from "@/components/ui/sheet";
-import { Toast } from "@/components/ui/toast";
 import { useCaptureRequest } from "@/lib/capture-request";
 import type { CaptureKind } from "@/lib/drafts/draft-file";
-import { useTaskEditor } from "@/hooks/use-task-editor";
 import { useCaptureSheet } from "@/features/capture/hooks/use-capture-sheet";
-import { spacing } from "@/theme/tokens";
 import { CaptureForm } from "./capture-form";
 
 /**
- * The capture dock: the bar's Add button, the sheet it opens, and the
- * toast for a failed write. The sheet and the toast draw
- * in the overlay host, above every screen. The screen tells the dock its
- * targets, its default target and its default due day, and the dock
- * sends through the capture mutation.
+ * The capture dock: the bar's Add button and the sheet it opens. The
+ * sheet draws in the overlay host, above every screen. The screen tells
+ * the dock its targets, its default target and its default due day.
  */
 export function CaptureDock({ kind, ...slot }: CaptureSlot & { kind: CaptureKind }) {
   const bar = useBar();
   const focused = useIsFocused();
-  // The editor sheet draws over this tab, and its own toast would land
-  // on the sheet's edge. The capture toast waits until the sheet goes.
-  const { showing } = useTaskEditor();
   const sheet = useCaptureSheet({ kind, ...slot, bar, focused });
   // The command pane's Add task reaches the dock on the focused tab.
   useCaptureRequest(() => {
@@ -74,31 +66,6 @@ export function CaptureDock({ kind, ...slot }: CaptureSlot & { kind: CaptureKind
             onCloseReferences={sheet.closeReferences}
           />
         </Sheet>
-      ) : null}
-
-      {/* A failed write reports above the bar, with the draft kept for
-          Retry. The sheet stays closed: the toast takes its place, and
-          opening the sheet again clears the toast. */}
-      {/* The toast belongs to its tab. The overlay host sits above the
-          whole stack, so a tab that is not focused draws nothing: the
-          editor and the other tab stay clear. */}
-      {sheet.toast != null && focused && !showing ? (
-        <Toast
-          message={sheet.toast.message}
-          bottom={bar.height + spacing.s}
-          actions={[
-            {
-              label: "Retry",
-              accessibilityLabel: "retry capture",
-              onPress: sheet.toast.retry,
-            },
-            {
-              label: "Dismiss",
-              accessibilityLabel: "dismiss capture failure",
-              onPress: sheet.toast.dismiss,
-            },
-          ]}
-        />
       ) : null}
     </>
   );

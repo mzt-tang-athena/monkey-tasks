@@ -8,6 +8,7 @@ export type CaptureFields = {
   references: string[];
   target: CaptureTarget | null;
   day: string | null;
+  sentAt?: number;
 };
 export type NoteFields = { title: string; body: string };
 export type EditFields = {
@@ -30,10 +31,12 @@ export type DraftKind = keyof FieldsByKind;
 export type CaptureKind = "capture-lists" | "capture-planner";
 export type TaskDraftKind = "task-name" | "task-note";
 export type DraftFields<K extends DraftKind> = FieldsByKind[K];
+export type Failure = { at: number; message: string; text?: string };
 export type Draft<K extends DraftKind = DraftKind> = {
   kind: K;
   id: number;
   open: boolean;
+  failure?: Failure;
   fields: FieldsByKind[K];
 };
 
@@ -44,6 +47,10 @@ let lastId = 0;
 export function nextDraftId(): number {
   lastId = Math.max(lastId + 1, Date.now());
   return lastId;
+}
+
+export function failureOf(error: unknown): Failure {
+  return { at: nextDraftId(), message: error instanceof Error ? error.message : String(error) };
 }
 
 function fileOf({ kind, id }: Pick<Draft, "kind" | "id">): string {
@@ -92,7 +99,7 @@ function parseDay(value: unknown): string | null {
   return day == null || day.hasTime ? null : (value as string);
 }
 
-function parseCapture({ text, references, target, day }: Raw): CaptureFields | null {
+function parseCapture({ text, references, target, day, sentAt }: Raw): CaptureFields | null {
   if (typeof text !== "string") {
     return null;
   }
@@ -102,6 +109,7 @@ function parseCapture({ text, references, target, day }: Raw): CaptureFields | n
     references: names.filter((name): name is string => typeof name === "string"),
     target: parseTarget(target),
     day: parseDay(day),
+    ...(typeof sentAt === "number" ? { sentAt } : {}),
   };
 }
 
@@ -138,12 +146,29 @@ const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
 };
 
 function parseDraft(value: unknown): Draft | null {
-  const { kind, id, open, fields } = rawOf(value);
+  const { kind, id, open, failure, fields } = rawOf(value);
   if (!isKind(kind) || typeof id !== "number") {
     return null;
   }
   const parsed = PARSERS[kind](rawOf(fields));
-  return parsed == null ? null : { kind, id, open: open === true, fields: parsed };
+  return parsed == null
+    ? null
+    : { kind, id, open: open === true, ...parseFailure(failure), fields: parsed };
+}
+
+function parseFailure(value: unknown): Pick<Draft, "failure"> {
+  const { at, message, text } = rawOf(value);
+  return typeof at === "number" && typeof message === "string"
+    ? { failure: { at, message, ...(typeof text === "string" ? { text } : {}) } }
+    : {};
+}
+
+export function holdsWhatFailed({ failure, fields }: Draft<TaskDraftKind | "inbox-note">): boolean {
+  return failure?.text == null || failure.text === fields.text;
+}
+
+export function isTaskDraft(draft: Draft): draft is Draft<TaskDraftKind> {
+  return draft.kind === "task-name" || draft.kind === "task-note";
 }
 
 function isKind(value: unknown): value is DraftKind {
