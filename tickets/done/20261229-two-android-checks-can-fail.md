@@ -33,9 +33,23 @@ The press journey closes the date picker, presses Retry and looks for
 tomorrow's date. On a build where Retry drops the date, the old journey
 passed and the new one fails. On a good build the app writes the date.
 
-The tick journey taps the Completed header only when the task is not
-under it. On a good build the old journey failed and the new one passes.
-It fails on a build where a ticked row stays in its open group.
+The phone works out tomorrow, from seconds. The first version of this
+fix asked the computer. The `date` on a Mac gave nothing, so any date
+passed again. The journey now stops when the phone gives no whole date.
 
-The other scripts give Android's `date` seconds, or run `date` on the
-computer.
+The tick journey restarts the app, so the Completed group starts folded.
+It opens the group once. On a good build the old journey failed and the
+new one passes. It fails on a build where a ticked row stays in its open
+group. It also fails when the screen gives no place for the row.
+
+Midnight can't fail either journey on a good app:
+
+- Both wait for the new day when midnight is under 15 minutes away. A
+  quest leaves Today when its day ends, and the next Supplements shows
+  on its own day.
+- The press journey reads the phone's day before and after it taps
+  Tomorrow. When the day changed, it taps again.
+
+No Android script gives the phone's `date` a word. Five others still ask
+the computer for a date. Ticket
+`20261230-the-journeys-ask-the-phone-for-every-date` has them.
