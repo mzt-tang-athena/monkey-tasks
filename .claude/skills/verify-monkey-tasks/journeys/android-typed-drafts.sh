@@ -135,7 +135,7 @@ report "typed on Today, added on Main: it saves" is_saved "$word"
 due_today() {
   local deadline=$((SECONDS + 10)) today
   today=$(adb shell date +%F | tr -d '\r')
-  until adb shell "cat '$VAULT_DIR'/*/$word.md" | grep "^due: $today" | cat >/dev/null; do
+  until grep -q "^due: $today" < <(adb shell "cat '$VAULT_DIR'/*/$word.md"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done
@@ -184,7 +184,7 @@ sleep 1
 report "a tick saves the name typed before it" is_saved "$word"
 done_with_name() {
   local deadline=$((SECONDS + 10))
-  until adb shell "cat '$VAULT_DIR/Dock/$word.md'" | grep "^completed:" | cat >/dev/null; do
+  until grep -q "^completed:" < <(adb shell "cat '$VAULT_DIR/Dock/$word.md'"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done
@@ -197,7 +197,7 @@ from_another_device() {
 }
 file_has() {
   local deadline=$((SECONDS + 15))
-  until adb shell "cat '$VAULT_DIR/Dock/$1.md'" 2>/dev/null | tr -d '\r' | grep "$2" | cat >/dev/null; do
+  until grep -q "$2" < <(adb shell "cat '$VAULT_DIR/Dock/$1.md'" 2>/dev/null | tr -d '\r'); do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done

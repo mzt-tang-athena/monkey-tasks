@@ -122,7 +122,7 @@ field_now() {
 # Wait for the open field to hold `want`.
 field_holds() {
   local want=$1 deadline=$((SECONDS + 20))
-  until field_now | grep -F -- "$want" | cat >/dev/null; do
+  until grep -qF -- "$want" < <(field_now); do
     ((SECONDS < deadline)) || return 1
     sleep 0.3
   done
@@ -143,7 +143,7 @@ page_holds() {
 # The save has landed once the note holds the line.
 note_holds() {
   local deadline=$((SECONDS + 20))
-  until adb exec-out cat "$VAULT_DIR/$note" | grep -F -- "$1" | cat >/dev/null; do
+  until grep -qF -- "$1" < <(adb exec-out cat "$VAULT_DIR/$note"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.3
   done

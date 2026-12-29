@@ -356,7 +356,7 @@ marks() {
 # The save has landed once the note holds the line.
 note_holds() {
   local deadline=$((SECONDS + 20))
-  until adb exec-out cat "$VAULT_DIR/$note" | grep -- "- $1" | cat >/dev/null; do
+  until grep -q -- "- $1" < <(adb exec-out cat "$VAULT_DIR/$note"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.3
   done

@@ -219,8 +219,8 @@ check_completed_row() {
   done
   [[ -n "$found" ]] || fail "$phase's first read did not show $name"
   "$drive" dump "$phase-state" >/dev/null
-  if ! grep -o "<node[^>]*CheckBox[^>]*content-desc=\"$name\"[^>]*>" \
-    "$run/$phase-state.xml" | grep 'checked="true"' | cat >/dev/null; then
+  if ! grep -q 'checked="true"' < <(grep -o "<node[^>]*CheckBox[^>]*content-desc=\"$name\"[^>]*>" \
+    "$run/$phase-state.xml"); then
     fail "$phase's first read showed $name as open"
   fi
   "$drive" shot "$phase-completed" >/dev/null

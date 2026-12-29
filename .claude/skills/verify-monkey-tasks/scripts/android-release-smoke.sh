@@ -54,13 +54,13 @@ note() { adb -s $SERIAL shell "cat '$VAULT/$1'" 2>/dev/null; }
 note_has() {
   local path=$1
   shift
-  note "$path" | grep "$@" | cat >/dev/null
+  grep -q "$@" < <(note "$path")
 }
 task_count() { adb -s $SERIAL shell "ls $VAULT/Tasks/ | wc -l" | tr -d '\r'; }
 ticked_note_deleted() {
   [ "$(task_count)" -lt "$1" ] && adb -s $SERIAL shell "[ ! -e '$VAULT/$2' ]"
 }
-inbox_holds() { adb -s $SERIAL shell "grep -l '$1' $VAULT/Inbox/*" 2>/dev/null | grep . | cat >/dev/null; }
+inbox_holds() { grep -q . < <(adb -s $SERIAL shell "grep -l '$1' $VAULT/Inbox/*" 2>/dev/null); }
 tick_time() {
   local logged written
   logged=$(adb -s $SERIAL logcat -v epoch -d -s ReactNativeJS:I | awk -v line="breadcrumb tick $1" 'index($0, line) { at = $1 } END { print at }')
@@ -158,7 +158,7 @@ if $D wait "Tap to write" 20 >/dev/null; then
   else
     fail "Add listed no references"
   fi
-  note "Journal/Daily/$day.md" | tail -2 | grep '!\[\[daily.base\]\]' | cat >/dev/null && pass "embed stays last" || fail "embed moved"
+  grep -q '!\[\[daily.base\]\]' < <(note "Journal/Daily/$day.md" | tail -2) && pass "embed stays last" || fail "embed moved"
   $D shot s06b-journal-food >/dev/null
 else
   fail "the Journal page did not open"
@@ -193,7 +193,7 @@ if $D tap "Inbox Notes" >/dev/null 2>&1; then
     $D shot s07d-note >/dev/null
     $D tap "save note" >/dev/null
     $D wait "add note" 20 >/dev/null && pass "save goes back to the Inbox" || fail "save did not go back to the Inbox"
-    note "Inbox/$captured" | grep -F "Release smoke note and edit $stamp" | cat >/dev/null && pass "the note file holds the old and the typed text" || fail "the note file does not hold the old and the typed text"
+    grep -qF "Release smoke note and edit $stamp" < <(note "Inbox/$captured") && pass "the note file holds the old and the typed text" || fail "the note file does not hold the old and the typed text"
   else
     fail "a tap on a card did not open the note"
     $D shot s07d-note >/dev/null
@@ -209,7 +209,7 @@ recreate_with_font_scale() {
   adb -s $SERIAL logcat -b events -c >/dev/null 2>&1
   adb -s $SERIAL shell settings put system font_scale "$1" >/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    adb -s $SERIAL logcat -b events -d 2>/dev/null | grep wm_on_create_called | grep "$PKG.MainActivity" | cat >/dev/null && return 0
+    grep -q "$PKG.MainActivity" < <(adb -s $SERIAL logcat -b events -d 2>/dev/null | grep wm_on_create_called) && return 0
     sleep 1
   done
   return 1

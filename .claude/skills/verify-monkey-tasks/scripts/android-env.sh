@@ -50,7 +50,7 @@ state_set() {
 
 # True when $1 is alive and is the emulator this skill started on our port.
 ours() {
-  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -- "-avd $AVD -port $EMU_PORT " | cat >/dev/null
+  [[ -n "${1:-}" ]] && grep -q -- "-avd $AVD -port $EMU_PORT " < <(host_cmdline "$1")
 }
 
 our_watcher() {
