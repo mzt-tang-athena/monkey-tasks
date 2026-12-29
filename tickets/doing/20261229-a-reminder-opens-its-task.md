@@ -27,7 +27,46 @@ wait. Keep to the plan in ADR `20261214-tasks-live-in-sqlite`.
 - [ ] A reminder opens its task after a rename
 - [ ] A saved row list from v1.5.1 with shared ids starts clean
 - [ ] A reminder that an older version set still opens its task
-- [ ] An open sheet keeps its task when the task's file moves
+- [ ] An open sheet keeps its task after a rename in the app
+- [ ] It shows no other task after a rename by another app
 - [ ] An emulator journey fails on main and passes here
 
 ## Outcome
+Two faults, both about how the app names a task inside itself.
+
+**The wrong task.** The app saves the first tab's rows, so the next start
+shows them at once. It saved each row's id too. A task made in the app
+has a counted id, `pending://1`, and the count starts again in each
+session. After a restart, a new task could get the id of a saved one. A
+tick, edit, delete or drag on one then reached the other.
+
+A saved row now takes its file's address as its id. The app drops a list
+that an older version saved. Such a list can hold one task's text at
+another task's file. A task that Undo brings back starts like a new task.
+Another row can hold its old id or address by then.
+
+**The reminder.** A reminder carries its file's address. The task route
+compared that with the row's id. The two differ for a task made or renamed
+in the app. The saved ids carried the fault across a restart. The route
+now looks for the file first.
+
+A rule test plays random mixes of changes, reads and restarts. After each
+step, only the file it aimed at may differ.
+
+What else holds an id, and what happens now:
+
+- Done, Didn't do and Snooze use the file's address, so they were right
+- Drafts, kept presses and failed presses use the address too
+- The sheet, the lists, the planner and drags use the id, now unique
+- Pick a day on the snooze sheet had the reminder's fault, now fixed
+
+Left as they were:
+
+- An open sheet closes when another app renames its file, as before
+- A reminder fails when another app renamed its file while closed
+- Retry on a failed Done fails after a rename, and says so
+- Undo loses the reminder: `20261229-undo-brings-the-reminder-back`
+
+Reading the code of each release dates the parts. Reminders fail from
+v1.0.0, and after a restart from v1.4.0. The shared id after a restart
+dates from v1.4.0, and the one after Undo from v1.0.0.
