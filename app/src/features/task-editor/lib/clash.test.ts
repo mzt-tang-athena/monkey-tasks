@@ -360,6 +360,17 @@ describe("a note that moved after the question", () => {
     });
   });
 
+  it("is asked about again for the same field alone, when another change can save", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Gran" });
+    await sheet.change({ list: "Home" });
+    sheet.otherDevice(noteOf({ ...task, title: "Call Gran", due: "2026-10-30" }));
+    await sheet.keepMine();
+    expect(sheet.asks()?.rows).toEqual([row("Name", { mine: "Call Dad", theirs: "Call Gran" })]);
+    await sheet.useTheirs();
+
+    expect(taskIn(sheet.note()).data).toMatchObject({ title: "Call Gran", list: "[[Home]]" });
+  });
+
   it("is asked about again when it now agrees on the field of the question", async () => {
     const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Mum" });
     await sheet.change({ list: "Home" });
@@ -483,6 +494,38 @@ describe("the question about a task that closed", () => {
       "This task was dropped after you opened it.",
       "Keep mine saves your change. Use theirs drops it. The task stays dropped.",
     ]);
+  });
+
+  it("is not asked when the other device made the same change", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Dad", ...done });
+
+    expect(sheet.isSaved()).toBe(true);
+    expect(sheet.note()).toBe(noteOf({ ...task, title: "Call Dad", ...done }));
+  });
+
+  it("names no field that the user gave up before as one it cannot take", async () => {
+    const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Gran" });
+    await sheet.change({ list: "Home" });
+    sheet.otherDevice(noteOf({ ...task, title: "Call Gran", ...done }));
+    await sheet.useTheirs();
+
+    expect(sheet.asks()).toMatchObject({
+      lines: [
+        "This task was finished after you opened it.",
+        "Keep mine saves your change. Use theirs drops it. The task stays finished.",
+      ],
+      rows: [row("List", { mine: "Home", theirs: "Main" })],
+    });
+  });
+
+  it("names no cleared field as one that a dropped task cannot take", async () => {
+    const clash = await ask(
+      { ...task, due: "2026-10-27", list: '"[[Home]]"' },
+      { kind: "[[series]]", due: null, list: null },
+      { kind: '"[[deeds]]"', status: '"[[dropped]]"' },
+    );
+
+    expect(clash?.lines[1]).toBe("The task stays dropped, so it cannot take the new kind.");
   });
 
   it("says that it is open again", async () => {
