@@ -30,6 +30,7 @@ fails a bullet that wraps or runs past 64 characters.
 - A full disk says so, and sync goes on once there is room.
 - Android keeps the order of letters typed inside a text.
 - An emoji inside a text no longer cuts off the words after it.
+- A change never lands on another task after a restart or Undo.
 
 ### Inbox
 

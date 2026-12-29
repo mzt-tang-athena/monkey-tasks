@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
 import type { BrokenList, ListItem, TaskItem } from "@/types/task";
+import { PENDING } from "./rows";
 
 /**
  * The rows the open tab showed last session, so a cold start draws them
@@ -38,6 +39,12 @@ function cacheFile(): File {
   return new File(Paths.document, FILE_NAME);
 }
 
+function startedOver(rows: TaskItem[]): TaskItem[] {
+  return rows
+    .filter((row) => !row.uri.startsWith(PENDING))
+    .map((row) => ({ ...row, id: row.uri }));
+}
+
 function isTask(value: unknown): value is TaskItem {
   const row = value as TaskItem | null;
   return (
@@ -67,7 +74,7 @@ export function parseCachedRows(text: string): CachedRows | null {
       root: value.root,
       tasksDir: typeof value.tasksDir === "string" ? value.tasksDir : null,
       tab: value.tab,
-      tasks: value.tasks.slice(0, MAX_CACHED_ROWS),
+      tasks: startedOver(value.tasks.slice(0, MAX_CACHED_ROWS)),
       lists: Array.isArray(value.lists)
         ? (value.lists as ListItem[]).filter(
             (item) => item != null && typeof item.name === "string",

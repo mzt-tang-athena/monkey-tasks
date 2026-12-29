@@ -139,16 +139,17 @@ export function carryIds(
     return next;
   }
   const idByUri = new Map(old.map((row) => [row.uri, row.id]));
+  const kept = (row: TaskItem) => (row.id === row.uri ? idByUri.get(row.uri) : row.id);
   const carried = new Set<string>();
   for (const row of next) {
-    const id = idByUri.get(row.uri);
+    const id = kept(row);
     if (id != null) {
       carried.add(id);
     }
   }
   let changed = false;
   const rows = next.map((row) => {
-    const id = idByUri.get(row.uri);
+    const id = kept(row);
     if (id === row.id || (id == null && !carried.has(row.id))) {
       return row;
     }
