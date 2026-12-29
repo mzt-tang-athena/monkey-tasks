@@ -13,12 +13,12 @@ import type { TaskItem } from "@/types/task";
 /** The prefix of a row whose file does not exist yet. */
 export const PENDING = "pending://";
 
-let pendingSeq = 0;
+let lastPending = 0;
 
 /** A new provisional id, and uri, for a row whose file is not made yet. */
 export function pendingId(): string {
-  pendingSeq += 1;
-  return `${PENDING}${pendingSeq}`;
+  lastPending = Math.max(lastPending + 1, Date.now());
+  return `${PENDING}${lastPending}`;
 }
 
 export function rowById(
