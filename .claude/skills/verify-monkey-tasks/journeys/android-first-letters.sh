@@ -131,7 +131,7 @@ keeps_text() {
   order LATE --ei ms "$late" && "$case"
   report "$case, keyboard $late ms late, turn $turn: the field holds the right text" test $? = 0
   "$drive" shot "$case-$late-$turn" >/dev/null
-  echo "  field: $(field_text | head -c 60 | tr '\n' '|')"
+  echo "  field: $(field_text | tr '\n' '|' | cut -c1-60)"
 }
 takes_letters() {
   local field=$1 late=$2 turn=$3 app=$package name
