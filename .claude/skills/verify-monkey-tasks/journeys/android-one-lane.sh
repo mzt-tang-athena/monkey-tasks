@@ -139,7 +139,7 @@ wait_panel_gone() {
   while :; do
     visible=$(adb shell dumpsys window windows |
       grep -A 30 'Window{.*NotificationShade}' |
-      grep -m1 'isVisible=' | tr -d '\r')
+      grep 'isVisible=' | sed -n 1p | tr -d '\r')
     [[ -z "$visible" || "$visible" == *"isVisible=false"* ]] && return 0
     ((SECONDS < limit)) || fail "the notification shade never closed"
     sleep 0.1
@@ -191,7 +191,7 @@ check_next_note() {
     ((SECONDS < limit)) || fail "$phase never completed $name"
     sleep 2
   done
-  next=$(adb shell ls "$tasks" | tr -d '\r' | grep "^$name " | head -1)
+  next=$(adb shell ls "$tasks" | tr -d '\r' | grep "^$name " | sed -n 1p)
   [[ -n "$next" ]] || fail "$phase made no next note"
   "$drive" note "Tasks/$name.md" "$phase-done" >/dev/null
   "$drive" note "Tasks/$next" "$phase-next" >/dev/null
@@ -220,7 +220,7 @@ check_completed_row() {
   [[ -n "$found" ]] || fail "$phase's first read did not show $name"
   "$drive" dump "$phase-state" >/dev/null
   if ! grep -o "<node[^>]*CheckBox[^>]*content-desc=\"$name\"[^>]*>" \
-    "$run/$phase-state.xml" | grep -q 'checked="true"'; then
+    "$run/$phase-state.xml" | grep 'checked="true"' | cat >/dev/null; then
     fail "$phase's first read showed $name as open"
   fi
   "$drive" shot "$phase-completed" >/dev/null

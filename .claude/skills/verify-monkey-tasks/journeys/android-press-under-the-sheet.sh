@@ -35,12 +35,12 @@ device_date() { adb shell date -d "@$1" +%Y-%m-%dT%H:%M | tr -d '\r'; }
 note_text() { adb shell "cat '$tasks/$1.md'" 2>/dev/null | tr -d '\r'; }
 file_has() {
   local deadline=$((SECONDS + 20))
-  until note_text "$1" | grep -q "$2"; do
+  until note_text "$1" | grep "$2" | cat >/dev/null; do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done
 }
-file_lacks() { ! note_text "$1" | grep -q "$2"; }
+file_lacks() { ! note_text "$1" | grep "$2" | cat >/dev/null; }
 notes_of() { adb shell "ls '$tasks'" | tr -d '\r' | grep -F "$1"; }
 open_notes_of() {
   local name count=0

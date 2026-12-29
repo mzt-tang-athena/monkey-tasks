@@ -69,7 +69,7 @@ pid=$(state_get pid)
 if ours "$pid"; then
   lap "reusing emulator pid $pid on $SERIAL"
 else
-  if adb devices | grep -q "^$SERIAL"; then
+  if adb devices | grep "^$SERIAL" | cat >/dev/null; then
     echo "$SERIAL is taken by an emulator this skill did not start. Pick another ANDROID_VERIFY_PORT." >&2
     exit 1
   fi

@@ -184,9 +184,9 @@ check after-fast "- $fast"
 
 order() {
   local file=$1 a b c
-  a=$(grep -nF -- "$2" "$run/note-$file.md" | head -1 | cut -d: -f1)
-  b=$(grep -nF -- "$3" "$run/note-$file.md" | head -1 | cut -d: -f1)
-  c=$(grep -nF -- "$4" "$run/note-$file.md" | head -1 | cut -d: -f1)
+  a=$(grep -nF -- "$2" "$run/note-$file.md" | sed -n 1p | cut -d: -f1)
+  b=$(grep -nF -- "$3" "$run/note-$file.md" | sed -n 1p | cut -d: -f1)
+  c=$(grep -nF -- "$4" "$run/note-$file.md" | sed -n 1p | cut -d: -f1)
   if [[ -n $a && -n $b && -n $c ]] && ((a < b && b < c)); then
     echo "$file: '$2', '$3', '$4' in order"
   else
@@ -222,7 +222,7 @@ fi
 
 # The first block carries the time the session fixed, and the edit and
 # the deletion kept it.
-time=$(grep -B1 -F -- "- $line1" "$run/note-after-empty.md" | head -1 | tr -d '\r')
+time=$(grep -B1 -F -- "- $line1" "$run/note-after-empty.md" | sed -n 1p | tr -d '\r')
 if [[ $time =~ ^[0-9]{1,2}:[0-9]{2}$ ]]; then
   echo "block time: $time"
 else

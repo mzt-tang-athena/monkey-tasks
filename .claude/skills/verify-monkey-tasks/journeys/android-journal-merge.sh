@@ -89,9 +89,8 @@ top_y() {
     index($0, "text=\"" want "\"") || index($0, "content-desc=\"" want "\"") {
       if (match($0, /bounds="\[[0-9]+,[0-9]+\]/)) {
         print substr($0, RSTART + 8, RLENGTH - 8)
-        exit
       }
-    }' | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
+    }' | sed -n 1p | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
 }
 
 # The open field's top, from a dump, or empty.
@@ -100,9 +99,8 @@ field_y() {
     index($0, "content-desc=\"journal line\"") {
       if (match($0, /bounds="\[[0-9]+,[0-9]+\]/)) {
         print substr($0, RSTART + 8, RLENGTH - 8)
-        exit
       }
-    }' | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
+    }' | sed -n 1p | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
 }
 
 # The open field's text, from a dump, with its line breaks back.
@@ -111,9 +109,8 @@ field_text() {
     index($0, "content-desc=\"journal line\"") {
       if (match($0, /text="[^"]*"/)) {
         print substr($0, RSTART + 6, RLENGTH - 7)
-        exit
       }
-    }' | sed 's/&#10;/\n/g'
+    }' | sed -n 1p | sed 's/&#10;/\n/g'
 }
 
 # The open field's text, read now.
@@ -125,7 +122,7 @@ field_now() {
 # Wait for the open field to hold `want`.
 field_holds() {
   local want=$1 deadline=$((SECONDS + 20))
-  until field_now | grep -qF -- "$want"; do
+  until field_now | grep -F -- "$want" | cat >/dev/null; do
     ((SECONDS < deadline)) || return 1
     sleep 0.3
   done
@@ -146,7 +143,7 @@ page_holds() {
 # The save has landed once the note holds the line.
 note_holds() {
   local deadline=$((SECONDS + 20))
-  until adb exec-out cat "$VAULT_DIR/$note" | grep -qF -- "$1"; do
+  until adb exec-out cat "$VAULT_DIR/$note" | grep -F -- "$1" | cat >/dev/null; do
     ((SECONDS < deadline)) || return 1
     sleep 0.3
   done

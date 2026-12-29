@@ -26,7 +26,7 @@ at_inbox() { "$drive" wait "add note" 25 >/dev/null 2>&1 && ! shows "note body";
 at_note() { "$drive" wait "note body" 25 >/dev/null 2>&1; }
 app_left() {
   local deadline=$((SECONDS + 15))
-  while adb shell dumpsys activity activities | grep topResumedActivity | grep -q "$package"; do
+  while adb shell dumpsys activity activities | grep topResumedActivity | grep "$package" | cat >/dev/null; do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done

@@ -4,7 +4,7 @@ set -uo pipefail
 source "$(dirname "$0")/env.sh"
 if [[ -f "$PIDFILE" ]]; then
   pid=$(cat "$PIDFILE")
-  if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q "serve.py dist $PORT"; then
+  if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep "serve.py dist $PORT" | cat >/dev/null; then
     kill "$pid" && echo "stopped pid $pid on port $PORT"
   else
     echo "pid $pid is gone or is no longer our serve.py, so nothing was killed"

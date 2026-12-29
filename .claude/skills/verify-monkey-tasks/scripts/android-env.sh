@@ -50,7 +50,7 @@ state_set() {
 
 # True when $1 is alive and is the emulator this skill started on our port.
 ours() {
-  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -q -- "-avd $AVD -port $EMU_PORT "
+  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -- "-avd $AVD -port $EMU_PORT " | cat >/dev/null
 }
 
 our_watcher() {
@@ -140,7 +140,7 @@ save_adb_log() {
       echo "== guest memory allocations that failed, largest first"
       timeout 20 adb -s "$SERIAL" shell \
         "echo \"uptime \$(cut -d' ' -f1 /proc/uptime) is \$(date '+%F %T.%N')\"
-        sed -n 's/.*order=\([0-9]*\).*/\1 &/p' $GUEST_TRACE/trace | sort -rn | head -n 200 | cut -d' ' -f2-"
+        sed -n 's/.*order=\([0-9]*\).*/\1 &/p' $GUEST_TRACE/trace | sort -rn | sed -n 1,200p | cut -d' ' -f2-"
     fi
   } >"$run/failed-$(date +%H%M%S)-${step//\//-}.adb.log" 2>&1 </dev/null
 }
