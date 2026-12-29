@@ -52,7 +52,7 @@ open_completed() {
 }
 
 run=$("$drive" new-run)
-wait_out_midnight 900
+phone_to_midday
 today=$(adb shell date +%F | tr -d '\r')
 adb shell "sed -i 's/^due:.*/due: ${today}T19:00/' '$vault/$repeat.md'"
 "$drive" restart >/dev/null

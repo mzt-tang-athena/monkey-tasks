@@ -110,26 +110,44 @@ wait_for_host_room() {
   ((waited == 0)) || echo "host load $load is below $limit; going on"
 }
 
-phone_tomorrow() {
-  local now hour minute second noon_tomorrow
-  IFS=: read -r now hour minute second < <(adb shell date +%s:%H:%M:%S | tr -d '\r')
-  noon_tomorrow=$((now - 10#$hour * 3600 - 10#$minute * 60 - 10#$second + 36 * 3600))
-  adb shell date -d "@$noon_tomorrow" +%F | tr -d '\r'
+phone_zone() { adb shell cmd alarm set-timezone "$1" >/dev/null; }
+
+phone_leaves_midday() {
+  phone_zone "$DEVICE_TZ" || echo "the phone did not go back to $DEVICE_TZ. The next android-launch.sh sets it." >&2
 }
 
-wait_out_midnight() {
-  local room=$1 clock left
-  while :; do
-    clock=$(adb shell date +%H:%M:%S | tr -d '\r')
-    if ! [[ $clock =~ ^([0-9]{2}):([0-9]{2}):([0-9]{2})$ ]]; then
-      echo "the phone gave no time of day, only '$clock'" >&2
-      return 1
-    fi
-    left=$((86400 - 10#${BASH_REMATCH[1]} * 3600 - 10#${BASH_REMATCH[2]} * 60 - 10#${BASH_REMATCH[3]}))
-    if ((left > room)); then return 0; fi
-    echo "midnight on the phone is $left s away; waiting for the new day"
-    sleep "$((left + 1))"
-  done
+phone_to_midday() {
+  local hour offset
+  hour=$(adb shell date -u +%H | tr -d '\r')
+  if ! [[ $hour =~ ^[0-9]{2}$ ]]; then
+    echo "the phone gave no hour, only '$hour'" >&2
+    return 1
+  fi
+  hour=$((10#$hour))
+  trap phone_leaves_midday EXIT
+  trap 'exit 1' HUP TERM
+  adb shell cmd time_zone_detector set_auto_detection_enabled false
+  phone_zone "$(printf 'Etc/GMT%+d' $((hour - 12)))"
+  offset=$(adb shell date +%z | tr -d '\r')
+  if [[ $offset != "$(printf '%+03d00' $((12 - hour)))" ]]; then
+    echo "the phone did not move to midday: its offset is '$offset' at $hour:00 UTC" >&2
+    return 1
+  fi
+}
+
+phone_tomorrow() {
+  local now day
+  now=$(adb shell date +%s | tr -d '\r')
+  if ! [[ $now =~ ^[0-9]+$ ]]; then
+    echo "the phone gave no clock, only '$now'" >&2
+    return 1
+  fi
+  day=$(adb shell date -d "@$((now + 86400))" +%F | tr -d '\r')
+  if ! [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "the phone gave no date for tomorrow, only '$day'" >&2
+    return 1
+  fi
+  echo "$day"
 }
 
 GUEST_TRACE=/sys/kernel/tracing/instances/verify
