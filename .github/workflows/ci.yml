@@ -28,6 +28,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Check the shell pipes
         run: make check-pipes test-check-pipes
+      - name: Check that the release smoke and the idle watcher can fail
+        run: make test-android-release-smoke test-android-idle-watch
       # The docs job needs the shared Vale rules package from GitHub Packages.
       - name: Authenticate to GitHub Packages
         run: npm config set //npm.pkg.github.com/:_authToken "$NODE_AUTH_TOKEN"
