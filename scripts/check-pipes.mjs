@@ -73,6 +73,16 @@ const quitsEarly = {
   sed: (args) => args.some((a) => /(^|[;{}/$0-9]\s*)[qQ]\s*\d*\s*($|[;}])/.test(a)),
 };
 
+function faultOf(reader, args) {
+  if (reader === "cat" && args.includes(">/dev/null")) {
+    return "cat >/dev/null, which answers 0 whatever came before it unless pipefail is set";
+  }
+  if (Object.hasOwn(quitsEarly, reader) && quitsEarly[reader](args)) {
+    return `${reader}, which can quit early`;
+  }
+  return "";
+}
+
 function findings(text) {
   const found = [];
   for (const pipe of text.matchAll(/(?<![|>\\])\|&?(?![|&])/g)) {
@@ -81,10 +91,10 @@ function findings(text) {
     const words = commandAt(text, pipe.index + pipe[0].length);
     while (words.length && passesThrough.test(words[0])) words.shift();
     const [command, ...args] = words;
-    const reader = command?.replace(/^.*\//, "");
-    if (!Object.hasOwn(quitsEarly, reader) || !quitsEarly[reader](args)) continue;
+    const fault = faultOf(command?.replace(/^.*\//, ""), args);
+    if (!fault) continue;
     const line = text.slice(0, pipe.index).split("\n").length;
-    found.push({ line, reader });
+    found.push({ line, fault });
   }
   return found;
 }
@@ -97,16 +107,15 @@ for (const path of git("ls-files", "-z").split("\0").filter(Boolean)) {
   if (!existsSync(file)) continue;
   const text = readFileSync(file, "utf8");
   if (!isBash(path, text)) continue;
-  for (const { line, reader } of findings(text)) {
-    console.log(`${path}:${line}: a pipe into ${reader}, which can quit early`);
+  for (const { line, fault } of findings(text)) {
+    console.log(`${path}:${line}: a pipe into ${fault}`);
     count++;
   }
 }
 
 if (count) {
-  console.log(
-    "The writer then gets SIGPIPE, and pipefail fails the script. Let the reader read everything,",
-  );
-  console.log('or give it finished output: grep -q x <<<"$(command)".');
+  console.log("The answer then depends on timing or on pipefail, which a caller may not set.");
+  console.log("To test for a match, let grep answer alone: grep -q x < <(command).");
+  console.log("To take the first line, read them all: command | sed -n 1p.");
   process.exit(1);
 }

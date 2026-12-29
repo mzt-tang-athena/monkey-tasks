@@ -58,9 +58,16 @@ refuses $'ls @ awk \'\n    /x/ {\n        print\n        exit\n    }\'' 3
 refuses 'git log @ sed 1q' 3
 refuses "git log @ sed -n '/x/{p;q}'" 3
 refuses "git log @ sed '/x/q'" 3
+refuses 'git log @ grep x @ cat >/dev/null' 3
+refuses $'set +o pipefail\ngit log @ grep x @ cat >/dev/null' 4
+refuses 'git log @ grep x @ cat &>/dev/null' 3
+refuses 'git log @ grep x @ cat >/dev/null 2>&1' 3
+[[ $out == *"grep -q x < <(command)"* ]] || fail "the message does not name the form to use: $out"
 
 allows 'grep -q x <<<"$(git log)"'
-allows 'git log @ grep x @ cat >/dev/null'
+allows 'grep -q x < <(git log)'
+allows 'git log @ cat >out'
+allows 'cat x >/dev/null'
 allows 'git log @ grep x 2>/dev/null'
 allows 'git log @ grep -c x'
 allows 'git log @ grep -- -q'
