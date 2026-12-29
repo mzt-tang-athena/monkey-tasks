@@ -30,6 +30,7 @@ const line = "\n";
 describe(`the React Native lines the module relies on, see ${adr}`, () => {
   it.each([
     ["ReactTextInputManager.kt", "override fun updateExtraData(", block, "d5aae1e090291ecb"],
+    ["ReactTextInputManager.kt", '      "setTextAndSelection" -> {', "\n      }\n", "629cb99198820fdb"],
     ["ReactEditText.kt", "private fun maybeSetText(", block, "9822b994d2ebf2b2"],
     ["ReactEditText.kt", "public fun canUpdateWithEventCount(", line, "934bfd1fcdaf6148"],
     ["ReactTextInputTextWatcher.kt", "override fun onTextChanged(", block, "4d94772b264c3adb"],
