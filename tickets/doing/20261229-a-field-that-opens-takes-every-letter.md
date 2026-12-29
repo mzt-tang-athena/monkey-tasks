@@ -35,7 +35,7 @@ delay, retry or refocus.
 
 Changelog line, to add after 1.5.2 is out:
 
-- Fields that open with the keyboard keep every letter
+- Android fields that open with the keyboard take every letter.
 
 ## Outcome
 
