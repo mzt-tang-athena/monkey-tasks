@@ -66,13 +66,13 @@ const note = (name: string) =>
 
 let vault: MemoryVault;
 let store: StoreSnapshot;
-let firstFrame: string[] | null = null;
+let frames: string[][] = [];
 
 function Probe() {
   const snapshot = useStoreSnapshot();
   React.useEffect(() => {
     store = snapshot;
-    firstFrame ??= snapshot.tasks.map((task) => task.name);
+    frames.push(snapshot.tasks.map((task) => `${task.name} at ${pathOf(task.uri)}`));
   });
   return null;
 }
@@ -279,9 +279,9 @@ describe("one row, one file", () => {
         brokenLists: [],
       }),
     );
-    firstFrame = null;
+    frames = [];
     await start();
-    expect(firstFrame).toEqual([]);
+    expect(frames.flat()).not.toContain("Bread at Tasks/Boots.md");
     expectOneRowPerFile();
 
     const before = vault.hooks.files();
