@@ -28,13 +28,34 @@ switching it on and off. Fix it in one shared place, with no timer,
 delay, retry or refocus.
 
 ## Acceptance
-- [ ] A forced check loses the letters on main, every time
-- [ ] The same check passes with the fix, for every field that focuses itself
-- [ ] A stock Android field passes the same check, before and after
-- [ ] The Outcome names the cause and every field that had it
+- [x] A forced check loses the letters on main, every time
+- [x] The same check passes with the fix, for every field that focuses itself
+- [x] A stock Android field passes the same check, before and after
+- [x] The Outcome names the cause and every field that had it
 
 Changelog line, to add after 1.5.2 is out:
 
 - Fields that open with the keyboard keep every letter
 
 ## Outcome
+
+React Native writes a field's empty text over its empty text just after
+the field asks for the keyboard. Android then starts a second session. A
+keyboard that hears of the second before the first stays on the first,
+and the field refuses its keys. The Journal line sends the same write
+again when it places its cursor.
+
+Every field that focuses itself had it:
+
+- Find a reference, from a task and from a new task
+- A task's list and a task's note
+- New task, new Inbox note and new evergreen
+- The command search
+- The Journal line
+
+`app/modules/first-letters` drops that one write for every field. The ADR
+`20261229-an-untouched-field-keeps-its-keyboard` has the reasons and says
+when to delete it.
+
+`journeys/android-first-letters.sh` forces the fault with a keyboard that
+starts one second late.
