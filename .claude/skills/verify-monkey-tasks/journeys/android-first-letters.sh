@@ -32,14 +32,16 @@ forget_typing() {
 }
 trap leave EXIT
 
-order() { adb shell am broadcast -a "$keyboard.$1" "${@:2}" | grep -q 'result=1'; }
+order() { grep -q 'result=1' < <(adb shell am broadcast -a "$keyboard.$1" "${@:2}"); }
 within() {
   local deadline=$((SECONDS + $1))
   until "${@:2}"; do ((SECONDS < deadline)) || return 1; sleep 0.2; done
 }
-keyboard_listed() { adb shell ime list -a -s | tr -d '\r' | grep -qxF "$keyboard/.LateKeyboard"; }
+keyboard_listed() { grep -qxF "$keyboard/.LateKeyboard" < <(adb shell ime list -a -s | tr -d '\r'); }
 connections() { adb logcat -d -v raw -s LateKeyboard; }
-connected() { connections | grep -qE "^start handled, $1 type [1-9]"; }
+connected() { grep -qE "^start handled, $1 type [1-9]" < <(connections); }
+starts() { connections | grep -c "^start $1"; }
+all_starts_handled() { [[ $(starts asked) == "$(starts handled)" ]]; }
 field_text() { "$drive" peek >/dev/null; node "$UI" "$UIXML" focused; }
 field_holds() { [[ $(field_text) == "$1" ]]; }
 
@@ -114,18 +116,21 @@ cleared_by_another_device() {
   put_note walk
   start_fresh && tap "Inbox Notes" && "$drive" scroll-to "note-card:first-letters.md" >/dev/null &&
     tap "note-card:first-letters.md" && "$drive" wait "note body" 25 >/dev/null || return 1
-  tap_to_type && order TYPE --es text er && within 5 field_holds walker || return 1
+  adb logcat -c
+  tap "note body" && within 30 connected "$package" && sleep 1 || return 1
+  order TYPE --es text er && within 5 field_holds walker || return 1
   put_note ""
   tap "save note" && "$drive" wait "This note changed" 20 >/dev/null || return 1
   tap "reload the note, discarding the draft" && "$drive" gone walker 20 >/dev/null || return 1
-  tap_to_type && order TYPE --es text run && within 5 field_holds run
+  tap "note body" && "$drive" keyboard up 30 >/dev/null && sleep 1 && within 30 all_starts_handled || return 1
+  order TYPE --es text run && within 5 field_holds run
 }
-tap_to_type() { tap "note body" && "$drive" keyboard up 30 >/dev/null && sleep 1; }
 
 keeps_text() {
-  "$1"
-  report "$1: the field holds the right text" test $? = 0
-  "$drive" shot "$1" >/dev/null
+  local case=$1 late=$2 turn=$3
+  order LATE --ei ms "$late" && "$case"
+  report "$case, keyboard $late ms late, turn $turn: the field holds the right text" test $? = 0
+  "$drive" shot "$case-$late-$turn" >/dev/null
   echo "  field: $(field_text | head -c 60 | tr '\n' '|')"
 }
 takes_letters() {
@@ -161,13 +166,10 @@ if ! within 30 order LATE --ei ms 0; then
 fi
 for check in $checks; do
   for ((turn = 1; turn <= turns; turn++)); do
-    if [[ " $texts " == *" $check "* ]]; then
-      order LATE --ei ms 0
-      keeps_text "$check"
-    else
-      takes_letters "$check" 0 "$turn"
-      takes_letters "$check" "$late_ms" "$turn"
-    fi
+    way=takes_letters
+    [[ " $texts " != *" $check "* ]] || way=keeps_text
+    "$way" "$check" 0 "$turn"
+    "$way" "$check" "$late_ms" "$turn"
   done
 done
 
