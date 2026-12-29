@@ -31,6 +31,10 @@ shares. project-template owns that file, so edit it only there.
 
 ## Rules for this repo
 
+- `make check-pipes` refuses a shell pipe into a reader that can quit
+  early: `head`, `grep -q`, `grep -m`, `grep >/dev/null`, or `awk` and
+  `sed` that stop. The writer gets SIGPIPE and `pipefail` fails the
+  script. It skips the files project-template owns.
 - A bullet fits one phone line, about 60 characters. Split or cut a
   longer one. `scripts/check-changelog.sh` enforces it for the
   changelog, which becomes the release notes.

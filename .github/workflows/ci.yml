@@ -26,6 +26,8 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Check the shell pipes
+        run: make check-pipes test-check-pipes
       # The docs job needs the shared Vale rules package from GitHub Packages.
       - name: Authenticate to GitHub Packages
         run: npm config set //npm.pkg.github.com/:_authToken "$NODE_AUTH_TOKEN"
