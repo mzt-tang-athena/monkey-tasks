@@ -108,10 +108,10 @@ while IFS=$'\t' read -r number title sha url; do
     count=$((count + 1))
 
     files="$(git show --name-only --format= "$sha")"
-    if printf '%s\n' "$files" | grep -qx 'CHANGELOG.md'; then
+    if printf '%s\n' "$files" | grep -x 'CHANGELOG.md' | cat >/dev/null; then
         continue
     fi
-    if git log -1 --format=%B "$sha" | grep -Fxq 'Changelog: none'; then
+    if git log -1 --format=%B "$sha" | grep -Fx 'Changelog: none' | cat >/dev/null; then
         continue
     fi
     if covered_by "$number" "$sha"; then

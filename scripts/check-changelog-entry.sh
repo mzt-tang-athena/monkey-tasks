@@ -56,7 +56,7 @@ fi
 
 changed="$(git diff --name-only "$merge_base" | sed '/^$/d')"
 
-if printf '%s\n' "$changed" | grep -qx 'CHANGELOG.md'; then
+if printf '%s\n' "$changed" | grep -x 'CHANGELOG.md' | cat >/dev/null; then
     echo "changelog entry: ok (CHANGELOG.md changed)"
     exit 0
 fi
