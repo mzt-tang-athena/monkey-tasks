@@ -84,6 +84,25 @@ tap_circle() {
   "$drive" tap "$label"
 }
 
+read_tomorrow() {
+  tomorrow=$(phone_tomorrow)
+  [[ $tomorrow =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+    stop "the phone gave no date for tomorrow, only '$tomorrow'"
+}
+pick_tomorrow() {
+  local picked="" asked
+  read_tomorrow
+  until [[ $picked == "$tomorrow" ]]; do
+    picked=$tomorrow
+    "$drive" tap "Tomorrow" >/dev/null || return 1
+    shown "Not saved."
+    asked=$?
+    read_tomorrow
+  done
+  return "$asked"
+}
+
+wait_out_midnight 900 || stop "the time left before midnight is unknown"
 due=$(device_date $(($(adb shell date +%s | tr -d '\r') + 120)))
 write_note() {
   local file="$run/seed-$1.md"
@@ -129,10 +148,8 @@ open_task "$quest" || stop "the app shows no row for $quest"
 press_done "$quest" quest || stop "Done was not in the shade for the quest"
 report "Done under an open sheet: the quest is done" file_has "$quest" "^completed:"
 pressed=$(note_text "$quest")
-tomorrow=$(date -d "$(adb shell date +%F | tr -d '\r') +1 day" +%F)
 "$drive" tap "change due date" >/dev/null
-"$drive" tap "Tomorrow" >/dev/null
-report "a date: the sheet asks" shown "Not saved."
+report "a date: the sheet asks" pick_tomorrow
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
 "$drive" tap "done with the date" >/dev/null

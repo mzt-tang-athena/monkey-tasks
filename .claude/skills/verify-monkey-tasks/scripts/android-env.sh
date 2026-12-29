@@ -110,6 +110,28 @@ wait_for_host_room() {
   ((waited == 0)) || echo "host load $load is below $limit; going on"
 }
 
+phone_tomorrow() {
+  local now hour minute second noon_tomorrow
+  IFS=: read -r now hour minute second < <(adb shell date +%s:%H:%M:%S | tr -d '\r')
+  noon_tomorrow=$((now - 10#$hour * 3600 - 10#$minute * 60 - 10#$second + 36 * 3600))
+  adb shell date -d "@$noon_tomorrow" +%F | tr -d '\r'
+}
+
+wait_out_midnight() {
+  local room=$1 clock left
+  while :; do
+    clock=$(adb shell date +%H:%M:%S | tr -d '\r')
+    if ! [[ $clock =~ ^([0-9]{2}):([0-9]{2}):([0-9]{2})$ ]]; then
+      echo "the phone gave no time of day, only '$clock'" >&2
+      return 1
+    fi
+    left=$((86400 - 10#${BASH_REMATCH[1]} * 3600 - 10#${BASH_REMATCH[2]} * 60 - 10#${BASH_REMATCH[3]}))
+    if ((left > room)); then return 0; fi
+    echo "midnight on the phone is $left s away; waiting for the new day"
+    sleep "$((left + 1))"
+  done
+}
+
 GUEST_TRACE=/sys/kernel/tracing/instances/verify
 trace_failed_allocations() {
   adb -s "$SERIAL" shell "mkdir -p $GUEST_TRACE && cd $GUEST_TRACE/events/kmem/mm_page_alloc &&

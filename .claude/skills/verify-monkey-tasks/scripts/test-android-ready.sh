@@ -68,4 +68,55 @@ out=$(guest_memory Linux) || fail "no guest memory on Linux: $out"
 out=$(guest_memory Darwin) || fail "no guest memory on a Mac: $out"
 [ "$out" = 4096 ] || fail "a Mac guest gets $out MB, not 4096"
 
+on_a_phone_at() {
+    TZ=Pacific/Auckland perl -MPOSIX -e '
+        my ($y, $m, $d, $h, $min, $s) = split /[-:T]/, shift;
+        print mktime($s, $min, $h, $d, $m - 1, $y - 1900, 0, 0, -1);
+    ' "$1" >"$tmp/phone-clock"
+    shift
+    bash -c '
+        epoch_file=$1
+        source "$2/android-env.sh" || exit 9
+        shift 2
+        adb() {
+            local at
+            at=$(cat "$epoch_file")
+            [ -n "$at" ] || return 1
+            shift 2
+            if [ "$1" = -d ]; then at=${2#@}; shift 2; fi
+            TZ=$DEVICE_TZ perl -MPOSIX -e "print strftime(shift, localtime(shift)), qq(\r\n)" "${1#+}" "$at"
+        }
+        sleep() { echo "$(($(cat "$epoch_file") + $1))" >"$epoch_file"; }
+        "$@"
+    ' _ "$tmp/phone-clock" "$scripts" "$@" 2>&1
+}
+
+tomorrow_is() {
+    out=$(on_a_phone_at "$1" phone_tomorrow) || fail "no tomorrow at $1: $out"
+    [ "$out" = "$2" ] || fail "tomorrow at $1 is $out, not $2"
+}
+tomorrow_is 2026-12-30T00:00:00 2026-12-31
+tomorrow_is 2026-12-31T23:59:59 2027-01-01
+tomorrow_is 2027-09-25T23:30:00 2027-09-26
+tomorrow_is 2027-09-26T23:30:00 2027-09-27
+tomorrow_is 2027-04-04T00:30:00 2027-04-05
+tomorrow_is 2027-04-03T23:30:00 2027-04-04
+
+out=$(on_a_phone_at 2026-12-30T23:44:59 wait_out_midnight 900) || fail "a phone with room did not pass: $out"
+[ -z "$out" ] || fail "a phone with room printed: $out"
+out=$(on_a_phone_at 2026-12-30T23:45:00 wait_out_midnight 900) || fail "a phone near midnight did not pass: $out"
+grep -qF "midnight on the phone is 900 s away" <<<"$out" || fail "no waiting line near midnight: $out"
+at=$(TZ=Pacific/Auckland perl -MPOSIX -e 'print strftime("%F %T", localtime(<>))' "$tmp/phone-clock")
+[ "$at" = "2026-12-31 00:00:01" ] || fail "the wait ended at $at, not just past midnight"
+
+silent_phone() {
+    bash -c 'source "$1/android-env.sh" || exit 9; adb() { return 1; }; shift; "$@"' _ "$scripts" "$@" 2>&1
+}
+rc=0
+out=$(silent_phone wait_out_midnight 900) || rc=$?
+[ "$rc" = 1 ] || fail "a silent phone returned $rc, not 1: $out"
+grep -qF "the phone gave no time of day" <<<"$out" || fail "no reason for a silent phone: $out"
+out=$(silent_phone phone_tomorrow 2>/dev/null) || true
+! grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$out" || fail "a silent phone gave a date: $out"
+
 echo "test-android-ready: ok"
