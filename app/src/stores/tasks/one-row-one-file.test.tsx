@@ -66,11 +66,13 @@ const note = (name: string) =>
 
 let vault: MemoryVault;
 let store: StoreSnapshot;
+let firstFrame: string[] | null = null;
 
 function Probe() {
   const snapshot = useStoreSnapshot();
   React.useEffect(() => {
     store = snapshot;
+    firstFrame ??= snapshot.tasks.map((task) => task.name);
   });
   return null;
 }
@@ -256,15 +258,34 @@ const CASES: Record<string, Step[]> = {
 describe("one row, one file", () => {
   it.each(Object.entries(CASES))("%s", (_name, steps) => play(steps));
 
-  it("starts clean from saved rows that share an id", async () => {
+  it("starts clean from a list v1.5.1 saved with shared ids and one task's text at another's file", async () => {
     await play([make("Bread"), make("Boots")]);
-    saveRows(store.tasks.map((task) => ({ ...task, id: "pending://1" })));
+    const [, bread, boots] = store.tasks;
+    const saved = new sharedFakeAppFiles.File(
+      sharedFakeAppFiles.document,
+      "monkey-tasks-rows.json",
+    );
+    saved.writeSync(
+      JSON.stringify({
+        version: 2,
+        root: MEMORY_ROOT,
+        tasksDir: store.tasksDir,
+        tab: "Today",
+        tasks: [
+          { ...bread, id: "pending://1", uri: boots.uri, fileName: boots.fileName },
+          { ...boots, id: "pending://1#2", uri: "pending://1" },
+        ],
+        lists: [],
+        brokenLists: [],
+      }),
+    );
+    firstFrame = null;
     await start();
+    expect(firstFrame).toEqual([]);
     expectOneRowPerFile();
 
-    const boots = store.tasks.find((task) => task.name === "Boots")!;
     const before = vault.hooks.files();
-    await run(() => store.toggle(boots));
+    await run(() => store.toggle(store.tasks.find((task) => task.name === "Boots")!));
     expect(changedPaths(before)).toEqual(["Tasks/Boots.md"]);
   });
 

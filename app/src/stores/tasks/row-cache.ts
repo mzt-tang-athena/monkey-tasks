@@ -26,7 +26,7 @@ export type CachedRows = {
 const FILE_NAME = "monkey-tasks-rows.json";
 
 /** The format's version. A cache from another version is dropped. */
-const VERSION = 2;
+const VERSION = 3;
 
 /**
  * The most rows kept. The open tab holds what it shows, and a cap keeps

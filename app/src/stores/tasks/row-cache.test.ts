@@ -55,7 +55,7 @@ describe("the row cache", () => {
 
     const read = readCachedRows();
 
-    expect(read?.version).toBe(2);
+    expect(read?.version).toBe(3);
     expect(read?.root).toBe(rows.root);
     expect(read?.tasksDir).toBe(rows.tasksDir);
     expect(read?.tab).toBe("Main");
@@ -91,6 +91,7 @@ describe("the row cache", () => {
 
   it("drops a file from another version, and one that is not JSON", () => {
     expect(parseCachedRows(JSON.stringify({ ...rows, version: 0 }))).toBeNull();
+    expect(parseCachedRows(JSON.stringify({ ...rows, version: 2 }))).toBeNull();
     expect(parseCachedRows("{ not json")).toBeNull();
     expect(parseCachedRows(JSON.stringify({ ...rows, tasks: [{ uri: 1 }] }))).toBeNull();
   });
