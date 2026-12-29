@@ -57,10 +57,18 @@ open_task() {
   "$drive" scroll-to "task-row:First letters" >/dev/null && tap "task-row:First letters" &&
     "$drive" wait "Task name" 20 >/dev/null
 }
+pick_a_list() {
+  local step
+  for step in 1 2 3 4; do
+    shows "link a reference" && return 0
+    tap "~target list:" || return 1
+  done
+  shows "link a reference"
+}
 reach() {
   case $1 in
     reference | list | task_note) start_fresh && open_task ;;
-    capture_reference) start_fresh && tap "add task" && tap "~target list:" ;;
+    capture_reference) start_fresh && tap "add task" && pick_a_list ;;
     inbox_note) start_fresh && tap "Inbox Notes" ;;
     evergreen) start_fresh && tap Planner && tap Week ;;
     journal_line) start_fresh && tap Journal && "$drive" wait "Tap to write" 20 >/dev/null ;;
@@ -125,8 +133,10 @@ takes_letters() {
     return
   fi
   adb logcat -c
-  open "$field" && within 30 connected
-  report "$name: the field opens and the keyboard connects" test $? = 0
+  if ! { open "$field" && within 30 connected; }; then
+    report "$name: the field opens and the keyboard connects" false
+    return
+  fi
   sleep 1
   order TYPE --es text walk
   within 5 field_holds walk
