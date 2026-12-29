@@ -220,6 +220,19 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     [openTask, session, tasks],
   );
 
+  const leaveTakenNames = useStableCallback(() => {
+    const left = drafts.leaveTakenNames(tasks);
+    left.forEach((id) => id != null && apply({ type: "drop", id }));
+    if (left.length > 0) {
+      setLost(drafts.sweep(tasks));
+    }
+  });
+  React.useEffect(() => {
+    if (readWell) {
+      leaveTakenNames();
+    }
+  }, [leaveTakenNames, readWell, tasks]);
+
   const afterGoodRead = useStableCallback(() => {
     setLost(drafts.sweep(tasks));
     const uri = drafts.returned()?.fields.uri;

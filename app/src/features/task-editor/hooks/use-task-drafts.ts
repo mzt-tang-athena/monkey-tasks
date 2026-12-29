@@ -10,6 +10,7 @@ import {
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
 import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
+import { isSameNote } from "@/lib/same-note";
 import { changedFields, draftOf, type SeenTask } from "@/lib/task-edit";
 import { endOf } from "@/lib/work-rules";
 import { taskFromText } from "@/stores/tasks/task-notes";
@@ -85,6 +86,12 @@ function isSameTask(draft: TaskDraft, task: TaskItem): boolean {
   );
 }
 
+function isNoteTyped(draft: TaskDraft, there: TaskItem, tasks: TaskItem[]): boolean {
+  const before = whenTyped(draft);
+  const moved = tasks.filter(({ text }) => text === before?.text);
+  return before == null || isSameNote(before, there, moved);
+}
+
 function hasLanded(draft: TaskDraft, task: TaskItem): boolean {
   return isSameTask(draft, task) && holds(draftOf(task), draft.kind, draft.fields.text);
 }
@@ -92,6 +99,7 @@ function hasLanded(draft: TaskDraft, task: TaskItem): boolean {
 
 export type TaskDrafts = {
   returned: () => TaskDraft | null;
+  leaveTakenNames: (tasks: TaskItem[]) => (string | null)[];
   sweep: (tasks: TaskItem[]) => TaskDraft[];
   open: (task: TaskItem) => Partial<SeenTask>;
   unsaved: (id: string, kind: TaskDraftKind, shown: TaskEdit) => string | null;
@@ -116,12 +124,13 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
       keepDraft(draft);
       held.set(id, [...of(id).filter(({ kind }) => kind !== draft.kind), draft]);
     };
+    const holderOf = (draft: TaskDraft) =>
+      [...held.keys()].find((id) => of(id).some((each) => each.id === draft.id)) ?? null;
     const end = (draft: TaskDraft) => {
       dropDraft(draft);
-      const isDraft = ({ id }: TaskDraft) => id === draft.id;
-      const holder = [...held.keys()].find((id) => of(id).some(isDraft)) ?? null;
+      const holder = holderOf(draft);
       if (holder != null) {
-        held.set(holder, of(holder).filter((each) => !isDraft(each)));
+        held.set(holder, of(holder).filter(({ id }) => id !== draft.id));
       }
       return holder;
     };
@@ -141,6 +150,21 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         }
         return draft;
       },
+      leaveTakenNames: (tasks) =>
+        waiting().flatMap((draft) => {
+          const { fields } = draft;
+          const there = tasks.find(({ uri }) => uri === fields.uri);
+          const holder = holderOf(draft);
+          const stays =
+            there == null ||
+            (holder == null ? isNoteTyped(draft, there, tasks) : there.id === holder);
+          if (stays) {
+            return [];
+          }
+          end(draft);
+          keepDraft({ ...draft, fields: { ...fields, uri: `${fields.uri}#left` } });
+          return [holder];
+        }),
       sweep: (tasks) => {
         const uris = new Set(tasks.filter(isWorkNote).map(({ uri }) => uri));
         waiting()

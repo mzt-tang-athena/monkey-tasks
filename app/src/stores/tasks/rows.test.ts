@@ -49,6 +49,15 @@ describe("carryIds", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it("does not give a gone note's id away while a renamed row holds it", () => {
+    const milk = row("Tasks/Milk.md");
+    const back = carryIds([], carryIds([milk], []).concat(milk));
+    const renamed = back.map((item) => ({ ...item, uri: "Tasks/Oat.md" }));
+    const ids = carryIds(renamed, [row("Tasks/Oat.md"), milk]).map((item) => item.id);
+
+    expect(new Set(ids).size).toBe(2);
+  });
+
   it("returns the read's own list when no id changes", () => {
     const next = [row("Tasks/A.md"), row("Tasks/B.md")];
     expect(carryIds([row("Tasks/A.md")], next)).toBe(next);

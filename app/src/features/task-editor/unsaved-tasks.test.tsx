@@ -728,6 +728,141 @@ describe("text typed while another app renames the file", () => {
   });
 });
 
+describe("one read in which another app renamed a task and gave its name to a new one", () => {
+  const madeOn = (created: string, body: string) =>
+    `---\nkind: "[[tasks]]"\ncreated: ${created}\ntitle: Call\n---\n\n${body}\n`;
+  const kinds = {
+    "made at another time": [madeOn("2026-12-01T10:00", "New one."), noteOf("Call")],
+    "made on the same day": [madeOn("2026-10-20T09:00", "New one."), noteOf("Call")],
+    "made on the same day, after an edit too": [
+      madeOn("2026-10-20T09:00", "New one."),
+      madeOn("2026-10-20T09:00", "Edited there."),
+    ],
+  };
+  const swap = async ([taker, moved]: string[]) => {
+    vault.hooks.write("Tasks/Call moved.md", moved);
+    vault.hooks.write("Tasks/Call.md", taker);
+    await readAgain();
+  };
+
+  it.each(Object.entries(kinds))("closes the sheet on a note %s", async (_kind, files) => {
+    await press("row Call");
+    const old = store.tasks.find((task) => task.name === "Call")!;
+    await swap(files);
+
+    expect(sheet()).toBeNull();
+    const before = vault.hooks.files();
+    await act(async () => {
+      await Promise.allSettled([store.toggle(old), store.reorder([{ task: old, order: 5000 }])]);
+    });
+    await flush();
+    expect(vault.hooks.files()).toEqual(before);
+  });
+
+  it.each(Object.entries(kinds).slice(0, 2))(
+    "offers the typed text, and keeps it out of a note %s",
+    async (_kind, files) => {
+      await press("row Call");
+      fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+      await swap(files);
+      expect(said()).toContain("The app cannot find the task you were editing.Call Dad");
+
+      act(() => openRow(store.tasks.find(({ uri }) => uri.endsWith("Tasks/Call.md"))!.id));
+      await flush();
+      expect(nameField().value).toBe("Call");
+      await press("close the task");
+      expect(stored("Call")).toBe(files[0]);
+      await start();
+      expect(said()).toContain("Call Dad");
+    },
+  );
+
+  it.each(["closes with it", "failed to save"])(
+    "keeps text that %s out of a note that takes the name one read later",
+    async (kind) => {
+      if (kind === "failed to save") {
+        failWrites();
+      }
+      await press("row Call");
+      fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+      if (kind === "failed to save") {
+        await press("close the task");
+        writeAgain();
+      }
+      const [taker, moved] = kinds["made at another time"];
+      await vault.remove(`${MEMORY_ROOT}/Tasks/Call.md`);
+      vault.hooks.write("Tasks/Call moved.md", moved);
+      await readAgain();
+      vault.hooks.write("Tasks/Call.md", taker);
+      await readAgain();
+      expect(said()).toContain("The app cannot find the task you were editing.Call Dad");
+
+      act(() => openRow(store.tasks.find(({ uri }) => uri.endsWith("Tasks/Call.md"))!.id));
+      await flush();
+      expect(nameField().value).toBe("Call");
+      await press("close the task");
+      expect(stored("Call")).toBe(taker);
+      expect(said()).toContain("Call Dad");
+    },
+  );
+
+  it("keeps the text out after a restart that missed the rename", async () => {
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await flush();
+    cleanup();
+    const [taker, moved] = kinds["made on the same day"];
+    vault.hooks.write("Tasks/Call moved.md", moved);
+    vault.hooks.write("Tasks/Call.md", taker);
+    await start();
+
+    expect(sheet()).toBeNull();
+    expect(said()).toContain("Call Dad");
+  });
+});
+
+describe("an edit from another device under an open sheet", () => {
+  const day = (title: string, body: string) =>
+    `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ntitle: ${title}\n---\n\n${body}\n`;
+  const newcomers = {
+    "no newcomer": 0,
+    "a newcomer made on the same day": 1,
+    "a first sync of 400 tasks made on the same day": 400,
+  };
+
+  it("closes it and offers the text when a newcomer could be the same task", async () => {
+    const bare = (due: string) => `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ndue: ${due}\n---\n`;
+    vault.hooks.write("Tasks/Call.md", bare("2099-01-02"));
+    await start();
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    vault.hooks.write("Tasks/Call.md", bare("2099-01-03"));
+    vault.hooks.write("Tasks/Added.md", bare("2099-01-02"));
+    await readAgain();
+
+    expect(sheet()).toBeNull();
+    expect(said()).toContain("Call Dad");
+  });
+
+  it.each(Object.entries(newcomers))("keeps it and its text open with %s", async (_kind, count) => {
+    vault.hooks.write("Tasks/Call.md", day("Call", "Body."));
+    await start();
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    vault.hooks.write("Tasks/Call.md", day("Call", "Edited there."));
+    for (let n = 0; n < count; n += 1) {
+      vault.hooks.write(`Tasks/Added ${n}.md`, day(`Added ${n}`, `Added there ${n}.`));
+    }
+    await readAgain();
+
+    expect(nameField().value).toBe("Call Dad");
+    await press("close the task");
+    expect(said()).toBe("");
+    expect(stored("Call")).toContain("title: Call Dad");
+    expect(stored("Call")).toContain("Edited there.");
+  });
+});
+
 describe("a failed save of a task that is gone", () => {
   const goes = async () => {
     failWrites();
