@@ -2,8 +2,10 @@
 // globals, and React Native Web reads them at render time. Testing
 // Library cleans up after each test only when `afterEach` is a global,
 // and this config keeps globals off, so the cleanup is wired here.
-import { cleanup } from "@testing-library/react";
+import "./case-act";
+import { cleanup, configure, getConfig } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { whileTheCaseRuns } from "./case-body";
 
 // Gesture handler 3.3.0's web Pressable presses in a browser, and the
 // Playwright suite proves it there. Under jsdom it never fires, by
@@ -37,6 +39,9 @@ window.matchMedia ??= (query: string) =>
     addEventListener() {},
     removeEventListener() {},
   }) as unknown as MediaQueryList;
+
+const { asyncWrapper } = getConfig();
+configure({ asyncWrapper: (work) => asyncWrapper(() => whileTheCaseRuns(work)) });
 
 afterEach(cleanup);
 afterEach(() => localStorage.clear());
