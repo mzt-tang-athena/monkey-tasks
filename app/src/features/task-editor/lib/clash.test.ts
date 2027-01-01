@@ -661,6 +661,17 @@ describe("the question about a task that closed", () => {
     });
   });
 
+  it("says nothing of a reference that both devices added", async () => {
+    const seen = { ...task, body: `${refs("Body.", "Gran")}Code 1\n` };
+    const body = `${refs("Body.", "Gran")}[[Phone book]]\nCode 1\n`;
+    const clash = await ask(seen, { body, name: "Call Dad" }, { body: body.replace("Code 1", "Code 2"), ...done });
+
+    expect(clash?.lines).toEqual([
+      "This task was finished after you opened it.",
+      "Keep mine saves your change. Use theirs drops it. The task stays finished.",
+    ]);
+  });
+
   it("names the status that a finished task cannot take", async () => {
     const clash = await ask(deed, { status: "[[someday]]" }, { status: '"[[done]]"', ...done });
 

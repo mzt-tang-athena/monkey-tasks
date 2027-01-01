@@ -4,6 +4,7 @@ import {
   fieldsOf,
   isEmptyEdit,
   keptEdit,
+  overReferenceText,
   pickFields,
   seenIn,
   type EditField,
@@ -106,11 +107,12 @@ export type Choice = { mine: SeenTask; theirs: SeenTask; refused: EditField[] };
 
 export function choiceIn(session: Session, { found, note }: Shown): Choice {
   const { draft: edit, base } = session;
+  const typed = changedFields(overReferenceText(edit, base, draftOf(note)), draftOf(base));
   const givenUp = fieldsGivenUp(session, { found, note });
   const mine = taskAfter(note, { edit, base, taken: givenUp.mine });
   const theirs = taskAfter(note, { edit, base, taken: givenUp.theirs });
   const written = changedFields(mine, seenIn(note));
-  const lost = changedFields(typedIn(session), mine);
+  const lost = changedFields(typed, mine);
   const isPicked = (field: EditField) =>
     lost[field] != null || (field === "due" && edit.kind !== "[[series]]");
   const refused = fieldsOf(lost).filter(
