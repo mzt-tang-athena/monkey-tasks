@@ -57,6 +57,7 @@ describe("the native accessibility state", () => {
       checked: undefined,
       selected: true,
     });
+    expect(nativeState({ "aria-expanded": false })).toEqual({ expanded: false });
   });
 
   it("lets an alias win over an explicit state, as View does", () => {

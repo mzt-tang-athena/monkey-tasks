@@ -176,14 +176,23 @@ const WebPress = React.forwardRef<
 export function nativeState({
   accessibilityState,
   "aria-checked": ariaChecked,
+  "aria-expanded": ariaExpanded,
   "aria-selected": ariaSelected,
-}: Pick<PressProps, "accessibilityState" | "aria-checked" | "aria-selected">) {
-  if (ariaChecked === undefined && ariaSelected === undefined) {
+}: Pick<
+  PressProps,
+  "accessibilityState" | "aria-checked" | "aria-expanded" | "aria-selected"
+>) {
+  if (
+    ariaChecked === undefined &&
+    ariaExpanded === undefined &&
+    ariaSelected === undefined
+  ) {
     return accessibilityState;
   }
   return {
     ...accessibilityState,
     checked: ariaChecked ?? accessibilityState?.checked,
+    expanded: ariaExpanded ?? accessibilityState?.expanded,
     selected: ariaSelected ?? accessibilityState?.selected,
   };
 }
@@ -195,6 +204,7 @@ const NativePress = React.forwardRef<
   const {
     accessibilityState,
     "aria-checked": ariaChecked,
+    "aria-expanded": ariaExpanded,
     "aria-selected": ariaSelected,
     ...rest
   } = props;
@@ -207,6 +217,7 @@ const NativePress = React.forwardRef<
       accessibilityState={nativeState({
         accessibilityState,
         "aria-checked": ariaChecked,
+        "aria-expanded": ariaExpanded,
         "aria-selected": ariaSelected,
       })}
     />
