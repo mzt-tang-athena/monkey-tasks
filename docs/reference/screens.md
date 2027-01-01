@@ -62,8 +62,10 @@ failure keeps the draft. The feature's `lib/when.ts` and the app's
 `lib/recurrence.ts` turn dates and rules into plain words. A picker is
 a second sheet stacked over the editor. Delete sits in the sheet's
 menu and shows a toast with Undo. An alert tap pushes the `/task/[id]`
-route. For a task, the route opens the editor sheet and steps back.
-For any other note, it shows the read-only viewer.
+route with the note's uri. The route finds the note by its file, not by
+its row id, which can be older than the file. For a task, the route
+opens the editor sheet and steps back. For any other note, it shows the
+read-only viewer.
 
 ## Command pane
 
