@@ -187,9 +187,17 @@ code still adds none.
 
 **What plays.** A press that marks a task done gives one vibration and
 one sound. Both start in `useTickBurst`, ahead of the burst. Every
-surface in the table above gets them. An untick, a sync or a reload
+surface in the table above gets them. The table leaves out Done in the
+sheet's Status picker, which plays too. An untick, a sync or a reload
 plays nothing. Neither does a tick from another device. This is the
 burst's own rule.
+
+Two more ways to finish a task stay quiet, and draw no burst either. One
+is a card dragged to Done on the Board. The other is the Done button on
+a reminder.
+
+The press plays before the save ends. A save that then fails has already
+sounded, just as it has already drawn its burst.
 
 **The vibration** is Android's own "confirm" effect. Android plays it
 only when the phone's touch feedback is on. Android 10 and older have no
@@ -207,12 +215,26 @@ no licence.
 **The route.** A small local module, `app/modules/tick-feedback`, plays
 the files with Android's `SoundPool` and tags them as interface sounds
 (`USAGE_ASSISTANCE_SONIFICATION`). Android puts that tag on the system
-stream. The phone mutes that stream on silent, on vibrate and under Do
-Not Disturb. The app never reads the ringer. The module never asks
-for audio focus, so music plays on. The files load when the app starts,
-so a tick waits for no decode. On an emulator, each sound started 9 to
-22 ms after the press, in five ticks. The journey
-`android-tick-feedback.sh` proves the rest from Android's own logs.
+stream, and mutes that stream on silent and on vibrate. The app never
+reads the ringer. The module never asks for audio focus, so music plays
+on. The files load when the app starts, so the first tick sounds too,
+and a tick waits for no decode. On an emulator, Android logged each start
+9 to 22 ms after the press, in five ticks. The journey
+`android-tick-feedback.sh` proves the rest from Android's own logs. It
+checks the tag, and that the mixer got the sound.
+
+**Do Not Disturb** follows the phone's own rules, and the app adds none.
+We measured it on an Android 15 emulator with its default rules. All
+three modes muted the stream: priority only, alarms only and total
+silence. Android's source shows two cases where a tick still sounds. We
+have run neither:
+
+- On Android 8.1, priority only does not mute interface sounds.
+- From Android 9, a person can let system sounds through priority only.
+
+**Resource shrinking** is off in our builds. The module finds its files
+by name, and a shrinker cannot see that. `tick_feedback_keep.xml` keeps
+them if shrinking is ever turned on.
 
 **Reduced motion** still mounts no burst. The vibration and the sound
 still play. That setting is about things that move on screen, and

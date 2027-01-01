@@ -44,12 +44,16 @@ quiet. Both start in `useTickBurst`, ahead of the burst, so every tick
 surface has them. Settings has the Tick sound choice.
 
 A small local module, `app/modules/tick-feedback`, plays both. It adds no
-package. Android mutes the sound's stream on silent, on vibrate and under
-Do Not Disturb. The ADR amendment has the routes we turned down.
+package. Android mutes the sound's stream on silent and on vibrate. Do
+Not Disturb follows the phone's own rules. All three modes muted it on
+the Android 15 emulator. The ADR amendment has the cases that do not, and
+the routes we turned down.
 
 A release build on an emulator passed all 25 steps of
 `android-tick-feedback.sh`. It counts plays in Android's own logs:
 
+- Each sound had the interface sound tag and reached the mixer
+- The first tick after a cold start sounded
 - 13 fast presses gave 7 sounds and 7 vibrations, one for each tick
 - A tick made outside the app played nothing
 - Off still vibrated, and it stayed chosen after a restart
