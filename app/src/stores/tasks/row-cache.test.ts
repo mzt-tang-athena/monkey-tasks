@@ -55,12 +55,25 @@ describe("the row cache", () => {
 
     const read = readCachedRows();
 
-    expect(read?.version).toBe(2);
+    expect(read?.version).toBe(3);
     expect(read?.root).toBe(rows.root);
     expect(read?.tasksDir).toBe(rows.tasksDir);
     expect(read?.tab).toBe("Main");
     expect(read?.tasks.map((task) => task.name)).toEqual(["Call", "Write"]);
     expect(read?.lists).toEqual(rows.lists);
+  });
+
+  it("gives each row its uri as its id, and drops a row whose file was never made", () => {
+    writeCachedRows({
+      ...rows,
+      tasks: [
+        { ...row("Made"), id: "pending://1" },
+        { ...row("Renamed"), id: row("Before").id },
+        { ...row("Unsaved"), id: "pending://2", uri: "pending://2" },
+      ],
+    });
+
+    expect(readCachedRows()?.tasks).toEqual([row("Made"), row("Renamed")]);
   });
 
   it("has nothing before the first write", () => {
@@ -78,6 +91,7 @@ describe("the row cache", () => {
 
   it("drops a file from another version, and one that is not JSON", () => {
     expect(parseCachedRows(JSON.stringify({ ...rows, version: 0 }))).toBeNull();
+    expect(parseCachedRows(JSON.stringify({ ...rows, version: 2 }))).toBeNull();
     expect(parseCachedRows("{ not json")).toBeNull();
     expect(parseCachedRows(JSON.stringify({ ...rows, tasks: [{ uri: 1 }] }))).toBeNull();
   });
