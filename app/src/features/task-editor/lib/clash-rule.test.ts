@@ -4,14 +4,13 @@ import { ruleWords } from "@/lib/recurrence";
 import { attachReference, detachReference, parseReferences, partsOf } from "@/lib/references/links";
 import {
   changedFields,
-  draftOf,
   NOT_ON_AN_EVERGREEN,
   seenIn,
   type EditField,
   type SeenTask,
 } from "@/lib/task-edit";
 import { createMemoryVault } from "@/lib/vault/adapters/memory";
-import { propertyRuns } from "@/testing/note-arbitraries";
+import { propertyRuns, propertyRunsIn } from "@/testing/note-arbitraries";
 import { sheetOn, taskIn, type Sheet } from "@/testing/two-devices";
 import type { TaskEdit } from "@/types/task";
 import { bodyOf, kindWords, noteText, statusWords } from "../model";
@@ -342,18 +341,18 @@ async function outcomeOf(sheet: Sheet): Promise<Outcome> {
 const UNTIED: EditField[] = ["name", "kind", "status", "due", "list", "reminders", "alertWeight"];
 
 describe("for any task that two devices changed", () => {
-  it("the banner shows every difference between what the two buttons leave", async () => {
+  it.each(propertyRunsIn(10))("the banner shows every difference between what the two buttons leave, from story $path", async (runs) => {
     await fc.assert(
       fc.asyncProperty(storyArb, async ({ seen, changes, theirs, later, first }) => {
         const sheet = sheetOn(createMemoryVault, seen);
-        const opened = draftOf(taskIn(seen));
+        const opened = sheet.session().draft;
         const draft = changes.reduce((edit, change) => ({ ...edit, ...change(edit) }), opened);
         const typed = changedFields(draft, opened);
         let told = "";
         sheet.otherDevice(theirs);
         await sheet.change(typed);
-        for (let round = 0; sheet.asks() != null && round < 2; round += 1) {
-          const clash = sheet.asks()!;
+        let clash = sheet.asks();
+        for (let round = 0; clash != null && round < 2; round += 1) {
           const outcome = await outcomeOf(sheet);
           expect(unshown(clash, outcome)).toEqual([]);
           told += [...clash.rows.map(({ title }) => title), ...clash.lines].join("\n").toLowerCase();
@@ -368,8 +367,9 @@ describe("for any task that two devices changed", () => {
           if (round === 0 && later != null) {
             sheet.otherDevice(later);
           }
-          const moved = changedFields(seenIn(taskIn(sheet.note())), seenIn(taskIn(before)));
+          const moved = sheet.note() === before ? {} : changedFields(seenIn(taskIn(sheet.note())), seenIn(taskIn(before)));
           await (first === "mine" ? sheet.keepMine() : sheet.useTheirs());
+          clash = sheet.asks();
           if (Object.keys(moved).length > 0) {
             expect(sheet.note()).toBe(later);
           } else {
@@ -379,7 +379,7 @@ describe("for any task that two devices changed", () => {
         }
         expect(sheet.isSaved()).toBe(true);
       }),
-      propertyRuns,
+      runs,
     );
   });
 
