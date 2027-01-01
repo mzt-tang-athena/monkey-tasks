@@ -608,7 +608,6 @@ describe("a typed note", () => {
 
   it("follows the task to its new uri after a rename", async () => {
     vault = createMemoryVault({ [PATH]: untitled });
-    vi.stubGlobal("alert", () => undefined);
     await start();
     await press("open task");
     vault.hooks.setLatency(30);

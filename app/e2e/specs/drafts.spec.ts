@@ -360,6 +360,28 @@ for (const { does, button, at, saves } of [
   });
 }
 
+test("the rename notice covers nothing on the open sheet, and shows once it closes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openTask(page);
+  await taskName(page).fill("Book the ferry");
+  await taskName(page).blur();
+  await expect.poll(() => draftFiles(page)).toEqual([]);
+
+  await page.getByRole("button", { name: "add due date" }).click();
+  await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
+  await expect
+    .poll(async () => (await noteText(page, "Tasks/Book the ferry.md")) ?? "")
+    .toContain("due: 2026-10-27");
+  await expect(renameNotice(page)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(taskName(page)).toHaveCount(0);
+  await expect(renameNotice(page)).toBeVisible();
+});
+
 test("a second change saves while the first is still on its way", async ({ page }) => {
   await page.goto("/");
   await openTask(page);
