@@ -451,6 +451,40 @@ test("a draft with bad values returns its text", async ({ page }) => {
   await expectNoSheet(page);
 });
 
+const answers = [
+  { button: "Keep mine", name: "Book the ferry" },
+  { button: "Use theirs", name: "Book the night train" },
+];
+for (const { button, name } of answers) {
+  test(`two devices rename a task, and ${button} saves one name for good`, async ({ page }) => {
+    await page.goto("/");
+    await openTask(page);
+    const theirs = `${(await noteText(page, undated.firstPath)) ?? ""}`.replace(
+      /^---\n/,
+      "---\ntitle: Book the night train\n",
+    );
+    await putNote(page, undated.firstPath, theirs);
+    await taskName(page).fill("Book the ferry");
+    await taskName(page).blur();
+
+    const banner = page.getByRole("alert").filter({ hasText: "Not saved." });
+    await expect(banner).toContainText("Mine: Book the ferry");
+    await expect(banner).toContainText("Theirs: Book the night train");
+    expect(await noteText(page, undated.firstPath)).toBe(theirs);
+    await banner.getByText(button, { exact: true }).click();
+
+    await expect(banner).toHaveCount(0);
+    await expect(taskName(page)).toHaveValue(name);
+    await expect
+      .poll(() => noteText(page, undated.firstPath))
+      .toBe(theirs.replace("Book the night train", name));
+    await expect.poll(() => draftFiles(page)).toEqual([]);
+    await startAgain(page);
+    await expectNoSheet(page);
+    await expect(taskName(page)).toHaveCount(0);
+  });
+}
+
 async function renameAndFail(page: Page) {
   await failNextCreate(page, "Book the ferry.md");
   await taskName(page).fill("Book the ferry");

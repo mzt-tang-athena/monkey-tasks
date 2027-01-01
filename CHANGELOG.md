@@ -6,6 +6,13 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.3 - unreleased
+
+### Tasks
+
+- Two devices changed one field: see both values and pick one.
+- Your edit never reopens a task closed on another device.
+
 ## 1.5.2 - 2027-01-01
 
 ### Before you update
