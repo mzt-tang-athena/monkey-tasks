@@ -20,6 +20,8 @@ if (problems.length > 0) {
   throw new Error(`e2e/motion.ts: ${problems.join("; ")}`);
 }
 
+const everyTileWakesTheCompositor = ["--disable-best-effort-tasks"];
+
 export default defineConfig({
   testDir: "./specs",
   // Without this, traces land beside package.json, not in e2e/.
@@ -39,6 +41,7 @@ export default defineConfig({
     timezoneId: "Pacific/Auckland",
     locale: "en-NZ",
     trace: "retain-on-failure",
+    launchOptions: { args: everyTileWakesTheCompositor },
   },
   // A spec that checks motion runs in both projects, so its end state
   // also holds with reduced motion. The rest run once: `motion.ts` names
