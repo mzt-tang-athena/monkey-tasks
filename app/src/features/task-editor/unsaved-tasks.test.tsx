@@ -1,5 +1,6 @@
 import "@/testing/reduced-motion";
 import * as React from "react";
+import * as fc from "fast-check";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -199,6 +200,9 @@ const rename = async (task: string, name: string) => {
 };
 const deleteTask = async (task: string) => {
   await press(`row ${task}`);
+  await deleteOpenTask();
+};
+const deleteOpenTask = async () => {
   (
     screen.getByTestId("task-menu-anchor") as unknown as {
       measureInWindow: (done: (...frame: number[]) => void) => void;
@@ -914,21 +918,195 @@ describe("a failed save of a task that is gone", () => {
   });
 });
 
-describe("a save that finds the name from another device", () => {
-  const banner = () => within(sheet()!).getByRole("alert").textContent ?? "";
-  const asksForBoth = () => {
-    expect(banner()).toContain("Mine: Call Dad");
-    expect(banner()).toContain("Theirs: Call Gran");
-    expect(stored("Call")).toContain("title: Call Gran");
+const banner = () => within(sheet()!).getByRole("alert").textContent ?? "";
+const asksForBoth = () => {
+  expect(banner()).toContain("Mine: Call Dad");
+  expect(banner()).toContain("Theirs: Call Gran");
+  expect(stored("Call")).toContain("title: Call Gran");
+};
+const clash = async () => {
+  await press("row Call");
+  vault.hooks.write("Tasks/Call.md", noteOf("Call Gran"));
+  fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+  fireEvent.blur(nameField());
+  await flush();
+  asksForBoth();
+};
+
+describe.each(["renamed", "deleted"])("a new note with the name of an open task that another device %s", (way) => {
+  const taker = noteOf("Call").replace("2026-10-20T09:00", "2026-12-01T10:00").replace("Body.", "New one.");
+  let left: string | null;
+  const take = () => {
+    left = way === "renamed" ? stored("Call") : null;
+    if (left != null) {
+      vault.hooks.write("Tasks/Call moved.md", left);
+    }
+    vault.hooks.write("Tasks/Call.md", taker);
   };
-  const clash = async () => {
+  const type = async () => {
     await press("row Call");
-    vault.hooks.write("Tasks/Call.md", noteOf("Call Gran"));
     fireEvent.change(nameField(), { target: { value: "Call Dad" } });
-    fireEvent.blur(nameField());
     await flush();
-    asksForBoth();
   };
+  const save = async () => {
+    fireEvent.blur(nameField());
+    await flush(20);
+  };
+  const takeAfter = (op: "read" | "create") => {
+    const call = vault[op] as (...args: unknown[]) => Promise<unknown>;
+    (vault as Record<typeof op, unknown>)[op] = async (...args: unknown[]) => {
+      const done = await call.apply(vault, args);
+      (vault as Record<typeof op, unknown>)[op] = call;
+      take();
+      return done;
+    };
+  };
+  const expectBothNotesWhole = () => {
+    expect(stored("Call")).toBe(taker);
+    expect(vault.hooks.read("Tasks/Call moved.md")).toBe(left);
+  };
+
+  const moments: Record<string, () => Promise<void>> = {
+    "comes with a read": async () => {
+      await type();
+      take();
+      await readAgain();
+    },
+    "is there when the save starts": async () => {
+      await type();
+      take();
+      await save();
+    },
+    "lands while the save runs": async () => {
+      await type();
+      takeAfter("read");
+      await save();
+    },
+    "comes with a read while both values show": async () => {
+      await clash();
+      take();
+      await readAgain();
+    },
+    "is there when the user presses Keep mine": async () => {
+      await clash();
+      take();
+      await press(/^keep mine/);
+    },
+    "is there when the user presses Use theirs": async () => {
+      await clash();
+      take();
+      await press(/^use theirs/);
+    },
+    "is there when the app starts again": async () => {
+      await type();
+      cleanup();
+      take();
+      await start();
+    },
+    "is there when the user ticks the task": async () => {
+      await type();
+      take();
+      await press("mark done");
+    },
+    "is there when the user deletes the task": async () => {
+      await type();
+      take();
+      await deleteOpenTask();
+    },
+  };
+
+  it.each(Object.entries(moments))("stays as it was when it %s, and the typed text is offered", async (_when, play) => {
+    await play();
+    await flush(20);
+
+    expectBothNotesWhole();
+    expect(sheet()).toBeNull();
+    expect(said()).toContain("The app cannot find the task you were editing.Call Dad");
+
+    await restart();
+    expect(said()).toContain("Call Dad");
+    act(() => openRow(store.tasks.find(({ uri }) => uri.endsWith("Tasks/Call.md"))!.id));
+    await flush();
+    expect(nameField().value).toBe("Call");
+    await press("close the task");
+    expectBothNotesWhole();
+  });
+
+  it("stays when it lands while the app renames the file", async () => {
+    const plain = noteOf("Call").replace("title: Call\n", "");
+    vault.hooks.write("Tasks/Call.md", plain);
+    await start();
+    await type();
+    takeAfter("create");
+    await save();
+
+    expectBothNotesWhole();
+    expect(sheet()).toBeNull();
+    expect(vault.hooks.read("Tasks/Call Dad.md")).toBeNull();
+    expect(said()).toContain("Call Dad");
+  });
+
+  it.each(["a due date", "a list"] as const)("gets no change to %s, and the app says it is not saved", async (kind) => {
+    await press("row Call");
+    take();
+    await edits[kind].make();
+    await flush(20);
+
+    expectBothNotesWhole();
+    expect(sheet()).toBeNull();
+    expect(said()).toContain("Callis not saved. The app cannot find this task.");
+  });
+
+  it("gets neither a due date nor a name that wait together, and the app tells of both", async () => {
+    failWrites();
+    await press("row Call");
+    await edits["a due date"].make();
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await flush();
+    writeAgain();
+    take();
+    await readAgain();
+    expect(said()).toContain("1 more not saved.");
+
+    await press("copy the unsaved text");
+    expect(phone.copied).toEqual(["Call Dad"]);
+    expect(said()).toContain("is not saved. The app cannot find this task.");
+    expectBothNotesWhole();
+  });
+
+  it.each(["mark done", "delete"])("stays when the user presses %s with nothing typed", async (button) => {
+    await press("row Call");
+    take();
+    await (button === "delete" ? deleteOpenTask() : press(button));
+    await flush(20);
+
+    expectBothNotesWhole();
+    expect(sheet()).toBeNull();
+    expect(store.tasks.map(({ uri, text }) => [uri.slice(`${MEMORY_ROOT}/`.length), text])).toContainEqual([
+      "Tasks/Call.md",
+      taker,
+    ]);
+  });
+});
+
+it("keeps the sheet open when the user rewrites every line of a task that names only its day", async () => {
+  vault.hooks.write(
+    "Tasks/Call.md",
+    '---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\nRing Mum.\nAsk about Sunday.\n',
+  );
+  await start();
+  await press("row Call");
+  await edits["a note"].make();
+  await flush(20);
+  await readAgain();
+
+  expect(stored("Call")).toContain("New body.");
+  expect(stored("Call")).not.toContain("Ring Mum.");
+  edits["a note"].shows();
+  expect(said()).toBe("");
+});
+
+describe("a save that finds the name from another device", () => {
   const nothingWaits = async () => {
     await press("close the task");
     await waitFor(() => expect(sheet()).toBeNull());
@@ -1004,4 +1182,219 @@ describe("a save that finds the name from another device", () => {
     expect(stored("Call")).toContain(edits["a list"].lands);
     await nothingWaits();
   });
+});
+
+describe("random stories of a phone with a sheet open and another device", () => {
+  type Tap =
+    | "type"
+    | "pick a date"
+    | "leave the field"
+    | "close"
+    | "tick"
+    | "delete"
+    | "keep mine"
+    | "use theirs"
+    | "open the message"
+    | "read"
+    | "restart";
+  type Swap = {
+    do: "take the name";
+    way: "renamed" | "deleted";
+    during: "now" | "read" | "create";
+    sameDay: boolean;
+  };
+  type Step = { do: Tap } | { do: "open" | "edit there" | "remove there"; at: number } | Swap;
+
+  const at = fc.nat({ max: 5 });
+  const steps = (...names: Tap[]) => fc.constantFrom(...names).map((name): Step => ({ do: name }));
+  const step: fc.Arbitrary<Step> = fc.oneof(
+    { weight: 4, arbitrary: fc.record({ do: fc.constant("open" as const), at }) },
+    { weight: 7, arbitrary: steps("type", "type", "pick a date", "leave the field", "leave the field") },
+    { weight: 4, arbitrary: steps("close", "tick", "delete") },
+    { weight: 3, arbitrary: steps("keep mine", "use theirs", "open the message") },
+    { weight: 4, arbitrary: steps("read", "read", "restart") },
+    { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("edit there" as const, "remove there" as const), at }) },
+    {
+      weight: 6,
+      arbitrary: fc.record({
+        do: fc.constant("take the name" as const),
+        way: fc.constantFrom("renamed" as const, "deleted" as const),
+        during: fc.constantFrom("now" as const, "read" as const, "create" as const),
+        sameDay: fc.boolean(),
+      }),
+    },
+  );
+  const opens = at.map((row): Step => ({ do: "open", at: row }));
+  const rest = fc.array(step, { minLength: 4, maxLength: 14 });
+  const story = fc.tuple(
+    fc.boolean(),
+    fc.tuple(opens, rest).map(([first, later]) => [first, ...later]),
+  );
+
+  const noteNumber = (text: string | null | undefined) => /Note (\d+)\./.exec(text ?? "")?.[1] ?? null;
+  const pathOf = (uri: string) => uri.slice(`${MEMORY_ROOT}/`.length);
+  const textIn = (uri: string) => vault.hooks.read(pathOf(uri));
+  const button = (name: string | RegExp) => screen.queryByRole("button", { name });
+
+  async function play([isTitled, all]: [boolean, Step[]]): Promise<{ wrote: string[]; lost: string[] }> {
+    let notes = 0;
+    let texts = 0;
+    let opened: { note: string; uri: string } | null = null;
+    const wrote: string[] = [];
+    const lost: string[] = [];
+    const typed = new Map<string, string>();
+    const newNote = (name: string, created: string) => {
+      notes += 1;
+      const title = isTitled ? `title: ${name}\n` : "";
+      return `---\nkind: "[[tasks]]"\ncreated: ${created}\n${title}---\n\nNote ${notes}.\nLine of ${notes}.\n`;
+    };
+    const day = "2026-10-20";
+    sharedFakeAppFiles.reset();
+    cleanup();
+    vault = createMemoryVault(
+      Object.fromEntries(["Call", "Bins", "Milk"].map((name) => [`Tasks/${name}.md`, newNote(name, day)])),
+    );
+    const { write, remove } = vault;
+    const check = (uri: string) => {
+      const there = noteNumber(textIn(uri));
+      if (there != null && opened != null && there !== opened.note) {
+        wrote.push(`${pathOf(uri)}: note ${there}, not ${opened.note}`);
+      }
+    };
+    vault.write = async (uri, text) => {
+      check(uri);
+      return write(uri, text);
+    };
+    vault.remove = async (uri) => {
+      check(uri);
+      return remove(uri);
+    };
+    const take = ({ way, sameDay }: Swap) => {
+      const { uri } = opened!;
+      const old = textIn(uri);
+      if (old == null) {
+        return;
+      }
+      const created = sameDay ? day : `2026-11-${10 + notes}`;
+      const taker = newNote(pathOf(uri).slice("Tasks/".length, -".md".length), created);
+      if (way === "renamed") {
+        vault.hooks.write(`Tasks/Moved ${notes}.md`, old);
+      }
+      vault.hooks.write(pathOf(uri), taker);
+    };
+    const dropText = () => {
+      const { note } = opened!;
+      [...typed].filter(([, from]) => from === note).forEach(([text]) => typed.delete(text));
+    };
+    const lookForText = () => {
+      const files = Object.entries(vault.hooks.files());
+      for (const [text, note] of typed) {
+        if (files.some(([path, body]) => path.includes(text) || body.includes(text))) {
+          typed.delete(text);
+        } else if (!keptDrafts().some(({ fields }) => "text" in fields && fields.text === text)) {
+          lost.push(`"${text}" of note ${note}`);
+          typed.delete(text);
+        }
+      }
+    };
+
+    await start();
+    for (const each of all) {
+      const isOpen = sheet() != null;
+      if (each.do === "open" && !isOpen && store.tasks.length > 0) {
+        const task = store.tasks[each.at % store.tasks.length];
+        opened = { note: noteNumber(task.text)!, uri: task.uri };
+        act(() => openRow(task.id));
+        await flush();
+      } else if (each.do === "type" && isOpen) {
+        dropText();
+        texts += 1;
+        typed.set(`Typed ${texts}`, opened!.note);
+        fireEvent.change(nameField(), { target: { value: `Typed ${texts}` } });
+      } else if (each.do === "pick a date" && isOpen && button("add due date") != null) {
+        await press("add due date");
+        if (button("Tomorrow") != null) {
+          await press("Tomorrow");
+        }
+      } else if (each.do === "leave the field" && isOpen) {
+        fireEvent.blur(nameField());
+      } else if (each.do === "close" && isOpen) {
+        await press("close the task");
+      } else if (each.do === "tick" && button("mark done") != null) {
+        await press("mark done");
+      } else if (each.do === "delete" && isOpen) {
+        const before = opened!.note;
+        await deleteOpenTask();
+        await flush(20);
+        if (!Object.values(vault.hooks.files()).some((text) => noteNumber(text) === before)) {
+          dropText();
+        }
+      } else if (each.do === "keep mine" && button(/^keep mine/) != null) {
+        await press(/^keep mine/);
+      } else if (each.do === "use theirs" && button(/^use theirs/) != null) {
+        dropText();
+        await press(/^use theirs/);
+      } else if (each.do === "open the message" && button("open the unsaved task") != null) {
+        await press("open the unsaved task");
+        const note = typed.get(nameField().value);
+        const row = store.tasks.find(({ text }) => noteNumber(text) === note);
+        opened = note == null ? opened : { note, uri: row?.uri ?? opened!.uri };
+      } else if (each.do === "read") {
+        await readAgain();
+      } else if (each.do === "restart") {
+        await start();
+      } else if (each.do === "edit there" || each.do === "remove there") {
+        const paths = Object.keys(vault.hooks.files());
+        const path = paths[each.at % paths.length];
+        if (path != null && each.do === "remove there") {
+          await remove(`${MEMORY_ROOT}/${path}`);
+        } else if (path != null) {
+          vault.hooks.write(path, `${vault.hooks.read(path)}Added there.\n`);
+        }
+      } else if (each.do === "take the name" && opened != null) {
+        if (each.during === "now") {
+          take(each);
+        } else {
+          const call = vault[each.during] as (...args: unknown[]) => Promise<unknown>;
+          const takeAfter = async (...args: unknown[]) => {
+            const done = await call.apply(vault, args);
+            if (each.during === "create" || args[0] === opened!.uri) {
+              Object.assign(vault, { [each.during]: call });
+              take(each);
+            }
+            return done;
+          };
+          Object.assign(vault, { [each.during]: takeAfter });
+        }
+      }
+      await flush(20);
+      if (opened != null) {
+        const file = Object.entries(vault.hooks.files()).find(([, text]) => noteNumber(text) === opened!.note);
+        opened = file == null ? opened : { ...opened, uri: `${MEMORY_ROOT}/${file[0]}` };
+      }
+      lookForText();
+    }
+    cleanup();
+    return { wrote, lost };
+  }
+
+  const numRuns = Number(process.env.STORY_RUNS ?? 25);
+
+  it("write only to the note that the sheet opened, and keep every typed text", async () => {
+    const bad = { wrote: [] as string[], lost: [] as string[] };
+    for (const each of await fc.sample(story, { seed: 20270102, numRuns })) {
+      const { wrote, lost } = await play(each);
+      const told = `${JSON.stringify(each)} ${[...wrote, ...lost].join(", ")}`;
+      if (wrote.length > 0) {
+        bad.wrote.push(told);
+      }
+      if (lost.length > 0) {
+        bad.lost.push(told);
+      }
+    }
+    expect(
+      { stories: numRuns, wroteElsewhere: bad.wrote.length, lostText: bad.lost.length },
+      [...bad.wrote, ...bad.lost].slice(0, 3).join("\n"),
+    ).toEqual({ stories: numRuns, wroteElsewhere: 0, lostText: 0 });
+  }, numRuns * 4_000);
 });
