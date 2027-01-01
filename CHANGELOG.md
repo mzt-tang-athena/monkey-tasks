@@ -6,7 +6,13 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
-## 1.5.2 - unreleased
+## 1.5.2 - 2027-01-01
+
+### Before you update
+
+- Save a task or Inbox note first. The update drops open typing.
+- The first start takes a moment to show your tasks, once.
+- Text already saved in the wrong order stays that way.
 
 ### Tasks
 
@@ -17,15 +23,12 @@ fails a bullet that wraps or runs past 64 characters.
 - Two quick changes to one task both save.
 - Ticking a task keeps a name you just typed.
 - A save or a tick keeps a due date set on another device.
-- A save asks first when both devices changed one field.
-- An edit asks first when its task closed or opened elsewhere.
 - Mark done never reopens a task the reminder already closed.
 - A toast offers your text when another app deletes its task.
 - The desktop app no longer gives up on a slow task database.
 - It asks for a reload when the task database cannot start.
 - A first sync of hundreds of tasks now finishes in Chrome.
 - An untick keeps a next note with a line you added to it.
-- An untick leaves a same-named task in another folder alone.
 - The web app takes taps and typing while a sync lands.
 - A full disk says so, and sync goes on once there is room.
 - A save that fails after you close a task shows at once.
@@ -47,7 +50,6 @@ fails a bullet that wraps or runs past 64 characters.
 - Back saves the note, as it does in the Journal and on a task.
 - Back stays on the note when the save fails or clashes.
 - A deleted note offers the text you typed, to copy or discard.
-- A save changes only the lines you typed, endings and all.
 
 ## 1.5.1 - 2026-12-28
 
