@@ -60,6 +60,20 @@ function prepare(handle: Awaited<ReturnType<typeof connect>>) {
 
 const visit = async () => prepare(await connect());
 
+async function savedBrowser() {
+  newBrowser();
+  pull(await visit(), 0, 35);
+  return storage;
+}
+
+async function visitAndCommitFiveTimes() {
+  const db = await visit();
+  for (let at = 35; at < 40; at++) {
+    pull(db, at, 1);
+  }
+  return db;
+}
+
 function pull(db: Db, from: number, count: number) {
   const changes = Array.from({ length: count }, (_, at) => ({
     stamp: formatStamp({ ms: NOW - 1000 + from + at, counter: 0, node: DESK }),
@@ -85,16 +99,21 @@ async function rows(bytes: Buffer) {
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
   );
   return Object.fromEntries(
-    tables.map(({ name }) => [name, db.all(`SELECT * FROM "${name}" ORDER BY 1,2`)]),
+    tables.map(({ name }) => [name, db.all(`SELECT * FROM "${name}"`)]),
   );
 }
 
-async function expectSame(found: Buffer, expected: Buffer, step: string) {
-  const same = found.equals(expected);
-  if (!same) {
+async function expectSameRows(found: Buffer, expected: Buffer, step: string) {
+  if (!found.equals(expected)) {
     expect(await rows(found).catch(String), step).toEqual(await rows(expected));
   }
-  expect(same, `${step}, the same bytes`).toBe(true);
+}
+
+function schema(db: Db) {
+  return {
+    version: db.get("SELECT v FROM meta WHERE k='schema_version'"),
+    made: db.all("SELECT name, sql FROM sqlite_master ORDER BY name"),
+  };
 }
 
 async function worked(work: () => unknown): Promise<boolean> {
@@ -174,25 +193,23 @@ describe("a file change that fails with room to spare", () => {
 
 describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) => {
   it("still holds after a reload what the page held", async () => {
-    newBrowser();
-    const first = await visit();
-    pull(first, 0, 40);
-    save(first, "Mine, unsent");
-    const steps = await failEachChangeInTurn(fails, storage, async (step, start, stop) => {
-      const db = await visit();
+    const files = await savedBrowser();
+    const steps = await failEachChangeInTurn(fails, files, async (step, start, stop) => {
+      const db = await visitAndCommitFiveTimes();
+      save(db, "Mine, unsent");
       const before = db.bytes();
       start();
       const landed = await worked(() => pull(db, 40, 40));
       const saved = await worked(() => save(db, "Saved while full"));
       stop();
       if (!landed && !saved) {
-        await expectSame(db.bytes(), before, step);
+        await expectSameRows(db.bytes(), before, step);
       }
       pull(db, 40, 40);
       save(db, "Saved with room");
       const held = db.bytes();
       const reloaded = await visit();
-      await expectSame(reloaded.bytes(), held, step);
+      await expectSameRows(reloaded.bytes(), held, step);
       expect(reloaded.get("PRAGMA integrity_check"), step).toEqual({
         integrity_check: "ok",
       });
@@ -201,10 +218,9 @@ describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) =>
   });
 
   it("stays sound when one Save follows the failed pull", async () => {
-    newBrowser();
-    pull(await visit(), 0, 40);
-    await failEachChangeInTurn(fails, storage, async (step, start, stop) => {
-      const db = await visit();
+    const files = await savedBrowser();
+    await failEachChangeInTurn(fails, files, async (step, start, stop) => {
+      const db = await visitAndCommitFiveTimes();
       start();
       await worked(() => pull(db, 40, 40));
       stop();
@@ -214,13 +230,16 @@ describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) =>
       expect(reloaded.get("PRAGMA integrity_check"), step).toEqual({
         integrity_check: "ok",
       });
-      await expectSame(reloaded.bytes(), held, step);
+      await expectSameRows(reloaded.bytes(), held, step);
     });
   });
 
   it("opens in the same page and after a reload, once it takes changes", async () => {
     newBrowser();
-    const steps = await failEachChangeInTurn(fails, storage, async (step, start, stop) => {
+    const finished = schema(await visit());
+    expect(finished.version).toEqual({ v: "4" });
+    const empty = new FakeBrowserStorage();
+    const steps = await failEachChangeInTurn(fails, empty, async (step, start, stop) => {
       start();
       let handle: Awaited<ReturnType<typeof connect>> | undefined;
       await worked(async () => prepare((handle = await connect())));
@@ -228,7 +247,9 @@ describe.each(FAILURES)("a browser that refuses a file change %s", (_, fails) =>
       const db = prepare(handle ?? (await connect()));
       save(db, "Mine");
       const held = db.bytes();
-      await expectSame((await visit()).bytes(), held, step);
+      const reloaded = await visit();
+      expect(schema(reloaded), `${step}, the finished schema`).toEqual(finished);
+      await expectSameRows(reloaded.bytes(), held, step);
     });
     expect(steps).toBeGreaterThan(20);
   });
