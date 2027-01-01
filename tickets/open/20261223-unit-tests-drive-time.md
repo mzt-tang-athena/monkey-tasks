@@ -10,10 +10,12 @@ depends: []
 ## Spec
 
 On main, 29 Vitest files in `app/src` wait real time with
-`setTimeout` inside a promise. The motion files wait for frames and
-animations:
+`setTimeout` inside a promise. #427 drove the clock in `pager.test.tsx`
+and `lib/motion/progress.test.tsx`, which failed under a stall. With a
+400 ms stall in every wait, `drag-surface`, `reorder`, `split`,
+`tap-area` and `day-panes` still passed. The motion files wait for
+frames and animations:
 
-- `components/motion/pager.test.tsx`: 16, 20 and 400 ms.
 - `drag-surface.test.tsx`: 16, 50 and 300 ms.
 - `reorder.test.tsx` and `split.test.tsx`: 16, 50 and 500 ms.
 - `tab-underline.test.tsx`: 80 and 400 ms.
