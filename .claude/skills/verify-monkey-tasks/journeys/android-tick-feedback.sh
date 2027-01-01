@@ -76,6 +76,32 @@ press_chip() {
   expect "$step" "$2" "$3" "$4" "$since"
 }
 
+fast_presses() {
+  local since at x y
+  at=$("$drive" bounds "$chip")
+  read -r x y _ <<<"$at"
+  since=$(device_now)
+  adb shell "i=0; while [ \$i -lt $1 ]; do input tap $x $y; sleep 0.25; i=\$((i + 1)); done"
+  sleep 2
+  expect "fast-$1-presses" "$2" "$2" false "$since"
+}
+
+done_elsewhere() {
+  local since
+  since=$(device_now)
+  adb shell input keyevent HOME
+  sleep 1
+  adb shell "sed -i 's/^created:.*/&\ncompleted: ${today}T08:00:00/' '$note'"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 6
+  "$drive" dump elsewhere >/dev/null
+  if ! grep -q "content-desc=\"$name\"[^>]*checked=\"true\"" "$run/elsewhere.xml"; then
+    echo "FAIL: the chip does not show the tick from outside" >&2
+    failed=$((failed + 1))
+  fi
+  expect done-elsewhere 0 0 false "$since"
+}
+
 open_planner() {
   "$drive" wait Planner 60 >/dev/null
   "$drive" tap Planner >/dev/null
@@ -96,11 +122,16 @@ pick() {
 }
 
 today=$(adb shell date +%F | tr -d '\r')
-hour=$(adb shell date +%H | tr -d '\r')
-adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: $today\ndue: ${today}T$hour:00\n---\n' > '$note'"
+adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: $today\ndue: ${today}T09:00\n---\n' > '$note'"
 ringer NORMAL
 dnd off
 touch_feedback 1
+"$drive" restart >/dev/null
+"$drive" wait Planner 60 >/dev/null
+open_settings
+"$drive" tap Drop >/dev/null
+sleep 1
+pick Wood 1
 "$drive" restart >/dev/null
 open_planner
 
@@ -123,6 +154,10 @@ touch_feedback 0
 press_chip no-touch-feedback 1 0 false
 press_chip no-touch-untick 0 0 false
 touch_feedback 1
+fast_presses 13 7
+press_chip fast-untick 0 0 false
+done_elsewhere
+press_chip elsewhere-untick 0 0 false
 
 open_settings
 pick Drop 1
