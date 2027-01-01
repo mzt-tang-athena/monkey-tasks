@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  Keyboard,
   Platform,
   RefreshControl,
   StyleSheet,
@@ -213,6 +214,7 @@ export default function JournalScreen() {
   const close = writing.close;
   const onFold = React.useCallback(() => {
     close();
+    Keyboard.dismiss();
     leavesLine.current = true;
     foldTap.current = {
       done,

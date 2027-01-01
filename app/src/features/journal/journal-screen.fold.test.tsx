@@ -166,6 +166,17 @@ it("holds the page still when you tap a fold at its end while the line still sav
   expect(held.scrollToEnd).not.toHaveBeenCalled();
 });
 
+it("takes the focus off the line at the tap, before the save lands", async () => {
+  await openPage(1000);
+  typeLine("late lunch");
+  const field = screen.getByLabelText("journal line");
+  expect(document.activeElement).toBe(field);
+  held.vault?.hooks.setLatency(200);
+  fireEvent.click(fold());
+  expect(screen.getByLabelText("journal line")).toBe(field);
+  expect(document.activeElement).not.toBe(field);
+});
+
 it("does not chase the field that an opening run pushes down, with the keyboard up", async () => {
   const { redraw } = await openPage(1000);
   typeLine("late lunch");
