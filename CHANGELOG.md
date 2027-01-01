@@ -6,6 +6,14 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.6.0 - unreleased
+
+### Tasks
+
+- Ticking a task now gives a light buzz and a soft sound.
+- Settings has a Tick sound: Wood, Drop, Chime or Off.
+- The sound stays off on silent, and music plays on.
+
 ## 1.5.3 - 2027-01-02
 
 ### Before you update

@@ -58,8 +58,8 @@ A release build on an emulator passed all 25 steps of
 - A tick made outside the app played nothing
 - Off still vibrated, and it stayed chosen after a restart
 
-In a separate check on the same build, another app played music. It kept
-its audio focus while two ticks played over it.
+In a separate check on an earlier build of this branch, another app
+played music. It kept its audio focus while two ticks played over it.
 
 Reduced motion stops the burst only. The vibration and the sound play on.
 
@@ -67,4 +67,4 @@ Only a real phone can show how the two feel and sound. The emulator does
 not show the delay of a speaker or a Bluetooth headset. Nor does it show
 a phone maker's own sound modes.
 
-The changelog lines are in the PR body, because this ships after 1.5.3.
+The changelog lines are under 1.6.0, because this ships after 1.5.3.
