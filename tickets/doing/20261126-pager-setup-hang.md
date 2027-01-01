@@ -129,7 +129,8 @@ not tied to `reduced-motion`. The hang report says:
 Chrome has a known fault that reads like this, a lost wake-up in the
 code that paints tiles. The ADR
 `20270101-e2e-chrome-draws-with-one-raster-job` explains it. The
-Chromium report is 590693531. It has no fix.
+Chromium report is 590693531. We could not open it. Chromium's main
+branch still has the same code, so we expect no fix yet.
 
 What we checked, and what each check says:
 
@@ -156,11 +157,13 @@ What the theories lost on:
 A stopped GPU process is unlikely, by fault injection on a Mac:
 
 - It leaves the renderer at 3 ms of CPU per second.
-- The hang on CI used 87 ms, so its compositor still got ticks.
+- The hang on CI used 87 ms. We infer that its compositor still got
+  ticks. That report had no compositor reading.
 - The new report then reads `compositor unread`.
 - The lost wake-up should read `compositor waits for tiles`.
 
-What other projects measured with the switch, hangs in runs:
+What other projects say they measured with the switch, hangs in runs.
+We copied these counts and did not rerun them:
 
 | Project | Without | With |
 | --- | --- | --- |
@@ -172,7 +175,8 @@ What other projects measured with the switch, hangs in runs:
 What we changed:
 
 - The suite starts Chrome with `--disable-best-effort-tasks`.
-- `raster-jobs.spec.ts` fails if the background job runs.
+- `raster-jobs.spec.ts` fails when it sees the background job run. On a
+  busy machine it can miss it, as in 12 of 30 runs without the switch.
 - The hang report names a compositor that waits for tiles.
 
 Not proven: we have not made our own suite hang. A Mac gives the
