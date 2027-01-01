@@ -38,6 +38,8 @@ describe("sameNoteBetween", () => {
     ],
     ["has its day in quotes", ring, note("Call", `"${DAY}"`, "Ring Mum.", "Ask about Sunday.")],
     ["ends its lines another way", ring, at("Call", { uri: "", text: ring.text.replace(/\n/g, "\r\n") })],
+    ["gains a byte order mark", ring, at("Call", { uri: "", text: `\uFEFF${ring.text}` })],
+    ["turns its properties around", ring, at("Call", { uri: "", text: ring.text.replace(/(kind: .*\n)(created: .*\n)/, "$2$1") })],
     [
       "writes its minute with seconds",
       note("Call", MINUTE, "Ring Mum.", "Ask about Sunday."),

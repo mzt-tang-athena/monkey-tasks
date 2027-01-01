@@ -17,10 +17,11 @@ function identityOf(note: SeenNote): Identity {
   if (known != null) {
     return known;
   }
-  const { created } = parseFrontmatter("", note.text).values;
+  const text = note.text.replace(/^\uFEFF/, "");
+  const { created } = parseFrontmatter("", text).values;
   const identity = {
     born: typeof created === "string" ? created.replace(ZERO_SECONDS, "$1") : null,
-    lines: new Set(note.text.split(/\r?\n/)),
+    lines: new Set(text.split(/\r?\n/)),
   };
   identities.set(note, identity);
   return identity;
