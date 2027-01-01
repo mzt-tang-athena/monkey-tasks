@@ -6,6 +6,13 @@ comes first. The same text goes into the GitHub release notes.
 Each bullet fits one line on a phone. `scripts/check-changelog.sh`
 fails a bullet that wraps or runs past 64 characters.
 
+## 1.5.3 - unreleased
+
+### Tasks
+
+- Two devices changed one field: see both values and pick one.
+- Your edit never reopens a task closed on another device.
+
 ## 1.5.2 - unreleased
 
 ### Tasks
@@ -28,8 +35,6 @@ fails a bullet that wraps or runs past 64 characters.
 - An untick leaves a same-named task in another folder alone.
 - The web app takes taps and typing while a sync lands.
 - A full disk says so, and sync goes on once there is room.
-- Two devices changed one field: see both values and pick one.
-- Your edit never reopens a task closed on another device.
 - A save that fails after you close a task shows at once.
 - Open on that message brings back the change and Retry.
 - Failed saves of tasks, notes and lines share one message.
