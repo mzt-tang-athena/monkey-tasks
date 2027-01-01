@@ -70,8 +70,7 @@
           }
         }
       ],
-      "expo-secure-store",
-      "./modules/first-letters/app.plugin.js"
+      "expo-secure-store"
     ]
   }
 }

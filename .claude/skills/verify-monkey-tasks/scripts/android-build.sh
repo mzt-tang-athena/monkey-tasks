@@ -26,19 +26,7 @@ else
   done
 fi
 cd "$work/app" || exit 1
-fresh_native_project() {
-  local kept
-  rm -rf android.last
-  if [ "${CLEAN:-0}" = 1 ]; then rm -rf android; fi
-  if [ -d android ]; then mv android android.last || return 1; fi
-  npx expo prebuild --platform android --no-install > "$logs/prebuild.log" 2>&1 || return 1
-  for kept in .gradle .kotlin build app/build app/.cxx; do
-    if [ -d "android.last/$kept" ]; then mv "android.last/$kept" "android/$kept" || return 1; fi
-  done
-  rm -rf android.last
-}
-if [ "$work" != "$src" ]; then trap 'rm -rf "$work/app/android/app/src"' EXIT; fi
-fresh_native_project || { echo "prebuild failed"; exit 1; }
+npx expo prebuild --platform android --no-install > "$logs/prebuild.log" 2>&1 || { echo "prebuild failed"; exit 1; }
 cd android && ./gradlew assembleRelease --no-daemon \
   -PreactNativeArchitectures="${ARCHS:-$HOST_ABI}" > "$logs/gradle.log" 2>&1
 rc=$?

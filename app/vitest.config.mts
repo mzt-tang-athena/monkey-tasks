@@ -39,7 +39,7 @@ const worklets: Plugin = {
 
 // Two projects (ADR 0038). Logic tests run in node. Component tests
 // render through React Native Web in jsdom. The include lists name
-// src, scripts and modules, so the Playwright suite in e2e/ stays out.
+// src and scripts only, so the Playwright suite in e2e/ stays out.
 export default defineConfig({
   resolve: {
     alias: [
@@ -89,7 +89,6 @@ export default defineConfig({
           include: [
             "src/**/*.test.ts",
             "scripts/**/*.test.ts",
-            "modules/**/*.test.ts",
           ],
         },
       },
