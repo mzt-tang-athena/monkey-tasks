@@ -12,10 +12,11 @@ import {
 import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
 import { changedFields, draftOf, type SeenTask } from "@/lib/task-edit";
 import { endOf } from "@/lib/work-rules";
+import { replaceBody } from "@/lib/vault/frontmatter";
 import { taskFromText } from "@/stores/tasks/task-notes";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { isWorkNote } from "../lib/draft";
-import type { Session } from "../lib/session";
+import type { Session, WriteJob } from "../lib/session";
 import { noteText } from "../model";
 
 type TaskDraft = Draft<TaskDraftKind>;
@@ -98,7 +99,7 @@ export type TaskDrafts = {
   settle: (id: string) => void;
   fail: (id: string, edit: TaskEdit, base: TaskItem, failure: Failure) => void;
   type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
-  landed: (id: string, edit: TaskEdit, base: TaskItem, written: TaskItem) => Partial<TaskEdit>;
+  landed: (id: string, job: WriteJob, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
   dropWhatFailed: (task: Pick<TaskItem, "id" | "uri">) => void;
   drop: (task: Pick<TaskItem, "id" | "uri">) => void;
@@ -187,14 +188,18 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const { id = nextDraftId(), failure } = old ?? {};
         put(task.id, { kind, id, open: true, failure, fields });
       },
-      landed: (id, edit, base, written) => {
+      landed: (id, { edit, base, taken }, written) => {
         const saved = changedFields(edit, draftOf(base));
         const { uri, fileName, text } = written;
         for (const draft of of(id)) {
-          if (holds(draftOf(written), draft.kind, draft.fields.text)) {
+          const { field } = FIELDS[draft.kind];
+          const { text: typed, base: before } = draft.fields;
+          if (holds(edit, draft.kind, typed) || holds(draftOf(written), draft.kind, typed)) {
             end(draft);
           } else {
-            const from = FIELDS[draft.kind].field in saved ? text : draft.fields.base;
+            const wroteBody = field === "body" && !taken.includes(field);
+            const shown = wroteBody ? replaceBody(text, edit.body) : text;
+            const from = field in saved ? shown : before;
             const fields = { ...draft.fields, uri, fileName, base: from };
             put(id, { ...draft, failure: undefined, fields });
           }

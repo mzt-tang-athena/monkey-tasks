@@ -8,6 +8,12 @@ export class FakeBrowserStorage {
   held = new Set<string>();
   private files = new Map<string, Uint8Array>();
 
+  copy(): FakeBrowserStorage {
+    const copy = new FakeBrowserStorage();
+    this.files.forEach((bytes, name) => copy.files.set(name, bytes.slice()));
+    return copy;
+  }
+
   install() {
     vi.stubGlobal("navigator", {
       ...navigator,
