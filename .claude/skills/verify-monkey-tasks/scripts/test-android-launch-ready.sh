@@ -10,6 +10,8 @@ fail() {
     exit 1
 }
 
+. "$scripts/stand-in.sh"
+
 command -v lsof >/dev/null || fail "lsof is needed: the Mac lock check runs on this host"
 
 repo=$tmp/repo
@@ -74,6 +76,8 @@ if [ "$1" = -accel-check ]; then
     exit 0
 fi
 echo "$*" >"$STUB_DIR/emulator-args"
+exec 3<>"$STUB_DIR/booting"
+echo up >&3
 touch "$STUB_DIR/emulator-up"
 exec perl -e 'sleep 120' -- "$@"
 EOF
@@ -130,7 +134,10 @@ case "$*" in
         fi
         echo 0
         ;;
-    wait-for-device) if [ -e "$STUB_DIR/link-down" ]; then echo "adb: device offline" >&2; exit 1; fi ;;
+    wait-for-device)
+        if [ -e "$STUB_DIR/link-down" ]; then echo "adb: device offline" >&2; exit 1; fi
+        [ -e "$STUB_DIR/emulator-up" ] || read -r _ <"$STUB_DIR/booting"
+        ;;
     devices) echo "List of devices attached" ;;
     server-status) printf 'version: "37.0.3"\nlog_absolute_path: "%s/adb-server.log"\n' "$STUB_DIR" ;;
     "logcat -d"*adbd*) echo "12-27 04:29:04.383 I/adbd: host-18: connection terminated: write failed" ;;
@@ -175,7 +182,8 @@ launch=$skill/scripts/android-launch.sh
 
 fresh() {
     stop_lane
-    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/tracing"
+    rm -rf "$tmp/avd"/* "$tmp/emulator-up" "$tmp/emulator-args" "$tmp/avd-calls" "$tmp/tracing" "$tmp/booting"
+    mkfifo "$tmp/booting"
     mkdir -p "$tmp/tracing/instances/verify/events/kmem/mm_page_alloc"
     : >"$tmp/avd-calls"
     echo "${1:-device}" >"$tmp/state"
@@ -192,9 +200,8 @@ first_watcher=$(sed -n 's/^watcher=//p' "$state")
 out=$(timeout 60 "$launch" 2>&1) || fail "a second launch on a live emulator failed: $out"
 grep -qF "idle watcher $first_watcher is up" <<<"$out" || fail "a second launch did not keep its watcher: $out"
 kill "$first_watcher"
-perl -e 'sleep 120' -- not-a-watcher &
-pids+=("$!")
-sed "s/^watcher=.*/watcher=$!/" "$state" >"$state.next"
+stand_in not-a-watcher
+sed "s/^watcher=.*/watcher=$stand_in_pid/" "$state" >"$state.next"
 mv "$state.next" "$state"
 out=$(timeout 60 "$launch" 2>&1) || fail "a launch with an old watcher pid failed: $out"
 grep -qF "stops the emulator after" <<<"$out" || fail "a launch took another process for its watcher: $out"
@@ -207,22 +214,19 @@ ended_by_cleanup() {
 }
 for key in pid watcher; do
     fresh device 2 2
-    perl -e 'sleep 120' -- -avd another-lane -port 5582 -no-window &
-    other_emulator=$!
-    pids+=("$other_emulator")
+    stand_in -avd another-lane -port 5582 -no-window
+    other_emulator=$stand_in_pid
     echo "$key=$other_emulator" >"$state"
     out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on an old $key: $out"
     if ended_by_cleanup "$other_emulator"; then fail "cleanup killed another lane's emulator by its old $key: $out"; fi
 done
-perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" 5582 &
-other_watcher=$!
-pids+=("$other_watcher")
+stand_in "$skill/scripts/android-idle-watch.sh" 5582
+other_watcher=$stand_in_pid
 echo "watcher=$other_watcher" >"$state"
 out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed on another port's watcher: $out"
 if ended_by_cleanup "$other_watcher"; then fail "cleanup killed the watcher of another port: $out"; fi
-perl -e 'sleep 120' -- "$skill/scripts/android-idle-watch.sh" 5584 &
-own_watcher=$!
-pids+=("$own_watcher")
+stand_in "$skill/scripts/android-idle-watch.sh" 5584
+own_watcher=$stand_in_pid
 echo "watcher=$own_watcher" >"$state"
 out=$(timeout 60 "$skill/scripts/android-cleanup.sh" 2>&1) || fail "cleanup failed with its own watcher up: $out"
 ended_by_cleanup "$own_watcher" || fail "cleanup left its own watcher running: $out"
@@ -343,7 +347,9 @@ rm -rf "$repo/app/build/verify/evidence"
 root_launch() {
     fresh device 2 2
     rm -rf "$repo/app/build/verify/evidence"
-    touch "$tmp/$1"
+    stand_in -avd monkey-tasks-verify-5584 -port 5584 -no-window
+    echo "pid=$stand_in_pid" >"$state"
+    touch "$tmp/emulator-up" "$tmp/$1"
     [ "$1" != late-restart ] || echo 0 >"$tmp/$1"
     rc=0
     out=$(ANDROID_VERIFY_WAIT=3 timeout 60 "$launch" 2>&1) || rc=$?
