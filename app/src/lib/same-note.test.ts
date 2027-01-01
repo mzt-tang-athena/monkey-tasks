@@ -45,6 +45,11 @@ describe("sameNoteBetween", () => {
       note("Call", MINUTE, "Ring Mum.", "Ask about Sunday."),
       note("Call", `${MINUTE}:00`, "Ring Mum.", "Ask about Sunday."),
     ],
+    [
+      "names the same full minute with its seconds, with every line rewritten",
+      note("Call", `${MINUTE}:00`, "Ring Mum.", "Ask about Sunday."),
+      note("Call", `${MINUTE}:00`, "Ring Dad.", "Ask about Monday."),
+    ],
     ["has a property that no task can hold", ring, note("Call", `${DAY}\ndue: 2026-1`, "Ring Mum.", "Ask about Sunday.")],
   ])("is true for a note that %s", (_what, before, now) => {
     expect(isSameNote([before], [now])).toBe(true);

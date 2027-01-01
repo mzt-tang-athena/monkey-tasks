@@ -3,7 +3,7 @@ import type { TaskItem } from "@/types/task";
 
 export type SeenNote = Pick<TaskItem, "uri" | "text">;
 
-type Identity = { born: string | null; lines: ReadonlySet<string> };
+type Identity = { born: string | null; namesItsSecond: boolean; lines: ReadonlySet<string> };
 
 const IN_ANY_NAMESAKE = /^(---|(kind|created|title):.*|\s*)$/;
 const ZERO_SECONDS = /(T\d{2}:\d{2}):00$/;
@@ -19,8 +19,10 @@ function identityOf(note: SeenNote): Identity {
   }
   const text = note.text.replace(/^\uFEFF/, "");
   const { created } = parseFrontmatter("", text).values;
+  const stamp = typeof created === "string" ? created : null;
   const identity = {
-    born: typeof created === "string" ? created.replace(ZERO_SECONDS, "$1") : null,
+    born: stamp?.replace(ZERO_SECONDS, "$1") ?? null,
+    namesItsSecond: TO_THE_SECOND.test(stamp ?? ""),
     lines: new Set(text.split(/\r?\n/)),
   };
   identities.set(note, identity);
@@ -60,7 +62,7 @@ export function sameNoteBetween(
     if (before.text === after.text) {
       return true;
     }
-    const { born } = identityOf(before);
+    const { born, namesItsSecond } = identityOf(before);
     if (born != null && born !== identityOf(after).born) {
       return false;
     }
@@ -74,7 +76,7 @@ export function sameNoteBetween(
     return (
       !came.some((other) => isRival(other) && linesShared(before, other).length >= kept) &&
       !moved.some((other) => isRival(other) && tookItsPlace(other)) &&
-      (TO_THE_SECOND.test(born ?? "") || !isRewritten(before, after))
+      (namesItsSecond || !isRewritten(before, after))
     );
   };
 }
