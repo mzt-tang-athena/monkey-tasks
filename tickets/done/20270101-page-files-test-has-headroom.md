@@ -32,28 +32,37 @@ keep or hide a timeout. Every file change refused today is still refused.
 ## Outcome
 
 Two things repeated for each refused change. Together they took most of
-the time:
+the time. The shares are from the slowest test, as medians of 9 runs:
 
-- The test read every table back through JavaScript up to three times,
-  then compared the rows. This took about 58% of each step.
-- It built the same starting browser from nothing. This took about 20%.
+- The test read every table back through JavaScript up to four times,
+  then compared the rows. This took 47%.
+- It built the same starting browser from nothing. This took 27%.
 
 Each test now builds that browser once. Every refused change starts from
-a copy of its files. The test compares the bytes SQLite holds, through
-SQLite's own `serialize`. Equal bytes mean equal rows. When they differ,
-it prints the rows of both databases and the number of the change.
+a copy of its files. The page then commits five times before the browser
+refuses anything. Each refusal still meets a connection in use, as in
+the old test.
 
-The case that failed took 1.2 s on a quiet laptop and now takes 0.46 s.
-Next to 10 busy loops it took 2.5 s and now takes 1.0 s. These are
-medians of 10 and of 8 runs. Its slowest run next to the loops took
-4.1 s and now takes 1.6 s.
-No run of any test in the file passed 2.4 s. That slowest one is the
-test of a first start. It gained little, because its 122 starts are all
-different work.
+The test first compares the bytes SQLite holds, through SQLite's own
+`serialize`. Equal bytes hold equal rows, so it reads no rows then. When
+the bytes differ, it compares the rows and names the refused change. A
+change to the app that only moves bytes passes.
 
-The file refuses the same 708 changes as before. The database has the
-same bytes after each. Nine faults in the storage code fail the same
-tests before and after.
+After a refused first start, the reloaded database must hold the
+finished schema. That is version 4, with the same tables and indexes as
+in a browser that refused nothing. The old test caught a half-made
+schema only by luck. Its sort failed on a table with one column.
+
+The case that failed took 0.78 s on a quiet laptop and now takes 0.35 s.
+Next to 10 busy loops it took 2.0 s and now takes 0.94 s. These are
+medians of 10 and of 12 runs. In one run next to the loops, a test of
+the old file hit the 5 s limit again. The slowest new test in those runs
+took 2.1 s. The test of a first start gained the least, because its 122
+starts are all different work.
+
+The file refuses the same 708 changes as before, through the same file
+operations. Each of the 26 storage faults that failed the old file still
+fails it. Three of them now fail more of its tests.
 
 One neighbour in `open.web.test.ts` has less room. Its name is "takes a
 pull whole or not at all, with any amount of room left". It took 2.5 to
