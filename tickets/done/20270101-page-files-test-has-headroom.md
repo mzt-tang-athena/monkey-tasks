@@ -39,9 +39,10 @@ the time. The shares are from the slowest test, as medians of 9 runs:
 - It built the same starting browser from nothing. This took 27%.
 
 Each test now builds that browser once. Every refused change starts from
-a copy of its files. The page then commits five times before the browser
-refuses anything. Each refusal still meets a connection in use, as in
-the old test.
+a copy of its files. Two tests are about a Save or a pull. Their page
+commits five times before the browser refuses anything. Those refusals
+still meet a connection in use, as in the old test. The test of a first
+start has no earlier commits, as before.
 
 The test first compares the bytes SQLite holds, through SQLite's own
 `serialize`. Equal bytes hold equal rows, so it reads no rows then. When

@@ -112,7 +112,9 @@ async function expectSameRows(found: Buffer, expected: Buffer, step: string) {
 function schema(db: Db) {
   return {
     version: db.get("SELECT v FROM meta WHERE k='schema_version'"),
-    made: db.all("SELECT name, sql FROM sqlite_master ORDER BY name"),
+    made: db.all(
+      "SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_stat%' ORDER BY name",
+    ),
   };
 }
 
