@@ -63,9 +63,10 @@ describe("a field that focuses itself, on Android", () => {
   });
 
   it("stays left when its text changes size after the user moved on", () => {
-    render(<TextInput aria-label="Note" autoFocus />);
+    const { rerender } = render(<TextInput aria-label="Note" autoFocus />);
     layOut();
     act(() => field().blur());
+    rerender(<TextInput aria-label="Note" autoFocus />);
     layOut();
     expect(document.activeElement).toBe(document.body);
   });
