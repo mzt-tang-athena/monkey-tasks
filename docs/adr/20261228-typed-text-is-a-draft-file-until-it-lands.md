@@ -302,3 +302,22 @@ of the fields that the user gave up in `taken`. It keeps no second copy
 of a value. It does keep the note that the banner showed, so that a save
 can tell if it moved. `lib/clash.ts` works out the question from the
 session.
+
+## Amendment, 2027-01-02: a draft leaves a note that took its name
+
+Another device can rename or delete an open task, and give its name to a
+new note. The draft went by the file, so the new note showed the text.
+
+**The sheet closes, and the app offers the text.** `leaveTakenNames` runs
+after each good read, before the toasts. It asks `isSameNote` about each
+draft. A draft whose note has gone moves off that address, and counts as
+the text of a lost task. ADR `20261210-how-the-app-writes-the-vault` says
+how the app tells two notes apart.
+
+**No answer on the banner reaches the new note.** `Keep mine`,
+`Use theirs`, a tick and a delete all stop there. The banner never shows
+a value of the new note.
+
+**The app also names an unsaved date or list.** Neither has a draft
+file, so the sheet's own state keeps the change until Discard. When text
+and a date wait together, the toast counts both.

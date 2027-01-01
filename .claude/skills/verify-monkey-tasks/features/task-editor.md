@@ -21,6 +21,8 @@ ADR `20261116-task-editor-sheet` is the decision. Ticket 0093 built it.
 - `editor-failed` keeps the draft and offers Retry.
 - `editor-clash` shows both values after another device changed the
   same field, with Keep mine and Use theirs.
+- `editor-taken` closes the sheet when a new note took its task's file
+  name, and offers the typed text.
 - `editor-draft` brings an unsaved name or note back after a restart.
 - `editor-delete` removes the note, with Undo for five seconds.
 - `editor-drag` closes the sheet on a drag down from the handle or the

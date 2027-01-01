@@ -499,3 +499,67 @@ allow:
 - **A kept plan and a heal.** The note can still be short for a
   while, but it never stays short. The plan sits in the app's own
   folder, where a move is one rename.
+
+## Amendment, 2027-01-02: a write stays with its note
+
+A note has no id of its own, so a write finds it by its file. Another
+device can rename or delete that file and give its name to a new note.
+The check above compares the file with a fresh read, and that read was
+already the new note. A save, a tick or a delete from an open sheet then
+changed a note that the user never opened.
+
+**A save, a tick and a delete from the app carry the note they started
+from.** `onlyThisNote` in `app/src/lib/vault/only-this-note.ts` wraps the
+lane's writer for one row. Each read of the row's file asks whether it
+still holds the same note. When it does not, the write stops with
+`NoteTakenError`, and the app reads the folder again. Every write reads
+just before it changes the file. That read also meets a note that landed
+after the first one.
+
+**A delete now checks.** This reverses "Deletes keep their read right
+before the remove". The remove reads once more, and stops when the text
+moved. A rename ends in the same remove.
+
+**`isSameNote` in `app/src/lib/same-note.ts` decides.** The list read
+uses it to carry a row's id, and the write uses it to keep its file.
+
+| The file now holds | Same note? |
+| --- | --- |
+| The same text | yes |
+| Another `created` | no |
+| The same `created`, to the second | yes, unless the read shows a rival |
+| The same day or minute, and a line of the old note | yes, unless a rival |
+| The same day or minute, and none of two or more lines | no |
+
+A title is no line of its own, because a rename in the app changes it.
+A kept title still proves the same note when `created` names a minute.
+With a plain date it proves nothing, as the new note has the same name.
+
+A rival is a new file with the same `created` that keeps as many of the
+old lines. It can be the renamed note, so the app cannot tell, and the
+answer is no. A wrong no closes the sheet and offers the text. A wrong
+yes changes another note.
+
+Only a read of the vault asks. The app's own write changes the lines of
+its own note, and keeps the id.
+
+We rejected these options:
+
+- **`created` alone.** The app writes it to the second. Other tools write
+  a day or a minute, so two notes can share one.
+- **An id in each note.** It settles every case. It also changes each
+  note in the vault, and a note copied in Obsidian carries the same id.
+  Tasks move to SQLite, where each row has one (ADR
+  `20261214-tasks-live-in-sqlite`).
+- **A read of the list before each write.** It reads every note for each
+  save. The wrapper reads the folder only when the text moved and
+  `created` names no second.
+
+What stays open:
+
+- SAF has no checked write. The app still overwrites a note that lands
+  after the last read and before the write.
+- Another device can delete a task and make a new one with its name and
+  its day. The app reads that as an edit in two cases. The two share a
+  line of the note, or the old one has a single line.
+- A drag and a menu change in the list do not use the wrapper yet.
