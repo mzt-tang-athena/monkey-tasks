@@ -3,6 +3,7 @@ import {
   attachReference,
   bodyWithoutReferences,
   detachReference,
+  keepReferenceText,
   linkTarget,
   linkWords,
   parseReferences,
@@ -49,6 +50,67 @@ describe("parseReferences", () => {
     const body = ["## Reference", "[[References/oatmeal|Oats]]"].join("\n");
 
     expect(parseReferences(body)).toEqual(["oatmeal"]);
+  });
+});
+
+describe("keepReferenceText", () => {
+  const body = (note: string, ...under: string[]) =>
+    ["", note, "", "## Reference", "", ...under, ""].join("\n");
+  const seen = body("Body.", "[[Gran]]");
+  const theirs = body("Body.", "[[Gran]]", "door code 4411");
+
+  it.each<[string, string, string, string, string]>([
+    ["keeps a new line", body("Mine.", "[[Gran]]"), seen, theirs, body("Mine.", "[[Gran]]", "door code 4411")],
+    [
+      "keeps it beside a link of mine",
+      body("Body.", "[[Gran]]", "[[Dad]]"),
+      seen,
+      theirs,
+      body("Body.", "[[Gran]]", "[[Dad]]", "door code 4411"),
+    ],
+    [
+      "keeps it when the section is new",
+      "\nMine.\n",
+      "\nBody.\n",
+      body("Body.", "door code 4411"),
+      body("Mine.", "door code 4411"),
+    ],
+    ["keeps it when every link went", "\nBody.\n", seen, theirs, body("Body.", "door code 4411")],
+    [
+      "keeps the notes that follow the section",
+      `${body("Mine.", "[[Gran]]")}## Later\n`,
+      `${body("Body.", "[[Gran]]")}## Later\n`,
+      `${body("Body.", "[[Gran]]", "door code 4411")}## Later\n`,
+      `${body("Mine.", "[[Gran]]", "door code 4411")}## Later\n`,
+    ],
+    ["lets a line go that they removed", body("Mine.", "[[Gran]]", "page 9"), body("Body.", "[[Gran]]", "page 9"), seen, body("Mine.", "[[Gran]]")],
+    ["lets the section go with its last line", body("Mine.", "page 9"), body("Body.", "page 9"), "\nBody.\n", "\nMine.\n"],
+    ["leaves a line that I changed too", body("Body.", "page 1"), body("Body.", "page 9"), body("Body.", "page 2"), body("Body.", "page 1")],
+    [
+      "leaves a note whose next section their open code block would repeat",
+      `${body("Mine.", "[[Gran]]")}## Later\n`,
+      `${body("Body.", "[[Gran]]")}## Later\n`,
+      `${body("Body.", "[[Gran]]", "```", "door code 4411")}## Later\n`,
+      `${body("Mine.", "[[Gran]]")}## Later\n`,
+    ],
+    [
+      "leaves a note whose open code block would hide their line",
+      "\nMine.\n\n```\nls\n",
+      "\nBody.\n",
+      body("Body.", "door code 4411"),
+      "\nMine.\n\n```\nls\n",
+    ],
+    ["leaves a note whose lines did not move", body("Mine.", "page 9"), body("Body.", "page 9"), body("Theirs.", "page 9"), body("Mine.", "page 9")],
+  ])("%s", (_what, mine, before, now, kept) => {
+    expect(keepReferenceText(mine, before, now)).toBe(kept);
+  });
+
+  it("keeps the line ends of my note", () => {
+    const windows = (text: string) => text.replace(/\n/g, "\r\n");
+
+    expect(keepReferenceText(windows(body("Mine.", "[[Gran]]")), windows(seen), theirs)).toBe(
+      windows(body("Mine.", "[[Gran]]", "door code 4411")),
+    );
   });
 });
 

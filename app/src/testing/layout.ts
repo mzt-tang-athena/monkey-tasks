@@ -15,11 +15,19 @@ export function setWindowSize(width: number, height: number): void {
   });
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+export function fireLayout(element: HTMLElement, layout: Box): void {
+  const handler = (element as unknown as {
+    __reactLayoutHandler?: (event: unknown) => void;
+  }).__reactLayoutHandler;
+  act(() => {
+    handler?.({ nativeEvent: { layout } });
+  });
+}
+
 /** The box `measureInWindow` and `onLayout` report for an element. */
-export function placeBox(
-  element: HTMLElement,
-  box: { x: number; y: number; width: number; height: number },
-): void {
+export function placeBox(element: HTMLElement, box: Box): void {
   Object.defineProperty(element, "offsetWidth", { configurable: true, value: box.width });
   Object.defineProperty(element, "offsetHeight", { configurable: true, value: box.height });
   element.getBoundingClientRect = () =>

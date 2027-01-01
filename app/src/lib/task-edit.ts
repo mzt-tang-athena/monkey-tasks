@@ -1,7 +1,9 @@
 import { endOf, type TaskEnd } from "@/lib/work-rules";
+import { keepReferenceText } from "@/lib/references/links";
 import type { TaskEdit, TaskItem, WorkKindLink } from "@/types/task";
 
 export type SeenTask = TaskEdit & { end: TaskEnd };
+export type EditField = keyof TaskEdit;
 
 export function kindLinkOf(task: TaskItem): WorkKindLink | null {
   const kind: unknown = task.data?.kind;
@@ -64,4 +66,67 @@ export function changedFields(
 
 export function isEmptyEdit(edit: Partial<SeenTask>): boolean {
   return Object.keys(edit).length === 0;
+}
+
+export function fieldsOf(edit: Partial<SeenTask>): EditField[] {
+  return (Object.keys(edit) as (keyof SeenTask)[]).filter((field) => field !== "end");
+}
+
+export const NOT_ON_AN_EVERGREEN = {
+  status: null,
+  due: null,
+  recurrence: null,
+  reminders: [],
+  list: null,
+  alertWeight: "quiet",
+} satisfies Partial<TaskEdit>;
+
+export function fitsKind(kind: TaskEdit["kind"], typed: Partial<TaskEdit>): boolean {
+  if (kind === "[[series]]") {
+    const kept = { ...NOT_ON_AN_EVERGREEN, ...typed };
+    return isEmptyEdit(changedFields(NOT_ON_AN_EVERGREEN, kept));
+  }
+  if (kind === "[[quests]]" && typed.due === null) {
+    return false;
+  }
+  return kind === "[[deeds]]" || typed.status == null;
+}
+
+export function overReferenceText(edit: TaskEdit, base: TaskItem, now: TaskEdit): TaskEdit {
+  return same(edit.body, base.body)
+    ? edit
+    : { ...edit, body: keepReferenceText(edit.body, base.body, now.body) };
+}
+
+export function keptEdit(
+  edit: TaskEdit,
+  base: TaskItem,
+  now: TaskEdit,
+  taken: readonly EditField[],
+): TaskEdit {
+  const given: readonly string[] = taken;
+  if (given.length === 0) {
+    return edit;
+  }
+  const opened = draftOf(base);
+  const typed = changedFields(edit, opened);
+  const keepsKind =
+    typed.kind != null &&
+    !given.includes("kind") &&
+    fitsKind(typed.kind, pickFields(now, (field) => given.includes(field)));
+  const cameWithKind: Partial<TaskEdit> =
+    typed.kind == null || keepsKind
+      ? {}
+      : typed.kind === "[[series]]"
+        ? NOT_ON_AN_EVERGREEN
+        : { status: edit.status };
+  const kept = pickFields(
+    typed,
+    (field) =>
+      !given.includes(field) &&
+      (field !== "kind" || keepsKind) &&
+      !(field in cameWithKind) &&
+      fitsKind(keepsKind ? typed.kind : now.kind, { [field]: typed[field] }),
+  );
+  return { ...opened, ...kept };
 }

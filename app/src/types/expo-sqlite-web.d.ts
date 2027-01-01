@@ -41,6 +41,8 @@ declare module "expo-sqlite-web/wa-sqlite/sqlite-api" {
   export function Factory(wasm: Wasm): {
     vfs_register(files: object, makeDefault: boolean): number;
     open_v2(file: string, flags?: number, files?: string): Promise<number>;
+    serialize(db: number, schema: string): Uint8Array;
+    deserialize(db: number, schema: string, bytes: Uint8Array): number;
   };
 }
 

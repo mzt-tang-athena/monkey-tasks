@@ -28,7 +28,6 @@ import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu } from "@/components/ui/menu";
 import { Pressable } from "@/components/ui/pressable";
-import { Sheet } from "@/components/ui/sheet";
 import { PickerSheet } from "@/components/ui/picker-sheet";
 import { TextInput } from "@/components/ui/text-input";
 import {
@@ -51,14 +50,17 @@ import {
 import { useThemedStyles } from "@/theme/theme-provider";
 import { useClampedHeight } from "@/hooks/use-clamped-height";
 import { bodyOf, noteText, propertiesFor, type Property } from "../model";
+import type { Clash } from "../lib/clash";
 import type { WriteFailure, WriteState } from "../lib/session";
 import { AlertsPicker } from "./alerts-picker";
+import { ClashBanner } from "./clash-banner";
 import { DuePicker } from "./due-picker";
 import { KindPicker } from "./kind-picker";
 import { ListPicker } from "./list-picker";
 import { NoteEditor } from "./note-editor";
 import { ReferenceTile } from "./reference-tile";
 import { RepeatPicker } from "./repeat-picker";
+import { ScrollingSheet } from "./scrolling-sheet";
 import { StatusPicker } from "./status-picker";
 
 // A browser textarea holds two rows by default. The title follows its
@@ -88,9 +90,11 @@ export function EditorSheet({
   today,
   lists,
   write,
+  clash = null,
   onType,
   onChange,
   onRetry,
+  onTakeTheirs,
   onClose,
   onDelete,
   onToggle,
@@ -106,9 +110,11 @@ export function EditorSheet({
   today: Date;
   lists: string[];
   write: WriteState;
+  clash?: Clash | null;
   onType: (field: TaskDraftKind, text: string) => void;
   onChange: (patch: Partial<TaskEdit>) => void;
   onRetry: () => void;
+  onTakeTheirs: () => void;
   onClose: () => void;
   onDelete: () => void;
   onToggle: () => void;
@@ -140,6 +146,8 @@ export function EditorSheet({
   // so the title never leaves the screen.
   const cap = Math.max(120, window.height * 0.55 - keyboard - insets.top);
   const body = useClampedHeight(cap);
+  const room =
+    window.height - insets.top - Math.max(keyboard, insets.bottom) - spacing.s * 2 - spacing.m * 2;
   const menuAnchor = React.useRef<React.ComponentRef<typeof View>>(null);
 
   React.useEffect(() => {
@@ -214,7 +222,9 @@ export function EditorSheet({
 
   return (
     <>
-      <Sheet
+      <ScrollingSheet
+        room={room}
+        write={write}
         open={open}
         onDismiss={close}
         progress={progress}
@@ -224,7 +234,20 @@ export function EditorSheet({
         label="Task"
         closeLabel="close the task"
       >
-        {write.kind === "failed" ? (
+        {clash != null ? (
+          <ClashBanner
+            clash={clash}
+            cap={room * 0.6}
+            onKeepMine={() => {
+              commitTitle();
+              onRetry();
+            }}
+            onTakeTheirs={() => {
+              commitTitle();
+              onTakeTheirs();
+            }}
+          />
+        ) : write.kind === "failed" ? (
           // The raw error stays out: it names a file call, not a next step.
           <Banner
             tone="danger"
@@ -326,6 +349,7 @@ export function EditorSheet({
         </View>
         <MotionScrollView
           style={{ height: body.height, maxHeight: cap }}
+          nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -366,7 +390,7 @@ export function EditorSheet({
             ) : null}
           </View>
         </MotionScrollView>
-      </Sheet>
+      </ScrollingSheet>
 
       <Menu
         open={menu}
