@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/android-env.sh"
 source "$here/../scripts/android-drafts.sh"
 
-fields="reference list task_note new_task capture_reference inbox_note evergreen command journal_line stock"
+fields="reference list task_note full_note new_task capture_reference inbox_note evergreen command journal_line stock"
 texts="composed cleared_by_user cleared_by_save cleared_by_another_device"
 checks=${*:-$fields $texts}
 late_ms=${LATE_MS:-1000}
@@ -46,7 +46,7 @@ field_text() { "$drive" peek >/dev/null; node "$UI" "$UIXML" focused; }
 field_holds() { [[ $(field_text) == "$1" ]]; }
 
 put_task() {
-  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ntitle: First letters\ndue: %s\n---\n' \$(date +%F) > '$target'"
+  adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-10-20\ntitle: First letters\ndue: %s\n---\n$1' \$(date +%F) > '$target'"
 }
 put_note() {
   adb shell "printf -- '---\nkind: \"[[resources]]\"\ncreated: 2026-10-20T03:04\n---\n$1' > '$note'"
@@ -54,7 +54,7 @@ put_note() {
 start_fresh() {
   adb shell am force-stop "$package"
   forget_typing
-  put_task
+  put_task "${1:-}"
   start_app
   "$drive" wait "~task-row:" 60 >/dev/null
 }
@@ -74,6 +74,7 @@ pick_a_list() {
 reach() {
   case $1 in
     reference | list | task_note) start_fresh && open_task ;;
+    full_note) start_fresh '\nwalk\n' && open_task ;;
     capture_reference) start_fresh && tap "add task" && pick_a_list ;;
     inbox_note) start_fresh && tap "Inbox Notes" ;;
     evergreen) start_fresh && tap Planner && tap Week ;;
@@ -87,6 +88,7 @@ open() {
     reference | capture_reference) tap "link a reference" ;;
     list) tap "~change list" ;;
     task_note) tap "add note" ;;
+    full_note) tap "edit note" ;;
     new_task) tap "add task" ;;
     inbox_note) tap "add note" ;;
     evergreen) tap "new evergreen" ;;
@@ -133,9 +135,12 @@ keeps_text() {
   "$drive" shot "$case-$late-$turn" >/dev/null
   echo "  field: $(field_text | tr '\n' '|' | cut -c1-60)"
 }
+waited_ms() { sed -nE "/^start handled, $1 type [1-9]/{s/.* after ([0-9]+) ms.*/\1/p;q;}"; }
+restarts() { grep -c "^restart handled, $1 type" || true; }
 takes_letters() {
-  local field=$1 late=$2 turn=$3 app=$package name
+  local field=$1 late=$2 turn=$3 app=$package name text=walk heard waited
   [[ $field != stock ]] || app=$stock
+  [[ $field != full_note ]] || text=walkwalk
   name="$field, keyboard $late ms late, turn $turn"
   if ! { order LATE --ei ms 0 && reach "$field" && order LATE --ei ms "$late"; }; then
     report "$name: the way to the field" false
@@ -147,11 +152,17 @@ takes_letters() {
     return
   fi
   sleep 1
+  "$drive" keyboard up 5 >/dev/null
+  report "$name: the keyboard shows" test $? = 0
   order TYPE --es text walk
-  within 5 field_holds walk
+  within 5 field_holds "$text"
   report "$name: the field holds the letters" test $? = 0
   "$drive" shot "$field-$late-$turn" >/dev/null
-  connections | sed 's/^/  /'
+  heard=$(connections)
+  waited=$(waited_ms "$app" <<<"$heard")
+  report "$name: the keyboard started ${waited:-?} ms after it was asked" test "${waited:-0}" -ge "$late"
+  report "$name: nothing restarted the keyboard" test "$(restarts "$app" <<<"$heard")" = 0
+  sed 's/^/  /' <<<"$heard"
 }
 
 if ! within 30 keyboard_listed; then

@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -24,6 +25,7 @@ public final class LateKeyboard extends InputMethodService {
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private long lateMs = 0;
+  private long waitedMs = 0;
 
   private final BroadcastReceiver orders =
       new BroadcastReceiver() {
@@ -69,18 +71,26 @@ public final class LateKeyboard extends InputMethodService {
       @Override
       public void startInput(InputConnection field, EditorInfo info) {
         Log.i(TAG, "start asked, " + info.packageName + " type " + info.inputType);
+        long askedAt = SystemClock.uptimeMillis();
+        Runnable start =
+            () -> {
+              waitedMs = SystemClock.uptimeMillis() - askedAt;
+              super.startInput(field, info);
+            };
         if (lateMs == 0) {
-          super.startInput(field, info);
+          start.run();
           return;
         }
-        main.postDelayed(() -> super.startInput(field, info), lateMs);
+        main.postDelayed(start, lateMs);
       }
     };
   }
 
   @Override
   public void onStartInput(EditorInfo info, boolean restarting) {
-    Log.i(TAG, (restarting ? "restart" : "start") + " handled, " + info.packageName + " type " + info.inputType);
+    String what = restarting ? "restart handled, " : "start handled, ";
+    String wait = restarting ? "" : " after " + waitedMs + " ms";
+    Log.i(TAG, what + info.packageName + " type " + info.inputType + wait);
   }
 
   @Override
