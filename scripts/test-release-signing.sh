@@ -63,8 +63,8 @@ signing adopt "$tmp/stranger.p12"
 expect "adopt" 0 "certificate $STRANGER_CERT"
 [ "$(cat "$repo/signing/release-certificate.sha256")" = "$STRANGER_CERT" ] ||
     fail "adopt wrote another fingerprint"
-grep -q -- '--set-installed-data true --set-shared-uid false --set-permission false --set-rollback false --set-auth false' "$CALLS" ||
-    fail "adopt left the public key more rights: $(cat "$CALLS")"
+grep -q -- '--set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false' "$CALLS" ||
+    fail "adopt gave the public key other rights: $(cat "$CALLS")"
 signing check
 expect "an adopted key" 0 ""
 signing adopt "$tmp/stranger.p12"
@@ -133,11 +133,12 @@ chmod 600 "$RELEASE_KEYSTORE"
 RELEASE_KEYSTORE="$tmp/gone.p12" signing check
 expect "a missing key" 1 "no release key at $tmp/gone.p12"
 
-for right in "true, true, false, false, false" "true, false, true, false, false" \
-    "true, false, false, true, false" "true, false, false, false, true"; do
+for right in "false, false, true, false, false" "true, true, true, false, false" \
+    "true, false, false, false, false" "true, false, true, true, false" \
+    "true, false, true, false, true"; do
     fake_lineage "$repo/signing" "$RELEASE_CERT" "$right"
     signing check
-    expect "a lineage with the rights $right" 1 "more rights than installed data"
+    expect "a lineage with the rights $right" 1 "other rights than installed data and permission"
 done
 fake_lineage "$repo/signing" "$PUBLIC_CERT"
 signing check

@@ -74,7 +74,7 @@ problems() {
             [ "$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "$history" | tail -1)" = "$fingerprint" ] ||
             printf 'the lineage does not end at the fingerprint in signing/\n'
         [ "$(sed -n 's/ *:/:/; /^Has/p' <<< "$history" | sed -n 1,5p)" = "$PUBLIC_KEY_RIGHTS" ] ||
-            printf 'the lineage leaves the public key more rights than installed data\n'
+            printf 'the lineage gives the public key other rights than installed data and permission\n'
     fi
     if [ ! -f "$keystore" ]; then
         printf 'no release key at %s\n' "$keystore"
@@ -87,7 +87,7 @@ problems() {
 
 PUBLIC_KEY_RIGHTS='Has installed data capability: true
 Has shared UID capability: false
-Has permission capability: false
+Has permission capability: true
 Has rollback capability: false
 Has auth capability: false'
 
@@ -163,7 +163,7 @@ adopt() {
         die "signing/ already names a key; a second change needs its own plan"
     with_password apksigner rotate --out "$work/release.lineage" \
         --old-signer "${public_key[@]}" --set-installed-data true --set-shared-uid false \
-        --set-permission false --set-rollback false --set-auth false \
+        --set-permission true --set-rollback false --set-auth false \
         --new-signer --ks "$keystore" --ks-pass stdin ||
         die "no lineage was made"
     fingerprint="$(history_of "$work/release.lineage" |

@@ -95,7 +95,7 @@ fake_public_key() {
 }
 
 fake_lineage() {
-    local dir="$1" cert="${2:-$RELEASE_CERT}" rights="${3:-true, false, false, false, false}"
+    local dir="$1" cert="${2:-$RELEASE_CERT}" rights="${3:-true, false, true, false, false}"
     mkdir -p "$dir"
     printf '{"history": [["%s", [%s]], ["%s", [true, true, true, false, true]]]}\n' \
         "$PUBLIC_CERT" "$rights" "$cert" > "$dir/release.lineage"
