@@ -23,6 +23,8 @@ function paperProps(editor: JournalPaperProps["editor"]) {
     clock: "09:00",
     references: [],
     done: { timed: [], dateOnly: [] },
+    inView: true,
+    onFold: vi.fn(),
     onStart: vi.fn(),
     onEdit: vi.fn(),
     onText: vi.fn(),
@@ -43,6 +45,8 @@ function paper(overrides: Partial<React.ComponentProps<typeof JournalPaper>> = {
     clock: "09:00",
     references: [],
     done: { timed: [], dateOnly: [] },
+    inView: true,
+    onFold: vi.fn(),
     onStart: vi.fn(),
     onEdit,
     onText: vi.fn(),
@@ -104,6 +108,8 @@ describe("JournalPaper", () => {
         clock="09:42"
         references={[]}
         done={{ timed: [], dateOnly: [] }}
+        inView
+        onFold={vi.fn()}
         onStart={vi.fn()}
         onEdit={vi.fn()}
         onText={vi.fn()}
@@ -320,6 +326,84 @@ describe("JournalPaper", () => {
       <JournalPaper {...paperProps(editor)} done={{ timed: [], dateOnly: [] }} />,
     );
     expect(screen.getByTestId("journal-done:Water the fern")).toBeTruthy();
+  });
+
+  describe("a run of quick ticks", () => {
+    const quick = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `row-${index}`,
+        name: `Step ${index}`,
+        time: `09:0${index}`,
+      }));
+    const dated = (count: number) =>
+      quick(count).map((row) => ({ ...row, id: `dated-${row.id}`, time: null }));
+    const show = (timed: number, dateOnly = 0) => ({
+      done: { timed: quick(timed), dateOnly: dated(dateOnly) },
+    });
+    const line = (name: string) => screen.getByRole("button", { name });
+    const rows = () => screen.queryAllByTestId(/^journal-done:/).length;
+
+    it("reads as one closed line that says how many and by when", () => {
+      paper(show(4));
+      expect(line("09:00, 4 done by 09:03").getAttribute("aria-expanded")).toBe("false");
+      expect(rows()).toBe(0);
+    });
+
+    it("opens under the same button, and closes on another tap", () => {
+      paper(show(4));
+      const button = line("09:00, 4 done by 09:03");
+      button.focus();
+      fireEvent.click(button);
+      expect(rows()).toBe(4);
+      expect(line("09:00, 4 done by 09:03")).toBe(button);
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(button);
+      fireEvent.click(button);
+      expect(rows()).toBe(0);
+    });
+
+    it("opens a task from a row of an open run", () => {
+      const { props } = paper(show(4));
+      fireEvent.click(line("09:00, 4 done by 09:03"));
+      fireEvent.click(screen.getByRole("button", { name: "09:02 Step 2, done" }));
+      expect(props.onOpenTask).toHaveBeenCalledWith("row-2");
+    });
+
+    it("stays open through an untick below 4 and a new tick", () => {
+      const { rerender } = paper(show(4));
+      fireEvent.click(line("09:00, 4 done by 09:03"));
+      rerender(<JournalPaper {...paperProps(null)} {...show(3)} />);
+      expect(line("09:00, 3 done by 09:02").getAttribute("aria-expanded")).toBe("true");
+      expect(rows()).toBe(3);
+      rerender(<JournalPaper {...paperProps(null)} {...show(6)} />);
+      expect(line("09:00, 6 done by 09:05").getAttribute("aria-expanded")).toBe("true");
+      expect(rows()).toBe(6);
+    });
+
+    it("folds again once the reader leaves the screen", () => {
+      const { rerender } = paper(show(5));
+      fireEvent.click(line("09:00, 5 done by 09:04"));
+      rerender(<JournalPaper {...paperProps(null)} {...show(5)} inView={false} />);
+      rerender(<JournalPaper {...paperProps(null)} {...show(5)} />);
+      expect(rows()).toBe(0);
+    });
+
+    it("folds Done today at 4, and keeps 3 as they are", () => {
+      const { rerender } = paper(show(0, 3));
+      expect(rows()).toBe(3);
+      expect(screen.getByRole("heading", { name: "Done today" })).toBeTruthy();
+      rerender(<JournalPaper {...paperProps(null)} {...show(0, 4)} />);
+      expect(rows()).toBe(0);
+      fireEvent.click(line("Done today 4 tasks"));
+      expect(rows()).toBe(4);
+    });
+
+    it("stays folded while a line is open beside it", () => {
+      const { rerender } = paper(show(4));
+      rerender(<JournalPaper {...paperProps(openNew("10:00"))} {...show(4)} />);
+      expect(screen.getByLabelText("journal line")).toBeTruthy();
+      expect(line("09:00, 4 done by 09:03").getAttribute("aria-expanded")).toBe("false");
+    });
   });
 
   it("draws the new day's order when the open field moves to another day", () => {

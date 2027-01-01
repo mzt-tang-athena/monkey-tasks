@@ -58,6 +58,8 @@ function Page({ text, done }: { text: string; done: DoneLog }) {
       clock={writing.clock}
       references={[]}
       done={done}
+      inView
+      onFold={writing.close}
       onStart={writing.start}
       onEdit={writing.edit}
       onText={writing.setText}

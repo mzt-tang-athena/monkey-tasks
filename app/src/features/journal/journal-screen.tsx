@@ -142,12 +142,18 @@ export default function JournalScreen() {
 
   const scroller = React.useRef<MotionScrollRef>(null);
   const stick = React.useRef(true);
-  const size = React.useRef({ height: 0, view: 0 });
+  const turned = React.useRef(false);
+  const size = React.useRef({ height: 0, view: 0, y: 0 });
   const reduced = useLessMotion();
   const line = writing.editor != null;
 
   const scrollToEnd = React.useCallback((animated: boolean) => {
     scroller.current?.scrollToEnd({ animated });
+  }, []);
+
+  const readStick = React.useCallback(() => {
+    const { height, view, y } = size.current;
+    stick.current = height - y - view <= STICK_SLOP;
   }, []);
 
   const onContentSizeChange = React.useCallback(
@@ -157,21 +163,24 @@ export default function JournalScreen() {
         atEnd: stick.current,
         lineOpen: line,
         reducedMotion: reduced,
+        turned: turned.current,
       });
       if (growth !== "none") {
         scrollToEnd(growth === "slide");
+      } else if (turned.current) {
+        readStick();
       }
+      turned.current = false;
     },
-    [scrollToEnd, line, reduced],
+    [scrollToEnd, readStick, line, reduced],
   );
 
   const onScroll = React.useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = event.nativeEvent.contentOffset.y;
-      stick.current =
-        size.current.height - y - size.current.view <= STICK_SLOP;
+      size.current.y = event.nativeEvent.contentOffset.y;
+      readStick();
     },
-    [],
+    [readStick],
   );
 
   // The keyboard covers the bar and the page's bottom. The content takes
@@ -192,6 +201,10 @@ export default function JournalScreen() {
   // keyboard, and the field's blur is the end.
   const wasUp = React.useRef(false);
   const close = writing.close;
+  const onFold = React.useCallback(() => {
+    close();
+    turned.current = true;
+  }, [close]);
   React.useEffect(() => {
     if (keyboard > 0) {
       wasUp.current = true;
@@ -267,6 +280,8 @@ export default function JournalScreen() {
               clock={writing.clock}
               references={references.notes}
               done={done}
+              inView={focused}
+              onFold={onFold}
               onStart={writing.start}
               onEdit={writing.edit}
               onText={writing.setText}

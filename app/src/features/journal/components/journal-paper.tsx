@@ -1,27 +1,33 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
-import type {
-  DoneLog,
-  DoneTask,
-  Layout,
-  TimelineItem,
-} from "@/lib/journal/done";
+import type { DoneLog, DoneTask, Layout } from "@/lib/journal/done";
 import {
   keptTimeline,
   layoutOf,
   splitTimeline,
   timelineOf,
 } from "@/lib/journal/done";
+import {
+  foldTimeline,
+  NO_TURNS,
+  runOf,
+  turnRun,
+  type DoneRun,
+  type PageItem,
+  type Turns,
+} from "@/lib/journal/fold";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
 import { fieldPlace, foreignLines } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
+import { foldWords } from "../lib/labels";
 import { BlockEditor } from "./block-editor";
 import { DoneRow } from "./done-row";
 import { EntryRow } from "./entry-row";
+import { FoldLine } from "./fold-line";
 import { PaperRules } from "./paper-rules";
 
 /**
@@ -48,6 +54,8 @@ export function JournalPaper({
   clock,
   references,
   done,
+  inView,
+  onFold,
   onStart,
   onEdit,
   onText,
@@ -69,6 +77,8 @@ export function JournalPaper({
   references: ReferenceNote[] | null;
   /** Today's ticked tasks, read from the task store. */
   done: DoneLog;
+  inView: boolean;
+  onFold: () => void;
   onStart: () => void;
   onEdit: (blocks: JournalBlock[], ordinal: number, line: number) => void;
   onText: (text: string) => void;
@@ -81,6 +91,14 @@ export function JournalPaper({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
+  const [turns, setTurns] = React.useState<Turns>(NO_TURNS);
+  if (!inView && turns !== NO_TURNS) {
+    setTurns(NO_TURNS);
+  }
+  const turn = (run: DoneRun) => {
+    onFold();
+    setTurns((current) => turnRun(current, run));
+  };
 
   const open = editor != null;
   const log = useHeldWhile(done, open, page.day);
@@ -173,23 +191,37 @@ export function JournalPaper({
   // drops the native input and the keys typed before the new one takes
   // focus. A fixed index keeps the one field mounted, so the keyboard
   // never leaves it.
-  const row = (item: TimelineItem) =>
-    item.kind === "block" ? (
-      <View key={item.block.id}>
-        <BlockRows
-          block={item.block}
-          ordinal={item.ordinal}
-          onEdit={openAt}
-          onReference={onReference}
-        />
-      </View>
-    ) : (
-      <DoneRow
-        key={item.row.id}
-        row={item.row}
-        onPress={() => onOpenTask(item.row.id)}
-      />
-    );
+  const tick = (row: DoneTask) => (
+    <DoneRow key={row.id} row={row} onPress={() => onOpenTask(row.id)} />
+  );
+  const row = (item: PageItem) => {
+    switch (item.kind) {
+      case "block":
+        return (
+          <View key={item.block.id}>
+            <BlockRows
+              block={item.block}
+              ordinal={item.ordinal}
+              onEdit={openAt}
+              onReference={onReference}
+            />
+          </View>
+        );
+      case "done":
+        return tick(item.row);
+      case "run":
+        return (
+          <React.Fragment key={`run:${item.run.key}`}>
+            <FoldLine
+              words={foldWords(item.run.rows)}
+              open={item.run.open}
+              onPress={() => turn(item.run)}
+            />
+            {item.run.open ? item.run.rows.map(tick) : null}
+          </React.Fragment>
+        );
+    }
+  };
 
   return (
     <View
@@ -200,9 +232,14 @@ export function JournalPaper({
       <View pointerEvents="none" style={styles.hairline} />
       <View style={styles.slot}>
         {log.dateOnly.length === 0 ? null : (
-          <DoneToday rows={log.dateOnly} onOpenTask={onOpenTask} />
+          <DoneToday
+            rows={log.dateOnly}
+            run={runOf(log.dateOnly, turns)}
+            onTurn={turn}
+            onOpenTask={onOpenTask}
+          />
         )}
-        {above.map(row)}
+        {foldTimeline(above, turns).map(row)}
       </View>
       {(open ? logAbove : endsOnTick) ? gap : null}
       {editor == null
@@ -226,7 +263,7 @@ export function JournalPaper({
             />
           ))}
       {open && logBelow ? gap : null}
-      <View style={styles.slot}>{below.map(row)}</View>
+      <View style={styles.slot}>{foldTimeline(below, turns).map(row)}</View>
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -263,22 +300,36 @@ function useHeldWhile<T>(value: T, hold: boolean, day: string): T {
 /** Today's ticks that hold a date alone, under the day's title. */
 function DoneToday({
   rows,
+  run,
+  onTurn,
   onOpenTask,
 }: {
   rows: DoneTask[];
+  run: DoneRun | null;
+  onTurn: (run: DoneRun) => void;
   onOpenTask: (id: string) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const shown = run == null || run.open ? rows : [];
   return (
     <View testID="journal-done-today">
-      <View style={styles.groupRow}>
-        <View style={styles.rail} />
-        <View style={styles.gutter} />
-        <Text style={styles.groupLabel} accessibilityRole="header">
-          Done today
-        </Text>
-      </View>
-      {rows.map((row, index) => (
+      {run == null ? (
+        <View style={styles.groupRow}>
+          <View style={styles.rail} />
+          <View style={styles.gutter} />
+          <Text style={styles.groupLabel} accessibilityRole="header">
+            Done today
+          </Text>
+        </View>
+      ) : (
+        <FoldLine
+          words={foldWords(rows)}
+          open={run.open}
+          onPress={() => onTurn(run)}
+        />
+      )}
+      {run?.open === true ? <View style={styles.blankRule} /> : null}
+      {shown.map((row, index) => (
         <DoneRow
           key={row.id}
           row={row}

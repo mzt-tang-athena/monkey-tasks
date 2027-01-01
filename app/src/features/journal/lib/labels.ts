@@ -1,3 +1,5 @@
+import type { DoneTask } from "@/lib/journal/done";
+
 /** The heading's words. Parsed from the day string, never from a Date,
     so no timezone can move the day the heading names. */
 
@@ -47,6 +49,18 @@ export function dayParts(day: string): DayParts {
 export function foodName(count: number): string {
   const noun = count === 1 ? "entry" : "entries";
   return count === 0 ? "food today, no entries" : `food today, ${count} ${noun}`;
+}
+
+export type FoldWords = { time: string | null; text: string; name: string };
+
+export function foldWords(rows: DoneTask[]): FoldWords {
+  const time = rows[0].time;
+  const tasks = `${rows.length} ${rows.length === 1 ? "task" : "tasks"}`;
+  if (time == null) {
+    return { time, text: `Done today  ${rows.length}`, name: `Done today ${tasks}` };
+  }
+  const text = `${rows.length} done by ${rows[rows.length - 1].time}`;
+  return { time, text, name: `${time}, ${text}` };
 }
 
 export function savedMessage(days: string[]): string {
