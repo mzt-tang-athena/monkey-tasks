@@ -48,7 +48,7 @@ for i in $(seq 1 "$runs"); do
   adb shell am start -W -n "$PKG/.MainActivity" >"$d/am-start.txt"
   seen=0
   for _ in $(seq 1 240); do
-    if adb logcat -d | grep -q "startup-mark rows-ready"; then seen=1; break; fi
+    if grep -q "startup-mark rows-ready" <<<"$(adb logcat -d)"; then seen=1; break; fi
     (( SECONDS - tp0 >= ${COLDSTART_WAIT:-60} )) && break
     sleep 0.5
   done

@@ -159,6 +159,10 @@ export const marks: Readonly<Record<string, MotionMark>> = {
     runsIn: "once",
     why: "colors, sizes and axe on every primitive at rest",
   },
+  "raster-jobs.spec.ts": {
+    runsIn: "once",
+    why: "which browser job draws the tiles of a plain page; reduce changes none",
+  },
   "hang-report.spec.ts": {
     runsIn: "once",
     why: "the hang report reads threads, timers and frames; reduce changes none",

@@ -8,7 +8,7 @@ case "$(uname -s)/$(uname -m)" in
     HOST_MEMORY_MB=2048
     HOST_QEMU_OWN_MB=512
     HOST_MEMORY_FIX='Stop something, or set ANDROID_VERIFY_MEMORY lower.'
-    host_accel_usable() { emulator -accel-check 2>/dev/null | grep -q "is installed and usable"; }
+    host_accel_usable() { grep -q "is installed and usable" < <(emulator -accel-check 2>/dev/null); }
     host_sdk_install() { printf "sdkmanager '%s'" "$1"; }
     host_cmdline() { [[ -r /proc/$1/cmdline ]] && tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null; }
     host_mem_available_mb() { awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo; }

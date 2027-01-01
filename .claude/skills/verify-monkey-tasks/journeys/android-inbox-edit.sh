@@ -21,12 +21,12 @@ holds_typed_text() {
   adb shell "cp $kept $wanted && printf -- '$word' >> $wanted"
   until adb shell "cmp -s '$file' $wanted"; do ((SECONDS < deadline)) || return 1; sleep 0.5; done
 }
-keyboard_up() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
+keyboard_up() { grep -q "mInputShown=true" <<<"$(adb shell dumpsys input_method)"; }
 at_inbox() { "$drive" wait "add note" 25 >/dev/null 2>&1 && ! shows "note body"; }
 at_note() { "$drive" wait "note body" 25 >/dev/null 2>&1; }
 app_left() {
   local deadline=$((SECONDS + 15))
-  while adb shell dumpsys activity activities | grep topResumedActivity | grep -q "$package"; do
+  while grep -q "$package" < <(adb shell dumpsys activity activities | grep topResumedActivity); do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done

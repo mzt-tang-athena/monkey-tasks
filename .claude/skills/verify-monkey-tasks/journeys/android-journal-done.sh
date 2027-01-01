@@ -87,9 +87,8 @@ top_y() {
     index($0, "text=\"" want "\"") || index($0, "content-desc=\"" want "\"") {
       if (match($0, /bounds="\[[0-9]+,[0-9]+\]/)) {
         print substr($0, RSTART + 8, RLENGTH - 8)
-        exit
       }
-    }' | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
+    }' | sed -n 1p | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
 }
 
 title=$(top_y "$day_title" "$run/01-both.xml")
@@ -180,9 +179,8 @@ field_y() {
     index($0, "content-desc=\"journal line\"") {
       if (match($0, /bounds="\[[0-9]+,[0-9]+\]/)) {
         print substr($0, RSTART + 8, RLENGTH - 8)
-        exit
       }
-    }' | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
+    }' | sed -n 1p | sed -E 's/^\[[0-9]+,([0-9]+)\]$/\1/'
 }
 shows_group() { grep -q 'text="DONE TODAY"' "$1"; }
 
@@ -358,7 +356,7 @@ marks() {
 # The save has landed once the note holds the line.
 note_holds() {
   local deadline=$((SECONDS + 20))
-  until adb exec-out cat "$VAULT_DIR/$note" | grep -q -- "- $1"; do
+  until grep -q -- "- $1" < <(adb exec-out cat "$VAULT_DIR/$note"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.3
   done

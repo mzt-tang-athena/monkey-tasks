@@ -4,11 +4,12 @@ include template.mk
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
 	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
 	test-lock-holder test-android-cleanup test-android-ready test-android-launch-ready \
-	check-sync-model test-smoke-wait
+	check-sync-model test-smoke-wait test-worktree-setup check-pipes test-check-pipes \
+	test-android-release-smoke test-android-idle-watch
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
-lint: check-docs check-changelog check-changelog-entry
+lint: check-docs check-changelog check-changelog-entry check-pipes
 
 lint-docs:
 	@scripts/check-docs.sh $(DOCS_MD)
@@ -20,7 +21,8 @@ lint-docs:
 ci: check-modules typecheck eslint vitest lint test-pre-commit test-release test-heavy \
 	test-pc-gate test-check-modules test-android-port test-android-apk test-lock-holder \
 	test-android-cleanup test-android-ready test-android-launch-ready \
-	test-smoke-wait
+	test-smoke-wait test-worktree-setup test-check-pipes \
+	test-android-release-smoke test-android-idle-watch
 
 check-modules:
 	@node scripts/check-modules.mjs app
@@ -59,6 +61,15 @@ test-pc-gate:
 test-check-modules:
 	@bash scripts/test-check-modules.sh
 
+test-worktree-setup:
+	@bash scripts/test-worktree-setup.sh
+
+check-pipes:
+	@node scripts/check-pipes.mjs
+
+test-check-pipes:
+	@bash scripts/test-check-pipes.sh
+
 test-release:
 	@bash scripts/test-check-release-notes.sh
 	@bash scripts/test-release.sh
@@ -89,6 +100,12 @@ test-android-ready:
 
 test-android-launch-ready:
 	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-launch-ready.sh
+
+test-android-release-smoke:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-release-smoke.sh
+
+test-android-idle-watch:
+	@bash .claude/skills/verify-monkey-tasks/scripts/test-android-idle-watch.sh
 
 check-sync-model:
 	.claude/skills/check-sync-model/scripts/check.sh

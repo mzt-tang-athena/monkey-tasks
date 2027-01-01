@@ -17,7 +17,7 @@ fi
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
-main_path="$(git worktree list --porcelain | awk '/^worktree / {print $2; exit}')"
+main_path="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 worktree_name="$(basename "$root")"
 
 link_modules() {
