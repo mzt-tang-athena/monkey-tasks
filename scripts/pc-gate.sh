@@ -100,7 +100,7 @@ rc=0
 scripts/gate.sh full --sha "$sha" || rc=$?
 
 state="${LOCAL_GATE_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/local-gate}"
-receipt="$(ls "$state"/*--"$sha".json 2>/dev/null | head -n 1 || true)"
+receipt="$(ls "$state"/*--"$sha".json 2>/dev/null | sed -n 1p || true)"
 if [ -n "$receipt" ]; then
     cp -f "$receipt" "$public/$(basename "$receipt")"
     say "receipt $(basename "$receipt")"

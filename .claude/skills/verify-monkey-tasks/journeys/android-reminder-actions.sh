@@ -125,7 +125,7 @@ for choice in "${choices[@]}"; do write_note "$(snooze_title "$choice")" ""; don
 "$drive" restart >/dev/null
 # The row can sit below the repair banner, and uiautomator reports only
 # what is on screen, so the journey scrolls to it.
-first_probe=$(ls "$run"/seed-*.md | head -1)
+first_probe=$(ls "$run"/seed-*.md | sed -n 1p)
 first_probe=${first_probe##*/seed-}
 "$drive" scroll-to "task-row:${first_probe%.md}" >/dev/null || fail "the app shows no probe row"
 sleep 8

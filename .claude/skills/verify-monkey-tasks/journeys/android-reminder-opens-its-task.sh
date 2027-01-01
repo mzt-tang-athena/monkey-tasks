@@ -8,7 +8,7 @@ parts=${*:-tick delete warm cold}
 
 tag=$(adb shell date +%H%M | tr -d '\r')
 no_keyboard() {
-  adb shell dumpsys input_method | grep -q "mInputShown=true" || return 0
+  grep -q "mInputShown=true" < <(adb shell dumpsys input_method) || return 0
   "$drive" key BACK >/dev/null
   "$drive" keyboard down 10 >/dev/null 2>&1
 }
@@ -22,7 +22,7 @@ capture() {
   shows "add task" || "$drive" key BACK >/dev/null
   sleep 1
 }
-path_of() { adb shell "find '$VAULT_DIR' -name '$1.md'" | tr -d '\r' | head -1; }
+path_of() { adb shell "find '$VAULT_DIR' -name '$1.md'" | tr -d '\r' | sed -n 1p; }
 within() {
   local deadline=$((SECONDS + $1))
   until "${@:2}"; do
@@ -32,7 +32,7 @@ within() {
 }
 made() { [[ -n $(path_of "$1") ]]; }
 gone() { ! made "$1"; }
-is_done() { adb shell "cat '$(path_of "$1")'" | grep -q "^completed:"; }
+is_done() { grep -q "^completed:" < <(adb shell "cat '$(path_of "$1")'"); }
 is_open() { ! is_done "$1"; }
 open_row() {
   "$drive" scroll-to "task-row:$1" >/dev/null 2>&1
@@ -41,9 +41,9 @@ open_row() {
 seed() {
   adb shell "mkdir -p '$VAULT_DIR/Dock'; printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-11-25\ndue: %s\n---\n\nProbe body.\n' '$2' > '$VAULT_DIR/Dock/$1.md'"
 }
-in_tray() { adb shell dumpsys notification --noredact | grep -q "NotificationRecord(.*${1// /%2520}.md:"; }
+in_tray() { grep -q "NotificationRecord(.*${1// /%2520}.md:" < <(adb shell dumpsys notification --noredact); }
 app_in_front() {
-  adb shell dumpsys window | grep mCurrentFocus | grep -q "$package"
+  grep -q "mCurrentFocus.*$package" < <(adb shell dumpsys window)
 }
 tap_reminder() {
   local at verb x y
