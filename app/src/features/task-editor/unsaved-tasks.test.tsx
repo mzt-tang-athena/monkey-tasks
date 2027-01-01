@@ -15,16 +15,22 @@ import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/ad
 import { VaultProvider, useVault } from "@/lib/vault/vault-provider";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
-import { useTaskList } from "@/stores/tasks/task-state";
+import { useStoreSnapshot, type StoreSnapshot } from "@/testing/store-snapshot";
+import { writeCachedRows } from "@/stores/tasks/row-cache";
 import { TaskEditorProvider } from "./task-editor-provider";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const phone = vi.hoisted(() => ({
+  pendingId: (): string => "",
   copied: [] as string[],
   appState: [] as ((state: string) => void)[],
 }));
 
+vi.mock("@/stores/tasks/rows", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/stores/tasks/rows")>()),
+  pendingId: () => phone.pendingId(),
+}));
 vi.mock("expo-clipboard", () => ({
   setStringAsync: async (text: string) => phone.copied.push(text) > 0,
 }));
@@ -85,6 +91,8 @@ const FILES = {
 
 let vault: MemoryVault;
 let queries: QueryClient;
+let store: StoreSnapshot;
+let openRow: (id: string) => void;
 let writeAgain: () => void;
 
 const flush = (turns = 8) =>
@@ -99,7 +107,12 @@ const wait = (ms: number) =>
 function Screen() {
   const editor = useTaskEditor();
   const { grant } = useVault();
-  const tasks = useTaskList();
+  const snapshot = useStoreSnapshot();
+  const { tasks } = snapshot;
+  React.useEffect(() => {
+    store = snapshot;
+    openRow = editor.open;
+  });
 
   return (
     <>
@@ -114,8 +127,15 @@ function Screen() {
   );
 }
 
+async function freshPendingId(): Promise<() => string> {
+  vi.resetModules();
+  return (await vi.importActual<typeof import("@/stores/tasks/rows")>("@/stores/tasks/rows"))
+    .pendingId;
+}
+
 async function start(): Promise<void> {
   cleanup();
+  phone.pendingId = await freshPendingId();
   startReturn();
   queries = makeQueryClient();
   await act(async () => {
@@ -582,6 +602,130 @@ describe("a failed save beside the message of a delete", () => {
     expect(said()).not.toContain("Task deleted");
     expect(said()).toContain("Call Dad");
   }, 10_000);
+});
+
+describe("typed text of a task made in the app, after a restart", () => {
+  const due = "2099-01-02T09:00";
+  const add = async (name: string) => {
+    void store.capture({ name, due }, { kind: "main" }).catch(() => undefined);
+    await flush();
+  };
+  const open = async (name: string) => {
+    act(() => openRow(store.tasks.find((task) => task.name === name)!.id));
+    await flush();
+  };
+  const made = (name: string) => vault.hooks.read(`Dock/${name}.md`) ?? "";
+  const restart = async () => {
+    keptDrafts().forEach((draft) => keepDraft({ ...draft, open: false }));
+    writeCachedRows({
+      root: MEMORY_ROOT,
+      tasksDir: store.tasksDir,
+      tab: "Today",
+      tasks: store.tasks.filter((task) => task.data?.due != null),
+      lists: [],
+      brokenLists: [],
+    });
+    await start();
+  };
+
+  it("opens its own task from the message, not a newer one", async () => {
+    await add("Early");
+    failWrites();
+    await open("Early");
+    fireEvent.change(nameField(), { target: { value: "Early typed" } });
+    await press("close the task");
+    writeAgain();
+    await restart();
+    await add("Late");
+
+
+    await press("open the unsaved task");
+    expect(nameField().value).toBe("Early typed");
+    await press("close the task");
+    expect(made("Early typed")).not.toBe("");
+    expect(made("Early")).toBe("");
+    expect(made("Late")).not.toBe("");
+  });
+
+  it("drops only its own text on Discard", async () => {
+    await add("Early");
+    failWrites();
+    await open("Early");
+    fireEvent.change(nameField(), { target: { value: "Early typed" } });
+    await press("close the task");
+    writeAgain();
+    await restart();
+    await add("Late");
+    await open("Late");
+    fireEvent.change(nameField(), { target: { value: "Late typed" } });
+    const kept = keptDrafts().length;
+    await act(async () => void (await store.refresh()));
+    await press("close the task");
+    await press("discard the unsaved change");
+
+
+    expect(kept).toBe(2);
+    expect(keptDrafts()).toEqual([]);
+    expect(made("Late typed")).not.toBe("");
+    expect(made("Early")).not.toBe("");
+  });
+
+  it("stays out of a newer task when the app died before the file was made", async () => {
+    const { create } = vault;
+    const died = Promise.withResolvers<never>();
+    vault.create = () => died.promise;
+    await add("Early");
+    await open("Early");
+    fireEvent.change(nameField(), { target: { value: "Early typed" } });
+    await flush();
+    cleanup();
+    died.reject(new Error("the app died"));
+    await flush();
+    await start();
+    expect(said()).toContain("Early typed");
+
+    const { promise, resolve } = Promise.withResolvers<void>();
+    vault.create = async (...file) => {
+      await promise;
+      return create.apply(vault, file);
+    };
+    await add("Late");
+    await open("Late");
+    const shown = nameField().value;
+    resolve();
+    await flush();
+    await press("close the task");
+    expect({ shown, files: Object.keys(vault.hooks.files()).filter((path) => /ate|arly/.test(path)) })
+      .toEqual({ shown: "Late", files: ["Dock/Late.md"] });
+    expect(said()).toContain("Early typed");
+  });
+});
+
+describe("text typed while another app renames the file", () => {
+  it.each(["a name", "a note"] as const)("closes the sheet and offers %s", async (kind) => {
+    await press("row Call");
+    if (kind === "a name") {
+      fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    } else {
+      await press(/note/);
+      fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
+        target: { value: "New body." },
+      });
+    }
+    await vault.remove(`${MEMORY_ROOT}/Tasks/Call.md`);
+    vault.hooks.write("Tasks/Call elsewhere.md", noteOf("Call"));
+    await readAgain();
+
+    const typed = kind === "a name" ? "Call Dad" : "New body.";
+    await waitFor(() => expect(sheet()).toBeNull());
+    expect(said()).toContain("The app cannot find the task you were editing.");
+    expect(said()).toContain(typed);
+    await start();
+    expect(said()).toContain(typed);
+    await press("copy the unsaved text");
+    expect(phone.copied).toEqual([typed]);
+    expect(stored("Call elsewhere")).toBe(noteOf("Call"));
+  });
 });
 
 describe("a failed save of a task that is gone", () => {
