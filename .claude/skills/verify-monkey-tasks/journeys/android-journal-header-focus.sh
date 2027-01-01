@@ -35,8 +35,8 @@ echo "day title: $day_title"
 bad() { echo "fail: $*" >&2; fail=1; }
 
 # One node's open tag from a dump, picked by a pattern on its attributes.
-tag_of() { grep -o "<node [^>]*$2[^>]*>" "$1" | head -1; }
-attr_of() { grep -o " $2=\"[^\"]*\"" <<<"$1" | head -1 | cut -d'"' -f2; }
+tag_of() { grep -o "<node [^>]*$2[^>]*>" "$1" | sed -n 1p; }
+attr_of() { grep -o " $2=\"[^\"]*\"" <<<"$1" | sed -n 1p | cut -d'"' -f2; }
 # "left top right bottom" from a bounds attribute.
 edges() { tr -c '0-9-' ' ' <<<"$1" | xargs; }
 # Exit 0 when box $1 lies inside box $2.
@@ -67,8 +67,8 @@ else
 fi
 
 # The header reads first: its food count comes before the day's title.
-stat_at=$(grep -n "food today" "$run/open.txt" | head -1 | cut -d: -f1)
-title_at=$(grep -n "\"$day_title\"" "$run/open.txt" | head -1 | cut -d: -f1)
+stat_at=$(grep -n "food today" "$run/open.txt" | sed -n 1p | cut -d: -f1)
+title_at=$(grep -n "\"$day_title\"" "$run/open.txt" | sed -n 1p | cut -d: -f1)
 if [[ -n $stat_at && -n $title_at && $stat_at -lt $title_at ]]; then
   echo "order: the food count (line $stat_at) reads before '$day_title' (line $title_at)"
 else

@@ -111,13 +111,13 @@ shows_as() {
   soon field_text "${1//\\n/(\\n|\\\\n| )}"
   report "$check: the field shows the letters in order" test $? = 0
   "$drive" shot "$check" >/dev/null
-  echo "  field: $(field_text | head -c 90 | tr '\n' '|')"
+  echo "  field: $(field_text | tr '\n' '|' | cut -c1-90)"
 }
 lands_as() {
   shows_as "$1"
   soon draft_text "$1"
   report "$check: the draft on disk holds the same text" test $? = 0
-  echo "  draft: $(draft_text | head -c 90 | tr '\n' '|')"
+  echo "  draft: $(draft_text | tr '\n' '|' | cut -c1-90)"
 }
 
 start() {

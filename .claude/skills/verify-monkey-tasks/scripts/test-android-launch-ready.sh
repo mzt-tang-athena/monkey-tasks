@@ -135,7 +135,7 @@ case "$*" in
                 echo "adbd-1604 mm_page_alloc: page=0 pfn=0x0 order=5"
                 grep -qx 'pfn == 18446744073709551615' "$event/filter" ||
                     echo "init-1 mm_page_alloc: page=0 pfn=0x8a2f1 order=9"
-                yes "kswapd0-57 mm_page_alloc: page=0 pfn=0x0 order=0" | head -n 250
+                seq 250 | sed 's/.*/kswapd0-57 mm_page_alloc: page=0 pfn=0x0 order=0/'
             } >"$trace/trace"
         fi
         in_guest "$2"

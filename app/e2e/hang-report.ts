@@ -4,12 +4,28 @@ export type HangReport = {
   mainThread: "answers" | "silent" | "unread";
   nativeFrames: "drawing" | "stopped" | "unread";
   testClockTimers: "fire" | "stuck" | "unread";
+  compositor: "moves" | "waits for tiles" | "silent" | "unread";
   cpu: { type: string; pid: number; msPerSecond: number }[];
 };
 
 const answerMs = 2_000;
 
 const cpuSpanMs = 1_000;
+
+export type TraceEvent = {
+  name: string;
+  pid: number;
+  args?: {
+    cc_scheduler_state?: {
+      state_machine: {
+        minor_state: {
+          has_pending_tree: boolean;
+          pending_tree_is_ready_for_activation: boolean;
+        };
+      };
+    };
+  };
+};
 
 type ProcessInfo = { type: string; id: number; cpuTime: number };
 
@@ -48,6 +64,45 @@ async function processes(session: CDPSession): Promise<ProcessInfo[] | null> {
   return info.kind === "answer" ? info.value.processInfo : null;
 }
 
+export function compositorIn(events: TraceEvent[]): HangReport["compositor"] {
+  const waits = new Map<number, boolean[]>();
+  for (const { pid, args } of events) {
+    const state = args?.cc_scheduler_state?.state_machine.minor_state;
+    if (state != null) {
+      const waiting = state.has_pending_tree && !state.pending_tree_is_ready_for_activation;
+      waits.set(pid, [...(waits.get(pid) ?? []), waiting]);
+    }
+  }
+  if (waits.size === 0) {
+    return "silent";
+  }
+  return [...waits.values()].some((seen) => seen.every(Boolean)) ? "waits for tiles" : "moves";
+}
+
+async function watchCompositor(
+  session: CDPSession,
+): Promise<() => Promise<HangReport["compositor"]>> {
+  const events: TraceEvent[] = [];
+  session.on("Tracing.dataCollected", ({ value }) => {
+    events.push(...(value as unknown as TraceEvent[]));
+  });
+  const complete = new Promise<void>((resolve) => {
+    session.once("Tracing.tracingComplete", () => resolve());
+  });
+  const started = await within(
+    session.send("Tracing.start", {
+      traceConfig: { includedCategories: ["disabled-by-default-cc.debug.scheduler"] },
+    }),
+  );
+  return async () => {
+    if (started.kind !== "answer") {
+      return "unread";
+    }
+    const ended = await within(session.send("Tracing.end").then(() => complete));
+    return ended.kind === "answer" ? compositorIn(events) : "unread";
+  };
+}
+
 async function readNativeFramesInIsolatedWorld(
   session: CDPSession,
 ): Promise<HangReport["nativeFrames"]> {
@@ -79,7 +134,7 @@ async function readNativeFramesInIsolatedWorld(
   return reading(drew, "drawing", "stopped");
 }
 
-async function readPage(page: Page): Promise<Omit<HangReport, "cpu">> {
+async function readPage(page: Page): Promise<Omit<HangReport, "compositor" | "cpu">> {
   const unread = {
     mainThread: "unread",
     nativeFrames: "unread",
@@ -124,7 +179,9 @@ export async function readHangReport(
   const host = opened.kind === "answer" ? opened.value : null;
   try {
     const before = host == null ? null : await processes(host);
+    const compositorSeen = host == null ? null : await watchCompositor(host);
     const report = await readPage(page);
+    const compositor = compositorSeen == null ? "unread" : await compositorSeen();
     const waited = Date.now() - started;
     if (waited < cpuSpanMs) {
       await new Promise((resolve) => setTimeout(resolve, cpuSpanMs - waited));
@@ -146,7 +203,7 @@ export async function readHangReport(
                   },
                 ];
           });
-    return { ...report, cpu };
+    return { ...report, compositor, cpu };
   } finally {
     void host?.detach().catch(() => {});
   }
@@ -163,6 +220,7 @@ export function formatHangReport(report: HangReport): string {
     `main thread ${report.mainThread}`,
     `native frames ${report.nativeFrames}`,
     `test clock timers ${report.testClockTimers}`,
+    `compositor ${report.compositor}`,
     `cpu ms/s: ${cpu}`,
   ].join("; ");
 }
