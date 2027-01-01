@@ -6,6 +6,7 @@ const {
 
 const config = getDefaultConfig(__dirname);
 const projectRoot = __dirname;
+const localModules = ["alarm-access", "tick-feedback"];
 const sqliteWebAlias = "expo-sqlite-web/";
 const sqliteWeb = path.join(
   path.dirname(require.resolve("expo-sqlite/package.json")),
@@ -13,16 +14,13 @@ const sqliteWeb = path.join(
 );
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
-  // The alarm-access native module lives in the project. A build that
-  // links node_modules from another checkout would follow a symlink out
-  // of the project, so resolve the source path here.
-  if (moduleName === "alarm-access") {
+  if (localModules.includes(moduleName)) {
     return context.resolveRequest(
       context,
       path.resolve(
         projectRoot,
         "modules",
-        "alarm-access",
+        moduleName,
         platform === "web" ? "index.web.ts" : "index.ts",
       ),
       platform,

@@ -14,6 +14,8 @@ import { MotionScrollView } from "@/components/motion/scroll-view";
 import { useVault } from "@/lib/vault/vault-provider";
 import { askExactAlarms, exactAlarmState } from "@/lib/notifications";
 import { useSetting } from "@/lib/settings-store";
+import { playTickSound } from "@/lib/tick-feedback";
+import { tickSounds, type TickSound } from "@/lib/tick-sounds";
 import { appVersion, buildChannel } from "@/lib/build-info";
 import type { SortMode, TaskForm, WeekLayout, WeekStart } from "@/lib/settings";
 import {
@@ -75,6 +77,11 @@ export default function SettingsScreen() {
   const [boardList, setBoardList] = useSetting("boardList");
   const [showQuests, setShowQuests] = useSetting("showQuests");
   const [showEvergreens, setShowEvergreens] = useSetting("showEvergreens");
+  const [tickSound, setTickSound] = useSetting("tickSound");
+  const chooseTickSound = (next: TickSound) => {
+    setTickSound(next);
+    playTickSound(next);
+  };
   const vault = useVault();
   // Read when this screen shows again, which is when the operator comes
   // back from granting the access.
@@ -258,6 +265,24 @@ export default function SettingsScreen() {
               </React.Fragment>
             ))}
           </Section>
+
+          {Platform.OS === "android" ? (
+            <Section label="Ticks">
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>Tick sound</Text>
+                <SegmentedControl
+                  segments={[...tickSounds]}
+                  selected={tickSound}
+                  onSelect={chooseTickSound}
+                  label="tick sound"
+                  stretch
+                />
+                <Text style={styles.fieldHint}>
+                  Plays when you mark a task done. Silent when the phone is.
+                </Text>
+              </View>
+            </Section>
+          ) : null}
 
           {Platform.OS === "android" ? (
             <Section label="Alerts">

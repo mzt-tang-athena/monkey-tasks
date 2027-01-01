@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TaskItem } from "@/types/task";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { TaskRow } from "@/components/task-row";
+import { tickFeedbackStub as phone } from "@/testing/tick-feedback-stub";
 import { CelebrationProvider } from "./celebration";
 
 const uri = "content://vault/Tasks/Buy milk.md";
@@ -19,7 +20,7 @@ const item: TaskItem = {
 };
 
 describe("the completion celebration with reduced motion", () => {
-  it("mounts no burst when the user ticks a task", async () => {
+  it("mounts no burst, and still buzzes and sounds, when the user ticks a task", async () => {
     render(
       <OverlayHost>
         <CelebrationProvider>
@@ -34,5 +35,7 @@ describe("the completion celebration with reduced motion", () => {
     });
 
     expect(screen.queryByTestId("tick-burst")).toBeNull();
+    expect(phone.buzz).toHaveBeenCalledTimes(1);
+    expect(phone.playSound).toHaveBeenCalledTimes(1);
   });
 });

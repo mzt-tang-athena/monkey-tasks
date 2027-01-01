@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
+import { tickSounds, type TickSound } from "@/lib/tick-sounds";
 import { THEMES, type ThemeName } from "@/theme/tokens";
 
 /**
@@ -47,6 +48,7 @@ export type Settings = {
   showQuests: Toggle;
   /** The planner's evergreen strip. It starts on. */
   showEvergreens: Toggle;
+  tickSound: TickSound;
 };
 
 const DEFAULTS: Settings = {
@@ -61,6 +63,7 @@ const DEFAULTS: Settings = {
   plannerTasks: "on",
   showQuests: "on",
   showEvergreens: "on",
+  tickSound: "wood",
 };
 
 const LOCAL_KEYS: Record<keyof Settings, string> = {
@@ -75,6 +78,7 @@ const LOCAL_KEYS: Record<keyof Settings, string> = {
   plannerTasks: "monkey-tasks.planner-tasks",
   showQuests: "monkey-tasks.show-quests",
   showEvergreens: "monkey-tasks.show-evergreens",
+  tickSound: "monkey-tasks.tick-sound",
 };
 
 const FILE_NAME = "monkey-tasks-settings.json";
@@ -119,6 +123,7 @@ function pick<K extends keyof Settings>(
     plannerTasks: ["on", "off"],
     showQuests: ["on", "off"],
     showEvergreens: ["on", "off"],
+    tickSound: tickSounds.map(({ key }) => key),
   };
   return typeof value === "string" && allowed[key].includes(value)
     ? (value as Settings[K])
