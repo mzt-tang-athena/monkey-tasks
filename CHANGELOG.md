@@ -15,7 +15,7 @@ fails a bullet that wraps or runs past 64 characters.
 ### Tasks
 
 - Two devices changed one field: see both values and pick one.
-- An edit no longer reopens a task closed on another device.
+- Fewer edits reopen a task closed on another device.
 
 ## 1.5.2 - 2027-01-01
 
