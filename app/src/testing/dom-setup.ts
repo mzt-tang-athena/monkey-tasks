@@ -54,6 +54,9 @@ view.MutationObserver = class extends view.MutationObserver {
 aroundEach(async (runTest) => {
   cleanup();
   await runTest();
-  cleanup();
-  localStorage.clear();
+  try {
+    cleanup();
+  } finally {
+    localStorage.clear();
+  }
 });

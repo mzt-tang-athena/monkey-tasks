@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import {
   afterAll,
   afterEach,
@@ -7,9 +8,11 @@ import {
   describe,
   expect,
   it,
+  type RunnerTestSuite,
   TestRunner,
   vi,
 } from "vitest";
+import CaseRunner from "./case-runner";
 import { asStep } from "./case-step";
 
 const limit = 50;
@@ -125,6 +128,30 @@ describe("a page that a beforeAll drew", () => {
   it("is gone before the first case", () => {
     expect(document.body.textContent).toBe("");
   });
+});
+
+describe("a page whose cleanup throws", () => {
+  function Leaver() {
+    useEffect(() => () => {
+      throw new Error("the cleanup failed");
+    }, []);
+    return null;
+  }
+
+  it.fails("fails its own case", () => {
+    localStorage.setItem("kept", "yes");
+    render(<Leaver />);
+  });
+
+  it("leaves the next case an empty storage", () => {
+    expect(localStorage.getItem("kept")).toBeNull();
+  });
+});
+
+it("takes a file that failed to load, which has no hooks", async () => {
+  const file = { mode: "skip", type: "suite" } as unknown as RunnerTestSuite;
+  const runner: CaseRunner = Object.create(CaseRunner.prototype, { workerState: { value: {} } });
+  await expect(runner.onBeforeRunSuite(file)).resolves.toBeUndefined();
 });
 
 describe.each(["beforeAll", "afterAll"] as const)("a stalled %s", (name) => {

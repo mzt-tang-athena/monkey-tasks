@@ -19,8 +19,8 @@ slept. One test timed out, and 81 more failed on an empty page.
 
 ## Decision
 
-A **step** is one test body or one hook. When a step fails or times out,
-the harness does two things:
+A **step** is one test body or one hook of the four named below. When a
+step fails or times out, the harness does two things:
 
 1. It ends the `act` and `waitFor` calls the step left open, innermost
    first. React then counts back to zero.
@@ -40,7 +40,7 @@ Cleanup moved from `afterEach` to `aroundEach`. Vitest skips the other
 `afterEach` hooks once one fails, and the next test then found the old
 page. `aroundEach` always runs its end.
 
-Lint refuses what this cannot reach:
+Lint refuses these calls, which this cannot reach:
 
 - `act` from `react`, which is the old one.
 - `onTestFinished`, `onTestFailed` and a cleanup that a hook returns.
@@ -81,7 +81,8 @@ A few leaks stay:
   shares.
 - An `act` that nobody awaits never closes, with or without a stall.
   React warns about it.
-- A stalled `aroundEach` is not covered. Only `dom-setup.ts` has one.
+- A stalled `aroundEach` or `aroundAll` still breaks later tests. Only
+  `dom-setup.ts` has an `aroundEach`. No test uses `aroundAll`.
 
 `case-step.test.tsx` stalls real tests and hooks. Read it first when it
 fails after an upgrade:
