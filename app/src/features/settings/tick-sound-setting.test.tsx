@@ -58,6 +58,13 @@ beforeEach(() => {
 });
 
 describe("the Tick sound picker", () => {
+  it("sits under its own Ticks heading", () => {
+    open();
+
+    expect(screen.getByRole("heading", { name: "Ticks" })).toBeTruthy();
+    expect(screen.getByText("Tick sound")).toBeTruthy();
+  });
+
   it("starts on Wood and plays nothing by itself", () => {
     open();
 

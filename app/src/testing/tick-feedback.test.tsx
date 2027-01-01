@@ -13,7 +13,7 @@ import { TaskRow } from "@/components/task-row";
 import { useProgress } from "@/lib/motion/progress";
 import { saveSetting } from "@/lib/settings";
 import { tickFeedbackStub as phone } from "@/testing/tick-feedback-stub";
-import type { TaskItem } from "@/types/task";
+import type { TaskEdit, TaskItem } from "@/types/task";
 
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -69,7 +69,15 @@ function Planner({ toggle, children }: { toggle: Toggle; children: React.ReactNo
   );
 }
 
-function Editor({ done, toggle }: { done: boolean; toggle: Toggle }) {
+function Editor({
+  done,
+  toggle,
+  deed = {},
+}: {
+  done: boolean;
+  toggle: Toggle;
+  deed?: Pick<TaskEdit, "kind" | "status">;
+}) {
   const progress = useProgress(true, { ms: 220 });
   return (
     <EditorSheet
@@ -83,6 +91,7 @@ function Editor({ done, toggle }: { done: boolean; toggle: Toggle }) {
         reminders: [],
         alertWeight: "harsh",
         body: "",
+        ...deed,
       }}
       done={done}
       today={today}
@@ -225,11 +234,37 @@ describe.each(surfaces)("$surface", ({ draw, control }) => {
   });
 });
 
-describe("the tick sound setting", () => {
-  const tick = () => {
-    render(inApp(<TaskRow task={task()} onToggle={nothing} />));
-    fireEvent.click(circle());
+describe("the editor sheet's Status picker", () => {
+  const pick = (status: string, toggle: Toggle) => {
+    const deed = { kind: "[[deeds]]", status: "[[active]]" } as const;
+    render(inApp(<Editor done={false} toggle={toggle} deed={deed} />));
+    fireEvent.click(screen.getByRole("button", { name: /^change status/ }));
+    fireEvent.click(screen.getByRole("button", { name: status }));
   };
+
+  it("buzzes once and sounds once when Done is picked", () => {
+    const toggle = vi.fn();
+
+    pick("Done", toggle);
+
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(phone.buzz).toHaveBeenCalledTimes(1);
+    expect(phone.playSound.mock.calls).toEqual([["tick_wood"]]);
+  });
+
+  it("stays still and silent when another status is picked", () => {
+    const toggle = vi.fn();
+
+    pick("Someday", toggle);
+
+    expect(toggle).not.toHaveBeenCalled();
+    expect(phone.buzz).not.toHaveBeenCalled();
+    expect(phone.playSound).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tick sound setting", () => {
+  const open = () => render(inApp(<TaskRow task={task()} onToggle={nothing} />));
 
   it.each([
     ["wood", "tick_wood"],
@@ -238,16 +273,18 @@ describe("the tick sound setting", () => {
   ] as const)("%s plays its own file, loaded before the tick", (sound, file) => {
     saveSetting("tickSound", sound);
 
-    tick();
+    open();
+    expect(phone.loadSounds.mock.calls.flat(2)).toContain(file);
 
-    expect(phone.loadSounds.mock.calls[0][0]).toContain(file);
+    fireEvent.click(circle());
     expect(phone.playSound.mock.calls).toEqual([[file]]);
   });
 
   it("off plays no sound and still buzzes", () => {
     saveSetting("tickSound", "off");
+    open();
 
-    tick();
+    fireEvent.click(circle());
 
     expect(phone.playSound).not.toHaveBeenCalled();
     expect(phone.buzz).toHaveBeenCalledTimes(1);
