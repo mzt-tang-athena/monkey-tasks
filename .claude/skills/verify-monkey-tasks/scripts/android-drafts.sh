@@ -38,7 +38,7 @@ force_stop() {
 
 draft_gone() {
   local deadline=$((SECONDS + 10))
-  while adb shell "ls /data/data/$package/files" | grep -q "^monkey-tasks-draft-"; do
+  while grep -q "^monkey-tasks-draft-" < <(adb shell "ls /data/data/$package/files"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.2
   done

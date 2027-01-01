@@ -31,6 +31,11 @@ shares. project-template owns that file, so edit it only there.
 
 ## Rules for this repo
 
+- `make check-pipes` refuses a shell pipe whose answer depends on timing
+  or on `pipefail`: into `head`, `grep -q`, `grep -m`, `grep >/dev/null`,
+  `cat >/dev/null`, or an `awk` or `sed` that stops. To test for a match,
+  write `grep -q x < <(command)`. It skips the files project-template
+  owns.
 - A bullet fits one phone line, about 60 characters. Split or cut a
   longer one. `scripts/check-changelog.sh` enforces it for the
   changelog, which becomes the release notes.

@@ -35,12 +35,12 @@ device_date() { adb shell date -d "@$1" +%Y-%m-%dT%H:%M | tr -d '\r'; }
 note_text() { adb shell "cat '$tasks/$1.md'" 2>/dev/null | tr -d '\r'; }
 file_has() {
   local deadline=$((SECONDS + 20))
-  until note_text "$1" | grep -q "$2"; do
+  until grep -q "$2" < <(note_text "$1"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done
 }
-file_lacks() { ! note_text "$1" | grep -q "$2"; }
+file_lacks() { ! grep -q "$2" < <(note_text "$1"); }
 notes_of() { adb shell "ls '$tasks'" | tr -d '\r' | grep -F "$1"; }
 open_notes_of() {
   local name count=0
@@ -58,7 +58,7 @@ banner_goes() {
     sleep 1
   done
 }
-in_tray() { adb shell dumpsys notification --noredact | grep -q "NotificationRecord(.*${1// /%2520}.md:"; }
+in_tray() { grep -q "NotificationRecord(.*${1// /%2520}.md:" <<<"$(adb shell dumpsys notification --noredact)"; }
 rings() {
   local deadline=$((SECONDS + 240))
   until in_tray "$1"; do

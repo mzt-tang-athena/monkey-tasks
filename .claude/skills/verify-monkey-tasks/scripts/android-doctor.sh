@@ -47,10 +47,10 @@ else
 fi
 [[ "$(adb -s "$SERIAL" get-state 2>/dev/null)" == device ]] && booted \
   && say ok "$SERIAL booted" || say FAIL "$SERIAL is not booted"
-name=$(adb -s "$SERIAL" emu avd name 2>/dev/null | head -1 | tr -d '\r')
+name=$(adb -s "$SERIAL" emu avd name 2>/dev/null | sed -n 1p | tr -d '\r')
 [[ "$name" == "$AVD" ]] && say ok "adb $SERIAL is AVD $name" || say FAIL "adb $SERIAL is '$name', not $AVD"
 
-version=$(adb shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/^ *versionName=//p' | head -1 | tr -d '\r')
+version=$(adb shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/^ *versionName=//p' | sed -n 1p | tr -d '\r')
 if [[ -n "$version" ]]; then
   say ok "$PKG $version installed (apk $(basename "$(state_get apk)") $(state_get apk_sha))"
 else
@@ -58,7 +58,7 @@ else
 fi
 notes=$(adb shell ls "$VAULT_DIR/Tasks" 2>/dev/null | grep -c '\.md' || true)
 ((notes > 0)) && say ok "vault $VAULT_DIR holds $notes task notes" || say FAIL "no notes in $VAULT_DIR/Tasks"
-adb shell dumpsys activity activities 2>/dev/null | grep -q "topResumedActivity.*$PKG" \
+grep -q "topResumedActivity.*$PKG" <<<"$(adb shell dumpsys activity activities 2>/dev/null)" \
   && say ok "app is in front" || say FAIL "app is not in front"
 adb shell uiautomator dump /data/local/tmp/verify-doctor.xml >/dev/null 2>&1
 adb exec-out cat /data/local/tmp/verify-doctor.xml >"$STATE/android-$EMU_PORT.doctor.xml" 2>/dev/null

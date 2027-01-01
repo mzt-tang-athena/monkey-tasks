@@ -19,12 +19,24 @@ export function decode(value: string): string {
   }
 }
 
-export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
+function findBy(
+  tasks: TaskItem[],
+  key: "id" | "uri",
+  value: string,
+): TaskItem | undefined {
   return (
-    tasks.find((task) => task.id === id) ??
-    tasks.find((task) => decode(task.id) === id) ??
-    tasks.find((task) => task.id === decode(id))
+    tasks.find((task) => task[key] === value) ??
+    tasks.find((task) => decode(task[key]) === value) ??
+    tasks.find((task) => task[key] === decode(value))
   );
+}
+
+export function findTask(tasks: TaskItem[], id: string): TaskItem | undefined {
+  return findBy(tasks, "id", id);
+}
+
+export function taskAt(tasks: TaskItem[], uri: string): TaskItem | undefined {
+  return findBy(tasks, "uri", uri) ?? findTask(tasks, uri);
 }
 
 /** The editor writes work frontmatter, so any work note may open in it. */
