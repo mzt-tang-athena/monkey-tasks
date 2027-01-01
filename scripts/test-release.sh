@@ -354,11 +354,28 @@ PATH="$tmp/early:$PATH" expect_failed "a test build swapped in before the first 
     "$dir" "so it is a test build" 0.1.0
 nothing_published "a test build swapped in before the first checksum" "$dir"
 
+during_the_push() {
+    local dir="$1" command="$2" hook
+    hook="$tmp/origin-$(basename "$dir").git/hooks/post-receive"
+    mkdir -p "${hook%/*}"
+    printf '#!/bin/sh\ncd "%s/archive"\n%s\n' "$dir" "$command" > "$hook"
+    chmod +x "$hook"
+}
+
+dir="$(fixture archive-swapped-in-the-push)"
+during_the_push "$dir" "cp '$SWAPPED_TEST_BUILD' $apk"
+expect_ok "an archive swapped during the push" "$dir" 0.1.0
+grep -q "\"new\": \"$RELEASE_CERT\"" "$published/$apk" ||
+    fail "an archive swapped during the push was published"
+
+dir="$(fixture checksum-swapped-in-the-push)"
+during_the_push "$dir" 'for file in .signed.*/*.sha256; do echo wrong > "$file"; done'
+expect_ok "a checksum swapped during the push" "$dir" 0.1.0
+(cd "$published" && sha256sum -c "$apk.sha256" >/dev/null 2>&1) ||
+    fail "a checksum swapped during the push was published"
+
 dir="$(fixture swapped-in-the-push)"
-hook="$tmp/origin-swapped-in-the-push.git/hooks/post-receive"
-mkdir -p "${hook%/*}"
-printf '#!/bin/sh\ncp "%s" "%s"/archive/.signed.*/%s\n' "$SWAPPED_TEST_BUILD" "$dir" "$apk" > "$hook"
-chmod +x "$hook"
+during_the_push "$dir" "cp '$SWAPPED_TEST_BUILD' .signed.*/$apk"
 expect_failed "a test build swapped in during the push" "$dir" \
     "Delete it: git push origin :refs/tags/v0.1.0; git tag -d v0.1.0" 0.1.0
 if grep -q '^gh release create' "$calls"; then
