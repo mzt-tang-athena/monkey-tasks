@@ -1,6 +1,7 @@
 import * as React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { fireLayout } from "@/testing/layout";
 import { touchTarget } from "@/theme/tokens";
 import { Button } from "./button";
 import { SegmentedControl } from "./segmented-control";
@@ -62,7 +63,7 @@ describe("TabStrip", () => {
       (node as HTMLElement).scroll = scroll;
     }
     // The layout pass that jsdom skips: Focus starts 200 px in.
-    fireLayout(screen.getByRole("tab", { name: "Focus" }), 200);
+    fireLayout(screen.getByRole("tab", { name: "Focus" }), { x: 200, y: 0, width: 80, height: 44 });
 
     rerender(<TabStrip label="Lists" tabs={tabs} selected="Focus" onSelect={vi.fn()} />);
 
@@ -72,17 +73,6 @@ describe("TabStrip", () => {
   });
 });
 
-/** Hand an element the layout React Native Web would report. Its
-    layout comes through a ResizeObserver, which jsdom lacks, so the
-    test calls the handler React Native Web hangs on the element. */
-function fireLayout(element: HTMLElement, x: number) {
-  const handler = (element as unknown as {
-    __reactLayoutHandler?: (event: unknown) => void;
-  }).__reactLayoutHandler;
-  act(() => {
-    handler?.({ nativeEvent: { layout: { x, y: 0, width: 80, height: 44 } } });
-  });
-}
 
 describe("SegmentedControl", () => {
   const segments = [

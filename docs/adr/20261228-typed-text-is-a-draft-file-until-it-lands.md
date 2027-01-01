@@ -222,3 +222,83 @@ one draft.
 **A browser asks before it closes a tab with an unsaved Inbox edit.**
 The router's guard on Back adds that prompt. The text is safe with either
 answer.
+
+## Amendment, 2026-12-28: a clash shows both values
+
+Retry after a clash replaced a value that the user could not see. The
+operator approved a banner that shows both.
+
+**The banner compares two whole tasks.** `Keep mine` leaves one of them,
+and `Use theirs` leaves the other. `taskAfter` works out both with the
+code that saves them. Each field that differs gets two lines, `Mine:`
+and `Theirs:`. A field that is the same in both tasks gets none. The
+first version listed the fields that clashed. It missed a kind that went
+with a date. It also named a repeat with a date that neither button
+saved.
+
+**One answer covers every field in the list.** `Keep mine` writes what
+the user typed. `Use theirs` takes the note's values and ends the draft.
+A question for each field makes the user do the same thing many times. A
+user who wants a mix picks `Use theirs` and changes one field again. A
+failure that is no clash keeps the plain Retry.
+
+**A field that did not clash saves with either answer.** The list leaves
+it out. An edit made while the banner shows waits for the answer.
+
+**A button saves only the task that the banner showed.** When any field
+of the note moves before the tap, the banner asks again. A move of a
+field that is not in the list counts too.
+
+**An answer counts only for the question that showed.** An edit can
+start a save while a later question shows. That save uses no earlier
+answer. It asks about each field that still differs, even one that the
+user answered before.
+
+**The banner names the close, finished or dropped.** `Keep mine` saves
+the edit, and the task stays closed. The banner shows each field that
+the edit changes. A new status or kind that would change how the task
+ended stays out, and the banner says so. This replaces the exception for
+a new status above. It holds while the banner shows, for a status picked
+then too. Once the user has answered, a new status works as before.
+
+**The banner asks only when an answer matters.** A change made during a
+save can leave both buttons with the same note. The app then saves the
+rest without a question. The banner names `Keep mine` only when it has
+that button.
+
+**Nothing goes unless the user could see it.** A property test makes two
+whole tasks, presses both buttons and compares the two notes. Each field
+and line that differs must be on the banner, or behind its one button. A
+name that the user gave up earlier shows again when `Keep mine` would
+now write it.
+
+**A long text shows each part that differs.** The banner shows the first
+two parts of a field, with the words on each side. One button gives the
+number left out and shows every part whole. The buttons stay on screen.
+
+**Two different values never look the same.** The banner compares the
+two texts as it draws them, after it shortens them. When a space, a tab
+or a line break differs, those get a mark: `·`, `→` and `¶`. An empty
+line shows with the line beside it. One empty line at the start or end
+of a note is layout. It shows only when nothing else differs. Two
+repeats with the same words show their next dates, and then their rules.
+
+**`Keep mine` leaves plain lines under Reference alone.** The tiles show
+only the links there. A web address or a door code from the other device
+stays. When the user changed those lines too, in the note editor, the
+banner shows both. The two notes do not merge on their own.
+`20261229-two-notes-merge-on-their-own` asks the operator about that.
+
+**`Use theirs` has no undo.** The banner shows both values before the
+tap, and the button's name says which one stays. The sheet still holds
+the user's full text at that point. An undo needs a second copy of the
+draft, and a restart could bring that copy back.
+
+**The draft file goes when the answer lands.** A kill between the tap and
+the write brings the text back, and the save asks again.
+
+`use-task-drafts.ts` still ends every draft. The session keeps the names
+of the fields that the user gave up in `taken`. It keeps no second copy
+of a value. It does keep the note that the banner showed, so that a save
+can tell if it moved. `lib/clash.ts` works out the question from the
+session.

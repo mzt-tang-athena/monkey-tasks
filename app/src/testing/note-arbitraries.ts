@@ -40,6 +40,15 @@ export const propertyRuns = {
   numRuns: Number(process.env.PROPERTY_RUNS ?? 1000),
 };
 
+export function propertyRunsIn(parts: number) {
+  const numRuns = Math.ceil(propertyRuns.numRuns / parts);
+  return Array.from({ length: parts }, (_, part) => ({
+    ...propertyRuns,
+    numRuns,
+    path: String(part * numRuns),
+  }));
+}
+
 const TIME_LIKE = /^\d{1,2}:\d{2}$/;
 
 export const TYPED = "✎";
