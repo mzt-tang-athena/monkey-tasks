@@ -15,7 +15,12 @@ package. The smoke must pass before we publish
 2. Date the section for the version in `CHANGELOG.md`.
 3. Land both through a pull request and merge it.
 4. Pull main, run `scripts/gate.sh full` and wait for the receipt.
-5. Run `scripts/release.sh <version>`.
+5. The owner runs `scripts/release.sh <version>` in a terminal.
+
+The owner runs step 5 because the script asks for the password of the
+release key. An agent can do the other steps and a `--dry-run`. It
+cannot sign, and a run without a terminal stops before the build.
+[Make and keep the release key](keep-the-release-key.md) has the key.
 
 The script ships the tip of main. From the bump PR in step 1 to the tag,
 merge nothing meant for the next version. On 2026-11-24 a 1.4 feature
@@ -28,6 +33,10 @@ It refuses unless main is clean, checked out and level with
 date for the release. A full gate receipt must also pass for HEAD. It
 lists merged PRs since the last tag with no changelog line. It stops
 when one changed app code a user can see.
+
+It also refuses a missing key file, and one that other users can read.
+`signing/` must hold the lineage and the fingerprint, and the two must
+agree. The lineage is the old key's signed note that names the new key.
 
 A merged PR with no line can still pass. A later squash commit that
 changes `CHANGELOG.md` can carry the trailer line `Changelog-for: #123`.
@@ -42,13 +51,16 @@ It then:
 
 - tags the gated commit.
 - builds for every CPU type.
-- copies the APK and its checksum to the archive.
+- asks for the password and signs the APK with the release key.
+- checks the signer, and writes the APK and its checksum to the archive.
 - runs the release smoke on the emulator.
-- cuts the notes from the tag's changelog.
+- cuts the notes from the tag's changelog, and adds the fingerprint.
 - pushes the tag and makes the GitHub release.
 - downloads it and checks the APK against the checksum.
 
-A failing smoke stops it before the release, and it exits non-zero.
+The password prompt comes after the build, so come back for it. Three
+wrong passwords stop the run. A failing smoke stops it before the
+release, and it exits non-zero.
 
 If the download check fails, the release is already live. The script
 exits 1, names the mismatch, and prints the `gh release edit --draft` and
@@ -60,7 +72,8 @@ scripts/release.sh 1.5.0 --no-publish  # rehearse the local steps
 scripts/release.sh 1.5.0               # the real release
 ```
 
-`--no-publish` makes the tag only in this clone. It stops before the
+`--no-publish` signs too, so it also needs the owner. It makes the tag
+only in this clone. It stops before the
 push and the release, then deletes the tag. `RELEASE_ARCHIVE` moves the
 output folder, which defaults to
 `~/code/monkey-tasks/archive/release-<version>`.

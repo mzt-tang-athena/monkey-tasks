@@ -3,7 +3,7 @@ title: A private key signs the releases
 created: 2027-01-02
 priority: high
 assignee: work-laptop
-pr:
+pr: 426
 depends: [20261120-release-script]
 ---
 
@@ -32,13 +32,36 @@ Settle these by running them, with throwaway keys:
 
 ## Acceptance
 
-- [ ] An update from 1.5.2 keeps the task, grant, token and reminder.
-- [ ] The phone then refuses every APK the public key signs.
-- [ ] The release script signs with the private key and the lineage.
-- [ ] It refuses a missing key, a wrong signer and a changed lineage.
-- [ ] An agent cannot sign a release without the owner.
-- [ ] The fingerprint is in the repo and in every release's notes.
+- [x] An update from 1.5.2 keeps the task, grant, token and reminder.
+- [x] The phone then refuses every APK the public key signs.
+- [x] The release script signs with the private key and the lineage.
+- [x] It refuses a missing key, a wrong signer and a changed lineage.
+- [x] An agent cannot sign a release without the owner.
+- [x] The fingerprint is in the repo and in every release's notes.
 - [ ] The owner made the key and tested both backups.
 - [ ] The owner's lineage and fingerprint are on this branch.
 
 ## Outcome
+
+Ready for the owner's key. ADR
+`20270102-a-private-key-signs-the-releases` has the decision, and
+`docs/guides/keep-the-release-key.md` has the owner's steps. This ticket
+stays open until the owner adopts the key on this branch.
+
+Android 15 (API 35) took the update from the published 1.5.2 and kept
+everything. That covers the task, the folder grant, the token in
+encrypted storage and a reminder that rang after the update. It then
+refused the public key at every version, and a stranger's forged
+lineage.
+
+The first design turned off every right of the public key but
+`installed data`. Android refused that update, because the app declares
+a permission of its own. The lineage now keeps `permission` too, and the
+script refuses a lineage without it.
+
+A release smoke leaves the release key's app on the shared emulator. A
+test build could not replace it, so `FRESH=1` now removes it.
+
+Not tested: a phone on API 28 to 32, where the new key must also work.
+The laptop has only the API 35 image. Prove API 28 and 32 before this
+ships, or say that no phone runs them.
