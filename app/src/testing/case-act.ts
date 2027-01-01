@@ -1,8 +1,8 @@
 import React from "react";
-import { whileTheCaseRuns } from "./case-body";
+import { whileTheStepRuns } from "./case-step";
 
 const { act } = React;
 
 Object.assign(React, {
-  act: (work: () => unknown) => act(() => whileTheCaseRuns(work) as Promise<void>),
+  act: (work: () => unknown) => act(() => whileTheStepRuns(work) as Promise<void>),
 });
