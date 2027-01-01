@@ -1,5 +1,5 @@
 import * as React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { journalPage } from "@/lib/journal/format";
 import { openNew } from "@/lib/journal/writing";
@@ -403,6 +403,105 @@ describe("JournalPaper", () => {
       rerender(<JournalPaper {...paperProps(openNew("10:00"))} {...show(4)} />);
       expect(screen.getByLabelText("journal line")).toBeTruthy();
       expect(line("09:00, 4 done by 09:03").getAttribute("aria-expanded")).toBe("false");
+    });
+
+    const at = (...times: string[]) => ({
+      done: {
+        timed: times.map((time) => ({ id: `row-${time}`, name: `Task ${time}`, time })),
+        dateOnly: [],
+      },
+    });
+    const draw = (
+      rerender: ReturnType<typeof paper>["rerender"],
+      overrides: Partial<JournalPaperProps>,
+    ) => rerender(<JournalPaper {...paperProps(null)} page={page("")} {...overrides} />);
+    const shown = () =>
+      screen
+        .queryAllByTestId(/^journal-done:/)
+        .map((row) => row.getAttribute("data-testid")?.slice("journal-done:Task ".length));
+
+    it("keeps ticks that joined after the tap open through an untick", () => {
+      const first = ["20:00", "20:10", "20:20", "20:40"];
+      const joined = ["21:00", "21:05", "21:10", "21:15"];
+      const { rerender } = paper({ page: page(""), ...at(...first) });
+      fireEvent.click(line("20:00, 4 done by 20:40"));
+      draw(rerender, at(...first, ...joined));
+      draw(rerender, at(...first.slice(0, 3), ...joined));
+      expect(shown()).toEqual([...first.slice(0, 3), ...joined]);
+      expect(line("20:00, 7 done by 21:15")).toBeTruthy();
+    });
+
+    it("keeps both parts open when a synced line splits ticks that joined after the tap", () => {
+      const first = ["20:00", "20:10", "20:20", "20:25"];
+      const joined = ["20:35", "20:40", "20:45", "20:50"];
+      const { rerender } = paper({ page: page(""), ...at(...first) });
+      fireEvent.click(line("20:00, 4 done by 20:25"));
+      draw(rerender, at(...first, ...joined));
+      draw(rerender, { page: page("20:30\n- Tea\n"), ...at(...first, ...joined) });
+      expect(shown()).toEqual([...first, ...joined]);
+    });
+
+    it("keeps keyboard focus on an untouched line when an earlier tick syncs in", () => {
+      const times = ["20:00", "20:10", "20:20", "20:25"];
+      const { rerender } = paper({ page: page(""), ...at(...times) });
+      const button = line("20:00, 4 done by 20:25");
+      button.focus();
+      draw(rerender, at("19:50", ...times));
+      expect(line("19:50, 5 done by 20:25")).toBe(button);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it("leaves a run alone when one of its tasks is ticked again hours later", () => {
+      const row = (id: string, time: string) => ({ id, name: `Task ${time}`, time });
+      const early = [row("a", "20:00"), row("b", "20:10"), row("c", "20:15")];
+      const { rerender } = paper({
+        page: page(""),
+        done: { timed: [...early, row("d", "20:20")], dateOnly: [] },
+      });
+      fireEvent.click(line("20:00, 4 done by 20:20"));
+      fireEvent.click(line("20:00, 4 done by 20:20"));
+      draw(rerender, { done: { timed: [...early, row("d", "22:00")], dateOnly: [] } });
+      expect(line("20:00, 3 done by 20:15")).toBeTruthy();
+      expect(shown()).toEqual(["22:00"]);
+    });
+
+    it("keeps Done today a heading when it folds", () => {
+      paper(show(0, 4));
+      const heading = within(screen.getByTestId("journal-done-today")).getByRole("heading");
+      const button = within(heading).getByRole("button", { name: "Done today 4 tasks" });
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("keeps the line under an open field mounted and focused once the field closes", () => {
+      const editor = {
+        id: 1,
+        target: targetIn(note, 0),
+        text: "Woke up early\nCoffee",
+        base: ["Woke up early", "Coffee"],
+        attempt: null,
+      };
+      const { rerender } = paper({ editor, ...show(4) });
+      const button = line("09:00, 4 done by 09:03");
+      button.focus();
+      rerender(<JournalPaper {...paperProps(null)} {...show(4)} />);
+      expect(screen.queryByLabelText("journal line")).toBeNull();
+      expect(line("09:00, 4 done by 09:03")).toBe(button);
+      expect(document.activeElement).toBe(button);
+      const order = [screen.getByText("Coffee"), button, screen.getByText("12:40")];
+      const follows = (a: Node, b: Node) =>
+        (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(follows(order[0], order[1]) && follows(order[1], order[2])).toBe(true);
+    });
+
+    it("keeps focus on a row that joins an open run", () => {
+      const quarter = ["20:00", "20:10", "20:20", "20:30"];
+      const { rerender } = paper({ page: page(""), ...at(...quarter, "21:20") });
+      fireEvent.click(line("20:00, 4 done by 20:30"));
+      const loose = screen.getByRole("button", { name: "21:20 Task 21:20, done" });
+      loose.focus();
+      draw(rerender, at(...quarter, "20:55", "21:20"));
+      expect(line("20:00, 6 done by 21:20")).toBeTruthy();
+      expect(document.activeElement).toBe(loose);
     });
   });
 

@@ -3,76 +3,90 @@ import { minuteOf, type DoneTask, type TimelineItem } from "@/lib/journal/done";
 export const FOLD_AT = 4;
 export const FOLD_GAP_MINUTES = 30;
 
-export type DoneRun = { key: string; rows: DoneTask[]; open: boolean };
+export type Fold = { key: number; open: boolean; from: number; to: number };
 
-export type Turns = ReadonlyMap<string, { key: string; open: boolean }>;
+export type Folds = readonly Fold[];
 
-export const NO_TURNS: Turns = new Map();
+export const NO_FOLDS: Folds = [];
+
+export type DoneRun = { key: number; open: boolean; rows: DoneTask[] };
 
 export type PageItem = TimelineItem | { kind: "run"; run: DoneRun };
 
-export function runOf(rows: DoneTask[], turns: Turns): DoneRun | null {
-  const turned = rows.flatMap((row) => turns.get(row.id) ?? []);
-  if (rows.length < FOLD_AT && turned.length === 0) {
-    return null;
+type Block = Extract<TimelineItem, { kind: "block" }>;
+
+type Group = { kind: "group"; fold: Fold | null; rows: DoneTask[] };
+
+function minuteAt(row: DoneTask): number {
+  return minuteOf(row.time ?? "00:00");
+}
+
+function joins(group: Group, fold: Fold | null, minute: number): boolean {
+  if (group.fold != null && fold != null) {
+    return group.fold === fold;
   }
-  return {
-    key: turned[0]?.key ?? rows[0].id,
-    rows,
-    open: turned.some((turn) => turn.open),
-  };
+  return minute - minuteAt(group.rows[group.rows.length - 1]) <= FOLD_GAP_MINUTES;
 }
 
-export function turnRun(turns: Turns, run: DoneRun): Turns {
-  const next = new Map(turns);
-  for (const row of run.rows) {
-    next.set(row.id, { key: run.key, open: !run.open });
-  }
-  return next;
-}
-
-function joins(before: DoneTask, after: DoneTask, turns: Turns): boolean {
-  const gap = minuteOf(after.time ?? "00:00") - minuteOf(before.time ?? "00:00");
-  const turn = turns.get(before.id);
-  return (
-    gap <= FOLD_GAP_MINUTES ||
-    (turn != null && turn.key === turns.get(after.id)?.key)
-  );
-}
-
-function stretchesOf(
-  items: TimelineItem[],
-  turns: Turns,
-): (Extract<TimelineItem, { kind: "block" }> | DoneTask[])[] {
-  const stretches: ReturnType<typeof stretchesOf> = [];
+function groupsOf(items: TimelineItem[], folds: Folds): (Block | Group)[] {
+  const groups: (Block | Group)[] = [];
   for (const item of items) {
     if (item.kind === "block") {
-      stretches.push(item);
+      groups.push(item);
       continue;
     }
-    const stretch = stretches.at(-1);
-    const before = Array.isArray(stretch) ? stretch.at(-1) : undefined;
-    if (Array.isArray(stretch) && before != null && joins(before, item.row, turns)) {
-      stretch.push(item.row);
+    const minute = minuteAt(item.row);
+    const fold = folds.find(({ from, to }) => from <= minute && minute <= to) ?? null;
+    const last = groups.at(-1);
+    if (last?.kind === "group" && joins(last, fold, minute)) {
+      last.rows.push(item.row);
+      last.fold ??= fold;
     } else {
-      stretches.push([item.row]);
+      groups.push({ kind: "group", fold, rows: [item.row] });
     }
   }
-  return stretches;
+  return groups;
 }
 
-export function foldTimeline(items: TimelineItem[], turns: Turns): PageItem[] {
-  const keys = new Set<string>();
-  return stretchesOf(items, turns).flatMap((stretch): PageItem[] => {
-    if (!Array.isArray(stretch)) {
-      return [stretch];
+export function foldTimeline(
+  items: TimelineItem[],
+  folds: Folds,
+): { page: PageItem[]; folds: Folds } {
+  const groups = groupsOf(items, folds);
+  const drawn: Fold[] = [];
+  let newKey = Math.max(0, ...folds.map(({ key }) => key)) + 1;
+  const page = groups.flatMap((group, at): PageItem[] => {
+    if (group.kind === "block") {
+      return [group];
     }
-    const run = runOf(stretch, turns);
-    if (run == null) {
-      return stretch.map((row) => ({ kind: "done", row }));
+    const { fold, rows } = group;
+    if (fold == null && rows.length < FOLD_AT) {
+      return rows.map((row) => ({ kind: "done", row }));
     }
-    const key = keys.has(run.key) ? stretch[0].id : run.key;
-    keys.add(key);
-    return [{ kind: "run", run: { ...run, key } }];
+    const holdsFold = (other: Block | Group) =>
+      fold != null && other.kind === "group" && other.fold === fold;
+    const isLaterPart = groups.slice(0, at).some(holdsFold);
+    const hasLaterPart = groups.slice(at + 1).some(holdsFold);
+    const first = minuteAt(rows[0]);
+    const last = minuteAt(rows[rows.length - 1]);
+    const now: Fold = {
+      key: fold == null || isLaterPart ? newKey++ : fold.key,
+      open: fold?.open ?? false,
+      from: fold == null || isLaterPart ? first : Math.min(fold.from, first),
+      to: fold == null || hasLaterPart ? last : Math.max(fold.to, last),
+    };
+    const isSame = now.key === fold?.key && now.from === fold.from && now.to === fold.to;
+    drawn.push(isSame ? fold : now);
+    return [{ kind: "run", run: { key: now.key, open: now.open, rows } }];
   });
+  const undrawn = folds.filter(
+    (fold) => !drawn.some(({ from, to }) => from <= fold.to && fold.from <= to),
+  );
+  const next = [...drawn, ...undrawn];
+  const isSettled = next.length === folds.length && next.every((fold) => folds.includes(fold));
+  return { page, folds: isSettled ? folds : next };
+}
+
+export function turnFold(folds: Folds, key: number): Folds {
+  return folds.map((fold) => (fold.key === key ? { ...fold, open: !fold.open } : fold));
 }

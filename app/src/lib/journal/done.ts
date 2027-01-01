@@ -198,10 +198,10 @@ export function keptTimeline(
  * rows above it and the rows below it. Everything the page holds stays
  * in exactly one slot, so a tap on another line never reorders it.
  */
-export function splitTimeline(
-  items: TimelineItem[],
+export function splitTimeline<Item extends TimelineItem | { kind: "run" }>(
+  items: Item[],
   ordinal: number | null,
-): { above: TimelineItem[]; below: TimelineItem[] } {
+): { above: Item[]; below: Item[] } {
   if (ordinal == null) {
     return { above: items, below: [] };
   }

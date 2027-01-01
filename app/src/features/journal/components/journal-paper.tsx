@@ -8,22 +8,15 @@ import {
   splitTimeline,
   timelineOf,
 } from "@/lib/journal/done";
-import {
-  foldTimeline,
-  NO_TURNS,
-  runOf,
-  turnRun,
-  type DoneRun,
-  type PageItem,
-  type Turns,
-} from "@/lib/journal/fold";
+import type { DoneRun, PageItem } from "@/lib/journal/fold";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
 import { fieldPlace, foreignLines } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
-import { foldWords } from "../lib/labels";
+import { useFolds } from "@/features/journal/hooks/use-folds";
+import { foldWords } from "@/features/journal/lib/labels";
 import { BlockEditor } from "./block-editor";
 import { DoneRow } from "./done-row";
 import { EntryRow } from "./entry-row";
@@ -91,14 +84,6 @@ export function JournalPaper({
 }) {
   const { styles } = useThemedStyles(makeStyles);
   const [height, setHeight] = React.useState(0);
-  const [turns, setTurns] = React.useState<Turns>(NO_TURNS);
-  if (!inView && turns !== NO_TURNS) {
-    setTurns(NO_TURNS);
-  }
-  const turn = (run: DoneRun) => {
-    onFold();
-    setTurns((current) => turnRun(current, run));
-  };
 
   const open = editor != null;
   const log = useHeldWhile(done, open, page.day);
@@ -124,10 +109,27 @@ export function JournalPaper({
     () => fieldPlace(editor, page.blocks),
     [editor, page.blocks],
   );
-  const { above, below } = React.useMemo(
-    () => splitTimeline(timeline, editing),
-    [timeline, editing],
+  const visit = inView ? page.day : null;
+  const timed = useFolds(timeline, visit);
+  const dateOnly = React.useMemo(
+    () => log.dateOnly.map((row) => ({ kind: "done" as const, row })),
+    [log.dateOnly],
   );
+  const doneToday = useFolds(dateOnly, visit);
+  const [firstUnderLine, setFirstUnderLine] = React.useState<string | null>(null);
+  const { above, below } = React.useMemo(() => {
+    if (open) {
+      return splitTimeline(timed.page, editing);
+    }
+    const at = timed.page.findIndex((item) => keyOf(item) === firstUnderLine);
+    return at < 0
+      ? { above: timed.page, below: [] }
+      : { above: timed.page.slice(0, at), below: timed.page.slice(at) };
+  }, [open, timed.page, editing, firstUnderLine]);
+  const underLine = below.length > 0 ? keyOf(below[0]) : null;
+  if (open && underLine !== firstUnderLine) {
+    setFirstUnderLine(underLine);
+  }
   // The block the field edits can hold lines the session does not: a
   // line another app wrote while the line is open. Those show as rows
   // beside the field, so the operator sees them and the save keeps
@@ -150,14 +152,14 @@ export function JournalPaper({
   // the one blank rule that sits between blocks keeps the two apart.
   const logAbove =
     above.length > 0
-      ? above[above.length - 1].kind === "done"
+      ? above[above.length - 1].kind !== "block"
       : log.dateOnly.length > 0;
-  const logBelow = below.length > 0 && below[0].kind === "done";
+  const logBelow = below.length > 0 && below[0].kind !== "block";
   const endsOnTick =
     timeline.length > 0
       ? timeline[timeline.length - 1].kind === "done"
       : log.dateOnly.length > 0;
-  const gap = <View style={styles.blankRule} testID="journal-gap" />;
+  const gap = <BlankRule testID="journal-gap" />;
   const fieldTime =
     editor?.target.kind === "block"
       ? editor.target.at.block.time
@@ -198,7 +200,7 @@ export function JournalPaper({
     switch (item.kind) {
       case "block":
         return (
-          <View key={item.block.id}>
+          <View key={keyOf(item)}>
             <BlockRows
               block={item.block}
               ordinal={item.ordinal}
@@ -210,16 +212,18 @@ export function JournalPaper({
       case "done":
         return tick(item.row);
       case "run":
-        return (
-          <React.Fragment key={`run:${item.run.key}`}>
-            <FoldLine
-              words={foldWords(item.run.rows)}
-              open={item.run.open}
-              onPress={() => turn(item.run)}
-            />
-            {item.run.open ? item.run.rows.map(tick) : null}
-          </React.Fragment>
-        );
+        return [
+          <FoldLine
+            key={keyOf(item)}
+            words={foldWords(item.run.rows)}
+            open={item.run.open}
+            onPress={() => {
+              onFold();
+              timed.turn(item.run.key);
+            }}
+          />,
+          ...(item.run.open ? item.run.rows.map(tick) : []),
+        ];
     }
   };
 
@@ -234,14 +238,17 @@ export function JournalPaper({
         {log.dateOnly.length === 0 ? null : (
           <DoneToday
             rows={log.dateOnly}
-            run={runOf(log.dateOnly, turns)}
-            onTurn={turn}
+            run={runIn(doneToday.page)}
+            onTurn={(run) => {
+              onFold();
+              doneToday.turn(run.key);
+            }}
             onOpenTask={onOpenTask}
           />
         )}
-        {foldTimeline(above, turns).map(row)}
+        {above.flatMap(row)}
       </View>
-      {(open ? logAbove : endsOnTick) ? gap : null}
+      {(open ? logAbove : below.length > 0 && above.length + log.dateOnly.length > 0) ? gap : null}
       {editor == null
         ? null
         : field(fieldTime ?? clock, fieldTime == null)}
@@ -263,7 +270,8 @@ export function JournalPaper({
             />
           ))}
       {open && logBelow ? gap : null}
-      <View style={styles.slot}>{foldTimeline(below, turns).map(row)}</View>
+      <View style={styles.slot}>{below.flatMap(row)}</View>
+      {!open && endsOnTick ? gap : null}
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -297,6 +305,26 @@ function useHeldWhile<T>(value: T, hold: boolean, day: string): T {
   return holds ? held.value : value;
 }
 
+function keyOf(item: PageItem): string {
+  switch (item.kind) {
+    case "block":
+      return item.block.id;
+    case "done":
+      return item.row.id;
+    case "run":
+      return `run:${item.run.key}`;
+  }
+}
+
+function runIn(page: PageItem[]): DoneRun | null {
+  return page[0]?.kind === "run" ? page[0].run : null;
+}
+
+function BlankRule({ testID }: { testID?: string }) {
+  const { styles } = useThemedStyles(makeStyles);
+  return <View pointerEvents="none" style={styles.blankRule} testID={testID} />;
+}
+
 /** Today's ticks that hold a date alone, under the day's title. */
 function DoneToday({
   rows,
@@ -328,7 +356,7 @@ function DoneToday({
           onPress={() => onTurn(run)}
         />
       )}
-      {run?.open === true ? <View style={styles.blankRule} /> : null}
+      {run?.open === true ? <BlankRule /> : null}
       {shown.map((row, index) => (
         <DoneRow
           key={row.id}

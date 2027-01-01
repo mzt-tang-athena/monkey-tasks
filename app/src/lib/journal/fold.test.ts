@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TaskItem, WorkData } from "@/types/task";
 import { doneLog, timelineOf, type DoneTask } from "./done";
-import {
-  foldTimeline,
-  NO_TURNS,
-  runOf,
-  turnRun,
-  type DoneRun,
-  type PageItem,
-  type Turns,
-} from "./fold";
+import { foldTimeline, NO_FOLDS, turnFold, type Folds, type PageItem } from "./fold";
 import { parseDailyNote } from "./format";
 
 const DAY = "2026-11-28";
@@ -19,11 +11,11 @@ const tick = (name: string, time: string | null): DoneTask => ({ id: name, name,
 const ticks = (...times: string[]) =>
   times.map((time, index) => tick("abcdefghij"[index], time));
 
-const fold = (rows: DoneTask[], note = "", turns: Turns = NO_TURNS) =>
-  foldTimeline(timelineOf(parseDailyNote(note), rows), turns);
+const draw = (rows: DoneTask[], note = "", folds: Folds = NO_FOLDS) =>
+  foldTimeline(timelineOf(parseDailyNote(note), rows), folds);
 
-const shape = (items: PageItem[]) =>
-  items.map((item) => {
+const shape = ({ page }: { page: PageItem[] }) =>
+  page.map((item) => {
     switch (item.kind) {
       case "block":
         return item.block.time;
@@ -34,38 +26,40 @@ const shape = (items: PageItem[]) =>
     }
   });
 
-const runs = (items: PageItem[]): DoneRun[] =>
-  items.flatMap((item) => (item.kind === "run" ? [item.run] : []));
+const keys = ({ page }: { page: PageItem[] }) =>
+  page.flatMap((item) => (item.kind === "run" ? [item.run.key] : []));
+
+const tap = (drawn: ReturnType<typeof draw>, run = 0) => turnFold(drawn.folds, keys(drawn)[run]);
 
 describe("foldTimeline", () => {
   it("leaves 3 quick ticks as they are", () => {
-    expect(shape(fold(ticks("14:00", "14:05", "14:10")))).toEqual(["a", "b", "c"]);
+    expect(shape(draw(ticks("14:00", "14:05", "14:10")))).toEqual(["a", "b", "c"]);
   });
 
   it("folds 4 quick ticks into one line", () => {
-    expect(shape(fold(ticks("14:00", "14:05", "14:10", "14:15")))).toEqual(["shut abcd"]);
+    expect(shape(draw(ticks("14:00", "14:05", "14:10", "14:15")))).toEqual(["shut abcd"]);
   });
 
   it("joins ticks exactly 30 minutes apart, however long the run", () => {
-    expect(shape(fold(ticks("09:00", "09:30", "10:00", "10:30", "11:00")))).toEqual([
+    expect(shape(draw(ticks("09:00", "09:30", "10:00", "10:30", "11:00")))).toEqual([
       "shut abcde",
     ]);
   });
 
   it("splits ticks 31 minutes apart", () => {
     expect(
-      shape(fold(ticks("09:00", "09:10", "09:20", "09:30", "10:01", "10:02"))),
+      shape(draw(ticks("09:00", "09:10", "09:20", "09:30", "10:01", "10:02"))),
     ).toEqual(["shut abcd", "e", "f"]);
   });
 
   it("folds ticks that share a minute", () => {
-    expect(shape(fold(ticks("09:00", "09:00", "09:00", "09:00")))).toEqual(["shut abcd"]);
+    expect(shape(draw(ticks("09:00", "09:00", "09:00", "09:00")))).toEqual(["shut abcd"]);
   });
 
   it("splits at a line written between two ticks", () => {
     const rows = ticks("09:00", "09:10", "09:20", "09:30", "09:40", "09:50", "10:00");
-    expect(shape(fold(rows, "9:35\n- Tea\n"))).toEqual(["shut abcd", "9:35", "e", "f", "g"]);
-    expect(shape(fold(rows, "9:15\n- Tea\n"))).toEqual(["a", "b", "9:15", "shut cdefg"]);
+    expect(shape(draw(rows, "9:35\n- Tea\n"))).toEqual(["shut abcd", "9:35", "e", "f", "g"]);
+    expect(shape(draw(rows, "9:15\n- Tea\n"))).toEqual(["a", "b", "9:15", "shut cdefg"]);
   });
 
   it("starts a new run at midnight", () => {
@@ -87,72 +81,82 @@ describe("foldTimeline", () => {
         } as WorkData,
       }),
     );
-    expect(shape(fold(doneLog(tasks, "2026-11-27").timed))).toEqual(["a", "b", "c"]);
-    expect(shape(fold(doneLog(tasks, DAY).timed))).toEqual(["d", "e", "f"]);
+    expect(shape(draw(doneLog(tasks, "2026-11-27").timed))).toEqual(["a", "b", "c"]);
+    expect(shape(draw(doneLog(tasks, DAY).timed))).toEqual(["d", "e", "f"]);
+  });
+
+  it("folds ticks that hold a date alone at 4", () => {
+    const dated = ["a", "b", "c", "d"].map((name) => tick(name, null));
+    expect(shape(draw(dated.slice(0, 3)))).toEqual(["a", "b", "c"]);
+    expect(shape(draw(dated))).toEqual(["shut abcd"]);
   });
 });
 
-describe("a run the reader turned", () => {
+describe("a line the page has drawn", () => {
   const rows = ticks("09:00", "09:25", "09:50", "10:15");
-  const opened = turnRun(NO_TURNS, runs(fold(rows))[0]);
+  const closed = draw(rows);
+  const opened = draw(rows, "", tap(closed));
+  const without = (...names: string[]) => rows.filter((row) => !names.includes(row.name));
 
-  it("opens, and closes again", () => {
-    expect(shape(fold(rows, "", opened))).toEqual(["open abcd"]);
-    const closed = turnRun(opened, runs(fold(rows, "", opened))[0]);
-    expect(shape(fold(rows, "", closed))).toEqual(["shut abcd"]);
+  it("opens on a tap, and closes on another", () => {
+    expect(shape(opened)).toEqual(["open abcd"]);
+    expect(shape(draw(rows, "", tap(opened)))).toEqual(["shut abcd"]);
   });
 
-  it("stays open and whole when an untick leaves a wider gap", () => {
-    const left = rows.filter((row) => row.name !== "c");
-    expect(shape(fold(left, "", opened))).toEqual(["open abd"]);
+  it("holds the same stretch when nothing changed", () => {
+    expect(draw(rows, "", opened.folds).folds).toBe(opened.folds);
   });
 
-  it("keeps its key when the first tick goes", () => {
-    const [before] = runs(fold(rows, "", opened));
-    const [after] = runs(fold(rows.slice(1), "", opened));
-    expect(after.key).toBe(before.key);
-    const closed = turnRun(opened, after);
-    expect(runs(fold(rows.slice(1), "", closed))[0].key).toBe(before.key);
+  it("stays whole when an untick leaves a wider gap", () => {
+    expect(shape(draw(without("c"), "", opened.folds))).toEqual(["open abd"]);
   });
 
-  it("still closes when fewer than 4 are left", () => {
-    const left = rows.slice(0, 2);
-    const closed = turnRun(opened, runs(fold(left, "", opened))[0]);
-    expect(shape(fold(left, "", closed))).toEqual(["shut ab"]);
+  it("stays a line with 2 ticks left, tapped or not", () => {
+    expect(shape(draw(without("c", "d"), "", opened.folds))).toEqual(["open ab"]);
+    expect(shape(draw(without("c", "d"), "", closed.folds))).toEqual(["shut ab"]);
   });
 
-  it("goes with its last tick", () => {
-    expect(fold([], "", opened)).toEqual([]);
+  it("keeps its key when its first tick goes and when an earlier one joins", () => {
+    expect(keys(draw(without("a"), "", closed.folds))).toEqual(keys(closed));
+    const earlier = draw([tick("z", "08:40"), ...rows], "", closed.folds);
+    expect(shape(earlier)).toEqual(["shut zabcd"]);
+    expect(keys(earlier)).toEqual(keys(closed));
   });
 
-  it("takes a new tick and stays open", () => {
-    expect(shape(fold([...rows, tick("e", "10:30")], "", opened))).toEqual(["open abcde"]);
+  it("opens again when all its ticks go and come back", () => {
+    const empty = draw([], "", opened.folds);
+    expect(shape(empty)).toEqual([]);
+    expect(shape(draw(rows, "", empty.folds))).toEqual(["open abcd"]);
   });
 
-  it("leaves another run folded", () => {
-    const both = [...rows, ...["12:00", "12:01", "12:02", "12:03"].map((time, index) => tick("wxyz"[index], time))];
-    expect(shape(fold(both, "", opened))).toEqual(["open abcd", "shut wxyz"]);
+  it("takes a new tick and keeps it once older ticks go", () => {
+    const more = [...rows, tick("e", "10:30"), tick("f", "10:45")];
+    const joined = draw(more, "", opened.folds);
+    expect(shape(joined)).toEqual(["open abcdef"]);
+    const left = more.filter((row) => !["c", "d"].includes(row.name));
+    expect(shape(draw(left, "", joined.folds))).toEqual(["open abef"]);
   });
 
-  it("gives each part its own key when a line lands inside it", () => {
-    const parts = runs(fold(rows, "9:30\n- Tea\n", opened));
-    expect(parts.map((run) => run.open)).toEqual([true, true]);
-    expect(new Set(parts.map((run) => run.key)).size).toBe(2);
-    const turned = turnRun(opened, parts[1]);
-    expect(shape(fold(rows, "9:30\n- Tea\n", turned))).toEqual(["open ab", "9:30", "shut cd"]);
-  });
-});
-
-describe("runOf for ticks with no time", () => {
-  const dated = (count: number) =>
-    Array.from({ length: count }, (_, index) => tick(`task ${index}`, null));
-
-  it("folds at 4, whatever the gap", () => {
-    expect(runOf(dated(3), NO_TURNS)).toBeNull();
-    expect(runOf(dated(4), NO_TURNS)).toMatchObject({ open: false });
+  it("lets a tick go that is ticked again outside it", () => {
+    const again = [...without("b"), tick("b", "13:00")];
+    expect(shape(draw(again, "", opened.folds))).toEqual(["open acd", "b"]);
   });
 
-  it("has no run for an empty day", () => {
-    expect(runOf([], NO_TURNS)).toBeNull();
+  it("leaves another line folded, and never merges with it", () => {
+    const later = ["11:00", "11:01", "11:02", "11:03"].map((time, at) => tick("wxyz"[at], time));
+    const both = draw([...rows, ...later], "", opened.folds);
+    expect(shape(both)).toEqual(["open abcd", "shut wxyz"]);
+    const bridged = draw([...rows, tick("e", "10:40"), ...later], "", both.folds);
+    expect(shape(bridged)).toEqual(["open abcde", "shut wxyz"]);
+    expect(keys(bridged)).toEqual(keys(both));
+  });
+
+  it("splits at a synced line into parts that open and close alone", () => {
+    const note = "9:30\n- Tea\n";
+    const parts = draw(rows, note, opened.folds);
+    expect(shape(parts)).toEqual(["open ab", "9:30", "open cd"]);
+    expect(keys(parts)[0]).toBe(keys(opened)[0]);
+    expect(new Set(keys(parts)).size).toBe(2);
+    expect(shape(draw(rows, note, tap(parts, 1)))).toEqual(["open ab", "9:30", "shut cd"]);
   });
 });
