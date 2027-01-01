@@ -528,7 +528,7 @@ list read, a write and a kept draft.
 | --- | --- |
 | The same text | yes |
 | Another `created`, or none | no |
-| The same `created`, to the second | yes, unless there is a rival |
+| The same `created`, with a second other than zero | yes, unless a rival |
 | The same day or minute, and a line of the old note | yes, unless a rival |
 | The same day or minute, and none of two or more lines | no |
 
@@ -546,7 +546,8 @@ the sheet and offers the text. A wrong yes changes another note.
 
 `created` comes from the raw frontmatter, so a value that the schema
 refuses elsewhere in the note changes nothing. `09:00` and `09:00:00`
-are one time. A title is no line of its own, because a rename in the app
+are one time, and both name a minute. Obsidian's date and time field
+writes zero seconds for each minute. A title is no line of its own, because a rename in the app
 changes it. A kept title still proves the same note when `created` names
 a minute. With a plain date it proves nothing, as the new note has the
 same name.
