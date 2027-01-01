@@ -34,6 +34,7 @@
     "react-native-web": "^0.21.4",
     "react-native-worklets": "0.13.0",
     "rrule": "^2.8.1",
+    "tick-feedback": "file:modules/tick-feedback",
     "zod": "^4.1.13"
   },
   "devDependencies": {
@@ -70,7 +71,8 @@
     "e2e": "npm run web:export && playwright test -c e2e/playwright.config.ts",
     "e2e:dev": "E2E_BASE_URL=http://localhost:8081 playwright test -c e2e/playwright.config.ts",
     "icons:build": "tsx scripts/icons/cli.ts",
-    "app-icon:build": "tsx scripts/app-icon/cli.ts"
+    "app-icon:build": "tsx scripts/app-icon/cli.ts",
+    "tick-sounds:build": "tsx scripts/tick-sounds/cli.ts"
   },
   "expo": {
     "install": {

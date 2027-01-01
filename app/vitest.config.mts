@@ -60,6 +60,10 @@ export default defineConfig({
         find: /^alarm-access$/,
         replacement: `${src}/testing/alarm-access-stub.ts`,
       },
+      {
+        find: /^tick-feedback$/,
+        replacement: `${src}/testing/tick-feedback-stub.ts`,
+      },
     ],
   },
   test: {

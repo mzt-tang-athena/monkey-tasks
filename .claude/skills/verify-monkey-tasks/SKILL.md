@@ -599,8 +599,11 @@ the model, since it undoes its own change.
 handle in the task editor, in both navigation modes.
 `journeys/android-typed-drafts.sh` and `journeys/android-inbox-edit.sh`
 prove that typed text comes back. Both read their restarts from
-`scripts/android-drafts.sh`. The feature map says which recipes run on
-Android.
+`scripts/android-drafts.sh`. `journeys/android-tick-feedback.sh` reads
+Android's own audio, mixer and vibration logs. It proves what a tick
+plays in each ringer mode, under Do Not Disturb and for each Tick sound.
+Its first tick follows a cold start. The feature map says which recipes
+run on Android.
 
 ### Evidence
 
@@ -672,8 +675,9 @@ sheet with it yet.
 
 It does not prove feel and frame rate on real hardware. The emulator
 renders in software, on a shared host. It also does not prove
-multi-touch and finger size, haptics, and notifications and their
-timing. Nor does it prove the owner's keyboard app and its insets, or
+multi-touch and finger size. It logs a vibration and a sound, but not
+how they feel or sound. Notifications and their timing stay unproven
+too. Nor does it prove the owner's keyboard app and its insets, or
 the owner's file provider and Obsidian sync. Battery or doze behavior
 also stays unproven. Leave those to the phone pass, and say so in the report.
 

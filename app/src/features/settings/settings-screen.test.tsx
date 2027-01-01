@@ -210,6 +210,14 @@ describe("SettingsScreen", () => {
     ).toBeTruthy();
   });
 
+  it("leaves the Tick sound out on the web, which has no player", () => {
+    mount();
+
+    expect(screen.queryByText("Ticks")).toBeNull();
+    expect(screen.queryByText("Tick sound")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Chime" })).toBeNull();
+  });
+
   it("goes back from the header", () => {
     mount();
 

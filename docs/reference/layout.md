@@ -24,6 +24,11 @@ The app code in `app/src` follows the Bulletproof React layout
 | `theme` | Design tokens. |
 | `testing` | Test setup and regression tests that cross layers. |
 
+The app's own native modules live in `app/modules`: `alarm-access` and
+`tick-feedback`. `app/metro.config.js` resolves each from its source
+folder. A build that links `node_modules` from another checkout would
+otherwise follow a symlink out of the project.
+
 Inside a feature, `components/` holds its UI, `hooks/` its stateful
 glue, `lib/` its pure helpers and `model.ts` its rules (ADR 0022).
 

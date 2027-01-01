@@ -43,6 +43,8 @@ removed files and syncs the deletion.
 A tick draws a short burst from the checkbox, in the active palette
 (ADR 20261116-completion-celebration). Every tick control plays it, the
 editor sheet's included, and only when the press marks the task done.
+The same press gives one light vibration and one short sound on
+Android. The native module is `app/modules/tick-feedback`.
 
 ## Task editor
 
@@ -96,8 +98,10 @@ Sunday by default, and Settings lets you pick Sunday (ADR
 `20261118-week-start-setting`). Built-in lists switches the optional
 tabs. Today sits before Main and the Board after it (ADR
 `20261125-today-list`, ADR
-`20261125-deed-board-is-the-kanban-list`). Lists opens the screen from
-the list menu, and the command pane opens it from
+`20261125-deed-board-is-the-kanban-list`). Tick sound picks Wood, Drop,
+Chime or Off, and plays the one you tap. `lib/tick-sounds.ts` lists the
+sounds, and `npm run tick-sounds:build` makes their files. Lists opens
+the screen from the list menu, and the command pane opens it from
 every tab. Its Diagnostics section reads the crash log from app
 storage and offers Copy and Share (ticket 0081). It opens the
 diagnostics screen, which holds the one link to the

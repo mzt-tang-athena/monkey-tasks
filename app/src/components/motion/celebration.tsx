@@ -11,6 +11,8 @@ import { Overlay } from "@/components/ui/overlay-host";
 import { useBarSpace } from "@/components/bottom-bar/bar-space";
 import { timing } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
+import { useSetting } from "@/lib/settings-store";
+import { buzzTick, loadTickSounds, playTickSound } from "@/lib/tick-feedback";
 import { radii, type Layer } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 
@@ -66,9 +68,12 @@ const dots = [
 
 type Burst = CelebrationAt & { id: number; surface: CelebrationSurface };
 
-type Celebrate = (at: CelebrationAt, surface?: CelebrationSurface) => void;
+type Celebration = {
+  feel: () => void;
+  draw: (at: CelebrationAt, surface: CelebrationSurface) => void;
+};
 
-const CelebrateContext = React.createContext<Celebrate>(() => {});
+const CelebrationContext = React.createContext<Celebration | null>(null);
 
 /**
  * The burst behind one tick control. `ref` goes on the view that draws
@@ -81,16 +86,17 @@ export function useTickBurst(
   done: boolean,
   surface: CelebrationSurface = "page",
 ): { ref: React.RefObject<React.ComponentRef<typeof View> | null>; play: () => void } {
-  const celebrate = React.useContext(CelebrateContext);
+  const celebration = React.useContext(CelebrationContext);
   const ref = React.useRef<React.ComponentRef<typeof View>>(null);
   const play = React.useCallback(() => {
-    if (done) {
+    if (done || celebration == null) {
       return;
     }
+    celebration.feel();
     ref.current?.measureInWindow((x, y, width, height) => {
-      celebrate({ x: x + width / 2, y: y + height / 2 }, surface);
+      celebration.draw({ x: x + width / 2, y: y + height / 2 }, surface);
     });
-  }, [celebrate, done, surface]);
+  }, [celebration, done, surface]);
   return { ref, play };
 }
 
@@ -117,9 +123,17 @@ export function CelebrationProvider({ children }: { children: React.ReactNode })
   const barHeight = space?.height ?? 0;
   const [bursts, setBursts] = React.useState<Burst[]>([]);
   const nextId = React.useRef(1);
+  const [tickSound] = useSetting("tickSound");
 
-  const celebrate = React.useCallback<Celebrate>(
-    (at, surface = "page") => {
+  React.useEffect(loadTickSounds, []);
+
+  const feel = React.useCallback(() => {
+    buzzTick();
+    playTickSound(tickSound);
+  }, [tickSound]);
+
+  const draw = React.useCallback<Celebration["draw"]>(
+    (at, surface) => {
       if (reduced) {
         return;
       }
@@ -136,8 +150,10 @@ export function CelebrationProvider({ children }: { children: React.ReactNode })
     setBursts((current) => current.filter((burst) => burst.id !== id));
   }, []);
 
+  const celebration = React.useMemo(() => ({ feel, draw }), [feel, draw]);
+
   return (
-    <CelebrateContext.Provider value={celebrate}>
+    <CelebrationContext.Provider value={celebration}>
       {children}
       {surfaces.map((surface) => {
         const here = bursts.filter((burst) => burst.surface === surface);
@@ -163,7 +179,7 @@ export function CelebrationProvider({ children }: { children: React.ReactNode })
           </Overlay>
         );
       })}
-    </CelebrateContext.Provider>
+    </CelebrationContext.Provider>
   );
 }
 

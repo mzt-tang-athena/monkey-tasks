@@ -177,3 +177,95 @@ Rejected. The burst is one root provider that serves every screen and
 the sheet. A per-screen copy would add an overlay and a coordinate
 shift for the same pixels.
 
+
+## Amendment, 2027-01-01: a tick also buzzes and sounds
+
+The operator asked for a vibration and a sound on each tick, and said a
+muted phone must stay quiet. This replaces the haptic we turned down
+above. That reason was version 1.0's rule of no new dependency. The new
+code still adds none.
+
+**What plays.** A press that marks a task done gives one vibration and
+one sound. Both start in `useTickBurst`, ahead of the burst. Every
+surface in the table above gets them. The table leaves out Done in the
+sheet's Status picker, which plays too. An untick, a sync or a reload
+plays nothing. Neither does a tick from another device. This is the
+burst's own rule.
+
+Two more ways to finish a task stay quiet, and draw no burst either. One
+is a card dragged to Done on the Board. The other is the Done button on
+a reminder.
+
+The press plays before the save ends. A save that then fails has already
+sounded, just as it has already drawn its burst.
+
+**The vibration** is Android's own "confirm" effect. Android plays it
+only when the phone's touch feedback is on. Android 10 and older have no
+such effect, so they get the "context click" one. The app has no switch
+for it.
+
+**The sound** is the operator's pick from four we made. Settings has one
+choice, Tick sound: Wood, Drop, Chime or Off. It starts on Wood. An
+unknown saved value also gives Wood. A tap on a choice plays it once, and
+Off stops the sound only. One list, `lib/tick-sounds.ts`, names each
+sound and its file. The setting, the picker and the player read it.
+`npm run tick-sounds:build` makes the files from a script, so they carry
+no licence.
+
+**The route.** A small local module, `app/modules/tick-feedback`, plays
+the files with Android's `SoundPool` and tags them as interface sounds
+(`USAGE_ASSISTANCE_SONIFICATION`). Android puts that tag on the system
+stream, and mutes that stream on silent and on vibrate. The app never
+reads the ringer. The module never asks for audio focus, so music plays
+on. The files load when the app starts, so the first tick sounds too,
+and a tick waits for no decode. On an emulator, Android logged each start
+9 to 22 ms after the press, in five ticks. The journey
+`android-tick-feedback.sh` proves the rest from Android's own logs. It
+checks the tag, and that the mixer got the sound.
+
+**Do Not Disturb** follows the phone's own rules, and the app adds none.
+We measured it on an Android 15 emulator with its default rules. All
+three modes muted the stream: priority only, alarms only and total
+silence. Android's source shows two cases where a tick still sounds. We
+have run neither:
+
+- On Android 8.1, priority only does not mute interface sounds.
+- From Android 9, a person can let system sounds through priority only.
+
+**Resource shrinking** is off in our builds. The module finds its files
+by name, and a shrinker cannot see that. `tick_feedback_keep.xml` keeps
+them if shrinking is ever turned on.
+
+**Reduced motion** still mounts no burst. The vibration and the sound
+still play. That setting is about things that move on screen, and
+neither of them does. They have their own controls: the phone's touch
+feedback, the ringer and Tick sound. They also matter more there, as the
+burst does not show.
+
+**A failure is quiet.** The app catches any error from the module, and
+the tick goes on. The web app has no module, so it plays nothing and
+Settings hides the choice.
+
+The costs:
+
+- The module adds native code, so this needs a new APK.
+- We own about 60 lines of Kotlin. No package update can break them, and
+  none will fix them.
+- The sound follows the phone's ring or system volume, not its media
+  volume.
+- On silent the tick still vibrates, as the phone's own keys do.
+
+Alternatives we rejected:
+
+- **`expo-audio`.** The Expo SDK pins it. It plays as media and sets no
+  other usage, and silent mode does not mute media. Its
+  `playsInSilentMode: false` reads the ringer by hand. It also brings
+  eight media libraries for three short files.
+- **`expo-haptics`.** It makes the same one Android call. We need our own
+  module for the sound, so the package would save three lines.
+- **A notification channel, as the alarm tone uses.** It follows the
+  ringer too. Each tick would then post a notification.
+- **Android's own click sound.** It follows the phone's touch sounds,
+  which many people turn off, and it gives no choice of sound.
+- **A switch instead of a choice.** The operator liked three of the
+  sounds, and the choice costs one more list entry each.
