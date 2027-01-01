@@ -20,7 +20,16 @@ cat > "$bin/gh" <<'EOF'
 echo "gh $*" >> "${CALLS:?}"
 case "$*" in
     "pr list"*) ;;
-    "release create"*) ;;
+    "release create"*)
+        mkdir "${PUBLISHED:?}"
+        for file in "$@"; do
+            case "$file" in
+                *.apk | *.apk.sha256) cp "$file" "$PUBLISHED"/ ;;
+            esac
+        done
+        cd "$PUBLISHED"
+        eval "${DURING_THE_UPLOAD:-}"
+        ;;
     "release download"*)
         dir=""
         while [ $# -gt 0 ]; do
@@ -29,7 +38,7 @@ case "$*" in
             esac
             shift
         done
-        cp "${RELEASE_ARCHIVE:?}"/* "$dir"/
+        cp "${PUBLISHED:?}"/* "$dir"/
         if [ "${GH_DOWNLOAD_CORRUPT:-0}" = 1 ]; then
             for f in "$dir"/*.apk; do printf 'broken\n' > "$f"; done
         fi
@@ -72,6 +81,7 @@ EOF
     cat > "$dir/.claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "smoke ${ANDROID_VERIFY_AVD:-unset} $*" >> "$CALLS"
+eval "${DURING_THE_SMOKE:-}"
 echo "PASS: a check"
 if [ "${SMOKE_FAILS:-0}" -gt 0 ]; then echo "FAIL: a failing check"; fi
 exit "${SMOKE_RC:-0}"
@@ -110,11 +120,12 @@ run() {
     local dir="$1"
     shift
     calls="$tmp/calls-$(basename "$dir")"
+    published="$tmp/published-$(basename "$dir")"
     : > "$calls"
     local -a terminal=(python3 "$here/with-terminal.py" "${TYPED:-$tmp/typed}")
     [ "${TERMINAL:-yes}" = yes ] || terminal=(without_terminal)
     set +e
-    out="$(cd "$dir" && CALLS="$calls" RELEASE_ARCHIVE="$dir/archive" \
+    out="$(cd "$dir" && CALLS="$calls" PUBLISHED="$published" RELEASE_ARCHIVE="$dir/archive" \
         LOCAL_GATE_STATE="$state" PATH="$bin:$PATH" \
         ANDROID_HOME="$tmp/sdk" JAVA_HOME="$tmp/jdk" TEST_BUILD="$tmp/test-build.apk" \
         RELEASE_KEYSTORE="${KEY_FILE:-$tmp/release-key.p12}" \
@@ -286,6 +297,120 @@ expect_failed "an APK the public key signed" "$dir" "so it is a test build" 0.1.
 unset FAKE_SIGNED
 not_released "an APK the public key signed" "$dir"
 
+apk=monkey-tasks-0.1.0.apk
+export SWAPPED_TEST_BUILD="$tmp/test-build.apk" ANOTHER_RELEASE="$tmp/another-release.apk"
+printf '{"old": "%s", "new": "%s", "floor": 28, "another": true, "history": %s}\n' \
+    "$PUBLIC_CERT" "$RELEASE_CERT" "$(jq -c .history "$dir/signing/release.lineage")" > "$ANOTHER_RELEASE"
+
+nothing_published() {
+    local label="$1" dir="$2"
+    if grep -q '^gh release create' "$calls"; then
+        fail "$label: a release was made: $(cat "$calls")"
+    fi
+    [ -z "$(git -C "$dir" ls-remote --tags origin v0.1.0)" ] || fail "$label: the tag was pushed"
+    [ -z "$(git -C "$dir" tag -l v0.1.0)" ] || fail "$label: the local tag stayed"
+}
+
+dir="$(fixture swapped-in-the-smoke)"
+export DURING_THE_SMOKE='cp "$SWAPPED_TEST_BUILD" "$1"; (cd "${1%/*}" && sha256sum "${1##*/}" > "$1.sha256")'
+expect_failed "a test build swapped in during the smoke" "$dir" \
+    "so it is a test build; nothing was pushed and no release was made" 0.1.0
+nothing_published "a test build swapped in during the smoke" "$dir"
+
+dir="$(fixture swapped-in-a-rehearsal)"
+expect_failed "a test build swapped in during a rehearsal" "$dir" \
+    "so it is a test build; nothing was pushed" 0.1.0 --no-publish
+
+dir="$(fixture another-release-in-the-smoke)"
+export DURING_THE_SMOKE='cp "$ANOTHER_RELEASE" "$1"'
+expect_failed "another signed APK swapped in during the smoke" "$dir" \
+    "the APK changed after this run signed it" 0.1.0
+nothing_published "another signed APK swapped in during the smoke" "$dir"
+
+dir="$(fixture archive-swapped)"
+export DURING_THE_SMOKE='echo wrong > "$1.sha256"; for file in archive/*.apk*; do echo wrong > "$file"; done'
+expect_ok "a changed archive and a changed checksum" "$dir" 0.1.0
+unset DURING_THE_SMOKE
+for folder in "$published" "$dir/archive"; do
+    (cd "$folder" && sha256sum -c "$apk.sha256" >/dev/null 2>&1) ||
+        fail "a changed archive: $folder holds a wrong APK or checksum"
+    grep -q "\"new\": \"$RELEASE_CERT\"" "$folder/$apk" ||
+        fail "a changed archive: $folder holds another APK"
+done
+
+dir="$(fixture swapped-before-the-checksum)"
+mkdir "$tmp/early"
+cat > "$tmp/early/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+    */.signed.*/*.apk) cp "$SWAPPED_TEST_BUILD" "$1" ;;
+esac
+exec "$REAL_SHA256SUM" "$@"
+EOF
+chmod +x "$tmp/early/sha256sum"
+REAL_SHA256SUM="$(command -v sha256sum)"
+export REAL_SHA256SUM
+PATH="$tmp/early:$PATH" expect_failed "a test build swapped in before the first checksum" \
+    "$dir" "so it is a test build" 0.1.0
+nothing_published "a test build swapped in before the first checksum" "$dir"
+
+dir="$(fixture swapped-in-the-push)"
+hook="$tmp/origin-swapped-in-the-push.git/hooks/post-receive"
+mkdir -p "${hook%/*}"
+printf '#!/bin/sh\ncp "%s" "%s"/archive/.signed.*/%s\n' "$SWAPPED_TEST_BUILD" "$dir" "$apk" > "$hook"
+chmod +x "$hook"
+expect_failed "a test build swapped in during the push" "$dir" \
+    "Delete it: git push origin :refs/tags/v0.1.0; git tag -d v0.1.0" 0.1.0
+if grep -q '^gh release create' "$calls"; then
+    fail "a test build swapped in during the push was published"
+fi
+
+says_what_to_do() {
+    local label="$1" dir="$2" line
+    for line in "v0.1.0 is live" "1. Hide the release now: gh release edit v0.1.0 --draft" \
+        "gh release delete v0.1.0 --yes --cleanup-tag" "$dir/archive/download."; do
+        case "$err" in
+            *"$line"*) ;;
+            *) fail "$label: stderr does not say '$line': $err" ;;
+        esac
+    done
+    if grep -Eq '^gh release (edit|delete)' "$calls"; then
+        fail "$label: the script changed the release: $(cat "$calls")"
+    fi
+    [ -n "$(find "$dir/archive" -path "*/download.*/$apk")" ] || fail "$label: the download is gone"
+    case "$out" in
+        *"0.1.0 is live at v0.1.0"*) fail "$label: it also says that all is well: $out" ;;
+    esac
+}
+
+dir="$(fixture swapped-in-the-upload)"
+export DURING_THE_UPLOAD='cp "$SWAPPED_TEST_BUILD" *.apk; sha256sum *.apk > monkey-tasks-0.1.0.apk.sha256'
+expect_failed "a test build swapped in during the upload" "$dir" \
+    "signer: release-signing: the public debug key signed $apk, so it is a test build" 0.1.0
+says_what_to_do "a test build swapped in during the upload" "$dir"
+
+dir="$(fixture checksum-swapped-in-the-upload)"
+export DURING_THE_UPLOAD='echo "wrong  apk" > monkey-tasks-0.1.0.apk.sha256'
+expect_failed "a checksum swapped in during the upload" "$dir" \
+    "$apk.sha256 lists: wrong" 0.1.0
+says_what_to_do "a checksum swapped in during the upload" "$dir"
+
+dir="$(fixture tools-changed-in-the-upload)"
+cp "$FAKE_TOOLS/lib/apksigner.jar" "$tmp/jar"
+export DURING_THE_UPLOAD="echo changed > '$FAKE_TOOLS/lib/apksigner.jar'"
+expect_failed "a live APK whose signer cannot be read" "$dir" \
+    "signer: release-signing: apksigner" 0.1.0
+unset DURING_THE_UPLOAD
+cp "$tmp/jar" "$FAKE_TOOLS/lib/apksigner.jar"
+says_what_to_do "a live APK whose signer cannot be read" "$dir"
+
+dir="$(fixture hidden-changes)"
+git -C "$dir" update-index --skip-worktree scripts/release-signing.sh
+git -C "$dir" update-index --assume-unchanged README.md
+printf 'More words.\n' >> "$dir/README.md"
+expect_refused "changes that git is told to ignore" "$dir" \
+    "git is told to ignore changes to README.md scripts/release-signing.sh;" 0.1.0
+
 dir="$(fixture smoke-fails)"
 SMOKE_RC=1 expect_failed "a failing smoke" "$dir" "nothing was pushed" \
     0.1.0 --no-publish
@@ -371,6 +496,14 @@ grep -q '^gh release create' "$calls" || fail "the release create did not run"
 grep -q '^gh release download' "$calls" || fail "the download check did not run"
 [ -n "$(git -C "$origin" rev-parse -q --verify refs/tags/v0.1.0)" ] ||
     fail "the tag did not reach origin"
+case "$out" in
+    *"the live APK has the checksum of this run, and it is signed by $RELEASE_CERT"*) ;;
+    *) fail "a published release: no signer of the download: $out" ;;
+esac
+cmp -s "$published/$apk" "$dir/archive/$apk" ||
+    fail "the published APK is not the archived one"
+[ -z "$(find "$dir/archive" -name 'download.*' -o -name '.signed.*')" ] ||
+    fail "a published release left work folders"
 
 dir="$(fixture download-fails)"
 GH_DOWNLOAD_CORRUPT=1 expect_failed "a failed download check" "$dir" \

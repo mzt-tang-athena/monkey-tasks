@@ -43,6 +43,28 @@ say() {
     printf 'release: %s\n' "$*"
 }
 
+sum_of() {
+    sha256sum "$1" | awk '{print $1}'
+}
+
+write_the_checksum() {
+    printf '%s  %s\n' "$signed_sum" "$apk" > "$private/$sha_file"
+}
+
+archive_the_apk() {
+    write_the_checksum
+    cp "$private/$apk" "$private/$sha_file" "$archive/"
+}
+
+refuse_another_apk() {
+    local reason now
+    reason="$(scripts/release-signing.sh verify "$private/$apk" 2>&1)" || die "$reason; $1"
+    write_the_checksum
+    now="$(sum_of "$private/$apk" || true)"
+    [ "$now" = "$signed_sum" ] ||
+        die "the APK changed after this run signed it. It has sha256 ${now:-none}, not $signed_sum; $1"
+}
+
 version=""
 dry_run=false
 publish=true
@@ -114,11 +136,11 @@ printf '  1/8 gate     the full gate receipt for %s\n' "$head"
 printf '  2/8 tag      git tag -a %s -m "monkey-tasks %s"\n' "$tag" "$version"
 printf '  3/8 build    CLEAN=1 ARCHS=%s .claude/skills/verify-monkey-tasks/scripts/android-build.sh %s\n' "$RELEASE_ARCHS" "$root"
 printf '  4/8 sign     scripts/release-signing.sh sign, then %s and its .sha256 into %s\n' "$apk" "$archive"
-printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh %s\n' "$archive/$apk"
+printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh <the signed APK>\n'
 printf '  6/8 notes    cut ## %s from %s into %s\n' "$version" "$tag" "$archive/release-notes.md"
 if $publish; then
     printf '  7/8 publish  git push origin %s; gh release create %s --verify-tag\n' "$tag" "$tag"
-    printf '  8/8 verify   download the release and check it against the checksum\n'
+    printf '  8/8 verify   download the release and check its checksum and its signer\n'
 else
     printf '  7/8 publish  skipped (--no-publish)\n'
     printf '  8/8 verify   skipped (--no-publish)\n'
@@ -144,6 +166,9 @@ fi
 if [ -n "$(git status --porcelain)" ]; then
     block "the tree is dirty"
 fi
+hidden="$(git ls-files -v | LC_ALL=C grep '^[a-zS]' | cut -c3- | tr '\n' ' ' || true)"
+[ -z "$hidden" ] ||
+    block "git is told to ignore changes to ${hidden% }; clear skip-worktree and assume-unchanged"
 
 app_version="$(jq -r '.expo.version // empty' app/app.json 2>/dev/null || true)"
 [ "$app_version" = "$version" ] ||
@@ -230,12 +255,14 @@ say "1/8 gate: the receipt for $head passed ($r_mode, $r_at)"
 
 say "2/8 tag: $tag"
 tag_pushed=false
-cleanup_tag() {
+private=""
+cleanup() {
+    [ -z "$private" ] || rm -rf "$private"
     if $publish && $tag_pushed; then return; fi
     git tag -d "$tag" >/dev/null 2>&1 || true
 }
 git tag -a "$tag" -m "monkey-tasks $version"
-trap cleanup_tag EXIT
+trap cleanup EXIT
 if $publish; then
     say "the tag is pushed with the release, after the smoke"
 else
@@ -250,9 +277,11 @@ CLEAN=1 ARCHS="$RELEASE_ARCHS" \
 say "4/8 sign: $apk and its checksum into $archive"
 mkdir -p "$archive"
 rm -f "$archive/$apk" "$archive/$sha_file"
-scripts/release-signing.sh sign "$built_apk" "$archive/$apk" ||
+private="$(mktemp -d "$archive/.signed.XXXXXX")"
+scripts/release-signing.sh sign "$built_apk" "$private/$apk" ||
     die "the APK has no release signature; nothing was pushed and no release was made"
-(cd "$archive" && sha256sum "$apk" > "$sha_file")
+signed_sum="$(sum_of "$private/$apk")"
+archive_the_apk
 printf '%s\n' "$(git rev-parse --short HEAD)" > "$archive/BUILT_FROM"
 
 say "5/8 smoke: the release pass on the emulator"
@@ -260,7 +289,7 @@ smoke_rc=0
 # The release owns its AVD, so a lane's emulator never takes the port and
 # the AVD keeps the folder grant its first launch walked.
 ANDROID_VERIFY_AVD=monkey-tasks-verify \
-    .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh "$archive/$apk" 2>&1 |
+    .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh "$private/$apk" 2>&1 |
     tee "$smoke_log" || smoke_rc=$?
 fail_lines="$(grep -c '^FAIL:' "$smoke_log" 2>/dev/null || true)"
 if [ "$smoke_rc" -ne 0 ] || [ "${fail_lines:-0}" -ne 0 ]; then
@@ -278,37 +307,48 @@ git show "$tag:CHANGELOG.md" | awk -v v="$version" '
 [ -s "$archive/release-notes.md" ] || die "the $version section is empty"
 printf '\n### Signature\n\nThe SHA-256 of the certificate that signed this APK:\n\n`%s`\n' \
     "$(cat signing/release-certificate.sha256)" >> "$archive/release-notes.md"
+refuse_another_apk "nothing was pushed and no release was made"
+archive_the_apk
 
 if $publish; then
     say "7/8 publish: push $tag and create the release"
     git push origin "$tag"
     tag_pushed=true
+    refuse_another_apk "no release was made, but $tag is pushed. Delete it: git push origin :refs/tags/$tag; git tag -d $tag"
     gh release create "$tag" --verify-tag \
         --title "monkey-tasks $version" \
         --notes-file "$archive/release-notes.md" \
-        "$archive/$apk" "$archive/$sha_file"
+        "$private/$apk" "$private/$sha_file"
 
-    say "8/8 verify: download the release and check it against the checksum"
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' EXIT
-    download_rc=0
-    gh release download "$tag" --dir "$tmp" --pattern "$apk*" || download_rc=$?
-    want="$(awk '{print $1}' "$archive/$sha_file")"
-    got=""
-    if [ "$download_rc" -eq 0 ]; then
-        got="$(cd "$tmp" && sha256sum "$apk" 2>/dev/null | awk '{print $1}' || true)"
-    fi
-    if [ "$download_rc" -ne 0 ] || [ "$got" != "$want" ]; then
-        printf 'release: the download check failed; %s is live\n' "$tag" >&2
-        printf '  expected sha256: %s\n' "${want:-unknown}" >&2
-        printf '  downloaded sha256: %s\n' "${got:-missing}" >&2
-        printf '  files: %s\n' "$(ls "$tmp" 2>/dev/null | tr '\n' ' ')" >&2
-        printf '  retract it by hand; the script does not:\n' >&2
-        printf '    gh release edit %s --draft\n' "$tag" >&2
-        printf '    gh release delete %s --yes\n' "$tag" >&2
+    say "8/8 verify: download the release and check its checksum and its signer"
+    download="$(mktemp -d "$archive/download.XXXXXX")"
+    faults=()
+    gh release download "$tag" --dir "$download" --pattern "$apk*" ||
+        faults+=("the download failed, so no one has checked the live files")
+    got="$(sum_of "$download/$apk" 2>/dev/null || true)"
+    [ "$got" = "$signed_sum" ] ||
+        faults+=("expected sha256: $signed_sum" "downloaded sha256: ${got:-missing}")
+    listed="$(awk '{print $1}' "$download/$sha_file" 2>/dev/null || true)"
+    [ "$listed" = "$signed_sum" ] ||
+        faults+=("$sha_file lists: ${listed:-nothing}")
+    signer="$(scripts/release-signing.sh verify "$download/$apk" 2>&1)" ||
+        faults+=("signer: $signer")
+    if [ ${#faults[@]} -gt 0 ]; then
+        {
+            printf 'release: the download check failed; %s is live\n' "$tag"
+            printf '  %s\n' "${faults[@]}"
+            printf '  The script deletes nothing. Do this, in this order:\n'
+            printf '  1. Hide the release now: gh release edit %s --draft\n' "$tag"
+            printf '  2. Install it on no phone.\n'
+            printf '  3. Keep the files for a look: %s\n' "$download"
+            printf '  4. Find what changed the APK, before you sign anything else.\n'
+            printf '  5. Then delete it: gh release delete %s --yes --cleanup-tag\n' "$tag"
+        } >&2
         exit 1
     fi
+    rm -rf "$download"
 
+    say "the live APK has the checksum of this run, and it is $signer"
     say "$version is live at $tag"
 else
     say "rehearsal done: the APK, the checksum and the notes are in $archive"
