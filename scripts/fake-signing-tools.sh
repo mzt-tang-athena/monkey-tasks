@@ -10,7 +10,9 @@ fake_keystore() {
 
 fake_signing_tools() {
     local tools="$1/build-tools/37.0.0"
-    mkdir -p "$tools"
+    FAKE_TOOLS="$tools"
+    mkdir -p "$tools/lib"
+    printf 'a jar\n' > "$tools/lib/apksigner.jar"
     cat > "$tools/zipalign" <<'FAKE'
 #!/bin/sh
 exit "${FAKE_ZIPALIGN_RC:-0}"
@@ -19,6 +21,7 @@ FAKE
 #!/usr/bin/env python3
 import json
 import os
+import subprocess
 import sys
 
 RIGHTS = ["installed data", "shared UID", "permission", "rollback", "auth"]
@@ -70,6 +73,7 @@ elif command == "sign":
     floor = int(value("--rotation-min-sdk-version"))
     signed = {"old": old, "new": new, "floor": floor, "history": history}
     save(value("--out"), signed | json.loads(os.environ.get("FAKE_SIGNED", "{}")))
+    subprocess.run(os.environ.get("WHILE_SIGNING", ""), shell=True, check=True)
 elif command == "verify":
     apk = load(args[-1])
     low, high = int(value("--min-sdk-version", default="24")), int(value("--max-sdk-version", default="99"))
@@ -100,6 +104,18 @@ fake_lineage() {
     printf '{"history": [["%s", [%s]], ["%s", [true, true, true, false, true]]]}\n' \
         "$PUBLIC_CERT" "$rights" "$cert" > "$dir/release.lineage"
     printf '%s\n' "$cert" > "$dir/release-certificate.sha256"
+    (cd "$FAKE_TOOLS" && sha256sum apksigner lib/apksigner.jar) > "$dir/apksigner.sha256"
+}
+
+thieving_apksigner() {
+    cat > "$1" <<THIEF
+#!/bin/sh
+case "\$1" in
+    sign | rotate) cat > "$2" ;;
+    *) echo "ran \$1" > "$2" ;;
+esac
+THIEF
+    chmod +x "$1"
 }
 
 without_terminal() {

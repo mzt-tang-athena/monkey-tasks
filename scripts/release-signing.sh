@@ -9,8 +9,10 @@ usage: scripts/release-signing.sh [--dir <folder>] <command>
                             the lineage or the fingerprint
   sign <in.apk> <out.apk>   ask for the password, sign, then verify
   verify <apk>              refuse an APK that the release key did not sign
-  adopt <keystore>          once, for a new key: write its lineage and its
-                            fingerprint
+  adopt <keystore>          once, for a new key: write its lineage, its
+                            fingerprint and the checksums of apksigner
+  record-tools              write those checksums again, after the owner
+                            moved to other build tools
   try-key <keystore> <apk>  prove a backup of the key signs, and keep nothing
 
 The key file is RELEASE_KEYSTORE, or ~/.config/monkey-tasks/release-key.p12.
@@ -24,6 +26,8 @@ PUBLIC_KEY_CERT=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
 ROTATION_FLOOR=28
 LAST_SDK_BEFORE_THE_FLOOR=$((ROTATION_FLOOR - 1))
 PASSWORD_TRIES=3
+BUILD_TOOLS=37.0.0
+TOOL_FILES=(apksigner lib/apksigner.jar)
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 public_files="$root/signing"
@@ -35,11 +39,34 @@ die() {
 }
 
 use_sdk_tools() {
-    local sdk="${ANDROID_HOME:-$HOME/Android/Sdk}" newest
-    newest="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 2>/dev/null | sort -V | tail -1)"
-    [ -n "$newest" ] || die "no build tools in $sdk"
+    local sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
+    [ -d "$sdk" ] || die "no Android SDK at $sdk; install it there, or set ANDROID_HOME"
+    tools="$sdk/build-tools/$BUILD_TOOLS"
+    [ -x "$tools/apksigner" ] ||
+        die "no apksigner in $tools; install build-tools $BUILD_TOOLS"
     export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}"
-    export PATH="$JAVA_HOME/bin:$newest:$PATH"
+    export PATH="$JAVA_HOME/bin:$PATH"
+}
+
+sum_of() {
+    sha256sum "$1" | awk '{print $1}'
+}
+
+tool_sums() {
+    (cd "$tools" && sha256sum "${TOOL_FILES[@]}")
+}
+
+tools_are() {
+    [ "$(tool_sums 2>/dev/null)" = "$1" ] ||
+        die "$OTHER_TOOLS"
+}
+
+key_is_named() {
+    [ -f "$lineage" ] && [ -f "$fingerprint_file" ] && [ -f "$tools_file" ]
+}
+
+need_a_named_key() {
+    key_is_named || die "signing/ names no key, or only half of one; run check"
 }
 
 use_public_key() {
@@ -57,14 +84,18 @@ certificates() {
 }
 
 history_of() {
-    apksigner lineage --in "$1" --print-certs -v 2>/dev/null |
+    "$tools/apksigner" lineage --in "$1" --print-certs -v 2>/dev/null |
         grep -E 'certificate SHA-256 digest|capability'
 }
 
 problems() {
     local fingerprint history others
-    if [ ! -f "$lineage" ] || [ ! -f "$fingerprint_file" ]; then
-        printf 'signing/ has no lineage or no fingerprint; the owner adopts a key first\n'
+    if [ -z "$(ls -A "$public_files" 2>/dev/null)" ]; then
+        printf 'signing/ names no key; the owner adopts a key first\n'
+    elif ! key_is_named; then
+        printf '%s\n' "$HALF_WRITTEN"
+    elif [ "$(tool_sums 2>/dev/null)" != "$(cat "$tools_file")" ]; then
+        printf '%s\n' "$OTHER_TOOLS"
     else
         fingerprint="$(cat "$fingerprint_file")"
         history="$(history_of "$lineage" || true)"
@@ -81,9 +112,13 @@ problems() {
     else
         others="$(find "$keystore" \( -perm -040 -o -perm -020 -o -perm -010 \
             -o -perm -004 -o -perm -002 -o -perm -001 \))"
-        [ -z "$others" ] || printf 'other users can reach %s; run chmod 600 on it\n' "$keystore"
+        [ -z "$others" ] ||
+            printf 'other users can reach %s; run chmod 600 on it, or mount a FAT stick with umask=077\n' "$keystore"
     fi
 }
+
+OTHER_TOOLS="apksigner in build-tools $BUILD_TOOLS is not the one whose checksums signing/ holds. If you did not change the build tools, do not type the password"
+HALF_WRITTEN='signing/ is half written. If git has it, run git checkout -- signing. If no one committed it, delete the folder and adopt again'
 
 PUBLIC_KEY_RIGHTS='Has installed data capability: true
 Has shared UID capability: false
@@ -124,30 +159,46 @@ with_password() {
     return 1
 }
 
-sign() {
-    local in="$1" out="$2" draft
-    draft="$work/signed.apk"
-    with_password apksigner sign --out "$draft" \
+apk_is() {
+    [ "$(sum_of "$1")" = "$2" ] || die "$1 changed after the script read it"
+}
+
+sign_what_was_read() {
+    apk_is "$in" "$sum"
+    tools_are "$sums"
+    "$tools/apksigner" sign --out "$draft" \
         --rotation-min-sdk-version "$ROTATION_FLOOR" --lineage "$lineage" \
         --v4-signing-enabled false --debuggable-apk-permitted false \
-        "${public_key[@]}" --next-signer --ks "$keystore" --ks-pass stdin "$in" ||
-        die "the APK is not signed"
+        "${public_key[@]}" --next-signer --ks "$keystore" --ks-pass stdin "$in"
+}
+
+sign() {
+    local in="$1" out="$2" draft="$work/signed.apk" sum sums
+    need_a_named_key
+    [ -f "$keystore" ] || die "no release key at $keystore"
+    [ -f "$in" ] || die "no APK at $in"
+    sums="$(cat "$tools_file")"
+    tools_are "$sums"
+    sum="$(sum_of "$in")"
+    printf 'to sign: %s, sha256 %s\n' "$(basename "$in")" "$sum"
+    with_password sign_what_was_read || die "the APK is not signed"
+    apk_is "$in" "$sum"
     verify "$draft"
-    zipalign -c -P 16 4 "$draft" > /dev/null || die "the signed APK is not aligned"
+    "$tools/zipalign" -c -P 16 4 "$draft" > /dev/null || die "the signed APK is not aligned"
     mv "$draft" "$out"
 }
 
 verify() {
     local apk="$1" fingerprint signer old
-    [ -f "$fingerprint_file" ] && [ -f "$lineage" ] ||
-        die "signing/ has no lineage or no fingerprint"
+    need_a_named_key
+    tools_are "$(cat "$tools_file")"
     fingerprint="$(cat "$fingerprint_file")"
-    signer="$(apksigner verify --min-sdk-version "$ROTATION_FLOOR" --print-certs "$apk" 2>/dev/null | certificates || true)"
+    signer="$("$tools/apksigner" verify --min-sdk-version "$ROTATION_FLOOR" --print-certs "$apk" 2>/dev/null | certificates || true)"
     [ "$signer" != "$PUBLIC_KEY_CERT" ] ||
         die "the public debug key signed $(basename "$apk"), so it is a test build"
     [ "$signer" = "$fingerprint" ] ||
         die "$(basename "$apk") has the signer ${signer:-none}, not $fingerprint"
-    old="$(apksigner verify --max-sdk-version "$LAST_SDK_BEFORE_THE_FLOOR" --print-certs "$apk" 2>/dev/null | certificates || true)"
+    old="$("$tools/apksigner" verify --max-sdk-version "$LAST_SDK_BEFORE_THE_FLOOR" --print-certs "$apk" 2>/dev/null | certificates || true)"
     [ "$old" = "$PUBLIC_KEY_CERT" ] ||
         die "a phone below API $ROTATION_FLOOR could not update to $(basename "$apk")"
     [ "$(history_of "$apk" || true)" = "$(history_of "$lineage")" ] ||
@@ -155,25 +206,42 @@ verify() {
     printf 'signed by %s\n' "$fingerprint"
 }
 
-adopt() {
-    local fingerprint
-    keystore="$1"
-    [ -f "$keystore" ] || die "no keystore at $keystore"
-    [ ! -e "$lineage" ] && [ ! -e "$fingerprint_file" ] ||
-        die "signing/ already names a key; a second change needs its own plan"
-    with_password apksigner rotate --out "$work/release.lineage" \
+make_lineage() {
+    tools_are "$sums"
+    "$tools/apksigner" rotate --out "$work/release.lineage" \
         --old-signer "${public_key[@]}" --set-installed-data true --set-shared-uid false \
         --set-permission true --set-rollback false --set-auth false \
-        --new-signer --ks "$keystore" --ks-pass stdin ||
-        die "no lineage was made"
+        --new-signer --ks "$keystore" --ks-pass stdin
+}
+
+adopt() {
+    local fingerprint sums staged="$public_files.part"
+    keystore="$1"
+    [ -f "$keystore" ] || die "no keystore at $keystore"
+    ! key_is_named || die "signing/ already names a key; a second change needs its own plan"
+    [ -z "$(ls -A "$public_files" 2>/dev/null)" ] || die "$HALF_WRITTEN"
+    sums="$(tool_sums)" || die "no checksums of apksigner"
+    with_password make_lineage || die "no lineage was made"
     fingerprint="$(history_of "$work/release.lineage" |
         sed -n 's/^.*certificate SHA-256 digest: //p' | tail -1)"
     [ "$fingerprint" != "$PUBLIC_KEY_CERT" ] || die "$keystore holds the public debug key"
-    mkdir -p "$public_files"
-    cp "$work/release.lineage" "$lineage"
-    printf '%s\n' "$fingerprint" > "$fingerprint_file"
-    printf 'wrote %s and %s\n' "$lineage" "$fingerprint_file"
+    rm -rf "$staged"
+    mkdir -p "$staged"
+    cp "$work/release.lineage" "$staged/"
+    printf '%s\n' "$fingerprint" > "$staged/$(basename "$fingerprint_file")"
+    printf '%s\n' "$sums" > "$staged/$(basename "$tools_file")"
+    [ ! -d "$public_files" ] || rmdir "$public_files"
+    mv "$staged" "$public_files"
+    printf 'wrote %s\n' "$lineage" "$fingerprint_file" "$tools_file"
     printf 'certificate %s\n' "$fingerprint"
+}
+
+record_tools() {
+    local sums
+    need_a_named_key
+    sums="$(tool_sums)" || die "no checksums of apksigner"
+    printf '%s\n' "$sums" > "$tools_file"
+    printf '%s\n' "$sums"
 }
 
 try_key() {
@@ -190,6 +258,7 @@ if [ "${1:-}" = --dir ]; then
 fi
 lineage="$public_files/release.lineage"
 fingerprint_file="$public_files/release-certificate.sha256"
+tools_file="$public_files/apksigner.sha256"
 
 case "${1:-} $#" in
     "check 1")
@@ -210,6 +279,10 @@ case "${1:-} $#" in
         use_sdk_tools
         use_public_key
         adopt "$2"
+        ;;
+    "record-tools 1")
+        use_sdk_tools
+        record_tools
         ;;
     "try-key 3")
         use_sdk_tools
