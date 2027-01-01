@@ -50,7 +50,7 @@ state_set() {
 
 # True when $1 is alive and is the emulator this skill started on our port.
 ours() {
-  [[ -n "${1:-}" ]] && host_cmdline "$1" | grep -q -- "-avd $AVD -port $EMU_PORT "
+  [[ -n "${1:-}" ]] && grep -q -- "-avd $AVD -port $EMU_PORT " < <(host_cmdline "$1")
 }
 
 our_watcher() {
@@ -110,6 +110,46 @@ wait_for_host_room() {
   ((waited == 0)) || echo "host load $load is below $limit; going on"
 }
 
+phone_zone() { adb shell cmd alarm set-timezone "$1" >/dev/null; }
+
+phone_leaves_midday() {
+  phone_zone "$DEVICE_TZ" || echo "the phone did not go back to $DEVICE_TZ. The next android-launch.sh sets it." >&2
+}
+
+phone_to_midday() {
+  local hour offset
+  hour=$(adb shell date -u +%H | tr -d '\r')
+  if ! [[ $hour =~ ^[0-9]{2}$ ]]; then
+    echo "the phone gave no hour, only '$hour'" >&2
+    return 1
+  fi
+  hour=$((10#$hour))
+  trap phone_leaves_midday EXIT
+  trap 'exit 1' HUP TERM
+  adb shell cmd time_zone_detector set_auto_detection_enabled false
+  phone_zone "$(printf 'Etc/GMT%+d' $((hour - 12)))"
+  offset=$(adb shell date +%z | tr -d '\r')
+  if [[ $offset != "$(printf '%+03d00' $((12 - hour)))" ]]; then
+    echo "the phone did not move to midday: its offset is '$offset' at $hour:00 UTC" >&2
+    return 1
+  fi
+}
+
+phone_tomorrow() {
+  local now day
+  now=$(adb shell date +%s | tr -d '\r')
+  if ! [[ $now =~ ^[0-9]+$ ]]; then
+    echo "the phone gave no clock, only '$now'" >&2
+    return 1
+  fi
+  day=$(adb shell date -d "@$((now + 86400))" +%F | tr -d '\r')
+  if ! [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "the phone gave no date for tomorrow, only '$day'" >&2
+    return 1
+  fi
+  echo "$day"
+}
+
 GUEST_TRACE=/sys/kernel/tracing/instances/verify
 trace_failed_allocations() {
   adb -s "$SERIAL" shell "mkdir -p $GUEST_TRACE && cd $GUEST_TRACE/events/kmem/mm_page_alloc &&
@@ -140,7 +180,7 @@ save_adb_log() {
       echo "== guest memory allocations that failed, largest first"
       timeout 20 adb -s "$SERIAL" shell \
         "echo \"uptime \$(cut -d' ' -f1 /proc/uptime) is \$(date '+%F %T.%N')\"
-        sed -n 's/.*order=\([0-9]*\).*/\1 &/p' $GUEST_TRACE/trace | sort -rn | head -n 200 | cut -d' ' -f2-"
+        sed -n 's/.*order=\([0-9]*\).*/\1 &/p' $GUEST_TRACE/trace | sort -rn | sed -n 1,200p | cut -d' ' -f2-"
     fi
   } >"$run/failed-$(date +%H%M%S)-${step//\//-}.adb.log" 2>&1 </dev/null
 }

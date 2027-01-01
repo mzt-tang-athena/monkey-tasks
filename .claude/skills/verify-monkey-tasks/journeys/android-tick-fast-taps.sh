@@ -59,7 +59,7 @@ for _ in $(seq 12); do
   )
   if [[ ${#shown[@]} -eq 1 ]]; then
     found=$(adb shell "find '$VAULT_DIR' -name '${shown[0]}.md'" |
-      tr -d '\r' | head -1)
+      tr -d '\r' | sed -n 1p)
     if [[ -n "$found" ]] &&
       ! adb shell "grep -q '^recurrence:' '$found'" >/dev/null; then
       row=${shown[0]}

@@ -243,7 +243,7 @@ open_today
 "$drive" wait "task-row:Weekly quest" 20 >/dev/null
 "$drive" tap "Weekly quest" >/dev/null
 sleep 3
-next_name=$(adb shell ls "$quests" | tr -d '\r' | grep '^Weekly quest [0-9]' | head -1)
+next_name=$(adb shell ls "$quests" | tr -d '\r' | grep '^Weekly quest [0-9]' | sed -n 1p)
 [ -n "$next_name" ] || fail "ticking the weekly quest made no next note"
 "$drive" note "Dock/$next_name" weekly-quest-next >/dev/null
 grep -q '^due: ' "$run/note-weekly-quest-next.md" ||

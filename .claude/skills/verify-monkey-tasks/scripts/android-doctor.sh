@@ -47,10 +47,10 @@ else
 fi
 [[ "$(adb -s "$SERIAL" get-state 2>/dev/null)" == device ]] && booted \
   && say ok "$SERIAL booted" || say FAIL "$SERIAL is not booted"
-name=$(adb -s "$SERIAL" emu avd name 2>/dev/null | head -1 | tr -d '\r')
+name=$(adb -s "$SERIAL" emu avd name 2>/dev/null | sed -n 1p | tr -d '\r')
 [[ "$name" == "$AVD" ]] && say ok "adb $SERIAL is AVD $name" || say FAIL "adb $SERIAL is '$name', not $AVD"
 
-version=$(adb shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/^ *versionName=//p' | head -1 | tr -d '\r')
+version=$(adb shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/^ *versionName=//p' | sed -n 1p | tr -d '\r')
 if [[ -n "$version" ]]; then
   say ok "$PKG $version installed (apk $(basename "$(state_get apk)") $(state_get apk_sha))"
 else
