@@ -84,6 +84,7 @@ tap_circle() {
   "$drive" tap "$label"
 }
 
+phone_to_midday || stop "the phone is not at midday"
 due=$(device_date $(($(adb shell date +%s | tr -d '\r') + 120)))
 write_note() {
   local file="$run/seed-$1.md"
@@ -125,6 +126,7 @@ report "Retry: the banner goes" banner_goes
 "$drive" keyboard down 10 >/dev/null 2>&1
 if "$drive" has "close the task" >/dev/null 2>&1; then "$drive" tap "close the task" >/dev/null; fi
 
+tomorrow=$(phone_tomorrow) || stop "tomorrow's date is unknown"
 open_task "$quest" || stop "the app shows no row for $quest"
 press_done "$quest" quest || stop "Done was not in the shade for the quest"
 report "Done under an open sheet: the quest is done" file_has "$quest" "^completed:"
@@ -134,8 +136,9 @@ pressed=$(note_text "$quest")
 report "a date: the sheet asks" shown "Not saved."
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
+"$drive" tap "done with the date" >/dev/null
 "$drive" tap "retry save" >/dev/null
-report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $(adb shell date -d tomorrow +%F | tr -d '\r')"
+report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $tomorrow"
 report "Retry: the quest stays done" file_has "$quest" "^completed:"
 report "Retry: the next quest note is the one open note" one_open_note "$quest"
 
