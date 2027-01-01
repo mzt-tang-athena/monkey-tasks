@@ -42,7 +42,7 @@ import { JournalHeading } from "./components/journal-heading";
 import { JournalPaper } from "./components/journal-paper";
 import { ReferenceSheet } from "./components/reference-sheet";
 import { useJournalWriting, type JournalFailure } from "./hooks/use-journal-writing";
-import { growthScroll } from "./lib/follow";
+import { grewFromFold, growthScroll, type FoldTap } from "./lib/follow";
 import { STICK_SLOP } from "./lib/page-grid";
 
 function unsavedLine({ retry, dismiss, ...failure }: JournalFailure): UnsavedEntry {
@@ -142,10 +142,11 @@ export default function JournalScreen() {
 
   const scroller = React.useRef<MotionScrollRef>(null);
   const stick = React.useRef(true);
-  const turned = React.useRef(false);
+  const foldTap = React.useRef<FoldTap | null>(null);
   const size = React.useRef({ height: 0, view: 0, y: 0 });
   const reduced = useLessMotion();
   const line = writing.editor != null;
+  const session = writing.session;
 
   const scrollToEnd = React.useCallback((animated: boolean) => {
     scroller.current?.scrollToEnd({ animated });
@@ -159,20 +160,21 @@ export default function JournalScreen() {
   const onContentSizeChange = React.useCallback(
     (_width: number, height: number) => {
       size.current.height = height;
+      const folded = grewFromFold(foldTap.current, { done, session });
+      foldTap.current = null;
       const growth = growthScroll({
         atEnd: stick.current,
         lineOpen: line,
         reducedMotion: reduced,
-        turned: turned.current,
+        folded,
       });
       if (growth !== "none") {
         scrollToEnd(growth === "slide");
-      } else if (turned.current) {
+      } else if (folded) {
         readStick();
       }
-      turned.current = false;
     },
-    [scrollToEnd, readStick, line, reduced],
+    [scrollToEnd, readStick, done, session, line, reduced],
   );
 
   const onScroll = React.useCallback(
@@ -187,8 +189,16 @@ export default function JournalScreen() {
   // that room back, so the line being written can scroll clear of it.
   const hidden = Math.max(0, Math.max(keyboard, toastFloor) - (bar?.height ?? 0));
   const [editorY, setEditorY] = React.useState(0);
+  const leavesLine = React.useRef(false);
+  React.useEffect(() => {
+    leavesLine.current = false;
+  }, [session]);
   React.useEffect(() => {
     if (keyboard <= 0) {
+      leavesLine.current = false;
+      return;
+    }
+    if (leavesLine.current) {
       return;
     }
     const y = Math.max(0, HEADING + editorY - journal.line * 2);
@@ -203,8 +213,13 @@ export default function JournalScreen() {
   const close = writing.close;
   const onFold = React.useCallback(() => {
     close();
-    turned.current = true;
-  }, [close]);
+    leavesLine.current = true;
+    foldTap.current = {
+      done,
+      session,
+      overflowed: size.current.height > size.current.view,
+    };
+  }, [close, done, session]);
   React.useEffect(() => {
     if (keyboard > 0) {
       wasUp.current = true;
