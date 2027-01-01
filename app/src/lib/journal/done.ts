@@ -94,7 +94,7 @@ export function doneLog(tasks: TaskItem[], day: string): DoneLog {
 }
 
 /** Minutes into the day, from a time as the note or the store writes it. */
-function minuteOf(time: string): number {
+export function minuteOf(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + (minutes ?? 0);
 }
