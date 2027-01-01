@@ -37,8 +37,9 @@ fixes it yet.
 Our list pager sets this up. A tab press slides the next page in, so
 tiles that were off the screen become needed while they paint.
 
-On Linux both jobs share one small set of threads. macOS gives the
-background job its own threads, so a Mac does not show the fault.
+We read one more thing in the source, and did not measure it. On Linux
+both jobs share one small set of threads. macOS gives the background
+job its own. That would explain why our Macs never showed the fault.
 
 ## Decision
 

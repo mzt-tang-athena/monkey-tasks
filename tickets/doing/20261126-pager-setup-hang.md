@@ -3,7 +3,7 @@ title: A pager test hangs in setup under load
 created: 2026-11-26
 priority: normal
 assignee: work-laptop
-pr: 338
+pr: 422
 depends: []
 ---
 
@@ -176,9 +176,9 @@ What we changed:
 - The hang report names a compositor that waits for tiles.
 
 Not proven: we have not made our own suite hang. A Mac gives the
-background job its own threads, so it can't show the fault. A Linux
-run needs Chromium's system libraries, which the laptop's Linux images
-lack.
+background job its own threads, by our reading of the source. The
+fault should then need Linux. A Linux run needs Chromium's system
+libraries, which the laptop's Linux images lack.
 
 Next:
 
