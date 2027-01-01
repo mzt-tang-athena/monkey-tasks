@@ -1,6 +1,6 @@
 import * as React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Text } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { placeBox } from "@/testing/layout";
@@ -22,6 +22,17 @@ beforeAll(() => {
     disconnect() {}
   };
 });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const settle = () => pass(400);
 
 let mounts = 0;
 function Live({ page }: { page: number }) {
@@ -92,8 +103,8 @@ async function hold(host: HTMLElement, from: number, to: number) {
   for (let i = 1; i <= steps; i++) {
     await act(async () => {
       host.dispatchEvent(pointer("pointermove", from + ((to - from) * i) / steps));
-      await new Promise((resolve) => setTimeout(resolve, 16));
     });
+    await pass(16);
   }
 }
 
@@ -104,8 +115,8 @@ async function mountScreen(onPage?: (next: number) => void) {
   placeBox(host, { x: 0, y: 0, width, height: 600 });
   await act(async () => {
     window.dispatchEvent(new Event("resize"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
   });
+  await pass(20);
   return { host, onRender };
 }
 
@@ -138,9 +149,8 @@ describe("Pager", () => {
     const { host } = await mountScreen();
     expect(screen.getByTestId("live").textContent).toBe("page 0, mount 1");
     await swipe(host, 300, 120);
-    await waitFor(() =>
-      expect(screen.getByTestId("live").textContent).toBe("page 1, mount 1"),
-    );
+    await settle();
+    expect(screen.getByTestId("live").textContent).toBe("page 1, mount 1");
     expect(mounts, "the live page mounts once per pager").toBe(1);
   });
 
@@ -149,11 +159,8 @@ describe("Pager", () => {
     const { host, onRender } = await mountScreen(onPage);
     const before = onRender.mock.calls.length;
     await swipe(host, 300, 120);
-    await waitFor(() => expect(onPage).toHaveBeenCalledWith(1));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    });
-    expect(onPage).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(onPage.mock.calls).toEqual([[1]]);
     expect(onRender.mock.calls.length - before).toBe(1);
   });
 
@@ -162,20 +169,16 @@ describe("Pager", () => {
     const { host } = await mountScreen(onPage);
     await swipe(host, 300, 200);
     await swipe(host, 300, 200);
-    await waitFor(() => expect(onPage).toHaveBeenCalledTimes(2));
+    await settle();
     expect(onPage.mock.calls).toEqual([[1], [2]]);
-    await waitFor(() =>
-      expect(screen.getByTestId("live").textContent).toMatch(/^page 2,/),
-    );
+    expect(screen.getByTestId("live").textContent).toMatch(/^page 2,/);
   });
 
   it("returns a short drag with no commit", async () => {
     const onPage = vi.fn();
     const { host } = await mountScreen(onPage);
     await swipe(host, 300, 260);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    });
+    await settle();
     expect(onPage).not.toHaveBeenCalled();
   });
 
@@ -183,9 +186,7 @@ describe("Pager", () => {
     const onPage = vi.fn();
     const { host } = await mountScreen(onPage);
     await swipe(host, 300, 60, "pointercancel");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    });
+    await settle();
     expect(onPage).not.toHaveBeenCalled();
   });
 
@@ -193,9 +194,7 @@ describe("Pager", () => {
     const onPage = vi.fn();
     const { host } = await mountScreen(onPage);
     await swipe(host, 60, 360);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    });
+    await settle();
     expect(onPage).not.toHaveBeenCalled();
   });
 });

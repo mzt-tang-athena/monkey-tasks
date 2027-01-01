@@ -12,6 +12,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 - Android fields that open with the keyboard take every letter.
 
+### Tasks
+
+- The web app keeps your next click after a first rename.
+
 ## 1.5.3 - 2027-01-02
 
 ### Before you update

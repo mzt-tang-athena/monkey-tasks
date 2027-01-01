@@ -52,7 +52,9 @@ npm test
 
 Vitest runs two projects (ADR 0038). `npm run test:unit` runs the logic
 tests in node. `npm run test:component` renders components through
-React Native Web in jsdom.
+React Native Web in jsdom. A component test or hook that stalls costs
+only itself
+([ADR](../adr/20270102-a-stall-ends-with-its-step.md)).
 
 The note round-trip tests in `round-trip.test.ts` are property tests.
 fast-check generates notes from `src/testing/note-arbitraries.ts` and

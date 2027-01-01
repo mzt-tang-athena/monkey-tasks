@@ -224,6 +224,24 @@ const motionSyntaxRules = [
   },
 ];
 
+const stepMessage = (what) => `${what} (ADR 20270102-a-stall-ends-with-its-step).`;
+const caseStepRules = [
+  {
+    selector:
+      "ImportDeclaration[source.value=/^react(-dom.test-utils)?$/] > ImportSpecifier[imported.name='act'], MemberExpression[object.name='React'][property.name='act']",
+    message: stepMessage('Import act from @testing-library/react, which ends it when a test stalls'),
+  },
+  {
+    selector: 'Identifier[name=/^onTest(Finished|Failed)$/]',
+    message: stepMessage('Use afterEach: a stall in this hook breaks the tests after it'),
+  },
+  {
+    selector:
+      'CallExpression[callee.name=/^before(Each|All)$/] > :function > :function.body, CallExpression[callee.name=/^before(Each|All)$/] > :function > BlockStatement > ReturnStatement > :function',
+    message: stepMessage('Use afterEach or afterAll: a stall in a returned cleanup breaks the tests after it'),
+  },
+];
+
 const testHookRule = {
   selector:
     'MemberExpression:matches([property.name=/^__(crash|setTheme|vault)$/], [property.value=/^__(crash|setTheme|vault)$/])',
@@ -324,6 +342,7 @@ module.exports = defineConfig([
         ...motionSyntaxRules,
         touchListenerRule,
         ...writerCastRules,
+        ...caseStepRules,
       ],
     },
   },
@@ -337,6 +356,7 @@ module.exports = defineConfig([
         workletDefaultRule,
         ...motionSyntaxRules,
         touchListenerRule,
+        ...caseStepRules,
       ],
     },
   },
@@ -367,6 +387,7 @@ module.exports = defineConfig([
         workletDefaultRule,
         ...motionSyntaxRules,
         ...writerCastRules,
+        ...caseStepRules,
       ],
     },
   },

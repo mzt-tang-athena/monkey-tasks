@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Dialog, Locator, Page } from "@playwright/test";
 import { expect, pauseClock, test } from "../fixtures";
 import { undated } from "../data";
 import { listTab, livePage, openMain, press, row } from "../locators";
@@ -315,6 +315,90 @@ test("a tick saves the name typed before it", async ({ page }) => {
   await expect.poll(() => draftFiles(page)).toEqual([]);
 });
 
+const TOAST_MS = 5000;
+
+async function clickAndLetGoUnderAnyDialog(page: Page, target: Locator, at: Position) {
+  const opened = new Promise<Dialog>((resolve) => page.once("dialog", resolve));
+  await target.hover({ position: at });
+  const down = page.mouse.down();
+  const dialog = await Promise.race([opened, down.then(() => null)]);
+  const up = page.mouse.up();
+  await dialog?.accept();
+  await Promise.all([down, up]);
+}
+
+type Position = { x: number; y: number };
+
+const renameNotice = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "links to the old name will not follow" });
+
+for (const { does, button, at, saves } of [
+  { does: "ticks the task", button: "mark done", at: { x: 22, y: 22 }, saves: "completed: 2026-10-26" },
+  { does: "closes the sheet", button: "close the task", at: { x: 10, y: 10 }, saves: "created:" },
+]) {
+  test(`one click after a first rename ${does}, and the notice shows once`, async ({ page }) => {
+    await page.goto("/");
+    await openTask(page);
+    await taskName(page).fill("Book the ferry");
+
+    await clickAndLetGoUnderAnyDialog(page, page.getByRole("button", { name: button }), at);
+
+    await expect(taskName(page)).toHaveCount(0);
+    await expect
+      .poll(async () => (await noteText(page, "Tasks/Book the ferry.md")) ?? "")
+      .toContain(saves);
+    await expect(renameNotice(page)).toBeVisible();
+    await page.clock.fastForward(TOAST_MS);
+    await expect(renameNotice(page)).toHaveCount(0);
+
+    await press(page, row(livePage(page), undated.second).getByRole("button", { name: undated.second }));
+    await taskName(page).fill("Oil the gate");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => notePaths(page, "")).toContain("Dock/Oil the gate.md");
+    await expect(taskName(page)).toHaveCount(0);
+    await expect(renameNotice(page)).toHaveCount(0);
+  });
+}
+
+test("the rename notice covers nothing on the open sheet, and shows once it closes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openTask(page);
+  await taskName(page).fill("Book the ferry");
+  await taskName(page).blur();
+  await expect.poll(() => draftFiles(page)).toEqual([]);
+
+  await page.getByRole("button", { name: "add due date" }).click();
+  await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
+  await expect
+    .poll(async () => (await noteText(page, "Tasks/Book the ferry.md")) ?? "")
+    .toContain("due: 2026-10-27");
+  await expect(renameNotice(page)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(taskName(page)).toHaveCount(0);
+  await expect(renameNotice(page)).toBeVisible();
+});
+
+test("a rename that fails says nothing, and the next one that lands does", async ({ page }) => {
+  await page.goto("/");
+  await openTask(page);
+  await failNextCreate(page, "Book the ferry.md");
+  await taskName(page).fill("Book the ferry");
+  await page.keyboard.press("Escape");
+  await expect(unsavedToast(page)).toBeVisible();
+  await expect(renameNotice(page)).toHaveCount(0);
+
+  const other = undated.second;
+  await press(page, row(livePage(page), other).getByRole("button", { name: other }));
+  await taskName(page).fill("Oil the gate");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => notePaths(page, "")).toContain("Dock/Oil the gate.md");
+  await expect(renameNotice(page)).toBeVisible();
+});
+
 test("a second change saves while the first is still on its way", async ({ page }) => {
   await page.goto("/");
   await openTask(page);
@@ -488,7 +572,7 @@ for (const { button, name } of answers) {
 async function renameAndFail(page: Page) {
   await failNextCreate(page, "Book the ferry.md");
   await taskName(page).fill("Book the ferry");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "close the task" }).click({ position: { x: 10, y: 10 } });
 }
 
 const unsavedToast = (page: Page) =>
