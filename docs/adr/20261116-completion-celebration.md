@@ -207,10 +207,12 @@ no licence.
 **The route.** A small local module, `app/modules/tick-feedback`, plays
 the files with Android's `SoundPool` and tags them as interface sounds
 (`USAGE_ASSISTANCE_SONIFICATION`). Android puts that tag on the system
-stream. The phone mutes that stream on silent and on vibrate, so the app
-never reads the ringer. The module never asks for audio focus, so music
-plays on. The files load when the app starts, so a tick waits for no
-decode.
+stream. The phone mutes that stream on silent, on vibrate and under Do
+Not Disturb. The app never reads the ringer. The module never asks
+for audio focus, so music plays on. The files load when the app starts,
+so a tick waits for no decode. On an emulator, each sound started 9 to
+22 ms after the press, in five ticks. The journey
+`android-tick-feedback.sh` proves the rest from Android's own logs.
 
 **Reduced motion** still mounts no burst. The vibration and the sound
 still play. That setting is about things that move on screen, and
