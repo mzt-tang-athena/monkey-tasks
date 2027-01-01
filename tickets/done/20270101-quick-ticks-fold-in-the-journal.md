@@ -43,12 +43,17 @@ have one name each.
 `20270101-quick-ticks-fold-in-the-journal` has the choices and what they
 cost.
 
-- A run you tapped keeps its line until you leave the Journal
+- A line the page has drawn stays until you leave the Journal
 - Each visit to the Journal starts folded
 - A run opened at the page's end no longer scrolls away
+- A tap 8 to 14 px below the text turns the run
+
+`hooks/use-folds.ts` remembers each line as a stretch of the day, not as
+a list of tasks. `fold-visits.test.ts` checks that over generated visits.
 
 The shared press now hands Android the open or closed state of every
-fold. We read that gap in the code and did not measure it on a device.
+fold. Its Expand and Collapse actions press the control.
 
-No emulator ran. TalkBack's words, the 44 pt target and the scroll need a
-check on Android.
+A release build ran on an emulator. It covered the target, the scroll
+with the keyboard up, and the accessibility tree. Nobody has listened to
+TalkBack read the page.
