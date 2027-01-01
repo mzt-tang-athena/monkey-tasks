@@ -67,7 +67,10 @@ sheet that is taller than the screen, and goes to the top when a save
 fails. The feature's `lib/when.ts` and the app's
 `lib/recurrence.ts` turn dates and rules into plain words. A picker is
 a second sheet stacked over the editor. Delete sits in the sheet's
-menu and shows a toast with Undo. An alert tap pushes the `/task/[id]`
+menu and shows a toast with Undo. The first rename of a session warns
+that links to the old name break. Android shows a dialog. The web shows a
+toast once the sheet has closed, because a browser alert takes the click
+that opened it. An alert tap pushes the `/task/[id]`
 route with the note's uri. The route finds the note by its file, not by
 its row id, which can be older than the file. For a task, the route
 opens the editor sheet and steps back. For any other note, it shows the
