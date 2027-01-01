@@ -382,6 +382,23 @@ test("the rename notice covers nothing on the open sheet, and shows once it clos
   await expect(renameNotice(page)).toBeVisible();
 });
 
+test("a rename that fails says nothing, and the next one that lands does", async ({ page }) => {
+  await page.goto("/");
+  await openTask(page);
+  await failNextCreate(page, "Book the ferry.md");
+  await taskName(page).fill("Book the ferry");
+  await page.keyboard.press("Escape");
+  await expect(unsavedToast(page)).toBeVisible();
+  await expect(renameNotice(page)).toHaveCount(0);
+
+  const other = undated.second;
+  await press(page, row(livePage(page), other).getByRole("button", { name: other }));
+  await taskName(page).fill("Oil the gate");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => notePaths(page, "")).toContain("Dock/Oil the gate.md");
+  await expect(renameNotice(page)).toBeVisible();
+});
+
 test("a second change saves while the first is still on its way", async ({ page }) => {
   await page.goto("/");
   await openTask(page);
