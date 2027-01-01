@@ -68,4 +68,83 @@ out=$(guest_memory Linux) || fail "no guest memory on Linux: $out"
 out=$(guest_memory Darwin) || fail "no guest memory on a Mac: $out"
 [ "$out" = 4096 ] || fail "a Mac guest gets $out MB, not 4096"
 
+phone_at() {
+    TZ=Pacific/Auckland perl -MPOSIX -e '
+        my ($y, $m, $d, $h, $min, $s) = split /[-:T]/, shift;
+        print mktime($s, $min, $h, $d, $m - 1, $y - 1900, 0, 0, -1);
+    ' "$1" >"$tmp/clock"
+    echo Pacific/Auckland >"$tmp/zone"
+    echo true >"$tmp/zone-from-network"
+}
+on_the_phone() {
+    perl -e '$SIG{$_} = "DEFAULT" for qw(HUP INT TERM); exec @ARGV' bash -c '
+        source "$1/android-env.sh" || exit 9
+        phone=$2
+        steps=$3
+        network_sends_its_zone() {
+            [ "$(cat "$phone/zone-from-network")" = false ] || echo Pacific/Auckland >"$phone/zone"
+        }
+        adb() {
+            local at zone
+            [ -z "${DEAD:-}" ] || return 1
+            case "$4" in
+                set-timezone)
+                    if [ -n "${WRONG_ZONE:-}" ] && [[ $5 == Etc/* ]]; then
+                        echo "$WRONG_ZONE" >"$phone/zone"
+                    else
+                        [ -n "${STUCK_ZONE:-}" ] || echo "$5" >"$phone/zone"
+                    fi
+                    return 0 ;;
+                set_auto_detection_enabled) echo "$5" >"$phone/zone-from-network"; return 0 ;;
+            esac
+            shift 2
+            at=$(cat "$phone/clock")
+            zone=$(cat "$phone/zone")
+            if [ "$1" = -u ]; then zone=UTC; shift; fi
+            if [ "$1" = -d ]; then at=${2#@}; shift 2; fi
+            [ "$1" != "${NO_ANSWER:-}" ] || return 0
+            TZ=$zone perl -MPOSIX -e "print strftime(shift, localtime(shift)), qq(\r\n)" "${1#+}" "$at"
+        }
+        eval "$steps"
+    ' _ "$scripts" "$tmp" "$1" 2>&1
+}
+zone_is() { [ "$(cat "$tmp/zone")" = "$1" ] || fail "$2: the phone is on $(cat "$tmp/zone"), not $1"; }
+
+for hour in {0..23}; do
+    clock=$(printf '2026-12-30T%02d:57:00' "$hour")
+    phone_at "$clock"
+    out=$(on_the_phone 'phone_to_midday && network_sends_its_zone && adb shell date +%H:%M') || fail "no midday at $clock: $out"
+    [ "$(tr -d '\r' <<<"$out")" = 12:57 ] || fail "midday at $clock is $out"
+    zone_is Pacific/Auckland "after a pass at $clock"
+done
+
+phone_at 2026-12-31T23:59:59
+out=$(on_the_phone 'phone_to_midday && phone_tomorrow') || fail "no tomorrow on the last day of the year: $out"
+[ "$out" = 2027-01-01 ] || fail "tomorrow on the last day of the year is $out"
+
+for end in 'exit 3' 'sh -c "kill -INT $$ \$\$"' \
+    'sh -c "kill -TERM $$; kill -TERM $$; sleep 1"' 'sh -c "kill -HUP $$; kill -HUP $$; sleep 1"'; do
+    rc=0
+    out=$(on_the_phone "phone_to_midday || exit 9; cat \"\$phone/zone\"; $end") || rc=$?
+    [ "$rc" != 0 ] && [ "$rc" != 9 ] || fail "'$end' returned $rc: $out"
+    grep -q '^Etc/GMT' <<<"$out" || fail "'$end' ran before midday: $out"
+    zone_is Pacific/Auckland "after '$end'"
+done
+
+stops() {
+    local rc=0
+    out=$(on_the_phone "$1") || rc=$?
+    [ "$rc" = 1 ] || fail "$1 returned $rc, not 1: $out"
+    grep -qF "$2" <<<"$out" || fail "$1 gave no reason: $out"
+    ! grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$out" || fail "$1 gave a date: $out"
+}
+DEAD=1 stops phone_to_midday "the phone gave no hour"
+STUCK_ZONE=1 stops phone_to_midday "the phone did not move to midday"
+DEAD=1 stops phone_tomorrow "the phone gave no clock"
+NO_ANSWER=+%s stops phone_tomorrow "the phone gave no clock"
+NO_ANSWER=+%F stops phone_tomorrow "the phone gave no date for tomorrow"
+phone_at 2026-12-30T09:00:00
+WRONG_ZONE=Etc/GMT+5 stops phone_to_midday "the phone did not move to midday"
+zone_is Pacific/Auckland "after a move to the wrong zone"
+
 echo "test-android-ready: ok"
