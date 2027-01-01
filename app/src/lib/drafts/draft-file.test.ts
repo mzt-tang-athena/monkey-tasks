@@ -102,7 +102,7 @@ describe("a draft file from before a draft held its failure", () => {
       new appFiles.File(appFiles.document, name).writeSync(text);
     }
 
-    expect(keptDrafts().reverse()).toEqual(
+    expect(keptDrafts().reverse()).toMatchObject(
       Object.values(DRAFTS_BEFORE_FAILURES).map((text) => JSON.parse(text)),
     );
     expect(keptDrafts().every((draft) => draft.failure === undefined)).toBe(true);

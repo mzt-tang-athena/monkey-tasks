@@ -10,7 +10,7 @@ import {
   type TaskDraftKind,
 } from "@/lib/drafts/draft-file";
 import { endReturn, returnedDraft, waitingDrafts } from "@/lib/drafts/returning";
-import { isSameNote } from "@/lib/same-note";
+import { bornWith, sameNoteBetween } from "@/lib/same-note";
 import { changedFields, draftOf, type SeenTask } from "@/lib/task-edit";
 import { endOf } from "@/lib/work-rules";
 import { replaceBody } from "@/lib/vault/frontmatter";
@@ -87,10 +87,9 @@ function isSameTask(draft: TaskDraft, task: TaskItem): boolean {
   );
 }
 
-function isNoteTyped(draft: TaskDraft, there: TaskItem, tasks: TaskItem[]): boolean {
-  const before = whenTyped(draft);
-  const moved = tasks.filter(({ text }) => text === before?.text);
-  return before == null || isSameNote(before, there, moved);
+function isNoteTyped({ fields }: TaskDraft, there: TaskItem, tasks: TaskItem[]): boolean {
+  const { uri, base, beside } = fields;
+  return sameNoteBetween(beside, tasks)({ uri, text: base }, there);
 }
 
 function hasLanded(draft: TaskDraft, task: TaskItem): boolean {
@@ -106,7 +105,13 @@ export type TaskDrafts = {
   unsaved: (id: string, kind: TaskDraftKind, shown: TaskEdit) => string | null;
   settle: (id: string) => void;
   fail: (id: string, edit: TaskEdit, base: TaskItem, failure: Failure) => void;
-  type: (task: TaskItem, kind: TaskDraftKind, text: string, session: Session) => void;
+  type: (
+    task: TaskItem,
+    kind: TaskDraftKind,
+    text: string,
+    session: Session,
+    tasks: TaskItem[],
+  ) => void;
   landed: (id: string, job: WriteJob, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
   dropWhatFailed: (task: Pick<TaskItem, "id" | "uri">) => void;
@@ -199,7 +204,7 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
             put(id, { ...draft, failure: { ...failure, text } });
           });
       },
-      type: (task, kind, typed, { draft: shown, write, base }) => {
+      type: (task, kind, typed, { draft: shown, write, base }, tasks) => {
         const old = of(task.id).find((draft) => draft.kind === kind);
         const back = holds(shown, kind, typed);
         if (back && write.kind === "idle") {
@@ -210,7 +215,9 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         }
         const { uri, fileName } = task;
         const text = back ? FIELDS[kind].heldBy(shown) : typed;
-        const fields = { folder, uri, fileName, base: old?.fields.base ?? base.text, text };
+        const before = old?.fields.base ?? base.text;
+        const beside = old?.fields.beside ?? bornWith({ uri, text: before }, tasks);
+        const fields = { folder, uri, fileName, base: before, beside, text };
         const { id = nextDraftId(), failure } = old ?? {};
         put(task.id, { kind, id, open: true, failure, fields });
       },

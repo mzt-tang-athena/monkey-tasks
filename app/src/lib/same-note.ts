@@ -1,51 +1,79 @@
+import { parseFrontmatter } from "@mzt-tang-athena/schemas";
 import type { TaskItem } from "@/types/task";
 
-export type SeenNote = Pick<TaskItem, "uri" | "text" | "data">;
+export type SeenNote = Pick<TaskItem, "uri" | "text">;
+
+type Identity = { born: string | null; lines: ReadonlySet<string> };
 
 const IN_ANY_NAMESAKE = /^(---|(kind|created|title):.*|\s*)$/;
+const ZERO_SECONDS = /(T\d{2}:\d{2}):00$/;
+const TO_THE_MINUTE = /T\d{2}:\d{2}/;
+const TO_THE_SECOND = /T\d{2}:\d{2}:\d{2}/;
 
-function linesOf({ text }: SeenNote): Set<string> {
-  return new Set(text.split(/\r?\n/));
+const identities = new WeakMap<SeenNote, Identity>();
+
+function identityOf(note: SeenNote): Identity {
+  const known = identities.get(note);
+  if (known != null) {
+    return known;
+  }
+  const { created } = parseFrontmatter("", note.text).values;
+  const identity = {
+    born: typeof created === "string" ? created.replace(ZERO_SECONDS, "$1") : null,
+    lines: new Set(note.text.split(/\r?\n/)),
+  };
+  identities.set(note, identity);
+  return identity;
 }
 
-function linesKept(before: SeenNote, now: SeenNote): string[] {
-  const lines = linesOf(now);
-  return [...linesOf(before)].filter((line) => lines.has(line));
+function linesShared(one: SeenNote, other: SeenNote): string[] {
+  const { lines } = identityOf(other);
+  return [...identityOf(one).lines].filter((line) => lines.has(line));
 }
 
 function isRewritten(before: SeenNote, now: SeenNote): boolean {
+  const { born, lines } = identityOf(before);
   const isOwn = (line: string) => !IN_ANY_NAMESAKE.test(line);
   const isProof = (line: string) =>
-    isOwn(line) || (namesItsMinute(before) && line.startsWith("title:"));
-  return [...linesOf(before)].filter(isOwn).length > 1 && !linesKept(before, now).some(isProof);
+    isOwn(line) || (TO_THE_MINUTE.test(born ?? "") && line.startsWith("title:"));
+  return [...lines].filter(isOwn).length > 1 && !linesShared(before, now).some(isProof);
 }
 
-function namesItsMinute({ data }: SeenNote): boolean {
-  return /T\d{2}:\d{2}/.test(data?.created ?? "");
+export function bornWith(note: SeenNote, others: readonly SeenNote[]): SeenNote[] {
+  const { born } = identityOf(note);
+  return others
+    .filter((other) => other.uri !== note.uri && identityOf(other).born === born)
+    .map(({ uri, text }) => ({ uri, text }));
 }
 
-export function namesItsSecond({ data }: SeenNote): boolean {
-  return /T\d{2}:\d{2}:\d{2}/.test(data?.created ?? "");
-}
+export function sameNoteBetween(
+  then: readonly SeenNote[],
+  now: readonly SeenNote[],
+): (before: SeenNote, after: SeenNote) => boolean {
+  const textThen = new Map(then.map(({ uri, text }) => [uri, text]));
+  const textNow = new Map(now.map(({ uri, text }) => [uri, text]));
+  const came = now.filter(({ uri }) => !textThen.has(uri));
+  const moved = then.filter(({ uri, text }) => textNow.get(uri) !== text);
 
-export function isSameNote(
-  before: SeenNote,
-  now: SeenNote,
-  newcomers: readonly SeenNote[],
-): boolean {
-  if (before.text === now.text) {
-    return true;
-  }
-  const born = before.data?.created;
-  if (born != null && born !== now.data?.created) {
-    return false;
-  }
-  const kept = linesKept(before, now).length;
-  const couldBeTheSame = (other: SeenNote) =>
-    other.uri !== now.uri &&
-    other.data?.created === born &&
-    linesKept(before, other).length >= kept;
-  return (
-    !newcomers.some(couldBeTheSame) && (namesItsSecond(before) || !isRewritten(before, now))
-  );
+  return (before, after) => {
+    if (before.text === after.text) {
+      return true;
+    }
+    const { born } = identityOf(before);
+    if (born != null && born !== identityOf(after).born) {
+      return false;
+    }
+    const kept = linesShared(before, after).length;
+    const isRival = (other: SeenNote) =>
+      other.uri !== before.uri && other.uri !== after.uri && identityOf(other).born === born;
+    const tookItsPlace = (other: SeenNote) => {
+      const shared = linesShared(other, after).length;
+      return textNow.has(other.uri) ? shared > kept : shared >= kept;
+    };
+    return (
+      !came.some((other) => isRival(other) && linesShared(before, other).length >= kept) &&
+      !moved.some((other) => isRival(other) && tookItsPlace(other)) &&
+      (TO_THE_SECOND.test(born ?? "") || !isRewritten(before, after))
+    );
+  };
 }

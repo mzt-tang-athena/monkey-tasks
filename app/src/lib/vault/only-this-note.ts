@@ -1,8 +1,6 @@
-import { isSameNote, namesItsSecond, type SeenNote } from "@/lib/same-note";
-import { healDeedKind, parseWorkNote } from "@/lib/work-note";
-import type { TaskItem } from "@/types/task";
+import { sameNoteBetween, type SeenNote } from "@/lib/same-note";
 import type { VaultWriter } from "./adapter";
-import { NoteChangedError, readNoteFiles, type NoteText } from "./notes";
+import { NoteChangedError, readNoteFiles } from "./notes";
 
 export class NoteTakenError extends NoteChangedError {
   constructor(uri: string) {
@@ -12,27 +10,29 @@ export class NoteTakenError extends NoteChangedError {
   }
 }
 
-function noteFrom({ uri, fileName, text }: NoteText): SeenNote {
-  return { uri, text, data: parseWorkNote(fileName, healDeedKind(text)).data };
-}
-
 export function onlyThisNote(
   adapter: VaultWriter,
-  row: TaskItem,
-  rows: readonly TaskItem[],
+  row: SeenNote,
+  rows: readonly SeenNote[],
 ): VaultWriter {
-  const { uri, fileName } = row;
-  let seen: SeenNote = row;
+  const { uri } = row;
+  let seen = row;
 
-  const newcomers = async () => {
-    const known = new Set([uri, ...rows.map((each) => each.uri)]);
-    return (await readNoteFiles(adapter, adapter.parentOf(uri), known)).map(noteFrom);
+  const isStillMine = async (found: SeenNote): Promise<boolean> => {
+    const folder = adapter.parentOf(uri);
+    const beside = rows.filter((each) => adapter.parentOf(each.uri) === folder);
+    const isSame = async (known: readonly SeenNote[]) => {
+      const notRead = new Set([uri, ...known.map((each) => each.uri)]);
+      return sameNoteBetween(beside, await readNoteFiles(adapter, folder, notRead))(seen, found);
+    };
+    const couldBe = sameNoteBetween([], [])(seen, found);
+    return couldBe && ((await isSame(beside)) || (await isSame([])));
   };
   const read = async (): Promise<string> => {
     const text = await adapter.read(uri);
     if (text !== seen.text) {
-      const found = noteFrom({ uri, fileName, text });
-      if (!isSameNote(seen, found, namesItsSecond(seen) ? [] : await newcomers())) {
+      const found = { uri, text };
+      if (!(await isStillMine(found))) {
         throw new NoteTakenError(uri);
       }
       seen = found;
@@ -46,7 +46,7 @@ export function onlyThisNote(
     write: async (to, text) => {
       await adapter.write(to, text);
       if (to === uri) {
-        seen = noteFrom({ uri, fileName, text });
+        seen = { uri, text };
       }
     },
     remove: async (gone) => {

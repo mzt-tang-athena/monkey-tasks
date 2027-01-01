@@ -7,7 +7,6 @@ import { changedFields, draftOf, isEmptyEdit } from "@/lib/task-edit";
 import { tickTargetOf } from "@/lib/work-rules";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
-import { NoteTakenError } from "@/lib/vault/only-this-note";
 import { FieldsChangedError } from "@/lib/vault/save-task-edit";
 import {
   useDeleteTask,
@@ -160,10 +159,9 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       } catch (error) {
         const failure = failureOf(error);
         drafts.fail(id, edit, base, failure);
-        const isChanged = error instanceof NoteChangedError;
         return {
           type: "failed",
-          reason: error instanceof NoteTakenError ? "gone" : isChanged ? "changed" : "failed",
+          reason: error instanceof NoteChangedError ? "changed" : "failed",
           ...(error instanceof FieldsChangedError ? { found: error.found, note: error.note } : {}),
           at: failure.at,
         };
@@ -432,7 +430,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           initialPicker={startPicker}
           draft={session.draft}
           unsaved={(field) => drafts.unsaved(row.id, field, session.draft)}
-          onType={(field, text) => drafts.type(row, field, text, session)}
+          onType={(field, text) => drafts.type(row, field, text, session, tasks)}
           done={row.data != null && taskIsDone(row.data)}
           today={today}
           lists={lists}

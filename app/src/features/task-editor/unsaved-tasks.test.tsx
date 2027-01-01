@@ -810,19 +810,119 @@ describe("one read in which another app renamed a task and gave its name to a ne
     },
   );
 
-  it("keeps the text out after a restart that missed the rename", async () => {
+  it.each(Object.entries(kinds))("keeps the text out of a note %s, after a restart", async (_kind, [taker, moved]) => {
     await press("row Call");
     fireEvent.change(nameField(), { target: { value: "Call Dad" } });
     await flush();
     cleanup();
-    const [taker, moved] = kinds["made on the same day"];
     vault.hooks.write("Tasks/Call moved.md", moved);
     vault.hooks.write("Tasks/Call.md", taker);
     await start();
 
     expect(sheet()).toBeNull();
-    expect(said()).toContain("Call Dad");
+    expect(said()).toContain("The app cannot find the task you were editing.Call Dad");
+    expect(stored("Call")).toBe(taker);
   });
+});
+
+describe("two tasks made from one template on one day", () => {
+  const madeFrom = (own: string) =>
+    `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\n- [ ] gather\n- [ ] send\n\n${own}\n`;
+  const [call, bins] = [madeFrom("Ring Mum."), madeFrom("Green one.")];
+  const moves = {
+    "takes the name of the open one": null,
+    "swaps names with the open one": call,
+  };
+  const presses = {
+    tick: () => press("mark done"),
+    delete: deleteOpenTask,
+    "typed name": async () => {
+      fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+      fireEvent.blur(nameField());
+    },
+  };
+  const move = async (left: string | null) => {
+    vault.hooks.write("Tasks/Call.md", bins);
+    await vault.remove(`${MEMORY_ROOT}/Tasks/Bins.md`);
+    if (left != null) {
+      vault.hooks.write("Tasks/Bins.md", left);
+    }
+  };
+
+  beforeEach(async () => {
+    vault.hooks.write("Tasks/Call.md", call);
+    vault.hooks.write("Tasks/Bins.md", bins);
+    await start();
+    await press("row Call");
+  });
+
+  describe.each(Object.entries(moves))("when the other one %s", (_how, left) => {
+    it("closes the sheet", async () => {
+      await move(left);
+      await readAgain();
+
+      expect(sheet()).toBeNull();
+    });
+
+    it.each(Object.entries(presses))("keeps a %s out of it", async (_what, act) => {
+      await move(left);
+      const files = vault.hooks.files();
+      await act();
+      await flush(20);
+
+      expect(vault.hooks.files()).toEqual(files);
+      expect(sheet()).toBeNull();
+    });
+
+    it("keeps typed text out of it after a restart", async () => {
+      fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+      await flush();
+      cleanup();
+      await move(left);
+      await start();
+
+      expect(sheet()).toBeNull();
+      expect(said()).toContain("Call Dad");
+    });
+  });
+
+  it("keeps an edited one open after a restart, beside the other", async () => {
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await flush();
+    cleanup();
+    vault.hooks.write("Tasks/Call.md", call.replace("Ring Mum.", "Ring Gran."));
+    await start();
+
+    expect(nameField().value).toBe("Call Dad");
+    expect(said()).toBe("");
+  });
+});
+
+it("waits for a read of the folder before it judges whose text a draft holds", async () => {
+  const newer = noteOf("Call").replace("2026-10-20T09:00", "2026-12-01T10:00");
+  const cached = { root: MEMORY_ROOT, tasksDir: store.tasksDir, tab: "Main", lists: [], brokenLists: [] };
+  const lastShown = store.tasks;
+  vault.hooks.write("Tasks/Call.md", newer);
+  await start();
+  await press("row Call");
+  fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+  await flush();
+  cleanup();
+  writeCachedRows({ ...cached, tasks: lastShown });
+  await start();
+
+  expect(nameField().value).toBe("Call Dad");
+  expect(said()).toBe("");
+});
+
+it("ticks an unchanged task without a look at the folder", async () => {
+  await press("row Call");
+  const list = vi.spyOn(vault, "list");
+  await press("mark done");
+  await flush(20);
+
+  expect(stored("Call")).toContain("completed: ");
+  expect(list).not.toHaveBeenCalled();
 });
 
 describe("an edit from another device under an open sheet", () => {
@@ -833,6 +933,35 @@ describe("an edit from another device under an open sheet", () => {
     "a newcomer made on the same day": 1,
     "a first sync of 400 tasks made on the same day": 400,
   };
+
+  it.each(["due: 2026-1", "status: waiting"])("keeps it and its text open when the edit leaves %s", async (bad) => {
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    const broken = noteOf("Call").replace("title: Call", `title: Call\n${bad}`);
+    vault.hooks.write("Tasks/Call.md", broken);
+    await readAgain();
+
+    expect(nameField().value).toBe("Call Dad");
+    expect(said()).toBe("");
+    fireEvent.blur(nameField());
+    await flush(20);
+    expect(stored("Call")).toBe(broken);
+
+    vault.hooks.write("Tasks/Call.md", noteOf("Call"));
+    await readAgain();
+    await press("retry save");
+    expect(stored("Call")).toContain("title: Call Dad");
+  });
+
+  it("lets the sheet delete the task", async () => {
+    await press("row Call");
+    vault.hooks.write("Tasks/Call.md", `${noteOf("Call")}Added there.\n`);
+    await deleteOpenTask();
+    await flush(20);
+
+    expect(stored("Call")).toBe("");
+    expect(said()).toContain("Task deleted");
+  });
 
   it("closes it and offers the text when a newcomer could be the same task", async () => {
     const bare = (due: string) => `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\ndue: ${due}\n---\n`;
@@ -897,6 +1026,17 @@ describe("a failed save of a task that is gone", () => {
 
     expect(phone.copied).toEqual(["Call Dad"]);
     expect(toast()).toBeNull();
+  });
+
+  it("still tells of a due date once the user has copied the text", async () => {
+    await goes();
+    await edits["a due date"].make();
+    await edits["a name"].make();
+    await leaves();
+    await press("copy the unsaved text");
+
+    expect(phone.copied).toEqual(["Call Dad"]);
+    expect(said()).toContain("is not saved. The app cannot find this task.");
   });
 
   it("waits while another vault folder is open", async () => {

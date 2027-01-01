@@ -58,6 +58,15 @@ describe("carryIds", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it("keeps the id of the last task from a note that takes its name after an empty read", () => {
+    const noteOn = (day: string) => ({ ...row("Tasks/Rent.md"), text: `---\ncreated: ${day}\n---\n` });
+    const rent = noteOn("2026-10-20");
+    expect(carryIds([rent], [])).toEqual([]);
+
+    expect(carryIds([], [noteOn("2026-10-21")])[0].id).not.toBe(rent.id);
+    expect(carryIds([], [rent])[0].id).toBe(rent.id);
+  });
+
   it("returns the read's own list when no id changes", () => {
     const next = [row("Tasks/A.md"), row("Tasks/B.md")];
     expect(carryIds([row("Tasks/A.md")], next)).toBe(next);

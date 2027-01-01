@@ -1,4 +1,4 @@
-import { isSameNote } from "@/lib/same-note";
+import { sameNoteBetween } from "@/lib/same-note";
 import type { TaskItem } from "@/types/task";
 
 /**
@@ -123,7 +123,7 @@ export function rollbackRow(
   );
 }
 
-const lastRowOfGoneId = new Map<string, TaskItem>();
+const gone = new Map<string, { row: TaskItem; rows: readonly TaskItem[] }>();
 
 /**
  * Give each row of a new read the id of the old row with the same uri.
@@ -145,7 +145,7 @@ export function carryIds(
   const byUri = new Map(old.map((row) => [row.uri, row]));
   const byId = new Map(old.map((row) => [row.id, row]));
   const uris = new Set(next.map((row) => row.uri));
-  const added = next.filter((row) => !byUri.has(row.uri));
+  const isSameNote = sameNoteBetween(old, next);
   const kept = (row: TaskItem) => {
     if (row.id !== row.uri || row.uri.startsWith(PENDING)) {
       return row.id;
@@ -153,21 +153,16 @@ export function carryIds(
     const first = byId.get(row.id);
     const was = byUri.get(row.uri) ?? (first != null && !uris.has(first.uri) ? first : null);
     if (was != null) {
-      return !isFromVault || isSameNote(was, row, added) ? was.id : null;
+      return !isFromVault || isSameNote(was, row) ? was.id : null;
     }
-    const left = first == null ? lastRowOfGoneId.get(row.id) : null;
-    return left != null && isSameNote(left, row, next) ? left.id : null;
+    const left = first == null ? gone.get(row.id) : null;
+    return left != null && sameNoteBetween(left.rows, next)(left.row, row) ? row.id : null;
   };
-  const taken = new Set([...byId.keys(), ...lastRowOfGoneId.keys()]);
-  for (const row of next) {
-    const id = kept(row);
-    if (id != null) {
-      taken.add(id);
-    }
-  }
+  const keptIds = next.map(kept);
+  const taken = new Set([...byId.keys(), ...gone.keys(), ...keptIds.filter((id) => id != null)]);
   let changed = false;
-  const rows = next.map((row) => {
-    const id = kept(row);
+  const rows = next.map((row, index) => {
+    const id = keptIds[index];
     if (id === row.id || (id == null && !taken.has(row.id))) {
       return row;
     }
@@ -175,7 +170,7 @@ export function carryIds(
     return { ...row, id: id ?? freshId(row.id, taken) };
   });
   const ids = new Set(rows.map((row) => row.id));
-  old.filter(({ id }) => !ids.has(id)).forEach((row) => lastRowOfGoneId.set(row.id, row));
+  old.filter(({ id }) => !ids.has(id)).forEach((row) => gone.set(row.id, { row, rows: old }));
   return changed ? rows : next;
 }
 

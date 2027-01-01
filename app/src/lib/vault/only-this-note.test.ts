@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkNote } from "@/lib/work-note";
-import type { TaskItem } from "@/types/task";
 import { MEMORY_ROOT, createMemoryVault } from "./adapters/memory";
 import { NoteChangedError, writeNoteIfUnchanged } from "./notes";
 import { NoteTakenError, onlyThisNote } from "./only-this-note";
@@ -11,18 +9,13 @@ const textOf = (created: string, ...lines: string[]) =>
 const MINE = textOf("2026-10-20", "Ring Mum.", "Ask about Sunday.");
 const TAKER = textOf("2026-10-21", "Plumber.");
 
-function open() {
-  const vault = createMemoryVault({ "Tasks/Call.md": MINE });
-  const row: TaskItem = {
-    id: CALL,
-    uri: CALL,
-    fileName: "Call.md",
-    name: "Call",
-    text: MINE,
-    data: parseWorkNote("Call.md", MINE).data,
-    body: "",
-  };
-  return { vault, note: onlyThisNote(vault, row, [row]) };
+function open(mine = MINE, others: Record<string, string> = {}) {
+  const vault = createMemoryVault({ "Tasks/Call.md": mine, ...others });
+  const rows = Object.entries(vault.hooks.files()).map(([path, text]) => ({
+    uri: `${MEMORY_ROOT}/${path}`,
+    text,
+  }));
+  return { vault, note: onlyThisNote(vault, rows.find(({ uri }) => uri === CALL)!, rows) };
 }
 
 describe("onlyThisNote", () => {
@@ -60,6 +53,51 @@ describe("onlyThisNote", () => {
     vault.hooks.write("Tasks/Call.md", textOf("2026-10-20", "Ring Mum."));
 
     await expect(note.read(CALL)).rejects.toBeInstanceOf(NoteTakenError);
+  });
+
+  const SECOND = "2026-10-20T09:00:15";
+
+  it("refuses a copy that took the name of a note that names its second", async () => {
+    const mine = textOf(SECOND, "Ring Mum.");
+    const { vault, note } = open(mine);
+    vault.hooks.write("Tasks/Call Mum.md", mine);
+    vault.hooks.write("Tasks/Call.md", textOf(SECOND, "Ring Mum.", "Copy."));
+
+    await expect(note.read(CALL)).rejects.toBeInstanceOf(NoteTakenError);
+  });
+
+  describe("beside a task of that day with a line in common", () => {
+    const BINS = textOf("2026-10-20", "Ring Mum.", "Green one.");
+    const edited = `${MINE}Bring cake.\n`;
+
+    it.each([
+      ["took the name", null],
+      ["swapped names with it", MINE],
+    ])("refuses that task when it %s", async (_what, left) => {
+      const { vault, note } = open(MINE, { "Tasks/Bins.md": BINS });
+      vault.hooks.write("Tasks/Call.md", BINS);
+      await (left == null
+        ? vault.remove(`${MEMORY_ROOT}/Tasks/Bins.md`)
+        : vault.write(`${MEMORY_ROOT}/Tasks/Bins.md`, left));
+
+      await expect(note.read(CALL)).rejects.toBeInstanceOf(NoteTakenError);
+    });
+
+    it("reads an edit that made the two notes alike", async () => {
+      const { vault, note } = open(MINE, { "Tasks/Bins.md": edited });
+      vault.hooks.write("Tasks/Call.md", edited);
+
+      expect(await note.read(CALL)).toBe(edited);
+    });
+  });
+
+  it("removes a note that another device edited, once it has read the edit", async () => {
+    const { vault, note } = open();
+    vault.hooks.write("Tasks/Call.md", `${MINE}Bring cake.\n`);
+    await note.read(CALL);
+    await note.remove(CALL);
+
+    expect(vault.hooks.files()).toEqual({});
   });
 
   it("does not remove an edit that it has not read", async () => {
