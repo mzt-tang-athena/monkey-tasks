@@ -88,7 +88,13 @@ on_the_phone() {
             local at zone
             [ -z "${DEAD:-}" ] || return 1
             case "$4" in
-                set-timezone) [ -n "${STUCK_ZONE:-}" ] || echo "$5" >"$phone/zone"; return 0 ;;
+                set-timezone)
+                    if [ -n "${WRONG_ZONE:-}" ] && [[ $5 == Etc/* ]]; then
+                        echo "$WRONG_ZONE" >"$phone/zone"
+                    else
+                        [ -n "${STUCK_ZONE:-}" ] || echo "$5" >"$phone/zone"
+                    fi
+                    return 0 ;;
                 set_auto_detection_enabled) echo "$5" >"$phone/zone-from-network"; return 0 ;;
             esac
             shift 2
@@ -137,5 +143,8 @@ STUCK_ZONE=1 stops phone_to_midday "the phone did not move to midday"
 DEAD=1 stops phone_tomorrow "the phone gave no clock"
 NO_ANSWER=+%s stops phone_tomorrow "the phone gave no clock"
 NO_ANSWER=+%F stops phone_tomorrow "the phone gave no date for tomorrow"
+phone_at 2026-12-30T09:00:00
+WRONG_ZONE=Etc/GMT+5 stops phone_to_midday "the phone did not move to midday"
+zone_is Pacific/Auckland "after a move to the wrong zone"
 
 echo "test-android-ready: ok"
