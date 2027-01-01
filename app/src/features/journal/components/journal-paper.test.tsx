@@ -500,6 +500,20 @@ describe("JournalPaper", () => {
       expect(follows(order[0], order[1]) && follows(order[1], order[2])).toBe(true);
     });
 
+    it("starts the page with the run under the first block once you empty that block", () => {
+      const editor = {
+        id: 1,
+        target: targetIn(note, 0),
+        text: "",
+        base: ["Woke up early", "Coffee"],
+        attempt: null,
+      };
+      const { rerender } = paper({ editor, ...show(4) });
+      rerender(<JournalPaper {...paperProps(null)} page={page("12:40\n- Tea\n")} {...show(4)} />);
+      expect(line("09:00, 4 done by 09:03")).toBeTruthy();
+      expect(screen.queryByTestId("journal-gap")).toBeNull();
+    });
+
     it("keeps focus on a row beside a closed run that a new tick joins", () => {
       const quarter = ["20:00", "20:10", "20:20", "20:30"];
       const { rerender } = paper({ page: page(""), ...at(...quarter, "21:20") });

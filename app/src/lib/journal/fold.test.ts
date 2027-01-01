@@ -142,6 +142,14 @@ describe("a line the page has drawn", () => {
     expect(shape(draw(again, "", opened.folds))).toEqual(["open acd", "b"]);
   });
 
+  it("takes a tick back at either end after an untick left it short", () => {
+    const wide = ticks("09:00", "09:30", "10:00", "10:30", "11:00");
+    const open = draw(wide, "", tap(draw(wide)));
+    const short = draw([wide[2]], "", open.folds);
+    expect(shape(short)).toEqual(["open c"]);
+    expect(shape(draw([wide[0], wide[2], wide[4]], "", short.folds))).toEqual(["open ace"]);
+  });
+
   it("takes a new tick, and never a loose one beside it", () => {
     const beside = tick("w", "11:10");
     for (const line of [closed, opened]) {

@@ -127,7 +127,7 @@ export function JournalPaper({
       : { above: timed.page.slice(0, at), below: timed.page.slice(at) };
   }, [open, timed.page, editing, firstUnderLine]);
   const underLine = below.length > 0 ? keyOf(below[0]) : null;
-  if (open && underLine !== firstUnderLine) {
+  if (underLine !== firstUnderLine) {
     setFirstUnderLine(underLine);
   }
   // The block the field edits can hold lines the session does not: a

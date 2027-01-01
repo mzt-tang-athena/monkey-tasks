@@ -29,11 +29,7 @@ export function FoldLine({
       accessibilityRole={roles.line}
       testID={`journal-fold:${words.time ?? "today"}`}
     >
-      <View
-        aria-hidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.row}
-      >
+      <View aria-hidden style={styles.row}>
         <View style={styles.rail}>
           {words.time == null ? null : <Text style={styles.time}>{words.time}</Text>}
         </View>

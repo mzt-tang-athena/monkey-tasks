@@ -223,12 +223,15 @@ test("8 quick ticks read as one line, and a tap opens and closes them in place",
   await expect(page.getByText("8 done by 21:20")).toBeInViewport({ ratio: 1 });
 
   const before = await topOf(fold);
+  const chevron = page.getByTestId("journal-fold:20:30").getByTestId("icon:chevron-down");
+  await expect.poll(() => turnOf(chevron)).toBe(-90);
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
   for (const index of quickTimes.keys()) {
     await expect(quickRow(page, index)).toContainText(quickTimes[index]);
   }
   expect(await topOf(fold)).toBe(before);
+  await expect.poll(() => turnOf(chevron)).toBe(0);
 
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "false");
@@ -534,7 +537,9 @@ test("Done today folds at 4, and its rows open under a blank rule", async ({ pag
   const fold = foldButton(page, "Done today 4 tasks");
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await expect(quickRow(page, 1)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Done today 4 tasks" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Done today 4 tasks", exact: true }),
+  ).toBeVisible();
   const group = page.getByTestId("journal-done-today");
   await fold.click();
   const rows = group.getByTestId(/^journal-done:/);
@@ -572,6 +577,13 @@ for (const scale of [1, 2]) {
     });
     expect(time.left).toBeGreaterThanOrEqual(0);
     expect(time.right).toBeLessThanOrEqual(check.x);
+  });
+}
+
+async function turnOf(icon: Locator): Promise<number> {
+  return icon.evaluate((glyph) => {
+    const { a, b } = new DOMMatrix(getComputedStyle(glyph.parentElement!).transform);
+    return Math.round((Math.atan2(b, a) * 180) / Math.PI);
   });
 }
 

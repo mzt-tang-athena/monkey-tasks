@@ -90,6 +90,12 @@ const ticked = (...times: string[]) =>
     }),
   );
 
+const datedTicks = (count: number) =>
+  ticked(...Array.from({ length: count }, (_, index) => `0${index}:00`)).map((task) => ({
+    ...task,
+    data: { ...task.data, completed: DAY } as WorkData,
+  }));
+
 const quick = ["10:00", "10:05", "10:10", "10:15"];
 
 const grow = (height: number) => act(() => held.scroller?.onContentSizeChange?.(360, height));
@@ -145,15 +151,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("ends the open line and saves it once when you tap a fold on a phone with a hardware keyboard", async () => {
-  held.blurEndsTheLine = false;
-  await openPage(1000);
-  typeLine("late lunch");
-  fireEvent.click(fold());
-  await waitFor(() => expect(screen.queryByLabelText("journal line")).toBeNull());
-  expect(note().match(/late lunch/g)).toHaveLength(1);
-  expect(fold().getAttribute("aria-expanded")).toBe("true");
-});
+it.each([
+  ["a run", /^10:00, /],
+  ["Done today", "Done today 4 tasks"],
+])(
+  "ends the open line and saves it once when you tap %s on a phone with a hardware keyboard",
+  async (_, name) => {
+    held.blurEndsTheLine = false;
+    held.tasks = [...ticked(...quick), ...datedTicks(4)];
+    await openPage(1000);
+    typeLine("late lunch");
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(screen.queryByLabelText("journal line")).toBeNull());
+    expect(note().match(/late lunch/g)).toHaveLength(1);
+    expect(screen.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("true");
+  },
+);
 
 it("holds the page still when you tap a fold at its end while the line still saves", async () => {
   await openPage(1000);
@@ -192,6 +205,18 @@ it("does not chase the field that an opening run pushes down, with the keyboard 
   fireEvent.click(fold());
   act(() => held.paper?.onEditorLayout?.(600));
   expect(held.scrollTo).not.toHaveBeenCalled();
+});
+
+it("brings the next line you tap clear of a keyboard that the fold tap has not closed yet", async () => {
+  const { redraw } = await openPage(1000);
+  typeLine("late lunch");
+  held.keyboard = 300;
+  redraw();
+  fireEvent.click(fold());
+  held.scrollTo.mockClear();
+  fireEvent.click(screen.getByText("breakfast"));
+  act(() => held.paper?.onEditorLayout?.(120));
+  expect(held.scrollTo).toHaveBeenCalled();
 });
 
 it("follows its end again when you scroll back down after you open a run", async () => {

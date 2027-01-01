@@ -202,14 +202,13 @@ type ActionEvent = Parameters<NonNullable<PressProps["onAccessibilityAction"]>>[
 
 function expandAction({
   expanded,
-  disabled,
   onPress,
   accessibilityActions = [],
   onAccessibilityAction,
-}: Pick<PressProps, "disabled" | "onPress" | "accessibilityActions" | "onAccessibilityAction"> & {
+}: Pick<PressProps, "onPress" | "accessibilityActions" | "onAccessibilityAction"> & {
   expanded: boolean | undefined;
 }) {
-  if (expanded === undefined || onPress == null || disabled === true) {
+  if (expanded === undefined || onPress == null) {
     return {};
   }
   const name = expanded ? "collapse" : "expand";
