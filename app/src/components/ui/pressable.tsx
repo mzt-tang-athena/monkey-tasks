@@ -197,6 +197,34 @@ export function nativeState({
   };
 }
 
+type PressEvent = Parameters<NonNullable<PressProps["onPress"]>>[0];
+type ActionEvent = Parameters<NonNullable<PressProps["onAccessibilityAction"]>>[0];
+
+function expandAction({
+  expanded,
+  disabled,
+  onPress,
+  accessibilityActions = [],
+  onAccessibilityAction,
+}: Pick<PressProps, "disabled" | "onPress" | "accessibilityActions" | "onAccessibilityAction"> & {
+  expanded: boolean | undefined;
+}) {
+  if (expanded === undefined || onPress == null || disabled === true) {
+    return {};
+  }
+  const name = expanded ? "collapse" : "expand";
+  return {
+    accessibilityActions: [...accessibilityActions, { name }],
+    onAccessibilityAction: (event: ActionEvent) => {
+      if (event.nativeEvent.actionName === name) {
+        onPress(event as unknown as PressEvent);
+      } else {
+        onAccessibilityAction?.(event);
+      }
+    },
+  };
+}
+
 const NativePress = React.forwardRef<
   React.ComponentRef<typeof PanPressable>,
   PressProps
@@ -208,18 +236,20 @@ const NativePress = React.forwardRef<
     "aria-selected": ariaSelected,
     ...rest
   } = props;
+  const state = nativeState({
+    accessibilityState,
+    "aria-checked": ariaChecked,
+    "aria-expanded": ariaExpanded,
+    "aria-selected": ariaSelected,
+  });
   return (
     <PanPressable
       // The two presses take different event objects, and the app
       // passes the props both read.
       {...(rest as React.ComponentProps<typeof PanPressable>)}
+      {...expandAction({ ...rest, expanded: state?.expanded })}
       ref={ref}
-      accessibilityState={nativeState({
-        accessibilityState,
-        "aria-checked": ariaChecked,
-        "aria-expanded": ariaExpanded,
-        "aria-selected": ariaSelected,
-      })}
+      accessibilityState={state}
     />
   );
 });
