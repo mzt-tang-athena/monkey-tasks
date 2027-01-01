@@ -42,6 +42,14 @@ adb() {
   echo "exit $rc: adb $*" >>"$last"
   return "$rc"
 }
+install_apk() {
+  if adb install -r -g "$apk" >/dev/null; then return 0; fi
+  [[ "${FRESH:-0}" == 1 ]] || return 1
+  grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE "${run:-$STATE}/launch-last-adb.txt" || return 1
+  lap "another key signed the app on this emulator, so FRESH=1 removes it"
+  adb uninstall "$PKG" >/dev/null
+  adb install -r -g "$apk" >/dev/null
+}
 drive="$SKILL_DIR/scripts/android-drive.sh"
 apk=${1:-}
 t0=$SECONDS
@@ -158,7 +166,7 @@ if [[ -n "$apk" ]]; then
     lap "APK $sha already installed"
   else
     lap "installing $(basename "$apk")"
-    adb install -r -g "$apk" >/dev/null
+    install_apk
     state_set apk_sha "$sha"
     state_set apk "$(realpath "$apk")"
     lap "installed"
