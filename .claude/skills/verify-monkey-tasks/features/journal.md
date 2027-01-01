@@ -78,7 +78,8 @@ Preconditions: a fresh page on `/`, then
 - **A fold.** `putNote` 4 or more `Dock/` notes with `completed` times
   30 minutes apart or less, then `returnToTab`.
   `getByRole("button", { name: "20:30, 8 done by 21:20" })` opens and
-  closes the run, and `aria-expanded` says which.
+  closes the run, and `aria-expanded` says which. A click 8 to 14 px
+  below the text does the same.
 - **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
 
 ## Driving it on Android

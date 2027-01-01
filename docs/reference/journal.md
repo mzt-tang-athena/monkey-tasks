@@ -23,6 +23,7 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
 | `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure's words. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
+| `hooks/use-folds.ts` | The lines the page has folded since you came to the Journal. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 
 ## The note
@@ -174,19 +175,29 @@ in two places.
 
 A tap on the line opens the run under it, and another tap closes it. The
 open rows look and act as any done row. A tap on the line closes an open
-writing line first. The page does not scroll when a run opens.
+writing line first. The page does not scroll when a run opens, also while
+that line still saves (`lib/follow.ts`). The tap takes the focus off the
+line at once. Android would otherwise scroll its caret back into view.
 
-`JournalPaper` remembers each run you tapped, by the ids of its rows. A
-run you tapped keeps its line through an untick and a new tick, even
-below 4 rows. The page forgets this when the Journal loses focus, so
-each visit starts folded.
+`hooks/use-folds.ts` remembers each line the page has drawn as a
+`Fold { key, open, from, to }`, a stretch of the day in minutes. A tick
+belongs to the stretch its time falls in. An untick, a second tick and a
+tick that syncs in leave the line in place, even below 4 rows. It keeps
+its focus and its open state. Two lines never merge. A block that lands
+inside one splits it, and both parts keep the open state. The page
+forgets this when the Journal loses focus, so each visit starts folded.
+
+Rows under a line you write stay mounted when that line closes. A press
+on one of them ends the line and still counts.
 
 The line to write never opens a run. A tap on the blank rules opens it
 one blank rule under the folded line. A tap on a block above edits that
 block.
 
-The button names the count and carries `aria-expanded`. Its target is
-44 pt tall: the ruled line, and 16 pt of the blank rule below.
+The button names the count and carries `aria-expanded`. On Android the
+shared press adds the Expand or Collapse action, and it presses the
+button. Its target is 44 pt tall: the ruled line, and 16 pt of the blank
+rule below. "Done today" stays a heading when it folds.
 
 ### Where the log comes from
 
