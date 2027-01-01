@@ -64,4 +64,5 @@ test build could not replace it, so `FRESH=1` now removes it.
 
 Not tested: a phone on API 28 to 32, where the new key must also work.
 The laptop has only the API 35 image. Prove API 28 and 32 before this
-ships, or say that no phone runs them.
+ships, or say that no phone runs them. Android's own backup across the
+change of key has no proof either.

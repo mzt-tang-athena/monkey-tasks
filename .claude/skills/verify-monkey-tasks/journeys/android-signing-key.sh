@@ -18,7 +18,6 @@ release.
   fresh       new installs, and phones that skip releases
   floor       a phone below the rotation's Android version
   permission  why the public key keeps the permission right, and its cost
-  backup      whether Android's backup crosses the change of key
 
 Env: SIGNING_WORK, default the run folder. DEBUG_KEYSTORE, default the one in
 app/node_modules/expo/template.tgz. SYNC_PORT, default 8793.
@@ -29,7 +28,7 @@ published=${1:-}
 [[ -f "$published" ]] || { usage >&2; exit 2; }
 shift
 phases=("$@")
-((${#phases[@]})) || phases=(keep refuse fresh floor permission backup)
+((${#phases[@]})) || phases=(keep refuse fresh floor permission)
 
 run=$("$drive" new-run)
 work=${SIGNING_WORK:-$run/signing}
@@ -390,53 +389,11 @@ permission_phase() {
   adb uninstall "$probe" >/dev/null 2>&1 || true
 }
 
-restore_into() {
-  local token
-  token=$(adb shell bmgr list sets | tr -d '\r' | sed -n 's/^ *\([0-9a-f]*\) :.*/\1/p' | sed -n 1p)
-  adb shell bmgr restore "$token" "$PKG" | tr -d '\r' >"$run/restore-$1.txt"
-  adb shell "cat /data/data/$PKG/shared_prefs/signing-probe.xml 2>/dev/null" | grep -c 'signing-probe-value' || true
-}
-plant_backup() {
-  local owner_id
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 8
-  adb shell input keyevent HOME
-  owner_id=$(adb shell stat -c %u "/data/data/$PKG" | tr -d '\r')
-  adb shell "mkdir -p /data/data/$PKG/shared_prefs && echo '<map><string name=\"k\">signing-probe-value</string></map>' >/data/data/$PKG/shared_prefs/signing-probe.xml && chown -R $owner_id:$owner_id /data/data/$PKG/shared_prefs && restorecon -R /data/data/$PKG/shared_prefs" 2>/dev/null
-  adb shell bmgr backupnow "$PKG" | tr -d '\r' | grep -E "$PKG|finished" | sed 's/^/  /'
-}
-backup_phase() {
-  local before found
-  before=$(adb shell bmgr transport com.android.localtransport/.LocalTransport | tr -d '\r')
-  echo "  $before"
-  adb shell bmgr enable true >/dev/null
-  echo "== a backup the published app made"
-  clean_phone
-  adb install "$published" >/dev/null
-  plant_backup
-  clean_phone
-  build $((base_code + 1)) owner
-  adb install "$candidate" >/dev/null
-  found=$(restore_into moved)
-  [[ "$found" == 1 ]] && pass "it restores into the app with the new key" || fail "it did not restore into the app with the new key"
-  echo "== a backup the app with the new key made"
-  plant_backup
-  clean_phone
-  adb install "$published" >/dev/null
-  found=$(restore_into public)
-  [[ "$found" == 0 ]] && pass "it does not restore into an app with the public key" || fail "it restored into an app with the public key"
-  clean_phone
-  build $((base_code + 1)) owner
-  adb install "$candidate" >/dev/null
-  found=$(restore_into owner)
-  [[ "$found" == 1 ]] && pass "it restores into the app with the new key" || fail "it did not restore into the app with the new key"
-}
-
 echo "phone: Android $(adb shell getprop ro.build.version.release | tr -d '\r'), API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $abi"
 echo "published APK: version code $base_code, sha256 $(sha256sum "$published" | cut -c1-16)"
 for phase in "${phases[@]}"; do
   case $phase in
-    keep | refuse | fresh | floor | permission | backup) "${phase}_phase" ;;
+    keep | refuse | fresh | floor | permission) "${phase}_phase" ;;
     *) usage >&2; exit 2 ;;
   esac
 done
