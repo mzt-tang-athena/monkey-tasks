@@ -33,6 +33,9 @@ What an empty answer does in each, in
   a Mac with this setup at all.
 - `android-reminder-actions.sh` also turns a due time into seconds with
   `date -d`. Its first `date -d` stops it before that line.
+- That line also reads the due time as Pacific/Auckland. That gives a
+  wrong answer on a phone in another zone, such as one
+  `phone_to_midday` has moved.
 - `android-sync-client.sh` has a related fault. It reads the computer's
   clock with `date +%s%3N`, and macOS prints `3N` in place of the
   milliseconds. The script then stops on the sum.
