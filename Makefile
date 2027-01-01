@@ -4,7 +4,7 @@ include template.mk
 	check-changelog check-changelog-entry test-pre-commit test-release test-heavy \
 	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
 	test-lock-holder test-android-cleanup test-android-ready test-android-launch-ready \
-	check-sync-model test-smoke-wait
+	check-sync-model test-smoke-wait test-worktree-setup
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
@@ -20,7 +20,7 @@ lint-docs:
 ci: check-modules typecheck eslint vitest lint test-pre-commit test-release test-heavy \
 	test-pc-gate test-check-modules test-android-port test-android-apk test-lock-holder \
 	test-android-cleanup test-android-ready test-android-launch-ready \
-	test-smoke-wait
+	test-smoke-wait test-worktree-setup
 
 check-modules:
 	@node scripts/check-modules.mjs app
@@ -58,6 +58,9 @@ test-pc-gate:
 
 test-check-modules:
 	@bash scripts/test-check-modules.sh
+
+test-worktree-setup:
+	@bash scripts/test-worktree-setup.sh
 
 test-release:
 	@bash scripts/test-check-release-notes.sh

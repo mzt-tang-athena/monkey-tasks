@@ -58,7 +58,7 @@ banner_goes() {
     sleep 1
   done
 }
-in_tray() { adb shell dumpsys notification --noredact | grep -q "NotificationRecord(.*${1// /%2520}.md:"; }
+in_tray() { grep -q "NotificationRecord(.*${1// /%2520}.md:" <<<"$(adb shell dumpsys notification --noredact)"; }
 rings() {
   local deadline=$((SECONDS + 240))
   until in_tray "$1"; do
