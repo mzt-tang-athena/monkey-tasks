@@ -20,6 +20,7 @@ const held = vi.hoisted(() => ({
   vault: null as MemoryVault | null,
   tasks: [] as TaskItem[],
   keyboard: 0,
+  blurEndsTheLine: true,
   scroller: null as Scroller | null,
   paper: null as React.ComponentProps<typeof JournalPaper> | null,
   scrollTo: vi.fn<MotionScrollRef["scrollTo"]>(),
@@ -55,7 +56,7 @@ vi.mock("./components/journal-paper", async (load) => {
   return {
     JournalPaper: (props: React.ComponentProps<typeof Paper>) => {
       held.paper = props;
-      return <Paper {...props} />;
+      return <Paper {...props} onBlur={held.blurEndsTheLine ? props.onBlur : undefined} />;
     },
   };
 });
@@ -137,13 +138,15 @@ beforeEach(() => {
   vi.setSystemTime(new Date(`${DAY}T12:00:00`));
   held.tasks = ticked(...quick);
   held.keyboard = 0;
+  held.blurEndsTheLine = true;
 });
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-it("ends the open line and saves it once when you tap a fold", async () => {
+it("ends the open line and saves it once when you tap a fold on a phone with a hardware keyboard", async () => {
+  held.blurEndsTheLine = false;
   await openPage(1000);
   typeLine("late lunch");
   fireEvent.click(fold());
