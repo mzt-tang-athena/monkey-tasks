@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskItem } from "@/types/task";
-import { carryIds } from "./rows";
+import { carryIds, pendingId } from "./rows";
 
 function row(uri: string, id = uri): TaskItem {
   return {
@@ -13,6 +13,19 @@ function row(uri: string, id = uri): TaskItem {
     body: "",
   };
 }
+
+describe("pendingId", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("gives two tasks made at one instant, or after the clock went back, ids of their own", () => {
+    vi.useFakeTimers({ now: new Date("2099-01-02T09:00") });
+    const ids = [pendingId(), pendingId()];
+    vi.setSystemTime(new Date("2099-01-02T08:00"));
+    ids.push(pendingId());
+
+    expect(new Set(ids).size).toBe(3);
+  });
+});
 
 describe("carryIds", () => {
   it("keeps a captured row's provisional id when the read names it by uri", () => {
