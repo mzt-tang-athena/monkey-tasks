@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { OverlayHost } from "@/components/ui/overlay-host";
 import { CelebrationProvider } from "@/components/motion/celebration";
 import { useProgress } from "@/lib/motion/progress";
+import { fireLayout, setWindowSize } from "@/testing/layout";
 import type { TaskEdit } from "@/types/task";
+import type { Clash } from "../lib/clash";
+import type { WriteState } from "../lib/session";
 import { EditorSheet } from "./editor-sheet";
 
 vi.mock("react-native-safe-area-context", () => ({
@@ -41,11 +44,15 @@ function Sheet({
   onToggle,
   initialPicker,
   held = draft,
+  write = { kind: "idle" },
+  clash,
 }: {
   done: boolean;
   onToggle: () => void;
   initialPicker?: "due";
   held?: TaskEdit;
+  write?: WriteState;
+  clash?: Clash;
 }) {
   const progress = useProgress(true, { ms: 220 });
   const nothing = () => {};
@@ -60,7 +67,8 @@ function Sheet({
           done={done}
           today={new Date(2026, 9, 26)}
           lists={["Main"]}
-          write={{ kind: "idle" }}
+          write={write}
+          clash={clash}
           onType={nothing}
           onChange={nothing}
           onRetry={nothing}
@@ -135,6 +143,38 @@ describe("the editor sheet's first picker", () => {
     render(<Sheet done={false} onToggle={vi.fn()} />);
 
     expect(screen.queryByRole("dialog", { name: "Due" })).toBeNull();
+  });
+});
+
+describe("the editor sheet after a save that fails", () => {
+  const failed: WriteState = { kind: "failed", reason: "failed", found: {}, at: 1 };
+  const clash: Clash = { lines: ["This task changed after you opened it."], rows: [], canKeepMine: false };
+  const show = (write: WriteState) => <Sheet done={false} onToggle={() => {}} write={write} />;
+
+  it("goes back to the top, where the message is, each time", () => {
+    const { rerender } = render(show({ kind: "idle" }));
+    const sheet = screen.getByTestId("task-scroll");
+
+    for (const at of [1, 2]) {
+      sheet.scrollTop = 300;
+      rerender(show({ kind: "writing" }));
+      expect(sheet.scrollTop).toBe(300);
+      rerender(show({ ...failed, at }));
+      expect(screen.getByRole("alert").textContent).toContain("Not saved.");
+      expect(sheet.scrollTop).toBe(0);
+    }
+  });
+
+  it.each([
+    ["reaches by keyboard a question too long to show at once", 2000, [0]],
+    ["adds no stop for a question that shows in full", 100, []],
+  ])("%s", (_what, height, stops) => {
+    setWindowSize(400, 800);
+    render(<Sheet done={false} onToggle={() => {}} write={failed} clash={clash} />);
+    const question = screen.getByText("Not saved.").parentElement!;
+    fireLayout(question, { x: 0, y: 0, width: 360, height });
+
+    expect(screen.queryAllByRole("group", { name: "What changed" }).map(({ tabIndex }) => tabIndex)).toEqual(stops);
   });
 });
 
