@@ -64,7 +64,7 @@ open_settings() {
 }
 
 hide_keyboard() {
-  if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then
+  if grep -q 'mInputShown=true' <<<"$(adb shell dumpsys input_method)"; then
     adb shell input keyevent KEYCODE_BACK
     sleep 1
   fi

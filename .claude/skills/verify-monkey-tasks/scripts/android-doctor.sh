@@ -58,7 +58,7 @@ else
 fi
 notes=$(adb shell ls "$VAULT_DIR/Tasks" 2>/dev/null | grep -c '\.md' || true)
 ((notes > 0)) && say ok "vault $VAULT_DIR holds $notes task notes" || say FAIL "no notes in $VAULT_DIR/Tasks"
-adb shell dumpsys activity activities 2>/dev/null | grep -q "topResumedActivity.*$PKG" \
+grep -q "topResumedActivity.*$PKG" <<<"$(adb shell dumpsys activity activities 2>/dev/null)" \
   && say ok "app is in front" || say FAIL "app is not in front"
 adb shell uiautomator dump /data/local/tmp/verify-doctor.xml >/dev/null 2>&1
 adb exec-out cat /data/local/tmp/verify-doctor.xml >"$STATE/android-$EMU_PORT.doctor.xml" 2>/dev/null

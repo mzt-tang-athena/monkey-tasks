@@ -51,7 +51,7 @@ lap() { echo "[$((SECONDS - t0))s] $*"; }
 "$SKILL_DIR/scripts/android-doctor.sh" --host || exit 1
 wait_for_host_room || exit 1
 
-if ! avdmanager list avd -c 2>/dev/null | grep -qx "$AVD"; then
+if ! grep -qx "$AVD" <<<"$(avdmanager list avd -c 2>/dev/null)"; then
   lap "creating AVD $AVD"
   echo no | avdmanager create avd -n "$AVD" -k "$SYSTEM_IMAGE" -d "$DEVICE_PROFILE" >/dev/null
 fi

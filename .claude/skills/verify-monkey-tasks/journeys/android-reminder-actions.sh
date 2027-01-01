@@ -84,7 +84,7 @@ kill_app() {
     adb shell cmd statusbar collapse
     adb shell input keyevent HOME
     sleep 2
-    adb shell dumpsys activity activities | grep -q "topResumedActivity.*nexuslauncher" || continue
+    grep -q "topResumedActivity.*nexuslauncher" <<<"$(adb shell dumpsys activity activities)" || continue
     adb shell am kill "$PKG"
     sleep 2
     [[ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ]] && return 0
@@ -286,7 +286,7 @@ fi
 
 if [[ $wave == tick ]]; then
   press_button "$gone" Done gone
-  until adb shell dumpsys notification --noredact | grep -q "Done did not save"; do
+  until grep -q "Done did not save" <<<"$(adb shell dumpsys notification --noredact)"; do
     ((SECONDS < deadline + 240)) || fail "a failed press left no notification"
     sleep 2
   done
