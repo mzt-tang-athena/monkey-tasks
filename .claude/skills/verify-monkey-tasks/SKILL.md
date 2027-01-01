@@ -600,9 +600,10 @@ handle in the task editor, in both navigation modes.
 `journeys/android-typed-drafts.sh` and `journeys/android-inbox-edit.sh`
 prove that typed text comes back. Both read their restarts from
 `scripts/android-drafts.sh`. `journeys/android-tick-feedback.sh` reads
-Android's own audio and vibration logs. It proves what a tick plays in
-each ringer mode, under Do Not Disturb and for each Tick sound. The
-feature map says which recipes run on Android.
+Android's own audio, mixer and vibration logs. It proves what a tick
+plays in each ringer mode, under Do Not Disturb and for each Tick sound.
+Its first tick follows a cold start. The feature map says which recipes
+run on Android.
 
 ### Evidence
 

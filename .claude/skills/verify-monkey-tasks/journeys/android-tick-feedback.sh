@@ -7,6 +7,7 @@ source "$here/../scripts/android-env.sh"
 name="Tick proof"
 note="$VAULT_DIR/Tasks/$name.md"
 chip="hour-task:$name>>$name"
+interface_sound=USAGE_ASSISTANCE_SONIFICATION
 run=$("$drive" new-run)
 failed=0
 
@@ -26,13 +27,11 @@ trap put_back EXIT
 device_now() { adb shell 'date "+%m-%d %H:%M:%S.%N"' | tr -d '\r' | cut -c1-18; }
 
 sounds_since() {
-  local pid
-  pid=$(adb shell pidof "$PKG" | tr -d '\r')
-  awk -v since="$1" -v pid="/$pid\$" '
-    /AudioPlaybackConfiguration/ && /android.media.SoundPool/ {
+  awk -v since="$1" -v pid="pid:[0-9]+/$3 " '
+    /piid:/ && / usage=/ && $0 ~ pid {
       for (i = 1; i <= NF; i++) {
         if ($i ~ /^piid:/) player = $i
-        if ($i ~ /^u\/pid:/ && $i ~ pid) ours[player] = 1
+        if ($i ~ /^usage=/) usage[player] = substr($i, 7)
       }
     }
     / event:started/ {
@@ -40,7 +39,24 @@ sounds_since() {
       sub(/:[0-9]+$/, "." substr($2, 10), at)
       if (at >= since) started[++n] = $4
     }
-    END { for (i = 1; i <= n; i++) if (started[i] in ours) count++; print count + 0 }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (!(started[i] in usage)) continue
+        count++
+        as = usage[started[i]]
+        if (!seen[as]++) list = (list == "" ? as : list "," as)
+      }
+      print count + 0, (list == "" ? "none" : list)
+    }
+  ' "$2"
+}
+
+mixed_since() {
+  awk -v since="$1" -v pid="$3" '
+    $3 == "AT::add" && $1 " " $2 >= since {
+      for (i = 5; i < NF; i++) if ($i == "yes" || $i == "no") { n += $(i + 1) == pid; break }
+    }
+    END { print n + 0 }
   ' "$2"
 }
 
@@ -52,18 +68,25 @@ buzzes_since() {
 }
 
 expect() {
-  local step=$1 want_sounds=$2 want_buzzes=$3 want_muted=$4 since=$5 sounds buzzes muted verdict=ok
+  local step=$1 want_sounds=$2 want_buzzes=$3 want_muted=$4 since=$5
+  local want_usage=none pid sounds usage mixed buzzes muted got want verdict=ok
+  [[ $want_sounds -eq 0 ]] || want_usage=$interface_sound
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
   adb shell dumpsys audio | tr -d '\r' >"$run/$step.audio.txt"
+  adb shell dumpsys media.audio_flinger | tr -d '\r' >"$run/$step.mixer.txt"
   adb shell dumpsys vibrator_manager | tr -d '\r' >"$run/$step.vibrator.txt"
-  sounds=$(sounds_since "$since" "$run/$step.audio.txt")
+  read -r sounds usage < <(sounds_since "$since" "$run/$step.audio.txt" "$pid")
+  mixed=$(mixed_since "$since" "$run/$step.mixer.txt" "$pid")
   buzzes=$(buzzes_since "$since" "$run/$step.vibrator.txt")
   muted=$(awk '/GROUP AUDIO_STREAM_SYSTEM:/ { getline; print $2; exit }' "$run/$step.audio.txt")
-  if [[ "$sounds $buzzes $muted" != "$want_sounds $want_buzzes $want_muted" ]]; then
-    verdict="FAIL, wanted $want_sounds $want_buzzes $want_muted"
+  got="$sounds $mixed $buzzes $muted $usage"
+  want="$want_sounds $want_sounds $want_buzzes $want_muted $want_usage"
+  if [[ "$got" != "$want" ]]; then
+    verdict="FAIL, wanted $want"
     failed=$((failed + 1))
   fi
-  printf '%-22s sounds %s  vibrations %s  stream muted %-5s  %s\n' \
-    "$step" "$sounds" "$buzzes" "$muted" "$verdict"
+  printf '%-18s sounds %s  mixed %s  vibrations %s  system stream muted %-5s  %-29s  %s\n' \
+    "$step" "$sounds" "$mixed" "$buzzes" "$muted" "$usage" "$verdict"
 }
 
 press_chip() {
@@ -135,7 +158,7 @@ pick Wood 1
 "$drive" restart >/dev/null
 open_planner
 
-press_chip tick 1 1 false
+press_chip cold-start-tick 1 1 false
 press_chip untick 0 0 false
 ringer VIBRATE
 press_chip vibrate-tick 1 1 true
@@ -171,6 +194,7 @@ press_chip off-untick 0 0 false
 open_settings
 pick Wood 1
 
+echo "android: $(adb shell getprop ro.build.version.release | tr -d '\r')"
 echo "evidence: $run"
 [[ $failed -eq 0 ]] || { echo "FAIL: $failed steps" >&2; exit 1; }
 echo "pass"
