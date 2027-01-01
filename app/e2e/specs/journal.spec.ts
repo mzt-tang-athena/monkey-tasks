@@ -394,6 +394,7 @@ test("a folded run at the page's end holds still when you edit the block above a
   await tickQuickly(page, today(quickTimes));
   const fold = foldButton(page, "20:30, 8 done by 21:20");
   await expect(fold).toBeVisible();
+  await scrollToEnd(fold);
   const before = await restingTopOf(fold);
   await page.getByText("Went out for dessert with others").click();
   const field = page.getByLabel("journal line");
@@ -593,6 +594,14 @@ async function targetPx(button: Locator): Promise<number> {
     const rows = Array.from({ length: Math.round(height) }, (_, row) => top + row + 0.5);
     const at = (y: number) => document.elementFromPoint(left + width / 2, y);
     return rows.filter((y) => target.contains(at(y))).length;
+  });
+}
+
+async function scrollToEnd(locator: Locator): Promise<void> {
+  await locator.evaluate((element) => {
+    for (let box: Element | null = element; box != null; box = box.parentElement) {
+      box.scrollTop = box.scrollHeight;
+    }
   });
 }
 
