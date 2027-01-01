@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryVault } from "@/lib/vault/adapters/memory";
 import { sheetOn, taskIn } from "@/testing/two-devices";
 import type { TaskEdit } from "@/types/task";
+import type { Clash } from "./clash";
 import type { Pair } from "./differences";
 
 beforeEach(() => {
@@ -576,6 +577,30 @@ describe("the question about a task that closed", () => {
     ],
   ])("offers no Keep mine for %s", async (_what, seen, typed, theirs) => {
     expect(await ask(seen, typed, theirs)).toMatchObject({ rows: [], canKeepMine: false });
+  });
+
+  it.each<[string, Partial<TaskEdit>, string, Clash["rows"]]>([
+    ["alone", { due: null }, "The task stays finished, so it cannot lose its due date.", []],
+    [
+      "beside a new status",
+      { due: null, status: "[[someday]]" },
+      "The task stays finished, so it cannot take the new status or lose its due date.",
+      [],
+    ],
+    [
+      "beside a new name",
+      { due: null, name: "Call Dad" },
+      "Keep mine saves your other changes. The task stays finished, so it cannot lose its due date.",
+      [row("Name", { mine: "Call Dad", theirs: "Call" })],
+    ],
+  ])("says that a finished quest keeps a date cleared %s", async (_how, typed, line, rows) => {
+    const quest = { kind: '"[[quests]]"', status: undefined, ...done };
+
+    expect(await ask({ ...deed, due: "2026-10-27" }, typed, quest)).toEqual({
+      lines: ["This task was finished after you opened it.", line],
+      rows,
+      canKeepMine: rows.length > 0,
+    });
   });
 
   it("names the status that a finished task cannot take", async () => {

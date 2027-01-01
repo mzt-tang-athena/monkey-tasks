@@ -10,7 +10,7 @@ import {
   type SeenTask,
 } from "@/lib/task-edit";
 import { keepReferenceText } from "@/lib/references/links";
-import type { Shown } from "@/lib/vault/save-task-edit";
+import { taskAfter, type Shown } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
 /**
@@ -101,6 +101,24 @@ export function fieldsGivenUp(
     theirs: [...new Set([...taken, ...fieldsOf("end" in found ? { ...typed, ...found } : found)])],
   };
 }
+
+export type Choice = { mine: SeenTask; theirs: SeenTask; refused: EditField[] };
+
+export function choiceIn(session: Session, { found, note }: Shown): Choice {
+  const { draft: edit, base } = session;
+  const givenUp = fieldsGivenUp(session, { found, note });
+  const mine = taskAfter(note, { edit, base, taken: givenUp.mine });
+  const theirs = taskAfter(note, { edit, base, taken: givenUp.theirs });
+  const written = changedFields(mine, seenIn(note));
+  const lost = changedFields(typedIn(session), mine);
+  const isPicked = (field: EditField) =>
+    lost[field] != null || (field === "due" && edit.kind !== "[[series]]");
+  const refused = fieldsOf(lost).filter(
+    (field) => isPicked(field) && !(field in written) && !givenUp.mine.includes(field),
+  );
+  return { mine, theirs, refused };
+}
+
 
 function stillClashes(session: Session): boolean {
   if (session.write.kind !== "failed" || isEmptyEdit(session.write.found)) {

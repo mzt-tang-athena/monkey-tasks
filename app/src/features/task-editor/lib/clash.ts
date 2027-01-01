@@ -1,20 +1,11 @@
 import { MAIN_LIST } from "@/lib/list-tabs";
 import { ruleWords, upcoming } from "@/lib/recurrence";
 import { linkTarget, partsOf, REFERENCE_HEADING } from "@/lib/references/links";
-import {
-  changedFields,
-  draftOf,
-  fieldsOf,
-  isEmptyEdit,
-  seenIn,
-  type EditField,
-  type SeenTask,
-} from "@/lib/task-edit";
-import { taskAfter } from "@/lib/vault/save-task-edit";
+import { changedFields, isEmptyEdit, type EditField, type SeenTask } from "@/lib/task-edit";
 import type { TaskEnd } from "@/lib/work-rules";
 import { kindWords, statusWords } from "../model";
 import { apart, differencesOf, readsTheSame, type Differences, type Pair } from "./differences";
-import { fieldsGivenUp, type Session } from "./session";
+import { choiceIn, type Session } from "./session";
 import { whenWords } from "./when";
 
 export type ClashRow = { title: string } & Differences;
@@ -162,36 +153,40 @@ const STAYS: Record<TaskEnd, string> = {
   open: "The task stays open",
 };
 
-function whatKeepMineDoes(end: TaskEnd, refused: string[], keeps: boolean): string {
-  if (refused.length === 0) {
-    return `Keep mine saves your change. Use theirs drops it. ${STAYS[end]}.`;
+function whatItCannotDo(refused: EditField[], due: string | null): string {
+  const isCleared = (field: EditField) => field === "due" && due == null;
+  const named = refused.filter((field) => !isCleared(field)).map((field) => NEW[field] ?? field);
+  return [
+    ...(named.length > 0 ? [`take the new ${named.join(", ").replace(/, ([^,]*)$/, " or $1")}`] : []),
+    ...(refused.some(isCleared) ? ["lose its due date"] : []),
+  ].join(" or ");
+}
+
+function whatTheButtonsDo(end: TaskEnd, cannot: string, canKeepMine: boolean): string {
+  const stays = cannot === "" ? `${STAYS[end]}.` : `${STAYS[end]}, so it cannot ${cannot}.`;
+  if (!canKeepMine) {
+    return stays;
   }
-  const named = refused.join(", ").replace(/, ([^,]*)$/, " or $1");
-  const without = `${STAYS[end]}, so it cannot take the new ${named}.`;
-  return keeps ? `Keep mine saves your other changes. ${without}` : without;
+  return cannot === ""
+    ? `Keep mine saves your change. Use theirs drops it. ${stays}`
+    : `Keep mine saves your other changes. ${stays}`;
 }
 
 export function clashOf(session: Session, today: Date): Clash | null {
-  const { draft: edit, base, write } = session;
+  const { draft, write } = session;
   if (write.kind !== "failed" || write.note == null) {
     return null;
   }
   const { found, note } = write;
-  const givenUp = fieldsGivenUp(session, write);
-  const mine = taskAfter(note, { edit, base, taken: givenUp.mine });
-  const theirs = taskAfter(note, { edit, base, taken: givenUp.theirs });
-  const written = changedFields(mine, seenIn(note));
-  const lost = changedFields(changedFields(edit, draftOf(base)), mine);
-  const refused = fieldsOf(lost)
-    .filter((field) => lost[field] != null && !(field in written) && !givenUp.mine.includes(field))
-    .map((field) => NEW[field] ?? field);
+  const { mine, theirs, refused } = choiceIn(session, { found, note });
+  const cannot = whatItCannotDo(refused, draft.due);
   const differs = changedFields(mine, theirs);
   const canKeepMine = !isEmptyEdit(differs);
   return {
     lines: [
       found.end == null ? "This task changed after you opened it." : ENDED[found.end],
       ...(found.end != null || refused.length > 0
-        ? [whatKeepMineDoes(theirs.end, refused, canKeepMine)]
+        ? [whatTheButtonsDo(theirs.end, cannot, canKeepMine)]
         : []),
     ],
     rows: (Object.keys(differs) as (keyof SeenTask)[]).flatMap((field) =>

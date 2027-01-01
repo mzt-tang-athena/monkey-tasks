@@ -274,6 +274,7 @@ export function unshown({ rows, lines, canKeepMine }: Clash, { mine, theirs }: O
   const differs = changedFields(mine, theirs);
   const row = (title: string) => rows.find((each) => each.title === title);
   check(canKeepMine === Object.keys(differs).length > 0, "Keep mine is offered when it does something");
+  check(canKeepMine || !lines.join().includes("Keep mine"), "Keep mine is named only beside its button");
 
   for (const [field, title] of Object.entries(TITLES) as [Exclude<keyof SeenTask, "body">, string][]) {
     const pair = row(title)?.whole[0];
