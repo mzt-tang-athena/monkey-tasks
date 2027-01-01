@@ -52,10 +52,10 @@ themselves. The keyboard started 0, 1 or 3 seconds late.
 | `autoFocus`, on time only | 45 of 45, all restarted | 0 |
 
 We then kept the emulator busy. `onLayout` left the keyboard hidden on 9
-of 16 openings. A `focus()` in an effect did so on 14 of 17.
-`onContentSizeChange` did so on none of 16. React Native sends `onLayout` from its own layout
-pass. We think the field may not be on screen yet, so Android ignores
-the request for the keyboard.
+of 16 openings. A `focus()` in an effect did so on 14 of 16.
+`onContentSizeChange` did so on none of 16. React Native sends
+`onLayout` from its own layout pass. We think the field may not be on
+screen yet, so Android ignores the request for the keyboard.
 
 - **A native module that drops the empty write.** It worked, with 45 of
   45 late openings kept. It replaced React Native's text field manager,
@@ -90,8 +90,8 @@ An upgrade can break this in two ways.
 Unit tests hold the hook's own rules, but they cannot see either change.
 Run `journeys/android-first-letters.sh` after each React Native upgrade.
 It fails when the keyboard stays hidden, when its session restarts, and
-when a letter is missing. The restart shows on every opening, so one turn
-of each field is enough.
+when a letter is missing. One turn of each field is enough, because
+without the hook every opening of an empty field failed.
 
 ## When the hook can go
 

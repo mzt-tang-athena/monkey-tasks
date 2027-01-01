@@ -33,7 +33,7 @@ delay, retry or refocus.
 - [x] A stock Android field passes the same check, before and after
 - [x] The Outcome names the cause and every field that had it
 
-Changelog line, to add after 1.5.2 is out:
+Changelog line, to add after 1.5.3 is out:
 
 - Android fields that open with the keyboard take every letter.
 
