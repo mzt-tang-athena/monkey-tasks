@@ -402,21 +402,45 @@ test("a folded run at the page's end holds still when you edit the block above a
   expect(await restingTopOf(fold)).toBe(before);
 });
 
-test("3 quick ticks stay as they are, and a fourth within 30 minutes folds them", async ({
+test("3 quick ticks hold still and keep the focus when a fourth syncs in, and fold on the next visit", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 412, height: 1200 });
   await openJournal(page);
   await tickQuickly(page, today(["20:30", "20:35", "20:40"]));
+  const middle = quickRow(page, 1);
+  await expect(middle).toBeVisible();
+  await middle.focus();
+  const before = await restingTopOf(middle);
+
+  await tickQuickly(page, today(["21:10"]), 3);
+  await expect(quickRow(page, 3)).toBeVisible();
   for (const index of [0, 1, 2]) {
     await expect(quickRow(page, index)).toBeVisible();
   }
-  await tickQuickly(page, today(["21:11"]), 3);
-  await expect(quickRow(page, 3)).toBeVisible();
-  await expect(quickRow(page, 0)).toBeVisible();
+  expect(await restingTopOf(middle)).toBe(before);
+  await expect(middle).toBeFocused();
 
-  await tickQuickly(page, today(["21:10"]), 3);
-  await expect(foldButton(page, "20:30, 4 done by 21:10")).toBeVisible();
+  await visitAgain(page);
+  await expect(foldButton(page, "20:30, 4 done by 21:10")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   await expect(quickRow(page, 0)).toHaveCount(0);
+
+  await tickQuickly(page, today(["21:15"]), 4);
+  await expect(foldButton(page, "20:30, 5 done by 21:15")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+test("quick ticks more than 30 minutes apart stay as they are", async ({ page }) => {
+  await openJournal(page);
+  await tickQuickly(page, today(["20:30", "20:35", "20:40", "21:11"]));
+  for (const index of [0, 1, 2, 3]) {
+    await expect(quickRow(page, index)).toBeVisible();
+  }
 });
 
 test("an open run holds still through an untick and a new tick, and folds after a visit elsewhere", async ({
@@ -446,9 +470,7 @@ test("an open run holds still through an untick and a new tick, and folds after 
   );
   expect(await topOf(quickRow(page, 0))).toBe(top);
 
-  await page.getByRole("tab", { name: "Lists", exact: true }).click();
-  await expect(page.getByTestId("journal-screen")).toBeHidden();
-  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  await visitAgain(page);
   await expect(foldButton(page, "20:30, 5 done by 21:12")).toHaveAttribute(
     "aria-expanded",
     "false",
@@ -506,6 +528,9 @@ test("Done today folds at 4, and its rows open under a blank rule", async ({ pag
   await tickQuickly(page, [day, day]);
   await expect(quickRow(page, 1)).toBeVisible();
   await tickQuickly(page, [day], 2);
+  await expect(quickRow(page, 2)).toBeVisible();
+  await expect(quickRow(page, 1)).toBeVisible();
+  await visitAgain(page);
   const fold = foldButton(page, "Done today 4 tasks");
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await expect(quickRow(page, 1)).toHaveCount(0);

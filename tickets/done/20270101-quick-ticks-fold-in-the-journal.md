@@ -43,7 +43,7 @@ have one name each.
 `20270101-quick-ticks-fold-in-the-journal` has the choices and what they
 cost.
 
-- A line the page has drawn stays until you leave the Journal
+- What the page has drawn, loose or folded, stays until you leave
 - Each visit to the Journal starts folded
 - A run opened at the page's end no longer scrolls away
 - A tap 8 to 14 px below the text turns the run

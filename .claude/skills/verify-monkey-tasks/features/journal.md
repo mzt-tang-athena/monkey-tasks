@@ -76,7 +76,8 @@ Preconditions: a fresh page on `/`, then
   appears. An untick in the sheet removes the row, and the daily note
   never held it.
 - **A fold.** `putNote` 4 or more `Dock/` notes with `completed` times
-  30 minutes apart or less, then `returnToTab`.
+  30 minutes apart or less, then one `returnToTab`. A tick beside rows
+  already on the page stays loose until you visit another tab.
   `getByRole("button", { name: "20:30, 8 done by 21:20" })` opens and
   closes the run, and `aria-expanded` says which. A click 8 to 14 px
   below the text does the same.

@@ -388,14 +388,21 @@ describe("JournalPaper", () => {
       expect(rows()).toBe(0);
     });
 
-    it("folds Done today at 4, and keeps 3 as they are", () => {
-      const { rerender } = paper(show(0, 3));
-      expect(rows()).toBe(3);
+    it("keeps the rows the reader sees when a fourth tick arrives, and folds them on the next visit", () => {
+      const { rerender } = paper(show(3, 3));
+      const seen = screen.getAllByTestId(/^journal-done:/);
+      const row = screen.getByRole("button", { name: "09:01 Step 1, done" });
+      row.focus();
+      rerender(<JournalPaper {...paperProps(null)} {...show(4, 4)} />);
+      expect(rows()).toBe(8);
+      expect(screen.getAllByTestId(/^journal-done:/)).toEqual(expect.arrayContaining(seen));
+      expect(document.activeElement).toBe(row);
       expect(screen.getByRole("heading", { name: "Done today" })).toBeTruthy();
-      rerender(<JournalPaper {...paperProps(null)} {...show(0, 4)} />);
+      rerender(<JournalPaper {...paperProps(null)} {...show(4, 4)} inView={false} />);
+      rerender(<JournalPaper {...paperProps(null)} {...show(4, 4)} />);
       expect(rows()).toBe(0);
-      fireEvent.click(line("Done today 4 tasks"));
-      expect(rows()).toBe(4);
+      expect(line("09:00, 4 done by 09:03")).toBeTruthy();
+      expect(line("Done today 4 tasks")).toBeTruthy();
     });
 
     it("stays folded while a line is open beside it", () => {
@@ -493,14 +500,13 @@ describe("JournalPaper", () => {
       expect(follows(order[0], order[1]) && follows(order[1], order[2])).toBe(true);
     });
 
-    it("keeps focus on a row that joins an open run", () => {
+    it("keeps focus on a row beside a closed run that a new tick joins", () => {
       const quarter = ["20:00", "20:10", "20:20", "20:30"];
       const { rerender } = paper({ page: page(""), ...at(...quarter, "21:20") });
-      fireEvent.click(line("20:00, 4 done by 20:30"));
       const loose = screen.getByRole("button", { name: "21:20 Task 21:20, done" });
       loose.focus();
       draw(rerender, at(...quarter, "20:55", "21:20"));
-      expect(line("20:00, 6 done by 21:20")).toBeTruthy();
+      expect(line("20:00, 5 done by 20:55").getAttribute("aria-expanded")).toBe("false");
       expect(document.activeElement).toBe(loose);
     });
   });

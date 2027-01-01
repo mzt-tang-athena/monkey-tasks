@@ -142,6 +142,17 @@ describe("a line the page has drawn", () => {
     expect(shape(draw(again, "", opened.folds))).toEqual(["open acd", "b"]);
   });
 
+  it("takes a new tick, and never a loose one beside it", () => {
+    const beside = tick("w", "11:10");
+    for (const line of [closed, opened]) {
+      const [drawn] = shape(line);
+      const both = draw([...rows, beside], "", line.folds);
+      expect(shape(both)).toEqual([drawn, "w"]);
+      const bridged = draw([...rows, tick("e", "10:45"), beside], "", both.folds);
+      expect(shape(bridged)).toEqual([`${drawn}e`, "w"]);
+    }
+  });
+
   it("leaves another line folded, and never merges with it", () => {
     const later = ["11:00", "11:01", "11:02", "11:03"].map((time, at) => tick("wxyz"[at], time));
     const both = draw([...rows, ...later], "", opened.folds);
@@ -158,5 +169,28 @@ describe("a line the page has drawn", () => {
     expect(keys(parts)[0]).toBe(keys(opened)[0]);
     expect(new Set(keys(parts)).size).toBe(2);
     expect(shape(draw(rows, note, tap(parts, 1)))).toEqual(["open ab", "9:30", "shut cd"]);
+  });
+});
+
+describe("loose ticks the page has drawn", () => {
+  const three = ticks("09:00", "09:10", "09:20");
+  const seen = draw(three);
+
+  it("stay loose when more ticks join them, and fold on the next visit", () => {
+    const more = [tick("z", "08:50"), ...three, tick("d", "09:25"), tick("e", "09:30")];
+    expect(shape(draw(more, "", seen.folds))).toEqual(["z", "a", "b", "c", "d", "e"]);
+    expect(shape(draw(more))).toEqual(["shut zabcde"]);
+  });
+
+  it("stay loose on both sides of a synced line", () => {
+    const more = [...three, tick("d", "09:25"), tick("e", "09:30")];
+    const parts = draw(more, "9:05\n- Tea\n", seen.folds);
+    expect(shape(parts)).toEqual(["a", "9:05", "b", "c", "d", "e"]);
+  });
+
+  it("leave 4 ticks that arrive together elsewhere to fold", () => {
+    const later = ["11:00", "11:01", "11:02", "11:03"].map((time, at) => tick("wxyz"[at], time));
+    const both = draw([...three, ...later], "", seen.folds);
+    expect(shape(both)).toEqual(["a", "b", "c", "shut wxyz"]);
   });
 });

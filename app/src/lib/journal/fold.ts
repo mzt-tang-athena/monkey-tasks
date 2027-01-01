@@ -3,7 +3,12 @@ import { minuteOf, type DoneTask, type TimelineItem } from "@/lib/journal/done";
 export const FOLD_AT = 4;
 export const FOLD_GAP_MINUTES = 30;
 
-export type Fold = { key: number; open: boolean; from: number; to: number };
+export type Fold = {
+  key: number;
+  state: "loose" | "closed" | "open";
+  from: number;
+  to: number;
+};
 
 export type Folds = readonly Fold[];
 
@@ -60,9 +65,6 @@ export function foldTimeline(
       return [group];
     }
     const { fold, rows } = group;
-    if (fold == null && rows.length < FOLD_AT) {
-      return rows.map((row) => ({ kind: "done", row }));
-    }
     const holdsFold = (other: Block | Group) =>
       fold != null && other.kind === "group" && other.fold === fold;
     const isLaterPart = groups.slice(0, at).some(holdsFold);
@@ -71,13 +73,15 @@ export function foldTimeline(
     const last = minuteAt(rows[rows.length - 1]);
     const now: Fold = {
       key: fold == null || isLaterPart ? newKey++ : fold.key,
-      open: fold?.open ?? false,
+      state: fold?.state ?? (rows.length < FOLD_AT ? "loose" : "closed"),
       from: fold == null || isLaterPart ? first : Math.min(fold.from, first),
       to: fold == null || hasLaterPart ? last : Math.max(fold.to, last),
     };
     const isSame = now.key === fold?.key && now.from === fold.from && now.to === fold.to;
     drawn.push(isSame ? fold : now);
-    return [{ kind: "run", run: { key: now.key, open: now.open, rows } }];
+    return now.state === "loose"
+      ? rows.map((row) => ({ kind: "done", row }))
+      : [{ kind: "run", run: { key: now.key, open: now.state === "open", rows } }];
   });
   const undrawn = folds.filter(
     (fold) => !drawn.some(({ from, to }) => from <= fold.to && fold.from <= to),
@@ -88,5 +92,7 @@ export function foldTimeline(
 }
 
 export function turnFold(folds: Folds, key: number): Folds {
-  return folds.map((fold) => (fold.key === key ? { ...fold, open: !fold.open } : fold));
+  return folds.map((fold) =>
+    fold.key === key ? { ...fold, state: fold.state === "open" ? "closed" : "open" } : fold,
+  );
 }

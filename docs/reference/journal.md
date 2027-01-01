@@ -23,7 +23,7 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
 | `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure's words. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
-| `hooks/use-folds.ts` | The lines the page has folded since you came to the Journal. |
+| `hooks/use-folds.ts` | The ticks the page has drawn loose or folded since you came to the Journal. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 
 ## The note
@@ -169,7 +169,7 @@ in two places.
 
 | Ticks | The page shows |
 |---|---|
-| 4 or more, each within 30 minutes of the one before | One line: the first time, then "7 done by 14:41" |
+| 4 or more on your arrival, each within 30 minutes of the one before | One line: the first time, then "7 done by 14:41" |
 | Fewer, a wider gap, or a block between them | Each tick on its own line |
 | 4 or more with a date alone | "Done today" with its count |
 
@@ -179,13 +179,15 @@ writing line first. The page does not scroll when a run opens, also while
 that line still saves (`lib/follow.ts`). The tap takes the focus off the
 line at once. Android would otherwise scroll its caret back into view.
 
-`hooks/use-folds.ts` remembers each line the page has drawn as a
-`Fold { key, open, from, to }`, a stretch of the day in minutes. A tick
-belongs to the stretch its time falls in. An untick, a second tick and a
-tick that syncs in leave the line in place, even below 4 rows. It keeps
-its focus and its open state. Two lines never merge. A block that lands
-inside one splits it, and both parts keep the open state. The page
-forgets this when the Journal loses focus, so each visit starts folded.
+`hooks/use-folds.ts` remembers each group of ticks the page has drawn.
+Each is a `Fold { key, state, from, to }`, a stretch of the day in
+minutes.
+The state is `loose`, `closed` or `open`. A tick belongs to the stretch
+its time falls in. An untick, a second tick and a tick that syncs in
+leave the state alone. A line stays below 4 rows, and loose ticks stay
+loose above 3. Two stretches never merge. A block that lands inside one
+splits it, and both parts keep the state. The page forgets all this when
+you move to another tab or page. Each visit then applies the rule afresh.
 
 Rows under a line you write stay mounted when that line closes. A press
 on one of them ends the line and still counts.
@@ -197,7 +199,9 @@ block.
 The button names the count and carries `aria-expanded`. On Android the
 shared press adds the Expand or Collapse action, and it presses the
 button. Its target is 44 pt tall: the ruled line, and 16 pt of the blank
-rule below. "Done today" stays a heading when it folds.
+rule below. A page that ends on a tick keeps that blank rule while a line
+above is open. The target then stays whole, and the page holds still.
+"Done today" stays a heading when it folds.
 
 ### Where the log comes from
 

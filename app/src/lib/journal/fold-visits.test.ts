@@ -110,6 +110,9 @@ const openTicks = (page: PageItem[]) =>
     .filter((run) => run.open)
     .flatMap((run) => run.rows.map(tickOf));
 
+const looseTicks = (page: PageItem[]) =>
+  page.flatMap((item) => (item.kind === "done" ? [tickOf(item.row)] : []));
+
 function looseStretches(page: PageItem[]): DoneTask[][] {
   const stretches: DoneTask[][] = [[]];
   for (const item of page) {
@@ -129,7 +132,7 @@ function looseStretches(page: PageItem[]): DoneTask[][] {
   return stretches;
 }
 
-it("keeps every line the reader has seen, open or closed as they left it, through any visit", async () => {
+it("keeps every line and loose tick the reader has seen as they left it, through any visit", async () => {
   await fc.assert(
     fc.property(visit, (steps) => {
       let day: Day = { rows: [], written: [], nextId: 0 };
@@ -155,7 +158,8 @@ it("keeps every line the reader has seen, open or closed as they left it, throug
 
         const runs = runsOf(page);
         expect(new Set(runs.map((run) => run.key)).size).toBe(runs.length);
-        expect(looseStretches(page).every((rows) => rows.length < FOLD_AT)).toBe(true);
+        const nextVisit = foldTimeline(timeline, NO_FOLDS).page;
+        expect(looseStretches(nextVisit).every((rows) => rows.length < FOLD_AT)).toBe(true);
 
         const present = new Set(ticks.map(tickOf));
         const wasOpen = lines
@@ -164,6 +168,10 @@ it("keeps every line the reader has seen, open or closed as they left it, throug
           .filter((tick) => present.has(tick));
         const open = new Set(openTicks(page));
         expect(wasOpen.filter((tick) => !open.has(tick))).toEqual([]);
+
+        const loose = new Set(looseTicks(page));
+        const wasLoose = looseTicks(before).filter((tick) => present.has(tick));
+        expect(wasLoose.filter((tick) => !loose.has(tick))).toEqual([]);
 
         for (const line of lines) {
           if (line.rows.some((row) => present.has(tickOf(row)))) {
