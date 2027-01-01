@@ -37,7 +37,7 @@ shape.
 The rule is the same for every script. It never looks at `pipefail`,
 because a sourced function takes that option from its caller.
 
-A test for a match is now `grep -q x < <(command)` in 29 places. The
+A test for a match is now `grep -q x < <(command)` everywhere. The
 answer is grep's own, whatever options the caller set. The first version
 used `grep x | cat >/dev/null`, which answers 0 without `pipefail`. With
 it the release smoke passed on a phone that saved nothing, and the idle
