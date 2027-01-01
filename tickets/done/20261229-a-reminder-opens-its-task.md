@@ -21,7 +21,8 @@ Find the first wrong step for each, and fix it there. Add no retry and no
 wait. Keep to the plan in ADR `20261214-tasks-live-in-sqlite`.
 
 ## Acceptance
-- [x] No two rows share an id, after any mix of changes and restarts
+- [ ] No two rows share an id (one mix does, see
+  `20270102-a-row-holds-up-before-the-next-read`)
 - [x] After changes made in the app, each write reaches its own file
 - [x] A reminder opens its task, warm or killed, made here or not
 - [x] A reminder opens its task after a rename

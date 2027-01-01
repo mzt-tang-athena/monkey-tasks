@@ -1,7 +1,7 @@
 ---
 title: A queued change keeps a task whole
 created: 2027-01-01
-priority: normal
+priority: high
 assignee:
 pr:
 depends: []
@@ -21,6 +21,10 @@ The second save starts from the note as the first one left it, so no
 field clashes. `fieldsToSave` in `save-task-edit.ts` then drops the new
 kind for want of a date, and still writes the empty status. For the
 quest, it writes the empty date.
+
+The app cannot read such a note as a task. It leaves the planner and the
+list sections, and shows only in the repair block on Lists. A test on the
+memory vault gave both notes on 2027-01-02.
 
 ## Acceptance
 - [ ] No save leaves a deed without a status
