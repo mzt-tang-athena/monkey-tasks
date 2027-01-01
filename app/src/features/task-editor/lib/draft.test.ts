@@ -5,6 +5,7 @@ import {
   findTask,
   frontmatterEntries,
   isWorkNote,
+  taskAt,
 } from "./draft";
 
 function item(overrides: Partial<TaskItem> = {}): TaskItem {
@@ -53,6 +54,30 @@ describe("findTask", () => {
 
   it("returns undefined for an unknown id", () => {
     expect(findTask(tasks, "missing")).toBeUndefined();
+  });
+});
+
+describe("taskAt", () => {
+  const uri = "content://vault/Tasks/Call%20Mum.md";
+  const made = item({ id: "pending://1", uri });
+
+  it("finds a task by its file, whatever its id", () => {
+    expect(taskAt([item(), made], uri)).toBe(made);
+  });
+
+  it("finds a task when the route decoded the uri once", () => {
+    expect(taskAt([item(), made], "content://vault/Tasks/Call Mum.md")).toBe(made);
+  });
+
+  it("prefers the note at the uri to a renamed task that began there", () => {
+    const renamed = item({ id: uri, uri: "content://vault/Tasks/Call%20later.md" });
+    const taker = item({ id: `${uri}#2`, uri });
+    expect(taskAt([renamed, taker], uri)).toBe(taker);
+  });
+
+  it("follows a renamed task from its old uri while no note is there", () => {
+    const renamed = item({ id: uri, uri: "content://vault/Tasks/Call%20later.md" });
+    expect(taskAt([renamed], uri)).toBe(renamed);
   });
 });
 

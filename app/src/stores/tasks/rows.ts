@@ -13,12 +13,12 @@ import type { TaskItem } from "@/types/task";
 /** The prefix of a row whose file does not exist yet. */
 export const PENDING = "pending://";
 
-let pendingSeq = 0;
+let lastPending = 0;
 
 /** A new provisional id, and uri, for a row whose file is not made yet. */
 export function pendingId(): string {
-  pendingSeq += 1;
-  return `${PENDING}${pendingSeq}`;
+  lastPending = Math.max(lastPending + 1, Date.now());
+  return `${PENDING}${lastPending}`;
 }
 
 export function rowById(
@@ -139,16 +139,17 @@ export function carryIds(
     return next;
   }
   const idByUri = new Map(old.map((row) => [row.uri, row.id]));
+  const kept = (row: TaskItem) => (row.id === row.uri ? idByUri.get(row.uri) : row.id);
   const carried = new Set<string>();
   for (const row of next) {
-    const id = idByUri.get(row.uri);
+    const id = kept(row);
     if (id != null) {
       carried.add(id);
     }
   }
   let changed = false;
   const rows = next.map((row) => {
-    const id = idByUri.get(row.uri);
+    const id = kept(row);
     if (id === row.id || (id == null && !carried.has(row.id))) {
       return row;
     }
