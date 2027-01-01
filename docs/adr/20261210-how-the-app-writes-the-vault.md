@@ -520,25 +520,36 @@ after the first one.
 before the remove". The remove reads once more, and stops when the text
 moved. A rename ends in the same remove.
 
-**`isSameNote` in `app/src/lib/same-note.ts` decides.** The list read
-uses it to carry a row's id, and the write uses it to keep its file.
+**`sameNoteBetween` in `app/src/lib/same-note.ts` decides.** It compares
+what the folder held then with what it holds now. One rule serves the
+list read, a write and a kept draft.
 
 | The file now holds | Same note? |
 | --- | --- |
 | The same text | yes |
-| Another `created` | no |
-| The same `created`, to the second | yes, unless the read shows a rival |
+| Another `created`, or none | no |
+| The same `created`, to the second | yes, unless there is a rival |
 | The same day or minute, and a line of the old note | yes, unless a rival |
 | The same day or minute, and none of two or more lines | no |
 
-A title is no line of its own, because a rename in the app changes it.
-A kept title still proves the same note when `created` names a minute.
-With a plain date it proves nothing, as the new note has the same name.
+A rival has the same `created`, and comes in two kinds:
 
-A rival is a new file with the same `created` that keeps as many of the
-old lines. It can be the renamed note, so the app cannot tell, and the
-answer is no. A wrong no closes the sheet and offers the text. A wrong
-yes changes another note.
+- **A new file** that keeps as many of the old note's lines. It can be
+  the old note under a new name.
+- **Another old note** that left its file, and that shares as many lines
+  with this file. It can have taken the name. When its own file only
+  changed in place, it must share more lines. Two edits in one read are
+  common, and a swap is rare.
+
+With a rival the app cannot tell, so the answer is no. A wrong no closes
+the sheet and offers the text. A wrong yes changes another note.
+
+`created` comes from the raw frontmatter, so a value that the schema
+refuses elsewhere in the note changes nothing. `09:00` and `09:00:00`
+are one time. A title is no line of its own, because a rename in the app
+changes it. A kept title still proves the same note when `created` names
+a minute. With a plain date it proves nothing, as the new note has the
+same name.
 
 Only a read of the vault asks. The app's own write changes the lines of
 its own note, and keeps the id.
@@ -547,19 +558,57 @@ We rejected these options:
 
 - **`created` alone.** The app writes it to the second. Other tools write
   a day or a minute, so two notes can share one.
-- **An id in each note.** It settles every case. It also changes each
-  note in the vault, and a note copied in Obsidian carries the same id.
-  Tasks move to SQLite, where each row has one (ADR
-  `20261214-tasks-live-in-sqlite`).
 - **A read of the list before each write.** It reads every note for each
-  save. The wrapper reads the folder only when the text moved and
-  `created` names no second.
+  save. The wrapper reads new files only when the text moved. It reads
+  the whole folder only when one of them or an old note could be a rival.
+- **An id in each note.** The next section weighs it.
 
-What stays open:
+What stays open, and what the user sees:
 
 - SAF has no checked write. The app still overwrites a note that lands
-  after the last read and before the write.
-- Another device can delete a task and make a new one with its name and
-  its day. The app reads that as an edit in two cases. The two share a
-  line of the note, or the old one has a single line.
+  after the last read and before the write. Nothing tells the user.
+- Another device can delete a task or move it out of the task folders. It
+  can then make a new one with the same name and `created`. The app reads
+  that as an edit in three cases. The two share a line of the note, or
+  the old one has a single line. Or both name one minute and one title.
+  The sheet stays open and shows the new note's values. A tick changes
+  the new note.
+- A copy made in Obsidian has the `created` of its source. Another device
+  can delete the source and give its name to the copy. The app reads the
+  copy as the source with an edit.
+- One read can bring a rename and an edit that removes `created`. The
+  renamed note is then no rival.
+- An edit elsewhere can close the sheet of the same note. It removes
+  `created`, changes its day, or cuts the file short. It changes every
+  line of a note that names a day or a minute. Or a copy lands in the
+  same read. The app offers the typed text.
+- A file cut short counts as another note. If it counted as the same one,
+  the next read would accept any note.
 - A drag and a menu change in the list do not use the wrapper yet.
+
+### An id in the note, weighed on 2027-01-02
+
+The rule compares `created` and lines because a note has no id. The
+long-term choice is an `id` property that the app writes.
+
+| | Compare, as now | An `id` in the frontmatter |
+| --- | --- | --- |
+| A note the app made | `created` names its second, which is close to an id | exact |
+| A note made in Obsidian | day or minute, plus lines | none, until the app or a template writes one |
+| A copy made in Obsidian | a rival while its source exists | the same id twice, so the rule must stay |
+| Notes in the vault today | nothing changes | one write for each, or a mix for good |
+| LiveSync | no extra traffic | each new id is a file change, and it can meet an edit from the desktop |
+| Contracts package | no change | a named property, or `id` lands in a row's `extra` and the export writes it back |
+
+An id settles the open cases only for notes that have one. The notes that
+need it are the ones made outside the app, and those lack it. A missing
+id and a copied id both need today's comparison, so no code goes away.
+
+**Recommendation: write no id into the notes.** Finish the move to
+SQLite instead. ADR `20261214-tasks-live-in-sqlite` gives each row an id.
+Obsidian then gets a read-only copy, and this whole rule goes. Ask again
+if that move stops, or if the app writes to a wrong note in daily use.
+The app should then give an id to the notes it makes and leave old notes
+alone. This rule stays for a note without one. The contracts package must
+name the property first. The owner decides on a new property in the
+notes, and this change adds none.

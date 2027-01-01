@@ -34,25 +34,28 @@ or a delete before the next read also reaches the new note.
 ## Outcome
 An id stays with its note, and no other note gets it in that session. A
 save, a tick and a delete check the note again at each read of the file.
-`isSameNote` decides for both:
+`sameNoteBetween` decides for both. It compares what the folder held then
+with what it holds now:
 
 - The same text is the same note
-- Another `created` value is another note
+- Another `created` value in the raw frontmatter is another note
 - A new file that keeps as many of the old lines could be the old task
+- An old note that left its file could have taken this one
 - Then the app cannot tell, so the answer is no
 - With only a day or a minute in `created`, one old line must remain
 - A task with one line of its own counts as edited, not replaced
 
-Typed text follows the same answer. The app takes the draft off the
-address, and offers it as text whose task it cannot find. ADR
-`20261210-how-the-app-writes-the-vault` has the rule and its reasons.
+A draft file keeps the notes that had the same `created`, so the same
+rule works after a restart. When the answer is no, the app takes the
+draft off the address. It offers it as text that lost its task. ADR
+`20261210-how-the-app-writes-the-vault` has the rule and its reasons. It
+also lists the open cases, and weighs an id in the note.
 
-Three cases remain:
+Three kinds of case remain:
 
-- An edit elsewhere can close a sheet when `created` names no second. It
-  must change every line, or come with a new file that shares as many.
-  The text stays
-- A task deleted elsewhere and a new one with its name and its day can
-  read as one edited note. They share a line, or the old one has one
+- A few edits elsewhere still close the sheet of the same note. The text
+  stays
+- A task deleted elsewhere and a new one with its name and `created` can
+  read as one edited note
 - The app overwrites a note that lands between the last read and the
   write, because SAF has no checked write

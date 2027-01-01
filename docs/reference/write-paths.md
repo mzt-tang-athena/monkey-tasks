@@ -274,7 +274,7 @@ Notes on the table:
   only to their own note. `onlyThisNote` in
   `app/src/lib/vault/only-this-note.ts` checks that at each read. A new
   note that took the file's name stops the write with `NoteTakenError`.
-  The app then reads the folder again. `isSameNote` holds the rule.
+  The app then reads the folder again. `sameNoteBetween` holds the rule.
 - The screen names a tick's state from the row that it drew. A tick
   never works out its direction from the cache or the disk.
 - A tick on a repeating task also creates the next note. Untick

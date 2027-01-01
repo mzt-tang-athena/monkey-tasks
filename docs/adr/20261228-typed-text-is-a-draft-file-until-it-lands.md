@@ -309,10 +309,20 @@ Another device can rename or delete an open task, and give its name to a
 new note. The draft went by the file, so the new note showed the text.
 
 **The sheet closes, and the app offers the text.** `leaveTakenNames` runs
-after each good read, before the toasts. It asks `isSameNote` about each
-draft. A draft whose note has gone moves off that address, and counts as
-the text of a lost task. ADR `20261210-how-the-app-writes-the-vault` says
-how the app tells two notes apart.
+after each good read, before the toasts. It asks `sameNoteBetween` about
+each draft. A draft whose note has gone moves off that address, and
+counts as the text of a lost task. ADR
+`20261210-how-the-app-writes-the-vault` says how the app tells two notes
+apart.
+
+**A draft keeps the notes that lay beside its task.** After a restart the
+app must know which notes are new, and where an old one went. The
+draft file holds `beside`, the notes with the same `created` at the first
+key. Each has its address and its text. A task that the app made
+names its second, so its list is empty. The cached rows could not serve.
+They hold one tab, and they can be older than the draft. A draft file
+from an older version has no list. Each note of that day then counts as
+new, which can close the sheet and never writes to another note.
 
 **No answer on the banner reaches the new note.** `Keep mine`,
 `Use theirs`, a tick and a delete all stop there. The banner never shows
