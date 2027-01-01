@@ -2,8 +2,8 @@
 # Native check on the emulator: a tick on Today leaves its task under
 # Completed on its own list, and unticking then ticking it again leaves
 # one note, and one next note for a repeat. Covers a plain task and a
-# repeat. Needs an instance from android-launch.sh. The vault ends as
-# it began, so the journey can run again.
+# repeat. Needs an instance from android-launch.sh. The one change left
+# in the vault is a new due on Supplements, so the journey can run again.
 #
 #   journeys/android-today-tick.sh
 #
