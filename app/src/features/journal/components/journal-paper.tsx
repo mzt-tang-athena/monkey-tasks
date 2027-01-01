@@ -155,10 +155,8 @@ export function JournalPaper({
       ? above[above.length - 1].kind !== "block"
       : log.dateOnly.length > 0;
   const logBelow = below.length > 0 && below[0].kind !== "block";
-  const endsOnTick =
-    timeline.length > 0
-      ? timeline[timeline.length - 1].kind === "done"
-      : log.dateOnly.length > 0;
+  const endsOnLog =
+    below.length > 0 ? below[below.length - 1].kind !== "block" : !open && logAbove;
   const gap = <BlankRule testID="journal-gap" />;
   const fieldTime =
     editor?.target.kind === "block"
@@ -271,7 +269,7 @@ export function JournalPaper({
           ))}
       {open && logBelow ? gap : null}
       <View style={styles.slot}>{below.flatMap(row)}</View>
-      {!open && endsOnTick ? gap : null}
+      {endsOnLog ? gap : null}
       <Pressable
         style={styles.blank}
         onPress={onStart}
