@@ -116,6 +116,81 @@ by chance.
 
 Next hang: read the report from the job log, then fix that part.
 
+## 2027-01-01: the first hang report, and a cause that fits
+
+CI run 53103225974, `e2e-web (1)`, hung in `pagers.spec.ts:659`, in
+`beforeEach`, at the sort press. It ran in `motion`, so the stall is
+not tied to `reduced-motion`. The hang report says:
+
+- The main thread answers, and the test clock's timers fire.
+- Native frames stopped.
+- CPU per second: renderer 87 ms, browser 5, GPU 0.
+
+Chrome has a known fault that reads like this, a lost wake-up in the
+code that paints tiles. The ADR
+`20270101-e2e-chrome-draws-with-one-raster-job` explains it. The
+Chromium report is 590693531. It has no fix.
+
+What we checked, and what each check says:
+
+- CI runs the headless shell 161.0.8219.4, drawing in software.
+- The faulty file is the same in Chrome 156, 161 and today's main.
+- Both of our Playwright versions carry it.
+- The app uses the background job right after the Main press.
+- `motion`: 64 background jobs in 30 setups, all after that press.
+- `reduced-motion`: none in 30 setups at full speed.
+- With a 4 times slower CPU, 7 in 10 setups. CI is slower too.
+- With `--disable-best-effort-tasks`: none in 30 setups.
+- Chrome can finish a commit without blocking the page's script.
+- A page then answers until its script changes a layer.
+- That fits this case and 12-04, which answered.
+- It also fits 11-30, which looked like a silent main thread.
+
+What the theories lost on:
+
+- We rule out three theories by inference only.
+- A hidden page: each test has its own page.
+- The other worker: it has its own browser.
+- The test clock: it leaves native frames alone.
+
+A stopped GPU process is unlikely, by fault injection on a Mac:
+
+- It leaves the renderer at 3 ms of CPU per second.
+- The hang on CI used 87 ms, so its compositor still got ticks.
+- The new report then reads `compositor unread`.
+- The lost wake-up should read `compositor waits for tiles`.
+
+What other projects measured with the switch, hangs in runs:
+
+| Project | Without | With |
+| --- | --- | --- |
+| [chopin #1633](https://github.com/githubnext/chopin/pull/1633) | 3 in 3,136 | 0 in 4,000 |
+| [afktory #929](https://github.com/u-stem/afktory/pull/929) | 15 in 3,840 | 0 in 1,380 |
+| [Kronikol #305](https://github.com/lemonlion/Kronikol/pull/305) | 12 in 112 | 0 in 245 |
+| [zoonk #3991](https://github.com/zoonk/zoonk/issues/3991) | 5 in 7.7 h | 0 in 7.7 h |
+
+What we changed:
+
+- The suite starts Chrome with `--disable-best-effort-tasks`.
+- `raster-jobs.spec.ts` fails if the background job runs.
+- The hang report names a compositor that waits for tiles.
+
+Not proven: we have not made our own suite hang. A Mac gives the
+background job its own threads, so it can't show the fault. A Linux
+run needs Chromium's system libraries, which the laptop's Linux images
+lack.
+
+Next:
+
+1. Loop the setup on Linux, as a normal user on 4 CPUs. Keep the
+   renderer's threads busy with `WebAssembly.compile`.
+2. Compare the switch on and off. Look for
+   `compositor waits for tiles` in the hang report.
+3. Close this ticket if only the runs without the switch hang.
+
+The old rate is 1 hang in 110 CI runs. About 330 runs with no hang
+would show it too.
+
 ## Outcome
 
 (filled in before moving to done/)
