@@ -96,7 +96,8 @@ names of quick tasks now take one tap to see.
 
 A Journal left open all day keeps what it has drawn all day. Ticks that
 arrive one by one then stay a long list until you visit another tab.
-That list has no line to tap in the meantime.
+That list has no line to tap in the meantime. The same holds for the rows
+a cold start draws from its cache, before the fresh ones arrive.
 
 A page that sits at its end still follows its end, as it did before this
 ADR. A new tick then slides the rows up by two ruled lines. A page that

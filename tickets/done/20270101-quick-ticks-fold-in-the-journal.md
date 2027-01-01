@@ -46,7 +46,8 @@ cost.
 - What the page has drawn, loose or folded, stays until you leave
 - Each visit to the Journal starts folded
 - A run opened at the page's end no longer scrolls away
-- A tap 8 to 14 px below the text turns the run
+- A tap 8 to 14 px below the text turns the run, also while a line is
+  open or saving
 
 `hooks/use-folds.ts` remembers each line as a stretch of the day, not as
 a list of tasks. `fold-visits.test.ts` checks that over generated visits.
