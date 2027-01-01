@@ -24,6 +24,7 @@ export function waitingDrafts(): Draft[] {
   return keptDrafts().filter((draft) => !isSending(draft));
 }
 
+
 export function startReturn(): Draft | null {
   const draft = waitingDrafts().find(({ open }) => open);
   const returns = draft != null && keepDraft({ ...draft, open: false });

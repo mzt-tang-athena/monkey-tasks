@@ -16,6 +16,8 @@ import { keepDraft, keptDrafts, type Draft } from "@/lib/drafts/draft-file";
 import { startReturn } from "@/lib/drafts/returning";
 import { makeQueryClient } from "@/lib/react-query";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
 import type { AlertAction } from "@/lib/alerts/actions";
 import { performAlertPress } from "@/stores/tasks/alert-actions";
@@ -142,9 +144,11 @@ async function start(): Promise<void> {
           <VaultProvider adapter={vault}>
             <TasksProvider>
               <OverlayHost>
-                <TaskEditorProvider>
-                  <Open />
-                </TaskEditorProvider>
+                <UnsavedProvider>
+                  <TaskEditorProvider>
+                    <Open />
+                  </TaskEditorProvider>
+                </UnsavedProvider>
               </OverlayHost>
             </TasksProvider>
           </VaultProvider>
@@ -156,7 +160,7 @@ async function start(): Promise<void> {
 }
 
 const press = async (name: string | RegExp) => {
-  fireEvent.click(screen.getByRole("button", { name }));
+  await pressWhenReady(name);
   await flush();
 };
 const keepMine = () => press(/^keep mine/);
@@ -801,7 +805,7 @@ describe("a task that is gone", () => {
     expect(screen.queryByText("Task deleted")).toBeNull();
   });
 
-  it("waits for another message to finish", async () => {
+  it("stays beside the message of a delete", async () => {
     vault = createMemoryVault({ [PATH]: titled, [BINS_PATH]: bins });
     await start();
     await press("open task");
@@ -811,7 +815,7 @@ describe("a task that is gone", () => {
     await press("open the bins");
     await deleteTask();
     expect(await screen.findByText("Task deleted")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "discard the unsaved text" })).toBeNull();
+    expect(screen.getByRole("button", { name: "discard the unsaved text" })).toBeTruthy();
     await press("undo delete");
 
     expect(screen.getByRole("button", { name: "discard the unsaved text" })).toBeTruthy();
@@ -915,7 +919,6 @@ describe("every way out of a draft, then every way back to the sheet", () => {
       type(nameField(), "Call Mum");
     },
   };
-
 
   type End = {
     shows: "saved" | "typed" | "newer";

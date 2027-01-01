@@ -92,6 +92,15 @@ It uses the same JSON store.
   save asks when that field changed on disk, or the task closed there.
 - `use-task-drafts.ts` owns a task's draft. The sheet reads from it each
   time it opens, and Discard ends the draft there.
+- A save that fails after the sheet closes shows a toast. Open brings the
+  sheet back with the change and Retry. That covers every field.
+- Every failed save waits in one queue, `lib/unsaved`. The last to fail
+  shows on every tab, and the toast counts the others.
+- A failed task or note from Add is a file of its own. `SendsProvider`
+  reads those files at the start, and its Retry sends them.
+- Text typed after that failure goes to a second file.
+- A failed name, note body or Inbox note records its text, its time and
+  the reason in the draft file. The message comes back after a restart.
 - A start marks the draft closed before it opens the sheet. A sheet that
   crashes the app opens once.
 

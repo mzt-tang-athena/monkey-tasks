@@ -1,9 +1,12 @@
 import "@/testing/reduced-motion";
 import * as React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import type { KeyboardAwareScrollViewProps } from "react-native-keyboard-controller";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayHost } from "@/components/ui/overlay-host";
+import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
+import { pressWhenReady } from "@/testing/press";
 import { keptDrafts } from "@/lib/drafts/draft-file";
 import { useStart } from "@/lib/drafts/use-start";
 import { fieldText } from "@/lib/inbox-notes/body-text";
@@ -13,6 +16,7 @@ import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/ad
 import { VaultProvider, useVault } from "@/lib/vault/vault-provider";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 import { FakeScreens, fakeRouter } from "@/testing/fake-router";
+import { spacing } from "@/theme/tokens";
 import InboxNotesScreen from "./inbox-notes-screen";
 import NoteEditorScreen from "./note-editor-screen";
 import { NoteEditsProvider } from "./note-edits-provider";
@@ -21,6 +25,7 @@ const phone = vi.hoisted(() => ({
   copied: [] as string[],
   copyFails: false,
   alert: null as { uri: string } | null,
+  keyboard: 0,
   appStates: new Set<(state: string) => void>(),
 }));
 
@@ -48,8 +53,14 @@ vi.mock("react-native", async (importOriginal) => ({
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-vi.mock("react-native-keyboard-controller", async () => ({
-  KeyboardAwareScrollView: (await import("react-native")).View,
+vi.mock("react-native-keyboard-controller", () => ({
+  KeyboardAwareScrollView: ({ bottomOffset, children }: KeyboardAwareScrollViewProps) => (
+    <div data-testid="page" data-offset={bottomOffset}>
+      {children}
+    </div>
+  ),
+  useKeyboardState: (pick: (state: { height: number }) => number) =>
+    pick({ height: phone.keyboard }),
 }));
 vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
@@ -108,19 +119,21 @@ function App() {
       <VaultProvider adapter={vault}>
         <Grant />
         <OverlayHost>
-          <NoteEditsProvider>
-            <FakeScreens
-              draw={(path) =>
-                path === "/inbox" ? (
-                  <InboxNotesScreen dock={null} />
-                ) : path.startsWith("/note/") ? (
-                  <NoteEditorScreen />
-                ) : (
-                  <p>{path}</p>
-                )
-              }
-            />
-          </NoteEditsProvider>
+          <UnsavedProvider>
+            <NoteEditsProvider>
+              <FakeScreens
+                draw={(path) =>
+                  path === "/inbox" ? (
+                    <InboxNotesScreen dock={null} />
+                  ) : path.startsWith("/note/") ? (
+                    <NoteEditorScreen />
+                  ) : (
+                    <p>{path}</p>
+                  )
+                }
+              />
+            </NoteEditsProvider>
+          </UnsavedProvider>
         </OverlayHost>
       </VaultProvider>
     </QueryClientProvider>
@@ -160,9 +173,13 @@ const does = async (action: () => unknown) => {
   await act(async () => void (await action()));
   await flush();
 };
-const press = (name: string) => does(() => fireEvent.click(screen.getByRole("button", { name })));
-const field = () => screen.getByLabelText<HTMLTextAreaElement>("note body");
-const shownText = () => screen.queryByLabelText<HTMLTextAreaElement>("note body")?.value ?? null;
+const press = async (name: string) => {
+  await pressWhenReady(name);
+  await flush();
+};
+const fields = () => screen.queryAllByLabelText<HTMLTextAreaElement>("note body");
+const field = () => fields().at(-1)!;
+const shownText = () => field()?.value ?? null;
 const type = async (value: string) =>
   does(() => fireEvent.change(field(), { target: { value } }));
 const file = (path = PATH) => vault.hooks.read(path);
@@ -203,7 +220,7 @@ const leftFor: Record<Opening, string> = {
   "a tap on its card": "/inbox",
   "a link with the app shut": "/inbox",
   "a link with the app on Lists": "/",
-  "a link from another note": "/inbox",
+  "a link from another note": noteRoute(uriOf(OTHER_PATH)),
 };
 const OPENINGS = Object.keys(openings) as Opening[];
 
@@ -221,6 +238,7 @@ beforeEach(() => {
   phone.copied = [];
   phone.copyFails = false;
   phone.alert = null;
+  phone.keyboard = 0;
 });
 
 const backs = {
@@ -275,7 +293,7 @@ describe.each(OPENINGS)("a note opened by %s", (opening) => {
     expect(file()).toBe(HEAD + TYPED);
     expect(writes).toEqual([uriOf(PATH)]);
     expect(keptDrafts()).toEqual([]);
-    expect(fakeRouter.path().startsWith("/note/") && fakeRouter.exits() === 0).toBe(false);
+    expect(fakeRouter.path() === noteRoute(uriOf(PATH)) && fakeRouter.exits() === 0).toBe(false);
   });
 
   it.each(
@@ -313,7 +331,7 @@ describe.each(OPENINGS)("a note opened by %s", (opening) => {
     await typeInto();
     await press("cancel editing");
 
-    expect(shownText()).toBeNull();
+    expect(shownText()).not.toBe(TYPED);
     expect(file()).toBe(NOTE);
     expect(keptDrafts()).toEqual([]);
     expect(fakeRouter.path()).toBe(leftFor[opening]);
@@ -501,11 +519,123 @@ describe("a save that does not land", () => {
     gate.resolve();
     await land();
 
-    expect(screen.getByRole("alert").textContent).toContain("“Idea” did not save");
+    expect(screen.getByRole("alert").textContent).toContain("“Idea”did not save");
     await press("open the unsaved note");
     expect(shownText()).toBe(TYPED);
     expect(screen.getByRole("alert").textContent).toMatch(/This note changed|write failed/);
     expect(screen.queryByRole("button", { name: "open the unsaved note" })).toBeNull();
+  });
+
+  it("says that newer text waits when the user typed on during the save", async () => {
+    await openAndType();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await does(() => fireEvent.change(field(), { target: { value: "Later words" } }));
+    await departures["a link to the Planner tab"]();
+    await land();
+
+    expect(screen.getByRole("alert").textContent).toContain("You typed more since");
+    await press("open the unsaved note");
+    expect(shownText()).toBe("Later words");
+  });
+
+  it("opens from the message on the page that is already open", async () => {
+    await openAndType();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await departures["a link to Settings"]();
+    await land();
+    await press("open the unsaved note");
+    expect(fakeRouter.paths()).toEqual(["/inbox", noteRoute(uriOf(PATH))]);
+    expect(screen.getAllByLabelText("note body")).toHaveLength(1);
+
+    await press("retry saving the note");
+    expect(file()).toBe(HEAD + TYPED);
+    expect(fakeRouter.paths()).toEqual(["/inbox"]);
+    await does(() => fireEvent.click(screen.getByText("Idea")));
+    expect(shownText()).toBe(TYPED);
+  });
+
+  it("opens from the message over the page it was read on when its own page is gone", async () => {
+    await openAndType();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await departures["a link to the Planner tab"]();
+    await land();
+    await does(() => fakeRouter.navigate("/inbox"));
+    await departures["a link to another note"]();
+    await departures["a link to Settings"]();
+    const under = ["/inbox", noteRoute(uriOf(OTHER_PATH)), "/settings"];
+    expect(fakeRouter.paths()).toEqual(under);
+    await press("open the unsaved note");
+    expect(fakeRouter.paths()).toEqual([...under, noteRoute(uriOf(PATH))]);
+    expect(screen.getAllByLabelText("note body").at(-1)).toHaveProperty("value", TYPED);
+  });
+
+  describe.each([
+    ["another note", ["a link to another note"]],
+    ["Settings and another note", ["a link to another note", "a link to Settings"]],
+  ] as const)("under %s", (_what, leaves) => {
+    const cover = async () => {
+      await openAndType();
+      vault.hooks.failNext("write", "Idea.md");
+      const land = holdWrites();
+      await press("save note");
+      for (const leave of leaves) {
+        await departures[leave]();
+      }
+      await land();
+      await does(() => fireEvent.change(fields()[1], { target: { value: "Other text" } }));
+      expect(fakeRouter.paths().slice(0, 3)).toEqual([
+        "/inbox",
+        noteRoute(uriOf(PATH)),
+        noteRoute(uriOf(OTHER_PATH)),
+      ]);
+    };
+
+    it("opens on its own page, and saves the note it closes", async () => {
+      await cover();
+      await press("open the unsaved note");
+
+      expect(fakeRouter.paths()).toEqual(["/inbox", noteRoute(uriOf(PATH))]);
+      expect(fields().map(({ value }) => value)).toEqual([TYPED]);
+      expect(file(OTHER_PATH)).toBe("Other text");
+      expect(file()).toBe(NOTE);
+      await press("retry saving the note");
+      expect(file()).toBe(HEAD + TYPED);
+      expect(fakeRouter.paths()).toEqual(["/inbox"]);
+    });
+
+    it("tells of the note it closes when that save fails too, and keeps its text", async () => {
+      await cover();
+      vault.hooks.failNext("write", "Other.md");
+      await press("open the unsaved note");
+
+      expect(fakeRouter.paths()).toEqual(["/inbox", noteRoute(uriOf(PATH))]);
+      expect(screen.getAllByRole("alert").map(({ textContent }) => textContent).join()).toContain(
+        "“Other”did not save",
+      );
+      await press("open the unsaved note");
+      expect(fakeRouter.path()).toBe(noteRoute(uriOf(OTHER_PATH)));
+      expect(shownText()).toBe("Other text");
+    });
+  });
+
+  it("keeps the line being written clear of another note's message", async () => {
+    phone.keyboard = 300;
+    const room = () => Number(screen.getAllByTestId("page").at(-1)!.dataset.offset);
+    await openAndType();
+    const alone = room();
+    vault.hooks.failNext("write", "Idea.md");
+    const land = holdWrites();
+    await press("save note");
+    await departures["a link to another note"]();
+    await land();
+
+    expect(room()).toBe(alone + 2 * spacing.s);
   });
 
   it("does not leave the screen that a link opened during it", async () => {

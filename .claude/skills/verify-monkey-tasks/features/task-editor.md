@@ -70,6 +70,11 @@ Preconditions: a fresh page on `/`.
 - **Failure.** `failNextWrite(page, "<name>.md")` before a pick. The alert
   `Not saved.` shows a plain line, never the raw error, with
   `retry save`. Retry writes the same draft.
+  After `close the task`, the same failure is an alert above the bar with
+  `open the unsaved task` and `discard the unsaved change`.
+- **Two failures.** Fail a second save of any kind. The alert then ends
+  in `1 more not saved.` A new alert takes no press for 400 ms.
+  `e2e/specs/unsaved.spec.ts` covers both.
 - **Clash.** `putNote` a new title under the open sheet, then change the
   name. The alert shows `Mine:` and `Theirs:`. `keep mine, and save it
   to the note` writes the typed name. `use theirs, discarding mine`
@@ -112,8 +117,8 @@ Preconditions: a fresh page on `/`.
 
 ## Gotchas
 
-- The page behind a modal is inert, so the capture toast hides while the
-  editor shows. It comes back when the sheet closes.
+- The queue of unsaved text hides under every sheet, so no failure shows
+  while the editor does. It comes back when the sheet closes.
 - A stacked picker draws in the sheet layer, above the editor. The
   editor panel is `covered` while a picker shows.
 - The editor has no route of its own. An alert tap pushes

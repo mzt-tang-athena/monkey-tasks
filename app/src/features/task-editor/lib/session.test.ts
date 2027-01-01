@@ -83,7 +83,13 @@ const failed = (
 ): EditorEvent => ({
   type: "session",
   id: "a",
-  event: { type: "failed", reason, found, note: found && note("found", { ...theirs, ...found }) },
+  event: {
+    type: "failed",
+    reason,
+    found,
+    note: found && note("found", { ...theirs, ...found }),
+    at: 1,
+  },
 });
 const retry: EditorEvent = { type: "session", id: "a", event: { type: "retry" } };
 const takeTheirs: EditorEvent = { type: "session", id: "a", event: { type: "takeTheirs" } };
@@ -204,6 +210,7 @@ describe("the editor's write queue", () => {
       kind: "failed",
       reason: "failed",
       found: {},
+      at: 1,
     });
   });
 

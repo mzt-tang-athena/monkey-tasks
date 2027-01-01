@@ -30,6 +30,14 @@ fails a bullet that wraps or runs past 64 characters.
 - A full disk says so, and sync goes on once there is room.
 - Two devices changed one field: see both values and pick one.
 - Your edit never reopens a task closed on another device.
+- A save that fails after you close a task shows at once.
+- Open on that message brings back the change and Retry.
+- Failed saves of tasks, notes and lines share one message.
+- It names the last one to fail and counts the rest.
+- It shows on every tab, and again after the app restarts.
+- Retry saves what failed, on the list and day you sent it to.
+- Text you type after a failure waits beside the first text.
+- Two quick taps on Discard end one change, not two.
 - Android keeps the order of letters typed inside a text.
 - An emoji inside a text no longer cuts off the words after it.
 

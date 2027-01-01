@@ -16,14 +16,14 @@ The search filters by title and body as you type. The view choice is the
 | `inbox-notes-screen.tsx` | The read, the grid, the header and the bottom bar's action slot. |
 | `note-editor-screen.tsx` | The body-only editor and its conflict notice. |
 | `note-edits-provider.tsx` | The one owner of each note's typed text, and its save. |
-| `components/note-edit-toast.tsx` | The toast for a lost note, or for a save that failed off the page. |
+| `components/report-note-edits.tsx` | What the queue of unsaved text says of a lost note, or of a save that failed off the page. |
 | `hooks/use-back-saves.ts` | Back in the editor: save, then leave. |
 | `lib/note-edits.ts` | The store of typed texts, over the draft files in `lib/drafts`. |
 | `components/inbox-header.tsx` | The search bar, the view button and the count line. |
 | `components/note-card.tsx` | One card: the name as the title and the body as the preview. A one-column card shows more of the body. |
-| `components/note-dock.tsx` | The Add button, the note sheet and the failure toast. |
+| `components/note-dock.tsx` | The Add button and the note sheet. |
 | `components/note-form.tsx` | The body field, the optional title and the send control. |
-| `hooks/use-note-sheet.ts` | The sheet's clock and its title field. The draft is `lib/drafts/use-draft.ts`. |
+| `hooks/use-note-sheet.ts` | The sheet's clock and its title field. The draft is `lib/drafts/use-draft.ts`, and `features/capture/sends-provider.tsx` saves it. |
 
 ## The model
 

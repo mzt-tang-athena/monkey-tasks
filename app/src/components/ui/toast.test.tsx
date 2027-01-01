@@ -37,6 +37,17 @@ describe("Toast", () => {
     expect(["Retry saves", '"a long line"', "for Friday 25."].map(isCut)).toEqual([false, true, false]);
   });
 
+  it("leaves no blank line above a message that starts with its quote", () => {
+    render(
+      <OverlayHost>
+        <Toast message={'"a long line" is not saved.'} quote={'"a long line"'} bottom={80} />
+      </OverlayHost>,
+    );
+
+    const lines = [...screen.getByRole("alert").querySelectorAll("[dir=auto]")];
+    expect(lines.map((line) => line.textContent)).toEqual(['"a long line"', "is not saved."]);
+  });
+
   it("runs each of its two actions", () => {
     const retry = vi.fn();
     const dismiss = vi.fn();

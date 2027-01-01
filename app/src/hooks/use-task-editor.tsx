@@ -7,7 +7,6 @@ export type TaskEditorValue = {
    * the caller names one.
    */
   open: (id: string, options?: { picker?: "due" }) => void;
-  /** True while the editor sheet shows. */
   showing: boolean;
 };
 

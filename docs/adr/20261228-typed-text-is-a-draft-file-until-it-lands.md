@@ -28,7 +28,9 @@ twice.
 **The file goes when the save lands, or when the user empties the
 field.** Closing the sheet keeps the text, and Add shows it again. A tap
 outside the sheet closes it, so it keeps the text too. A failed save
-keeps it as well. No draft expires.
+keeps it as well. No draft expires. ADR
+`20261229-one-queue-tells-every-failed-save` says what a failed text
+does when the user types a new one.
 
 **A start opens the sheet that was open.** It opens the newest such
 draft, on its own tab, and on its own day for the Planner. An alert or a
@@ -120,6 +122,13 @@ on a task that already holds the state now changes nothing.
 names the text of a task that the app cannot find. It offers Copy text
 and Discard. It stays until a tap, or until the task comes back.
 
+**A save that fails under a closed sheet shows a toast.** The failed
+save already waits in the editor's state, and the toast reads it from
+there. It names the task. Open brings back the sheet with the change and
+Retry. Discard drops the change and its draft. The message also goes when
+the change lands, or when the note comes to hold it. ADR
+`20261229-one-queue-tells-every-failed-save` says which failure shows.
+
 **Closing the task sheet does not close its draft.** Closing saves the
 text. A draft that outlives the close holds a save that failed. The next
 start opens that sheet again, which shows the user the text.
@@ -194,6 +203,10 @@ that, because the other order can lose the task.
 
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
+
+**A failed date or list lives as long as the app.** Only a name and a note
+have a draft file. When Android kills the app before a tap on the toast,
+a failed date, list, repeat or reminder goes.
 
 **A task that another device renamed counts as gone.** A task has no
 identity apart from its file. The toast then offers the text to copy.

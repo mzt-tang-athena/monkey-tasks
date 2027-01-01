@@ -50,7 +50,7 @@ function sheetFrom(newVault: NewVault, seen: TaskItem, disk: string, from: Sessi
             throw error;
           }
           const { found, note } = error as FieldsChangedError;
-          return { type: "failed" as const, reason: "changed" as const, found, note };
+          return { type: "failed" as const, reason: "changed" as const, found, note, at: 1 };
         },
       );
     }

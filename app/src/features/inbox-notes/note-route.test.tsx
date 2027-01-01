@@ -32,6 +32,7 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 vi.mock("react-native-keyboard-controller", async () => ({
   KeyboardAwareScrollView: (await import("react-native")).ScrollView,
+  useKeyboardState: () => 0,
 }));
 vi.mock("@/components/bottom-bar/bottom-bar", () => ({ BottomBar: () => null }));
 vi.mock("@/lib/vault/vault-provider", () => {

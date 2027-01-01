@@ -94,8 +94,9 @@ row took focus by keyboard, because `aria-hidden` does not stop focus
 on the web.
 
 An overlay belongs to its screen. The capture dock reads
-`useIsFocused`. It closes the sheet when its tab loses focus, and it
-draws the toast only while its tab has focus. Escape now listens in
+`useIsFocused`. It closes the sheet when its tab loses focus. Its failure
+once showed on that tab only, and now shows on every tab (ADR
+`20261229-one-queue-tells-every-failed-save`). Escape now listens in
 the capture phase, so it closes the sheet while the text input has
 focus.
 
