@@ -225,7 +225,7 @@ Settings hides the choice.
 The costs:
 
 - The module adds native code, so this needs a new APK.
-- We own about 70 lines of Kotlin. No package update can break them, and
+- We own about 60 lines of Kotlin. No package update can break them, and
   none will fix them.
 - The sound follows the phone's ring or system volume, not its media
   volume.
