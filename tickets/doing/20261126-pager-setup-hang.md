@@ -195,6 +195,78 @@ Next:
 The old rate is 1 hang in 110 CI runs. About 330 runs with no hang
 would show it too.
 
+## 2027-01-02: the fault happens on Linux, and the switch stops it
+
+The fault is real in the Chrome that CI runs, and the switch prevents
+it. Our own app did not hang, so the link to our CI hangs is strong but
+not proven.
+
+It ran in an Ubuntu container, as a normal user. The browser was
+version 161.0.8219.4 of the headless shell. Two took turns, one with the
+switch and one without, so the load was equal. `WebAssembly.compile`
+kept the renderer's threads busy. We set the size of each run first. The
+first row fell short of its 100 setups, since each hang costs 28 s.
+
+| Run | CPUs | Without the switch | With it |
+| --- | --- | --- | --- |
+| One slow tile, 60 jumps | 4 | 53 hangs in 77 | 0 in 77 |
+| App setup, then 10 tab presses | 2 | 0 in 2,380 | 0 in 2,380 |
+| App pilots | 1, 2, 4 | 0 in 606 | 0 in 606 |
+
+The small page has one tile that takes 15 to 60 ms to paint. It sits one
+screen ahead. The page changes it, then jumps to it 0 to 40 ms later.
+Two earlier small pages with many tiles never hung, in 534 setups.
+
+All 53 hang reports read the same, and again 5 s later:
+
+- The main thread answers, and the timers fire.
+- Native frames stopped.
+- The compositor waits for tiles.
+
+That matches run 53103225974 in each part that run could read. It had
+no compositor reading.
+
+One trace, in ms from when the frame starts to wait:
+
+```
+ -50.11  background job starts the slow tile
+   0.00  the page has jumped, and the frame waits for that tile
+   0.58  foreground job runs, has no tile to paint, and ends
+   5.25  background job finishes the tile and gives up its thread
+   5.26  the same thread starts a WebAssembly compile task
+         11,099 more tasks run on these threads in 10 s
+         no raster job, and no "tiles are ready" step
+```
+
+All eight saved traces show this. Two come from the pilot. The thread
+went to other work within 7 µs each time.
+
+What the numbers say, at 95 % confidence:
+
+- With the switch, the small page hangs in under 4 % of setups.
+- Without it, that page hung in 69 %.
+- The app hangs in under 1 in 1,000 setups at this load.
+- That is under 1 in 10,000 tab slides.
+- CI's rate is 1 in 75,000 tests, so this run could miss it.
+
+The app does come close. In six short traces, the background job gave up
+its thread 10 times while a frame waited. Each frame still went on. We
+infer that another tile's job woke it.
+
+What differs from CI:
+
+- The container is ARM, and CI is x64.
+- The fault is a missing step in code that both share.
+- We expect it on x64 too, at another rate. We did not test it.
+- Tracing was on in every run in the table, and CI has none.
+- The app build was `e7746fda`, from before the switch landed.
+
+CI since the switch landed: 42 runs of the web suite, no hang.
+
+Next: close this ticket after about 330 CI runs with no hang. If a hang
+report says `compositor waits for tiles` with the switch on, the fix is
+wrong or incomplete.
+
 ## Outcome
 
 (filled in before moving to done/)
