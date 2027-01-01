@@ -1,11 +1,16 @@
 import * as React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { FoldChevron } from "@/components/ui/fold-chevron";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { journal, spacing, touchTarget, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
-import type { FoldWords } from "../lib/labels";
+import type { FoldWords } from "@/features/journal/lib/labels";
+
+const headingRoles =
+  Platform.OS === "web"
+    ? ({ line: "header", button: "button" } as const)
+    : ({ line: undefined, button: "header" } as const);
 
 export function FoldLine({
   words,
@@ -17,8 +22,13 @@ export function FoldLine({
   onPress: () => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const roles =
+    words.time == null ? headingRoles : ({ line: undefined, button: "button" } as const);
   return (
-    <View testID={`journal-fold:${words.time ?? "today"}`}>
+    <View
+      accessibilityRole={roles.line}
+      testID={`journal-fold:${words.time ?? "today"}`}
+    >
       <View
         aria-hidden
         importantForAccessibility="no-hide-descendants"
@@ -46,7 +56,7 @@ export function FoldLine({
       </View>
       <Pressable
         onPress={onPress}
-        accessibilityRole="button"
+        accessibilityRole={roles.button}
         accessibilityLabel={words.name}
         aria-expanded={open}
         style={styles.target}
