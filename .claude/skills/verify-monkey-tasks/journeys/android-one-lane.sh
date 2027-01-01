@@ -63,7 +63,7 @@ home_app() {
   adb shell cmd statusbar collapse
   adb shell input keyevent HOME
   sleep 2
-  adb shell dumpsys activity activities | grep -q "topResumedActivity.*nexuslauncher" ||
+  grep -q "topResumedActivity.*nexuslauncher" <<<"$(adb shell dumpsys activity activities)" ||
     fail "the launcher never came to the front"
 }
 
@@ -284,7 +284,7 @@ tap_in_list() {
   "$drive" tap "$name" >/dev/null || fail "no row for $name after the press"
 }
 
-if ! adb logcat -d | grep -q "breadcrumb tick $back_name"; then
+if ! grep -q "breadcrumb tick $back_name" <<<"$(adb logcat -d)"; then
   tap_in_list "$back_name"
   if [[ $back_action == untick ]]; then
     for _ in $(seq 1 20); do
