@@ -886,6 +886,20 @@ describe("two tasks made from one template on one day", () => {
     });
   });
 
+  it("keeps an edited one open after a restart, beside a copy that the sheet had seen", async () => {
+    fireEvent.change(nameField(), { target: { value: "Call D" } });
+    vault.hooks.write("Tasks/Call copy.md", call);
+    await readAgain();
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await flush();
+    cleanup();
+    vault.hooks.write("Tasks/Call.md", `${call}Added there.\n`);
+    await start();
+
+    expect(nameField().value).toBe("Call Dad");
+    expect(said()).toBe("");
+  });
+
   it("keeps an edited one open after a restart, beside the other", async () => {
     fireEvent.change(nameField(), { target: { value: "Call Dad" } });
     await flush();

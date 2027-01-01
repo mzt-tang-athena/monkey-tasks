@@ -216,7 +216,7 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const { uri, fileName } = task;
         const text = back ? FIELDS[kind].heldBy(shown) : typed;
         const before = old?.fields.base ?? base.text;
-        const beside = old?.fields.beside ?? bornWith({ uri, text: before }, tasks);
+        const beside = bornWith({ uri, text: before }, tasks);
         const fields = { folder, uri, fileName, base: before, beside, text };
         const { id = nextDraftId(), failure } = old ?? {};
         put(task.id, { kind, id, open: true, failure, fields });

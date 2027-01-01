@@ -317,7 +317,7 @@ apart.
 
 **A draft keeps the notes that lay beside its task.** After a restart the
 app must know which notes are new, and where an old one went. The
-draft file holds `beside`, the notes with the same `created` at the first
+draft file holds `beside`, the notes with the same `created` at the last
 key. Each has its address and its text. A task that the app made
 names its second, so its list is empty. The cached rows could not serve.
 They hold one tab, and they can be older than the draft. A draft file
