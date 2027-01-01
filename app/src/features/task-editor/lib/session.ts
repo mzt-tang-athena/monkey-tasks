@@ -87,7 +87,7 @@ function typedIn({ draft, base }: Session): Partial<SeenTask> {
   return changedFields(draft, draftOf(base));
 }
 
-export function fieldsGivenUp(
+function fieldsGivenUp(
   session: Session,
   { found, note = session.base }: { found: Partial<SeenTask>; note?: TaskItem },
 ): Record<"mine" | "theirs", readonly EditField[]> {
@@ -103,7 +103,7 @@ export function fieldsGivenUp(
   };
 }
 
-export type Choice = { mine: SeenTask; theirs: SeenTask; refused: EditField[] };
+type Choice = { mine: SeenTask; theirs: SeenTask; refused: EditField[] };
 
 export function choiceIn(session: Session, { found, note }: Shown): Choice {
   const { draft: edit, base } = session;
