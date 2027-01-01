@@ -36,17 +36,25 @@ Settle these by running them, with throwaway keys:
 - [x] The phone then refuses every APK the public key signs.
 - [x] The release script signs with the private key and the lineage.
 - [x] It refuses a missing key, a wrong signer and a changed lineage.
-- [x] An agent cannot sign a release without the owner.
+- [x] An agent cannot sign a release without the owner. It can still
+      capture the password, or swap the APK, while the owner signs.
+- [x] The script reads the signer again before and after the release.
+- [ ] The owner picked design A or design B in the ADR.
 - [x] Each release's notes show the fingerprint from the repo.
 - [ ] The owner made the key and tested both backups.
 - [ ] The owner's lineage and fingerprint are on this branch.
 
 ## Outcome
 
-Ready for the owner's key. ADR
-`20270102-a-private-key-signs-the-releases` has the decision, and
+Waits for the owner's choice. ADR
+`20270102-a-private-key-signs-the-releases` has two designs, and
 `docs/guides/keep-the-release-key.md` has the owner's steps. This ticket
-stays open until the owner adopts the key on this branch.
+stays open until the owner picks one and adopts the key on this branch.
+
+A security review found that the normal update leaves the public key a
+way in. On Android 11 and later, an app that the public key signed can
+run code inside ours. A new key with no lineage closes that, and it
+costs one reinstall per phone.
 
 Android 15 (API 35) took the update from the published 1.5.2 and kept
 everything. That covers the task, the folder grant, the token in

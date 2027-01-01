@@ -35,8 +35,10 @@ lists merged PRs since the last tag with no changelog line. It stops
 when one changed app code a user can see.
 
 It also refuses a missing key file, and one that other users can read.
-`signing/` must hold the lineage and the fingerprint, and the two must
-agree. The lineage is the old key's signed note that names the new key.
+`signing/` must hold the lineage, the fingerprint and the checksums of
+`apksigner`, and all three must match. The lineage is the old key's
+signed note that names the new key. It refuses when git has an order to
+ignore changes to a file, because a clean tree then proves nothing.
 
 A merged PR with no line can still pass. A later squash commit that
 changes `CHANGELOG.md` can carry the trailer line `Changelog-for: #123`.
@@ -52,19 +54,26 @@ It then:
 - tags the gated commit.
 - builds for every CPU type.
 - asks for the password and signs the APK with the release key.
-- checks the signer, and writes the APK and its checksum to the archive.
+- checks the signer, and keeps the signed APK in a folder of its own.
+- copies the APK and its checksum to the archive.
 - runs the release smoke on the emulator.
 - cuts the notes from the tag's changelog, and adds the fingerprint.
-- pushes the tag and makes the GitHub release.
-- downloads it and checks the APK against the checksum.
+- checks the signer and the checksum again, and pushes the tag.
+- checks both once more, and makes the GitHub release.
+- downloads it, and checks the checksum and the signer.
 
 The password prompt comes after the build, so come back for it. Three
 wrong passwords stop the run. A failing smoke stops it before the
 release, and it exits non-zero.
 
+If the APK changed before the push, the script publishes nothing and
+deletes its local tag. If it changed during the push, the script makes
+no release. It prints the command that deletes the pushed tag.
+
 If the download check fails, the release is already live. The script
-exits 1, names the mismatch, and prints the `gh release edit --draft` and
-`gh release delete` commands. It does not retract the release.
+exits 1, names the mismatch, and prints what to do, in order. Hide the
+release first, with `gh release edit --draft`. Delete it last. The
+script does neither, and it keeps the downloaded files for you.
 
 ```bash
 scripts/release.sh 1.5.0 --dry-run     # print every step, change nothing
