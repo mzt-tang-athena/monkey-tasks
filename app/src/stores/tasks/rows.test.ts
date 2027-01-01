@@ -67,6 +67,18 @@ describe("carryIds", () => {
     expect(carryIds([], [rent])[0].id).toBe(rent.id);
   });
 
+  it("keeps the id of a task that left from an old task that takes its name one read later", () => {
+    const madeFrom = (name: string, ...own: string[]) => ({
+      ...row(`Tasks/${name}.md`),
+      text: ["---", "created: 2026-10-20", "---", "- [ ] gather", "- [ ] send", ...own].join("\n"),
+    });
+    const [tea, oats] = [madeFrom("Tea", "Green."), madeFrom("Oats", "Rolled.")];
+    carryIds([tea, oats], [oats]);
+
+    expect(carryIds([oats], [madeFrom("Tea", "Rolled.")])[0].id).not.toBe(tea.id);
+    expect(carryIds([oats], [madeFrom("Tea", "Green.", "Loose."), oats])[0].id).toBe(tea.id);
+  });
+
   it("returns the read's own list when no id changes", () => {
     const next = [row("Tasks/A.md"), row("Tasks/B.md")];
     expect(carryIds([row("Tasks/A.md")], next)).toBe(next);
