@@ -13,6 +13,7 @@ fails a bullet that wraps or runs past 64 characters.
 - Ticking a task now gives a light buzz and a soft sound.
 - Settings has a Tick sound: Wood, Drop, Chime or Off.
 - The sound stays off on silent, and music plays on.
+- The web app keeps your next click after a first rename.
 
 ## 1.5.3 - 2027-01-02
 

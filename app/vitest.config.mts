@@ -135,6 +135,7 @@ export default defineConfig({
           environment: "jsdom",
           include: ["src/**/*.test.tsx"],
           setupFiles: ["src/testing/dom-setup.ts"],
+          runner: "src/testing/case-runner.ts",
           // Reanimated and worklets ship extensionless ESM imports and
           // `.web` files, which only Vite's resolver follows.
           server: {

@@ -1,16 +1,23 @@
 import "@/testing/reduced-motion";
 import * as React from "react";
 import { act, render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSharedValue } from "react-native-reanimated";
 import { timing, useProgress } from "./progress";
 
 /** Flushes promises and microtasks, but runs no timer and no frame. */
 const flush = () => act(async () => {});
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("with reduced motion", () => {
   it("lands timing at once and still runs done", async () => {
-    vi.useFakeTimers();
     const done = vi.fn();
     let read = () => -1;
     function Probe() {
@@ -25,11 +32,9 @@ describe("with reduced motion", () => {
     await flush();
     expect(read()).toBe(1);
     expect(done).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
   });
 
   it("holds the end value and settles with no clock time", async () => {
-    vi.useFakeTimers();
     const onSettled = vi.fn();
     let read = () => -1;
     function Clock({ open }: { open: boolean }) {
@@ -42,6 +47,5 @@ describe("with reduced motion", () => {
     await flush();
     expect(read()).toBe(1);
     expect(onSettled.mock.calls).toEqual([[1]]);
-    vi.useRealTimers();
   });
 });
