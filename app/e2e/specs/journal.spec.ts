@@ -347,14 +347,15 @@ test("a fold tapped while a line still saves stays where it is, and the line lan
   const before = await restingTopOf(fold);
 
   await slowVault(page, 1000);
+  await pauseClock(page);
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
-  await expect(field).toBeVisible();
   await expect(quickRow(page, 7)).toBeAttached();
-  expect(await restingTopOf(fold)).toBe(before);
   await expect(field).toBeVisible();
+  expect(await topOf(fold)).toBe(before);
 
   await slowVault(page, 0);
+  await page.clock.resume();
   await expect(field).toHaveCount(0);
   await expectNote(page, "- Deep work, done");
   expect(await restingTopOf(fold)).toBe(before);
