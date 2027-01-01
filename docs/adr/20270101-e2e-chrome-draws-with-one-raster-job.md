@@ -49,7 +49,7 @@ kept the threads busy. Setups with and without the switch took turns:
 | Page | Without the switch | With it |
 | --- | --- | --- |
 | One slow tile | 53 hangs in 77 | 0 in 77 |
-| Our app, setup and tab presses | 0 in 2,986 | 0 in 2,986 |
+| Our app, on 1, 2 and 4 CPUs | 0 in 2,986 | 0 in 2,986 |
 
 We saved a trace for eight hangs, two of them from the pilot. In each,
 the background job finished the tile, and its thread took other work
@@ -83,10 +83,11 @@ turn, and the spec then passes. In one busy set it missed 12 of 30 runs
 without the switch. It has never failed with the switch.
 
 We did not make our own app hang. Its tiles paint in about 0.1 ms, so the
-moment for the fault is short. The link to our hangs is that the small
-page gives the same hang report as CI did. CI's Chrome is x64 and ours
-was ARM. The fault is in the order of steps, so we expect it on both, at
-different rates.
+moment for the fault is short. The link to our hangs is the hang report.
+The small page gives the one CI gave, in each part CI's could read. CI's
+had no compositor reading. CI's Chrome is x64 and ours was ARM. The
+fault is in the order of steps, so we expect it on both, at different
+rates.
 
 If a page still stops, the hang report says whether its compositor waits
 for tiles. It said so in all 53 hangs. To read that in the suite, with

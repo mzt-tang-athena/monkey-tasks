@@ -245,8 +245,9 @@ What the numbers say, at 95 % confidence:
 
 - With the switch, the small page hangs in under 4 % of setups.
 - Without it, that page hung in 69 %.
-- The app hangs in under 1 in 1,000 setups at this load.
-- That is under 1 in 10,000 tab slides.
+- The app hangs in under 1 in 790 setups at this load.
+- That is under 1 in 3,900 tab slides. Half of the setups asked for
+  reduced motion, where the pager cuts and does not slide.
 - CI's rate is 1 in 75,000 tests, so this run could miss it.
 
 The app does come close. In six short traces, the background job gave up
@@ -263,9 +264,10 @@ What differs from CI:
 
 CI since the switch landed: 42 runs of the web suite, no hang.
 
-Next: close this ticket after about 330 CI runs with no hang. If a hang
-report says `compositor waits for tiles` with the switch on, the fix is
-wrong or incomplete.
+Next: close this ticket after about 330 CI runs with no hang, counted
+from `b58f0e00`, where the switch landed. If a hang report says
+`compositor waits for tiles` with the switch on, the fix is wrong or
+incomplete.
 
 ## Outcome
 
