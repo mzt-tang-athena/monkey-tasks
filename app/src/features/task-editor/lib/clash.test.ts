@@ -528,6 +528,18 @@ describe("the question about a task that closed", () => {
     expect(clash?.lines[1]).toBe("The task stays dropped, so it cannot take the new kind.");
   });
 
+  it("still names what a finished task cannot take when its name then moves", async () => {
+    const typed: Partial<TaskEdit> = { name: "Call Dad", kind: "[[deeds]]", status: "[[active]]" };
+    const sheet = await clashing(task, typed, done);
+    sheet.otherDevice(noteOf({ ...task, title: "Call Gran", ...done }));
+    await sheet.keepMine();
+
+    expect(sheet.asks()?.lines).toEqual([
+      "This task changed after you opened it.",
+      "Keep mine saves your other changes. The task stays finished, so it cannot take the new kind or status.",
+    ]);
+  });
+
   it("says that it is open again", async () => {
     const clash = await ask({ ...task, ...done }, { name: "Call Dad" }, { completed: undefined });
 
