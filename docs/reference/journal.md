@@ -19,6 +19,7 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/journal-paper.tsx` | The ruled page, the blocks, today's ticks, the session's place and the tap target. |
 | `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
 | `components/done-row.tsx` | One task ticked today: muted, with a check. A tap opens the task editor. |
+| `components/fold-line.tsx` | The one line of a folded run, and the head of an open one. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
 | `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure's words. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
@@ -158,6 +159,36 @@ pure functions. A tick counts for a task or a quest. A deed ends with a
 status, so the Board owns it, and a series never carries `completed`.
 One row per name and tick hides a note that a half-done folder move left
 in two places.
+
+### Quick ticks fold
+
+`lib/journal/fold.ts` folds the log as the page draws it (ADR
+`20270101-quick-ticks-fold-in-the-journal`). `FOLD_AT` and
+`FOLD_GAP_MINUTES` hold its two numbers.
+
+| Ticks | The page shows |
+|---|---|
+| 4 or more, each within 30 minutes of the one before | One line: the first time, then "7 done by 14:41" |
+| Fewer, a wider gap, or a block between them | Each tick on its own line |
+| 4 or more with a date alone | "Done today" with its count |
+
+A tap on the line opens the run under it, and another tap closes it. The
+open rows look and act as any done row. A tap on the line closes an open
+writing line first. The page does not scroll when a run opens.
+
+`JournalPaper` remembers each run you tapped, by the ids of its rows. A
+run you tapped keeps its line through an untick and a new tick, even
+below 4 rows. The page forgets this when the Journal loses focus, so
+each visit starts folded.
+
+The line to write never opens a run. A tap on the blank rules opens it
+one blank rule under the folded line. A tap on a block above edits that
+block.
+
+The button names the count and carries `aria-expanded`. Its target is
+44 pt tall: the ruled line, and 16 pt of the blank rule below.
+
+### Where the log comes from
 
 The page reads the task store, not a query of its own. An untick clears
 the row in the same frame. A big vault can land the store after the

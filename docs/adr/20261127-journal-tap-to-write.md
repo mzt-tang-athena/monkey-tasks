@@ -719,3 +719,9 @@ operator typed it back.
 names one row. The screen cuts it at the width the letters take. The
 words around it show in full. A limit by characters hid the end of the
 question behind emoji, wide capitals and Japanese.
+
+## Amendment, 2027-01-01: quick ticks fold into one line
+
+A run of 4 or more quick ticks now shows as one line, and "Done today"
+folds at 4. ADR `20270101-quick-ticks-fold-in-the-journal` holds the
+rule. The rows of an open run keep their look, place and reach.

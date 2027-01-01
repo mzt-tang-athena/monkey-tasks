@@ -21,6 +21,7 @@ ticked tasks show on the page too, read live from the task store.
 - `journal-reference` opens the `@` list, filters it and links a pick.
 - `journal-food` tags a line that links a food reference with `#food`.
 - `journal-done` shows today's ticks in the timeline and in "Done today".
+- `journal-fold` folds 4 or more quick ticks into one line.
 - `journal-open-task` opens a tick's task from the page.
 
 ## How to get to it (user POV)
@@ -74,6 +75,10 @@ Preconditions: a fresh page on `/`, then
   (`getByRole("dialog", { name: "Task" })`) and no `journal line`
   appears. An untick in the sheet removes the row, and the daily note
   never held it.
+- **A fold.** `putNote` 4 or more `Dock/` notes with `completed` times
+  30 minutes apart or less, then `returnToTab`.
+  `getByRole("button", { name: "20:30, 8 done by 21:20" })` opens and
+  closes the run, and `aria-expanded` says which.
 - **Proof.** `app/e2e/specs/journal.spec.ts` runs in both motion modes.
 
 ## Driving it on Android
