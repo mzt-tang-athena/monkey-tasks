@@ -86,6 +86,20 @@ describe("keepReferenceText", () => {
     ["lets a line go that they removed", body("Mine.", "[[Gran]]", "page 9"), body("Body.", "[[Gran]]", "page 9"), seen, body("Mine.", "[[Gran]]")],
     ["lets the section go with its last line", body("Mine.", "page 9"), body("Body.", "page 9"), "\nBody.\n", "\nMine.\n"],
     ["leaves a line that I changed too", body("Body.", "page 1"), body("Body.", "page 9"), body("Body.", "page 2"), body("Body.", "page 1")],
+    [
+      "leaves a note whose next section their open code block would repeat",
+      `${body("Mine.", "[[Gran]]")}## Later\n`,
+      `${body("Body.", "[[Gran]]")}## Later\n`,
+      `${body("Body.", "[[Gran]]", "```", "door code 4411")}## Later\n`,
+      `${body("Mine.", "[[Gran]]")}## Later\n`,
+    ],
+    [
+      "leaves a note whose open code block would hide their line",
+      "\nMine.\n\n```\nls\n",
+      "\nBody.\n",
+      body("Body.", "door code 4411"),
+      "\nMine.\n\n```\nls\n",
+    ],
     ["leaves a note whose lines did not move", body("Mine.", "page 9"), body("Body.", "page 9"), body("Theirs.", "page 9"), body("Mine.", "page 9")],
   ])("%s", (_what, mine, before, now, kept) => {
     expect(keepReferenceText(mine, before, now)).toBe(kept);

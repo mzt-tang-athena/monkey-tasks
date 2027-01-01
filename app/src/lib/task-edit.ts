@@ -120,13 +120,12 @@ export function keptEdit(
       : typed.kind === "[[series]]"
         ? NOT_ON_AN_EVERGREEN
         : { status: edit.status };
-  const pickedAlone = changedFields(typed, cameWithKind);
   const kept = pickFields(
     typed,
     (field) =>
       !given.includes(field) &&
       (field !== "kind" || keepsKind) &&
-      (field in pickedAlone || !(field in cameWithKind)) &&
+      !(field in cameWithKind) &&
       fitsKind(keepsKind ? typed.kind : now.kind, { [field]: typed[field] }),
   );
   return { ...opened, ...kept };

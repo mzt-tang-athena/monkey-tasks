@@ -1466,6 +1466,26 @@ describe("a change from another device", () => {
     );
   });
 
+  it("asks no second time about a note typed while Use theirs runs, after a restart", async () => {
+    await openDeed();
+    vault.hooks.write(PATH, fields.note.change(deed));
+    await fields.note.edit();
+    await fields.list.edit();
+    const release = holdWrites();
+    fireEvent.click(screen.getByRole("button", { name: /^use theirs/ }));
+    await press("edit note");
+    type(noteField(), "Ask about Friday");
+    await release();
+    await start();
+    expect(noteField().value).toBe("Ask about Friday");
+    await saveNote();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(noteIn(file())).toEqual(
+      merged(noteIn(deed), fields.list.mine, { body: "\nAsk about Friday\n" }),
+    );
+  });
+
   it.each([
     ["Keep mine", keepMine],
     ["Use theirs", useTheirs],

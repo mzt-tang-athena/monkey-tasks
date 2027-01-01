@@ -323,6 +323,15 @@ describe("what each button leaves", () => {
     expect(rows).toEqual([["Status", ["Active", "Someday"]]]);
   });
 
+  it("leaves a deed its status when Use theirs drops the quest made of it", async () => {
+    const seen = { ...deed, due: "2026-10-27" };
+    const sheet = await clashing(seen, { kind: "[[quests]]", status: null }, { due: undefined });
+    await sheet.useTheirs();
+
+    expect(sheet.asks()).toBeNull();
+    expect(sheet.note()).toBe(noteOf(deed));
+  });
+
   it("shows two links on one line as they are", async () => {
     const both = refs("Body.", "Phone book]] [[Gran");
     const { rows } = await outcomes(task, { body: both }, { body: refs("Body.", "Address book") });
@@ -373,6 +382,19 @@ describe("a change made while a save meets the other device", () => {
     expect(sheet.asks()).toBeNull();
     expect(sheet.isSaved()).toBe(true);
     expect(taskIn(sheet.note())).toEqual(taskIn(noteOf({ ...seen, ...saved })));
+  });
+
+  it("takes away a reference that both devices added", async () => {
+    const under = (...lines: string[]) => noteOf({ ...task, body: `${refs("Body.", "Gran")}${lines.join("\n")}\n` });
+    const bodyOf = (note: string) => taskIn(note).body;
+    const sheet = sheetOn(createMemoryVault, under("Code 1"));
+    sheet.otherDevice(under("[[Phone book]]", "Code 2"));
+    const first = sheet.change({ body: bodyOf(under("[[Phone book]]", "Code 1")) });
+    await sheet.change({ body: bodyOf(under("Code 1")) });
+    await first;
+
+    expect(sheet.asks()).toBeNull();
+    expect(sheet.note()).toBe(under("Code 2"));
   });
 
   it("still asks when it goes to a third value", async () => {
