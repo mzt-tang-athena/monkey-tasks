@@ -37,7 +37,7 @@ Settle these by running them, with throwaway keys:
 - [x] The release script signs with the private key and the lineage.
 - [x] It refuses a missing key, a wrong signer and a changed lineage.
 - [x] An agent cannot sign a release without the owner.
-- [x] The fingerprint is in the repo and in every release's notes.
+- [x] Each release's notes show the fingerprint from the repo.
 - [ ] The owner made the key and tested both backups.
 - [ ] The owner's lineage and fingerprint are on this branch.
 

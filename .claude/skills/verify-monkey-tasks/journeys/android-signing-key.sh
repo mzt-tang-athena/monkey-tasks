@@ -398,8 +398,11 @@ restore_into() {
 }
 plant_backup() {
   local owner_id
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 8
+  adb shell input keyevent HOME
   owner_id=$(adb shell stat -c %u "/data/data/$PKG" | tr -d '\r')
-  adb shell "mkdir -p /data/data/$PKG/shared_prefs && echo '<map><string name=\"k\">signing-probe-value</string></map>' >/data/data/$PKG/shared_prefs/signing-probe.xml && chown -R $owner_id:$owner_id /data/data/$PKG/shared_prefs && restorecon -R /data/data/$PKG/shared_prefs"
+  adb shell "mkdir -p /data/data/$PKG/shared_prefs && echo '<map><string name=\"k\">signing-probe-value</string></map>' >/data/data/$PKG/shared_prefs/signing-probe.xml && chown -R $owner_id:$owner_id /data/data/$PKG/shared_prefs && restorecon -R /data/data/$PKG/shared_prefs" 2>/dev/null
   adb shell bmgr backupnow "$PKG" | tr -d '\r' | grep -E "$PKG|finished" | sed 's/^/  /'
 }
 backup_phase() {
