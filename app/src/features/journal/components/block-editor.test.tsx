@@ -1,5 +1,6 @@
 import * as React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReferenceNote } from "@/types/reference";
 
@@ -16,12 +17,16 @@ const spy = vi.hoisted(() => ({
   selections: [] as ({ start: number; end: number } | undefined)[],
   /** The caret the input reports, as a tap or an arrow key moves it. */
   select: (_at: number) => {},
+  focuses: 0,
+  layOut: () => {},
 }));
 
 type MockProps = {
   value?: string;
   selection?: { start: number; end: number };
   accessibilityLabel?: string;
+  autoFocus?: boolean;
+  onContentSizeChange?: () => void;
   onChangeText?: (text: string) => void;
   onSelectionChange?: (event: {
     nativeEvent: { selection: { start: number; end: number } };
@@ -33,6 +38,7 @@ vi.mock("react-native", async (importOriginal) => {
   const ReactModule = await import("react");
   return {
     ...actual,
+    Platform: { ...actual.Platform },
     TextInput: ReactModule.forwardRef(function MockInput(
       props: MockProps,
       ref: React.Ref<{ focus: () => void }>,
@@ -42,7 +48,14 @@ vi.mock("react-native", async (importOriginal) => {
         props.onSelectionChange?.({
           nativeEvent: { selection: { start: at, end: at } },
         });
-      ReactModule.useImperativeHandle(ref, () => ({ focus: () => {} }));
+      const focus = () => {
+        spy.focuses += 1;
+      };
+      spy.layOut = () => props.onContentSizeChange?.();
+      ReactModule.useImperativeHandle(ref, () => ({ focus }));
+      ReactModule.useLayoutEffect(() => {
+        if (props.autoFocus) focus();
+      }, []);
       return ReactModule.createElement("textarea", {
         value: props.value ?? "",
         "aria-label": props.accessibilityLabel,
@@ -81,6 +94,31 @@ afterEach(() => {
 function later(ms = 1000) {
   vi.setSystemTime(Date.now() + ms);
 }
+
+describe("the field's first focus", () => {
+  const os = Platform.OS;
+  beforeEach(() => {
+    spy.focuses = 0;
+  });
+  afterEach(() => {
+    (Platform as { OS: string }).OS = os;
+  });
+
+  it("waits on Android until the phone has laid the field out", () => {
+    (Platform as { OS: string }).OS = "android";
+    render(<BlockEditor {...props} text="" />);
+    expect(spy.focuses).toBe(0);
+
+    act(() => spy.layOut());
+    act(() => spy.layOut());
+    expect(spy.focuses).toBe(1);
+  });
+
+  it("comes as the field mounts on the web", () => {
+    render(<BlockEditor {...props} text="" />);
+    expect(spy.focuses).toBe(1);
+  });
+});
 
 describe("BlockEditor", () => {
   it("moves the caret with the operator's blank last line", () => {

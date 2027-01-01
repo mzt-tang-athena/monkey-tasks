@@ -115,6 +115,11 @@ const textInputPath = {
   message:
     'Use TextInput from @/components/ui/text-input. In a sheet, this one puts typed letters out of order on Android (ADR 20261229-one-text-input-for-the-app).',
 };
+const nativeAutoFocusRule = {
+  selector: 'JSXAttribute[name.name="autoFocus"]',
+  message:
+    "React Native's own autoFocus loses the first letters on Android. Take focus with useSelfFocus (ADR 20261229-a-field-focuses-itself-once-its-text-is-in).",
+};
 const gestureBuilderPath = {
   name: 'react-native-gesture-handler',
   importNames: ['Gesture'],
@@ -417,6 +422,20 @@ module.exports = defineConfig([
         feature: { allowGestures: [] },
         textInput: false,
       }),
+    },
+  },
+  {
+    files: ['src/components/ui/text-input.tsx', 'src/features/journal/components/block-editor.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        marginRule,
+        workletDefaultRule,
+        ...motionSyntaxRules,
+        touchListenerRule,
+        ...writerCastRules,
+        nativeAutoFocusRule,
+      ],
     },
   },
   {

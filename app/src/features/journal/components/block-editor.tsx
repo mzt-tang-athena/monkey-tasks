@@ -8,6 +8,7 @@ import {
   type TextStyle,
 } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
+import { useSelfFocus } from "@/components/ui/use-self-focus";
 import { insertMention, mentionAt } from "@/lib/journal/mention";
 import {
   applyEdit,
@@ -83,6 +84,7 @@ export function BlockEditor({
 }) {
   const { styles, colors } = useThemedStyles(makeStyles);
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const selfFocus = useSelfFocus(input, { autoFocus: true, onFocus });
   // The caret the app places itself: on a session open, on a pick, or on
   // a save that replaced the text. It rides one commit and is then gone,
   // so no later render repeats it. A keystroke's render carries no
@@ -159,10 +161,6 @@ export function BlockEditor({
   // the effect below acts only when the session changes. The mount's
   // first render already placed the caret, so the ref starts at it.
   const opened = React.useRef(session);
-
-  React.useEffect(() => {
-    input.current?.focus();
-  }, []);
 
   React.useLayoutEffect(() => {
     if (opened.current === session) {
@@ -285,10 +283,10 @@ export function BlockEditor({
       <View style={styles.gutter} />
       <View style={styles.line}>
         <TextInput
+          {...selfFocus}
           ref={input}
           value={text}
           onChangeText={change}
-          autoFocus
           multiline
           submitBehavior="newline"
           selection={
@@ -311,7 +309,6 @@ export function BlockEditor({
             ahead.current = null;
             setPlaced(null);
           }}
-          onFocus={onFocus}
           onBlur={() => {
             // A press on the list blurs the field a moment before the
             // pick lands. The pick focuses it again, so this blur is not

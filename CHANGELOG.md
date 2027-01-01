@@ -8,6 +8,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.6.0 - unreleased
 
+### App
+
+- Android fields that open with the keyboard take every letter.
+
 ### Tasks
 
 - The web app keeps your next click after a first rename.
