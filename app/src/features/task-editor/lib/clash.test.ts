@@ -342,6 +342,52 @@ describe("what each button leaves", () => {
   });
 });
 
+describe("a change made while a save meets the other device", () => {
+  const seen = { ...task, due: "2026-10-27" };
+  const daily = { recurrence: "FREQ=DAILY" };
+
+  it.each<[string, Partial<TaskEdit>, Partial<TaskEdit>, Note, Note]>([
+    ["to their value", { recurrence: "FREQ=WEEKLY" }, daily, daily, daily],
+    ["back to the old value", { recurrence: "FREQ=WEEKLY" }, { recurrence: null }, daily, daily],
+    [
+      "back to the old value, beside a new name",
+      { name: "Call Dad", recurrence: "FREQ=WEEKLY" },
+      { recurrence: null },
+      daily,
+      { ...daily, title: "Call Dad" },
+    ],
+    [
+      "to what a finished task holds",
+      { name: "Call Dad" },
+      { name: "Call", due: null },
+      { due: undefined, ...done },
+      { due: undefined, ...done },
+    ],
+  ])("saves with no question when it goes %s", async (_how, typed, then, theirs, saved) => {
+    const sheet = sheetOn(createMemoryVault, noteOf(seen));
+    sheet.otherDevice(noteOf({ ...seen, ...theirs }));
+    const first = sheet.change(typed);
+    await sheet.change(then);
+    await first;
+
+    expect(sheet.asks()).toBeNull();
+    expect(sheet.isSaved()).toBe(true);
+    expect(taskIn(sheet.note())).toEqual(taskIn(noteOf({ ...seen, ...saved })));
+  });
+
+  it("still asks when it goes to a third value", async () => {
+    const sheet = sheetOn(createMemoryVault, noteOf(seen));
+    const theirs = noteOf({ ...seen, ...daily });
+    sheet.otherDevice(theirs);
+    const first = sheet.change({ recurrence: "FREQ=WEEKLY" });
+    await sheet.change({ recurrence: "FREQ=MONTHLY" });
+    await first;
+
+    expect(sheet.asks()?.rows).toEqual([row("Repeat", { mine: "Every month", theirs: "Every day" })]);
+    expect(sheet.note()).toBe(theirs);
+  });
+});
+
 describe("a note that moved after the question", () => {
   it.each(["keepMine", "useTheirs"] as const)("is asked about again by %s", async (answer) => {
     const sheet = await clashing(task, { name: "Call Dad" }, { title: "Call Gran" });
@@ -359,6 +405,18 @@ describe("a note that moved after the question", () => {
       title: answer === "keepMine" ? "Call Dad" : "Call Gran",
       due: "2026-10-30",
     });
+  });
+
+  it("asks nothing when Use theirs already gave up every change", async () => {
+    const theirs = { due: "2026-10-30" };
+    const sheet = await clashing({ ...deed, due: "2026-10-27" }, { due: null }, theirs);
+    const moved = noteOf({ kind: '"[[quests]]"', ...theirs });
+    sheet.otherDevice(moved);
+    await sheet.useTheirs();
+
+    expect(sheet.asks()).toBeNull();
+    expect(sheet.isSaved()).toBe(true);
+    expect(sheet.note()).toBe(moved);
   });
 
   it("is asked about again for the same field alone, when another change can save", async () => {

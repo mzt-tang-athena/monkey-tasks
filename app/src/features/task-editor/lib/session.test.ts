@@ -25,14 +25,14 @@ function draft(overrides: Partial<TaskEdit> = {}): TaskEdit {
   };
 }
 
-function note(text: string, overrides: Partial<TaskEdit> = {}): TaskItem {
+function note(version: string, overrides: Partial<TaskEdit> = {}): TaskItem {
   const { name, due, list, reminders, alertWeight, body } = draft(overrides);
   return {
     id: "a",
     uri: "a",
     fileName: `${name}.md`,
     name,
-    text,
+    text: `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\nversion: ${version}\n---\n${body}`,
     data: {
       kind: "[[tasks]]",
       created: "2026-10-20",

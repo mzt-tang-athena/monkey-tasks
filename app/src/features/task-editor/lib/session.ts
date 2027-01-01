@@ -119,6 +119,9 @@ export function choiceIn(session: Session, { found, note }: Shown): Choice {
   return { mine, theirs, refused };
 }
 
+function needsAnAnswer({ mine, theirs, refused }: Choice): boolean {
+  return refused.length > 0 || !isEmptyEdit(changedFields(mine, theirs));
+}
 
 function stillClashes(session: Session): boolean {
   if (session.write.kind !== "failed" || isEmptyEdit(session.write.found)) {
@@ -136,7 +139,6 @@ function stillClashes(session: Session): boolean {
 /**
  * The write queue of one task, as a pure step. A change starts a write
  * unless one runs; then it waits, and only the latest draft goes next.
- * A failure keeps the draft on screen and starts nothing.
  */
 export function step(
   session: Session,
@@ -186,14 +188,14 @@ export function step(
     }
     case "failed": {
       const { reason, found = {}, note, at } = event;
-      return {
-        session: {
-          ...session,
-          write: { kind: "failed", reason, found, note, at },
-          queued: false,
-        },
-        job: null,
+      const next: Session = {
+        ...session,
+        write: { kind: "failed", reason, found, note, at },
+        queued: false,
       };
+      return note == null || needsAnAnswer(choiceIn(next, { found, note }))
+        ? { session: next, job: null }
+        : step(next, { type: "takeTheirs" });
     }
     case "retry":
     case "takeTheirs": {
