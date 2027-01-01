@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { VaultReader, VaultWriter } from "@/lib/vault/adapter";
 import { runInLane } from "@/lib/vault/lane";
+import { NoteTakenError } from "@/lib/vault/only-this-note";
 import { useVault } from "@/lib/vault/vault-provider";
 import type { TaskItem, WorkData } from "@/types/task";
 import { cachedRows, tasksKey, type TaskListData } from "../query";
@@ -173,7 +174,7 @@ export function useVaultMutation<V, R, C = undefined>(
       if (rollback != null) {
         updateRows(client, root, (rows) => rollback(rows, v, c, error));
       }
-      if (spec.refetchOnError === true) {
+      if (spec.refetchOnError === true || error instanceof NoteTakenError) {
         // The rows a later tap left up never met the file this write
         // failed to move. Once the queue drains, the read gate runs the
         // fresh read and the file wins.

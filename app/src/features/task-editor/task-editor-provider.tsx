@@ -7,6 +7,7 @@ import { changedFields, draftOf, isEmptyEdit } from "@/lib/task-edit";
 import { tickTargetOf } from "@/lib/work-rules";
 import { safeFileName } from "@/lib/vault/file-name";
 import { NoteChangedError } from "@/lib/vault/notes";
+import { NoteTakenError } from "@/lib/vault/only-this-note";
 import { FieldsChangedError } from "@/lib/vault/save-task-edit";
 import {
   useDeleteTask,
@@ -38,6 +39,7 @@ import { clashOf } from "./lib/clash";
 import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
+  holdsMoreThanText,
   reduce,
   type EditorEvent,
   type EditorState,
@@ -158,9 +160,10 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       } catch (error) {
         const failure = failureOf(error);
         drafts.fail(id, edit, base, failure);
+        const isChanged = error instanceof NoteChangedError;
         return {
           type: "failed",
-          reason: error instanceof NoteChangedError ? "changed" : "failed",
+          reason: error instanceof NoteTakenError ? "gone" : isChanged ? "changed" : "failed",
           ...(error instanceof FieldsChangedError ? { found: error.found, note: error.note } : {}),
           at: failure.at,
         };
@@ -224,9 +227,14 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     [openTask, session, tasks],
   );
 
+  const forgetText = (id: string): void => {
+    if (!holdsMoreThanText(held.current.sessions[id])) {
+      apply({ type: "drop", id });
+    }
+  };
   const leaveTakenNames = useStableCallback(() => {
     const left = drafts.leaveTakenNames(tasks);
-    left.forEach((id) => id != null && apply({ type: "drop", id }));
+    left.forEach((id) => id != null && forgetText(id));
     if (left.length > 0) {
       setLost(drafts.sweep(tasks));
     }
@@ -258,7 +266,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     const id = drafts.end(draft);
     readKept();
     if (id != null) {
-      apply({ type: "drop", id });
+      forgetText(id);
     }
     setLost(lost.filter((each) => each !== draft));
   });

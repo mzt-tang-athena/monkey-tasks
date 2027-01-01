@@ -131,14 +131,13 @@ const lastRowOfGoneId = new Map<string, TaskItem>();
  * lose its provisional id, and a renamed row its first id, and an open
  * editor would lose its task.
  *
- * Ids stay unique, and an id stays with its note. A note that takes the
- * uri or the first name of another gets a new id, so an open sheet
- * closes instead of moving to it. When a read cannot tell the two notes
- * apart, the id goes to neither.
+ * Ids stay unique. A note that takes the uri a renamed row once had
+ * gets a new id, because the renamed row keeps that one.
  */
 export function carryIds(
   old: readonly TaskItem[] | undefined,
   next: TaskItem[],
+  isFromVault = true,
 ): TaskItem[] {
   if (old == null) {
     return next;
@@ -154,7 +153,7 @@ export function carryIds(
     const first = byId.get(row.id);
     const was = byUri.get(row.uri) ?? (first != null && !uris.has(first.uri) ? first : null);
     if (was != null) {
-      return isSameNote(was, row, added) ? was.id : null;
+      return !isFromVault || isSameNote(was, row, added) ? was.id : null;
     }
     const left = first == null ? lastRowOfGoneId.get(row.id) : null;
     return left != null && isSameNote(left, row, next) ? left.id : null;

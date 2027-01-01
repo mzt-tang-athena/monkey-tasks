@@ -127,13 +127,16 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
     };
     const holderOf = (draft: TaskDraft) =>
       [...held.keys()].find((id) => of(id).some((each) => each.id === draft.id)) ?? null;
-    const end = (draft: TaskDraft) => {
-      dropDraft(draft);
+    const release = (draft: TaskDraft) => {
       const holder = holderOf(draft);
       if (holder != null) {
         held.set(holder, of(holder).filter(({ id }) => id !== draft.id));
       }
       return holder;
+    };
+    const end = (draft: TaskDraft) => {
+      dropDraft(draft);
+      return release(draft);
     };
     const every = (task: Pick<TaskItem, "id" | "uri">) => {
       const mine = of(task.id);
@@ -162,9 +165,8 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
           if (stays) {
             return [];
           }
-          end(draft);
           keepDraft({ ...draft, fields: { ...fields, uri: `${fields.uri}#left` } });
-          return [holder];
+          return [release(draft)];
         }),
       sweep: (tasks) => {
         const uris = new Set(tasks.filter(isWorkNote).map(({ uri }) => uri));

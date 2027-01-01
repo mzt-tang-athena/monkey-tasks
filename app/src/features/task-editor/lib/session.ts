@@ -87,6 +87,11 @@ function typedIn({ draft, base }: Session): Partial<SeenTask> {
   return changedFields(draft, draftOf(base));
 }
 
+export function holdsMoreThanText(session: Session | undefined): boolean {
+  const typed = session == null ? [] : fieldsOf(typedIn(session));
+  return typed.some((field) => field !== "name" && field !== "body");
+}
+
 function fieldsGivenUp(
   session: Session,
   { found, note = session.base }: { found: Partial<SeenTask>; note?: TaskItem },

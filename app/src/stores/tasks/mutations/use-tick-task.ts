@@ -2,6 +2,7 @@ import * as React from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { clearDoneFailure } from "../alert-actions";
+import { onlyThisNote } from "@/lib/vault/only-this-note";
 import { useVault } from "@/lib/vault/vault-provider";
 import { VAULT_SCOPE } from "@/lib/vault/read-gate";
 import { nowStamp } from "@/utils/dates";
@@ -45,6 +46,7 @@ import type { RowStep } from "./use-patch-task";
 
 export type TickVariables = {
   id: string;
+  rowBeforeTap: TaskItem;
   to: TickTarget;
   /**
    * The provisional id of the next occurrence, set when a recurring
@@ -174,17 +176,20 @@ const spec: VaultMutationSpec<TickVariables, Ticked, TickContext | undefined> = 
     }
     return { rows: next, context: { previous, text: updated.text, successorText } };
   },
-  async run({ id: tapped, to, successorId, at }, io) {
+  async run({ id: tapped, rowBeforeTap, to, successorId, at }, vault) {
     const id = liveRowId(tapped);
-    if (newerTickWaits(io.client, id)) {
+    if (newerTickWaits(vault.client, id)) {
       // A newer tap of this row carries the rows and the note. This one
       // writes nothing and settles as it stands: no read, no write.
-      const cached = rowById(io.rows(), id);
+      const cached = rowById(vault.rows(), id);
       if (cached != null) {
         return { before: cached, after: cached };
       }
     }
-    const before = await readRow(io.adapter, requireRow(io.rows(), id));
+    const row = requireRow(vault.rows(), id);
+    const seen = rowBeforeTap.uri === row.uri ? rowBeforeTap : row;
+    const io = { ...vault, adapter: onlyThisNote(vault.adapter, seen, vault.rows()) };
+    const before = await readRow(io.adapter, row);
     if (holds(before, to)) {
       // A later tap landed this state. A second tick would make a
       // second next occurrence, so the write does nothing.
@@ -335,6 +340,7 @@ export function useTickTask(): (task: TaskItem, to: TickTarget) => Promise<void>
         to === "done" && nextDue(current) != null ? pendingId() : undefined;
       const applied = await mutateAsync({
         id: current.id,
+        rowBeforeTap: current,
         to,
         successorId,
         at: Date.now(),

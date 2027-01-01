@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { EditField, SeenTask } from "@/lib/task-edit";
+import { onlyThisNote } from "@/lib/vault/only-this-note";
 import { saveTaskEdit, type Shown } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { rowById, settleRow } from "../rows";
@@ -26,7 +27,8 @@ const spec: VaultMutationSpec<EditVariables, Written, string | undefined> = {
   optimistic: (rows, { id }) => ({ rows, context: rowById(rows, id)?.text }),
   async run({ id, edit, base, expected, taken, shown }, io) {
     const before = requireRow(io.rows(), id);
-    const after = await saveTaskEdit(io.adapter, before, edit, base, expected, taken, shown);
+    const note = onlyThisNote(io.adapter, before, io.rows());
+    const after = await saveTaskEdit(note, before, edit, base, expected, taken, shown);
     return { before, after };
   },
   settle: (rows, { id }, r, shown, isLastWrite) => {
