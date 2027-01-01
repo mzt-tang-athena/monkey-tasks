@@ -50,6 +50,7 @@ closed.
 - `lib/clash.ts` builds the question, and `clash-banner.tsx` draws it.
 - `taskAfter` works out both tasks with the code that saves them.
 - A button asks again when any field of the note moved since.
+- The app asks nothing when both buttons would leave the same note.
 - `saveTaskEdit` takes the fields that the user gave up as `taken`.
 - `use-task-drafts.ts` ends the draft when the answer lands.
 - `Use theirs` has no undo. The ADR says why.

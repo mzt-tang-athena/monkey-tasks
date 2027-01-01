@@ -258,8 +258,13 @@ user answered before.
 the edit, and the task stays closed. The banner shows each field that
 the edit changes. A new status or kind that would change how the task
 ended stays out, and the banner says so. This replaces the exception for
-a new status above. The user picked that status before they knew about
-the close. A status picked after that works as before.
+a new status above. It holds while the banner shows, for a status picked
+then too. Once the user has answered, a new status works as before.
+
+**The banner asks only when an answer matters.** A change made during a
+save can leave both buttons with the same note. The app then saves the
+rest without a question. The banner names `Keep mine` only when it has
+that button.
 
 **Nothing goes unless the user could see it.** A property test makes two
 whole tasks, presses both buttons and compares the two notes. Each field
