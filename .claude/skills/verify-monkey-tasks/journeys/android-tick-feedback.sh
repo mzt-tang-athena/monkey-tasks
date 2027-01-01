@@ -144,6 +144,11 @@ pick() {
   expect "pick-$1" "$2" 0 false "$since"
 }
 
+clock=$(adb shell date +%H%M | tr -d '\r')
+if ((10#$clock >= 2350)); then
+  echo "FAIL: this run would cross midnight, and the Planner would leave the day its task is on. Start it after 00:00" >&2
+  exit 1
+fi
 today=$(adb shell date +%F | tr -d '\r')
 adb shell "printf -- '---\nkind: \"[[tasks]]\"\ncreated: $today\ndue: ${today}T09:00\n---\n' > '$note'"
 ringer NORMAL
