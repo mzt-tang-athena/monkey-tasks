@@ -7,7 +7,7 @@ if [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
   echo "already running: pid $(cat "$PIDFILE") on port $PORT. Run cleanup.sh first."
   exit 1
 fi
-if ss -ltn "sport = :$PORT" | grep -q LISTEN; then
+if grep -q LISTEN < <(ss -ltn "sport = :$PORT"); then
   echo "port $PORT is busy and not ours. Pick another: VERIFY_PORT=<n> $0"
   exit 1
 fi

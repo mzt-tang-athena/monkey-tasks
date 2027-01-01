@@ -68,7 +68,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$version" ] || { usage >&2; exit 2; }
-printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
+grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' < <(printf '%s\n' "$version") ||
     refuse "$version is not a version such as 1.3.0"
 
 root="$(git rev-parse --show-toplevel)"
@@ -254,8 +254,8 @@ fi
 say "6/8 notes: cut the $version section from $tag"
 git show "$tag:CHANGELOG.md" | awk -v v="$version" '
     /^## / {
-        if (on) exit
-        if ($0 ~ "^## " v "( |$)") on = 1
+        if (on) found = 1
+        on = !found && $0 ~ "^## " v "( |$)"
     }
     on { print }
 ' > "$archive/release-notes.md"
