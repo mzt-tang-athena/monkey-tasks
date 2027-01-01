@@ -64,8 +64,10 @@ Preconditions: a fresh page on `/`.
   in five more fields. The web cannot show a cursor that React Native
   moves.
   `journeys/android-first-letters.sh` opens each field that focuses
-  itself, with its own keyboard on time and one second late. It also
+  itself, with its own keyboard on time and one second late. It fails
+  when the keyboard restarts, stays hidden or misses a letter. It also
   composes text and clears it. Name fields or cases to run only those.
+  Run it after each React Native upgrade.
 - **Title.** Fill `Task name`, then click `close the task`. The row
   reads the new name after a vault reread.
 - **Failure.** `failNextWrite(page, "<name>.md")` before a pick. The alert

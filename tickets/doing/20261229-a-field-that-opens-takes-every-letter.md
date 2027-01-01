@@ -53,9 +53,12 @@ Every field that focuses itself had it:
 - The command search
 - The Journal line
 
-`app/modules/first-letters` drops that one write for every field. The ADR
-`20261229-an-untouched-field-keeps-its-keyboard` has the reasons and says
-when to delete it.
+`useSelfFocus` now asks for the keyboard after that write, on the field's
+first `onContentSizeChange`. The shared `TextInput` and the Journal line
+use it, and ESLint refuses a raw `autoFocus` there. The ADR
+`20261229-a-field-focuses-itself-once-its-text-is-in` has the reasons,
+the ways we tried, and when to delete the hook.
 
 `journeys/android-first-letters.sh` forces the fault with a keyboard that
-starts one second late.
+starts one second late. It also fails when Android restarts the keyboard
+or the keyboard stays hidden.

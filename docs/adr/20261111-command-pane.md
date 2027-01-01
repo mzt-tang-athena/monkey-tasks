@@ -349,3 +349,10 @@ follows the finger there.
 Proof: `swipe-press.test.ts` and `add-button.spec.ts` cover both ends
 of the bar in both motion projects. An emulator run shows a right swipe
 on Add landing Planner from Lists.
+
+## Amendment, 2027-01-01: the search takes focus after its first text
+
+On Android the search no longer uses React Native's `autoFocus`. It asks
+for the keyboard a moment later, once its text is in. The keyboard still
+arrives with the pane. ADR
+`20261229-a-field-focuses-itself-once-its-text-is-in` has the reason.
