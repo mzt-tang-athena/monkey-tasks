@@ -1,6 +1,6 @@
 import * as React from "react";
 import { act, render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spring, timing, useProgress } from "./progress";
 
 function Clock({ open, onSettled }: { open: boolean; onSettled: (at: 0 | 1) => void }) {
@@ -8,7 +8,15 @@ function Clock({ open, onSettled }: { open: boolean; onSettled: (at: 0 | 1) => v
   return null;
 }
 
-const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("useProgress", () => {
   it("starts at its target with no run", async () => {
