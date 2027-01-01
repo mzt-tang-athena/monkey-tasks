@@ -19,8 +19,13 @@ usage: scripts/release.sh <version> [--dry-run] [--no-publish]
                 and stop before the tag is pushed or the release is made.
                 The tag is deleted on the way out.
 
+The script asks for the password of the release key after the build, so
+it needs a terminal and the owner.
+
 RELEASE_ARCHIVE moves the folder that holds the APK and the notes. Its
 default is ~/code/monkey-tasks/archive/release-<version>.
+RELEASE_KEYSTORE moves the key file. Its default is
+~/.config/monkey-tasks/release-key.p12.
 EOF
 }
 
@@ -108,7 +113,7 @@ fi
 printf '  1/8 gate     the full gate receipt for %s\n' "$head"
 printf '  2/8 tag      git tag -a %s -m "monkey-tasks %s"\n' "$tag" "$version"
 printf '  3/8 build    CLEAN=1 ARCHS=%s .claude/skills/verify-monkey-tasks/scripts/android-build.sh %s\n' "$RELEASE_ARCHS" "$root"
-printf '  4/8 copy     %s and its .sha256 into %s\n' "$apk" "$archive"
+printf '  4/8 sign     scripts/release-signing.sh sign, then %s and its .sha256 into %s\n' "$apk" "$archive"
 printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh %s\n' "$archive/$apk"
 printf '  6/8 notes    cut ## %s from %s into %s\n' "$version" "$tag" "$archive/release-notes.md"
 if $publish; then
@@ -146,6 +151,15 @@ app_version="$(jq -r '.expo.version // empty' app/app.json 2>/dev/null || true)"
 
 if ! modules_drift="$(node scripts/check-modules.mjs app 2>&1)"; then
     block "${modules_drift#check-modules: }"
+fi
+
+if ! signing_problems="$(scripts/release-signing.sh check 2>&1)"; then
+    while IFS= read -r problem; do
+        block "$problem"
+    done <<< "${signing_problems:-scripts/release-signing.sh check failed}"
+fi
+if ! $dry_run && ! { : < /dev/tty; } 2>/dev/null; then
+    block "no terminal to ask for the key's password; the owner runs this"
 fi
 
 escaped="${version//./\\.}"
@@ -233,9 +247,11 @@ CLEAN=1 ARCHS="$RELEASE_ARCHS" \
     .claude/skills/verify-monkey-tasks/scripts/android-build.sh "$root"
 [ -f "$built_apk" ] || die "the build left no APK at $built_apk"
 
-say "4/8 copy: $apk and its checksum into $archive"
+say "4/8 sign: $apk and its checksum into $archive"
 mkdir -p "$archive"
-cp "$built_apk" "$archive/$apk"
+rm -f "$archive/$apk" "$archive/$sha_file"
+scripts/release-signing.sh sign "$built_apk" "$archive/$apk" ||
+    die "the APK has no release signature; nothing was pushed and no release was made"
 (cd "$archive" && sha256sum "$apk" > "$sha_file")
 printf '%s\n' "$(git rev-parse --short HEAD)" > "$archive/BUILT_FROM"
 
@@ -260,6 +276,8 @@ git show "$tag:CHANGELOG.md" | awk -v v="$version" '
     on { print }
 ' > "$archive/release-notes.md"
 [ -s "$archive/release-notes.md" ] || die "the $version section is empty"
+printf '\n### Signature\n\nThe SHA-256 of the certificate that signed this APK:\n\n`%s`\n' \
+    "$(cat signing/release-certificate.sha256)" >> "$archive/release-notes.md"
 
 if $publish; then
     say "7/8 publish: push $tag and create the release"

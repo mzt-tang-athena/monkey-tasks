@@ -72,6 +72,7 @@ test-check-pipes:
 
 test-release:
 	@bash scripts/test-check-release-notes.sh
+	@bash scripts/test-release-signing.sh
 	@bash scripts/test-release.sh
 
 test-smoke-wait:

@@ -9,6 +9,11 @@ state="$tmp/state"
 bin="$tmp/bin"
 mkdir -p "$state" "$bin"
 trap 'rm -rf "$tmp"' EXIT
+source "$here/fake-signing-tools.sh"
+fake_signing_tools "$tmp/sdk"
+fake_keystore "$tmp/release-key.p12" "$RELEASE_PASSWORD" "$RELEASE_CERT"
+fake_test_build "$tmp/test-build.apk"
+printf '%s\n' "$RELEASE_PASSWORD" > "$tmp/typed"
 
 cat > "$bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -49,7 +54,9 @@ fixture() {
     mkdir -p "$dir/app" "$dir/scripts" \
         "$dir/.claude/skills/verify-monkey-tasks/scripts"
     cp "$here/release.sh" "$here/check-release-notes.sh" "$here/visible-paths.sh" \
-        "$here/check-modules.mjs" "$dir/scripts/"
+        "$here/check-modules.mjs" "$here/release-signing.sh" "$dir/scripts/"
+    fake_public_key "$dir"
+    fake_lineage "$dir/signing"
     chmod +x "$dir"/scripts/*.sh
     printf '{"expo":{"version":"0.1.0","android":{"versionCode":1}}}\n' \
         > "$dir/app/app.json"
@@ -60,7 +67,7 @@ fixture() {
 #!/usr/bin/env bash
 echo "build $*" >> "$CALLS"
 mkdir -p app/android/app/build/outputs/apk/release
-printf 'apk bytes\n' > app/android/app/build/outputs/apk/release/app-release.apk
+cp "$TEST_BUILD" app/android/app/build/outputs/apk/release/app-release.apk
 EOF
     cat > "$dir/.claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -104,11 +111,15 @@ run() {
     shift
     calls="$tmp/calls-$(basename "$dir")"
     : > "$calls"
+    local -a terminal=(python3 "$here/with-terminal.py" "${TYPED:-$tmp/typed}")
+    [ "${TERMINAL:-yes}" = yes ] || terminal=(without_terminal)
     set +e
     out="$(cd "$dir" && CALLS="$calls" RELEASE_ARCHIVE="$dir/archive" \
         LOCAL_GATE_STATE="$state" PATH="$bin:$PATH" \
+        ANDROID_HOME="$tmp/sdk" JAVA_HOME="$tmp/jdk" TEST_BUILD="$tmp/test-build.apk" \
+        RELEASE_KEYSTORE="${KEY_FILE:-$tmp/release-key.p12}" \
         SMOKE_RC="${SMOKE_RC:-0}" SMOKE_FAILS="${SMOKE_FAILS:-0}" \
-        "$dir/scripts/release.sh" "$@" 2>"$tmp/err")"
+        "${terminal[@]}" "$dir/scripts/release.sh" "$@" 2>"$tmp/err")"
     code=$?
     set -e
     err="$(cat "$tmp/err")"
@@ -222,6 +233,59 @@ dir="$(fixture tagged)"
 git -C "$dir" tag -a v0.1.0 -m "already"
 expect_refused "an existing tag" "$dir" "already exists" 0.1.0
 
+dir="$(fixture no-key)"
+KEY_FILE="$tmp/gone.p12" expect_refused "no release key" "$dir" \
+    "no release key at $tmp/gone.p12" 0.1.0
+KEY_FILE="$tmp/gone.p12" expect_refused "a rehearsal with no release key" "$dir" \
+    "no release key at $tmp/gone.p12" 0.1.0 --no-publish
+
+dir="$(fixture no-terminal)"
+TERMINAL=no expect_refused "an agent with no terminal" "$dir" \
+    "the owner runs this" 0.1.0
+TERMINAL=no expect_ok "a dry run with no terminal" "$dir" 0.1.0 --dry-run
+
+dir="$(fixture no-lineage)"
+git -C "$dir" rm -qr signing
+git -C "$dir" commit -qm "drop the lineage"
+git -C "$dir" push -q origin main
+write_receipt "$dir"
+expect_refused "no lineage" "$dir" "the owner adopts a key first" 0.1.0
+
+not_released() {
+    local label="$1" dir="$2"
+    [ ! -e "$dir/archive/monkey-tasks-0.1.0.apk" ] || fail "$label: the archive holds an APK"
+    if grep -Eq '^(smoke|gh release create)' "$calls"; then
+        fail "$label: a later step ran: $(cat "$calls")"
+    fi
+    [ -z "$(git -C "$dir" ls-remote --tags origin v0.1.0)" ] || fail "$label: the tag was pushed"
+    [ -z "$(git -C "$dir" tag -l v0.1.0)" ] || fail "$label: the local tag stayed"
+}
+
+dir="$(fixture wrong-password)"
+printf 'one\ntwo\nthree\n' > "$tmp/wrong"
+mkdir -p "$dir/archive"
+cp "$tmp/test-build.apk" "$dir/archive/monkey-tasks-0.1.0.apk"
+printf 'archive/\n' > "$dir/.gitignore"
+git -C "$dir" add .gitignore
+git -C "$dir" commit -qm "ignore the archive"
+git -C "$dir" push -q origin main
+write_receipt "$dir"
+TYPED="$tmp/wrong" expect_failed "a wrong password" "$dir" \
+    "no release signature" 0.1.0
+not_released "a wrong password" "$dir"
+
+dir="$(fixture stranger-key)"
+fake_keystore "$tmp/stranger.p12" "$RELEASE_PASSWORD" "$STRANGER_CERT"
+KEY_FILE="$tmp/stranger.p12" expect_failed "a stranger's key" "$dir" \
+    "no release signature" 0.1.0
+not_released "a stranger's key" "$dir"
+
+dir="$(fixture swapped-signer)"
+export FAKE_SIGNED="{\"new\": \"$PUBLIC_CERT\"}"
+expect_failed "an APK the public key signed" "$dir" "so it is a test build" 0.1.0
+unset FAKE_SIGNED
+not_released "an APK the public key signed" "$dir"
+
 dir="$(fixture smoke-fails)"
 SMOKE_RC=1 expect_failed "a failing smoke" "$dir" "nothing was pushed" \
     0.1.0 --no-publish
@@ -282,6 +346,13 @@ grep -q '^smoke monkey-tasks-verify ' "$calls" ||
 if grep -q 'gh release create' "$calls"; then
     fail "the rehearsal published: $(cat "$calls")"
 fi
+grep -q "\"new\": \"$RELEASE_CERT\"" "$dir/archive/monkey-tasks-0.1.0.apk" ||
+    fail "the rehearsal's APK is not signed with the release key"
+grep -q "$RELEASE_CERT" "$dir/archive/release-notes.md" ||
+    fail "the notes do not name the certificate"
+case "$out$err$(cat "$calls")" in
+    *"$RELEASE_PASSWORD"*) fail "the password shows on a command line or on screen" ;;
+esac
 
 dir="$(fixture rehearse-branch)"
 git -C "$dir" checkout -qb side
