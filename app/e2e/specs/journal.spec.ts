@@ -382,6 +382,25 @@ test("a press on a fold under an open line turns it, and the focus stays on it",
   await expectNote(page, "Went out for dessert with others again");
 });
 
+test("a folded run at the page's end holds still when you edit the block above and tap the run", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openJournal(page);
+  await tickQuickly(page, today(quickTimes));
+  const fold = foldButton(page, "20:30, 8 done by 21:20");
+  await expect(fold).toBeVisible();
+  const before = await restingTopOf(fold);
+  await page.getByText("Went out for dessert with others").click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toBeFocused();
+  expect(await restingTopOf(fold)).toBe(before);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(field).toHaveCount(0);
+  expect(await restingTopOf(fold)).toBe(before);
+});
+
 test("3 quick ticks stay as they are, and a fourth within 30 minutes folds them", async ({
   page,
 }) => {
