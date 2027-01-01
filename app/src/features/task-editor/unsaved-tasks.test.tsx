@@ -485,12 +485,12 @@ describe("a save that fails after the sheet closes", () => {
   });
 });
 
-describe("a failed save after a restart", () => {
-  const restart = async () => {
-    keptDrafts().forEach((draft) => keepDraft({ ...draft, open: false }));
-    await start();
-  };
+const restart = async () => {
+  keptDrafts().forEach((draft) => keepDraft({ ...draft, open: false }));
+  await start();
+};
 
+describe("a failed save after a restart", () => {
   it("says nothing once Retry lands, though newer text waits", async () => {
     failWrites();
     await rename("Call", "Call Dad");
@@ -911,5 +911,97 @@ describe("a failed save of a task that is gone", () => {
     vault.savedRoot = first;
     await press("choose a folder");
     expect(said()).toContain("Call");
+  });
+});
+
+describe("a save that finds the name from another device", () => {
+  const banner = () => within(sheet()!).getByRole("alert").textContent ?? "";
+  const asksForBoth = () => {
+    expect(banner()).toContain("Mine: Call Dad");
+    expect(banner()).toContain("Theirs: Call Gran");
+    expect(stored("Call")).toContain("title: Call Gran");
+  };
+  const clash = async () => {
+    await press("row Call");
+    vault.hooks.write("Tasks/Call.md", noteOf("Call Gran"));
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    fireEvent.blur(nameField());
+    await flush();
+    asksForBoth();
+  };
+  const nothingWaits = async () => {
+    await press("close the task");
+    await waitFor(() => expect(sheet()).toBeNull());
+    expect(toast()).toBeNull();
+    expect(keptDrafts()).toEqual([]);
+  };
+
+  it("shows both again from the message, and an answer ends the message", async () => {
+    await clash();
+    await press("close the task");
+    expect(said()).toContain("Call Dadis not saved.");
+    await press("open the unsaved task");
+    asksForBoth();
+
+    await press(/^keep mine/);
+    expect(stored("Call")).toContain("title: Call Dad");
+    await nothingWaits();
+  });
+
+  it("tells of it after a restart, and asks again before it writes", async () => {
+    await clash();
+    await restart();
+    expect(said()).toContain("Call Dadis not saved.");
+    await press("open the unsaved task");
+    expect(nameField().value).toBe("Call Dad");
+    fireEvent.blur(nameField());
+    await flush();
+    asksForBoth();
+
+    await press(/^use theirs/);
+    expect(stored("Call")).toContain("title: Call Gran");
+    await nothingWaits();
+  });
+
+  it("keeps a name typed while Use theirs saves, and does not say that it failed", async () => {
+    await clash();
+    await edits["a list"].make();
+    const { write } = vault;
+    const gate = Promise.withResolvers<void>();
+    vault.write = async (uri, text) => {
+      await gate.promise;
+      return write(uri, text);
+    };
+    await press(/^use theirs/);
+    fireEvent.change(nameField(), { target: { value: "Call Mum" } });
+    gate.resolve();
+    await flush();
+    expect(stored("Call")).toContain("title: Call Gran");
+    await restart();
+    expect(said()).toBe("");
+
+    await press("row Call");
+    expect(nameField().value).toBe("Call Mum");
+    fireEvent.blur(nameField());
+    await flush();
+    expect(stored("Call")).toContain("title: Call Mum");
+    expect(stored("Call")).toContain(edits["a list"].lands);
+    await nothingWaits();
+  });
+
+  it("keeps their name when Use theirs fails and Retry comes from the message", async () => {
+    await clash();
+    await edits["a list"].make();
+    failWrites();
+    await press(/^use theirs/);
+    await press("close the task");
+    expect(said()).toContain("is not saved.");
+
+    writeAgain();
+    await press("open the unsaved task");
+    await press("retry save");
+    expect(stored("Call")).toContain("title: Call Gran");
+    expect(stored("Call")).toContain(edits["a list"].lands);
+    await nothingWaits();
   });
 });

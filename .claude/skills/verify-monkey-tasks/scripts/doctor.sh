@@ -11,7 +11,7 @@ else
   say FAIL "no server of ours on port $PORT (run launch.sh)"
 fi
 
-owner=$(ss -ltnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+owner=$(ss -ltnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | sed -n 1p | cut -d= -f2)
 [[ -n "$owner" && -f "$PIDFILE" && "$owner" == "$(cat "$PIDFILE")" ]] \
   && say ok "port $PORT owned by our server" \
   || say FAIL "port $PORT owner is '${owner:-nobody}', not our pid"

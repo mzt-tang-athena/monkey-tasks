@@ -19,6 +19,8 @@ fail() {
     exit 1
 }
 
+. "$scripts/stand-in.sh"
+
 repo=$tmp/repo
 mkdir -p "$repo/.claude/skills/verify-monkey-tasks" "$tmp/bin"
 cp -R "$scripts" "$repo/.claude/skills/verify-monkey-tasks/scripts"
@@ -83,8 +85,7 @@ wait "$waiter" || rc=$?
 grep -qx "delete avd -n $avd" <(calls) || fail "cleanup did not delete $avd after the holder left: $(calls)"
 
 : >"$AVD_CALLS"
-perl -e 'sleep 60' -- -avd "$avd" -port 5584 -no-window &
-pids+=("$!")
+stand_in -avd "$avd" -port 5584 -no-window
 out=$("$cleanup_script" --delete-avd 2>&1) || true
 [ -z "$(calls)" ] || fail "cleanup deleted $avd while an emulator ran it: $(calls)"
 grep -qF "$avd is in use" <<<"$out" || fail "cleanup gave no reason for keeping $avd: $out"

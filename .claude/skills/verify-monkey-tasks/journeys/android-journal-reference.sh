@@ -185,7 +185,7 @@ settled() {
 wait_note() {
   local path=$1 text=$2
   for _ in $(seq 1 30); do
-    if adb exec-out cat "$VAULT_DIR/$path" 2>/dev/null | grep -qF -- "$text"; then
+    if grep -qF -- "$text" < <(adb exec-out cat "$VAULT_DIR/$path" 2>/dev/null); then
       return 0
     fi
     sleep 0.5
@@ -262,8 +262,8 @@ check() {
 # One line above another, in the order typed.
 pair_order() {
   local file=$1 a b
-  a=$(grep -nF -- "$2" "$run/note-$file.md" | head -1 | cut -d: -f1)
-  b=$(grep -nF -- "$3" "$run/note-$file.md" | head -1 | cut -d: -f1)
+  a=$(grep -nF -- "$2" "$run/note-$file.md" | sed -n 1p | cut -d: -f1)
+  b=$(grep -nF -- "$3" "$run/note-$file.md" | sed -n 1p | cut -d: -f1)
   if [[ -n $a && -n $b ]] && ((a < b)); then
     echo "$file: '$2' above '$3'"
   else
@@ -277,7 +277,7 @@ run_lines() {
   grep -F -- "$stamp" "$run/note-$1.md"
 }
 absent_run() {
-  if run_lines "$1" | grep -qF -- "$2"; then
+  if grep -qF -- "$2" < <(run_lines "$1"); then
     echo "fail: this run's $1 lines hold '$2'" >&2
     fail=1
   else
@@ -300,7 +300,7 @@ if grep -qxF -- "- $nomatch #food" "$run/note-after-nomatch.md"; then
 else
   echo "after-nomatch: the no-match line has no #food"
 fi
-if run_lines after-nomatch | grep -qF -- "[[zzz"; then
+if grep -qF -- "[[zzz" < <(run_lines after-nomatch); then
   echo "fail: the no-match line wrote a link" >&2
   fail=1
 else
@@ -325,7 +325,7 @@ fi
 for pair in "after-food:$food" "after-plain:$plain"; do
   file=${pair%%:*}
   text=${pair#*:}
-  time=$(grep -B1 -F -- "- $text" "$run/note-$file.md" | head -1 | tr -d '\r')
+  time=$(grep -B1 -F -- "- $text" "$run/note-$file.md" | sed -n 1p | tr -d '\r')
   if [[ $time =~ ^[0-9]{1,2}:[0-9]{2}$ ]]; then
     echo "$file block time: $time"
   else

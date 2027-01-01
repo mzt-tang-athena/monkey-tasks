@@ -35,12 +35,12 @@ device_date() { adb shell date -d "@$1" +%Y-%m-%dT%H:%M | tr -d '\r'; }
 note_text() { adb shell "cat '$tasks/$1.md'" 2>/dev/null | tr -d '\r'; }
 file_has() {
   local deadline=$((SECONDS + 20))
-  until note_text "$1" | grep -q "$2"; do
+  until grep -q "$2" < <(note_text "$1"); do
     ((SECONDS < deadline)) || return 1
     sleep 0.5
   done
 }
-file_lacks() { ! note_text "$1" | grep -q "$2"; }
+file_lacks() { ! grep -q "$2" < <(note_text "$1"); }
 notes_of() { adb shell "ls '$tasks'" | tr -d '\r' | grep -F "$1"; }
 open_notes_of() {
   local name count=0
@@ -58,7 +58,7 @@ banner_goes() {
     sleep 1
   done
 }
-in_tray() { adb shell dumpsys notification --noredact | grep -q "NotificationRecord(.*${1// /%2520}.md:"; }
+in_tray() { grep -q "NotificationRecord(.*${1// /%2520}.md:" <<<"$(adb shell dumpsys notification --noredact)"; }
 rings() {
   local deadline=$((SECONDS + 240))
   until in_tray "$1"; do
@@ -84,6 +84,7 @@ tap_circle() {
   "$drive" tap "$label"
 }
 
+phone_to_midday || stop "the phone is not at midday"
 due=$(device_date $(($(adb shell date +%s | tr -d '\r') + 120)))
 write_note() {
   local file="$run/seed-$1.md"
@@ -111,33 +112,37 @@ adb shell input keycombination CTRL_LEFT A
 adb shell input text "$typed"
 sleep 1
 tap_circle
-report "a name, then the circle: the sheet asks" shown "Not saved."
+report "a name, then the circle: the sheet asks" shown "This task was finished"
 report "a name, then the circle: the note is as Done left it" test "$(note_text "$repeat")" = "$pressed"
 report "a name, then the circle: one note is open" one_open_note "$repeat"
 "$drive" shot name-asks >/dev/null
-"$drive" tap "retry save" >/dev/null
-report "Retry: the name saves" file_has "$repeat" "^title: $typed"
-report "Retry: the task stays done" file_has "$repeat" "^completed:"
-report "Retry: one note is open" one_open_note "$repeat"
-report "Retry: the banner goes" banner_goes
+"$drive" tap "~keep mine" >/dev/null
+report "Keep mine: the name saves" file_has "$repeat" "^title: $typed"
+report "Keep mine: the task stays done" file_has "$repeat" "^completed:"
+report "Keep mine: one note is open" one_open_note "$repeat"
+report "Keep mine: the banner goes" banner_goes
 "$drive" shot name-saved >/dev/null
 "$drive" key BACK
 "$drive" keyboard down 10 >/dev/null 2>&1
 if "$drive" has "close the task" >/dev/null 2>&1; then "$drive" tap "close the task" >/dev/null; fi
 
+tomorrow=$(phone_tomorrow) || stop "tomorrow's date is unknown"
 open_task "$quest" || stop "the app shows no row for $quest"
 press_done "$quest" quest || stop "Done was not in the shade for the quest"
 report "Done under an open sheet: the quest is done" file_has "$quest" "^completed:"
 pressed=$(note_text "$quest")
 "$drive" tap "change due date" >/dev/null
 "$drive" tap "Tomorrow" >/dev/null
+"$drive" tap "done with the date" >/dev/null
+"$drive" gone "done with the date" 20 >/dev/null || stop "the calendar stayed open"
 report "a date: the sheet asks" shown "Not saved."
+report "a date: the quest does not have it yet" file_lacks "$quest" "^due: $tomorrow"
 report "a date: the note is as Done left it" test "$(note_text "$quest")" = "$pressed"
 "$drive" shot date-asks >/dev/null
-"$drive" tap "retry save" >/dev/null
-report "Retry: the date goes onto the done quest" file_has "$quest" "^due: $(adb shell date -d tomorrow +%F | tr -d '\r')"
-report "Retry: the quest stays done" file_has "$quest" "^completed:"
-report "Retry: the next quest note is the one open note" one_open_note "$quest"
+"$drive" tap "~keep mine" >/dev/null
+report "Keep mine: the date goes onto the done quest" file_has "$quest" "^due: $tomorrow"
+report "Keep mine: the quest stays done" file_has "$quest" "^completed:"
+report "Keep mine: the next quest note is the one open note" one_open_note "$quest"
 
 "$drive" log >/dev/null 2>&1
 echo "evidence: $run"

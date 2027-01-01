@@ -2,8 +2,8 @@
 # Native check on the emulator: a tick on Today leaves its task under
 # Completed on its own list, and unticking then ticking it again leaves
 # one note, and one next note for a repeat. Covers a plain task and a
-# repeat. Needs an instance from android-launch.sh. The vault ends as
-# it began, so the journey can run again.
+# repeat. Needs an instance from android-launch.sh. The one change left
+# in the vault is a new due on Supplements, so the journey can run again.
 #
 #   journeys/android-today-tick.sh
 #
@@ -28,19 +28,34 @@ expect_notes() {
   echo "FAIL $step: $name has $got notes, wanted $want" >&2
   exit 1
 }
-reveal() {
-  "$drive" scroll-to "$1" down >/dev/null 2>&1 ||
-    "$drive" scroll-to "$1" up >/dev/null
+fail() {
+  echo "FAIL: $1" >&2
+  exit 1
 }
+last_seen_y() { node "$UI" "$UIXML" find "$1" | cut -d' ' -f2; }
+completed_open=no
 open_completed() {
-  if ! "$drive" has "task-row:$1"; then
-    "$drive" scroll-to "~COMPLETED" down >/dev/null
+  local row header
+  "$drive" scroll-to "~COMPLETED" down >/dev/null
+  if [[ $completed_open == no ]]; then
     "$drive" tap "~COMPLETED" >/dev/null
+    completed_open=yes
   fi
-  "$drive" scroll-to "task-row:$1" down >/dev/null
+  "$drive" scroll-to "task-row:$1" down >/dev/null ||
+    fail "$1 does not show under Completed on Main"
+  row=$(last_seen_y "task-row:$1") || true
+  [[ $row =~ ^[0-9]+$ ]] || fail "the screen gave no place for $1, so its group is unknown"
+  header=$(last_seen_y "~COMPLETED") || true
+  if [[ -n $header ]] && ((row < header)); then
+    fail "$1 shows in the open groups on Main, above Completed"
+  fi
 }
 
 run=$("$drive" new-run)
+phone_to_midday
+today=$(adb shell date +%F | tr -d '\r')
+adb shell "sed -i 's/^due:.*/due: ${today}T19:00/' '$vault/$repeat.md'"
+"$drive" restart >/dev/null
 "$drive" tap Today >/dev/null
 "$drive" wait "task-row:$repeat" 20 >/dev/null
 
@@ -62,7 +77,6 @@ for name in "$plain" "$repeat"; do
     echo "FAIL: $name shows in the open groups on Main after a tick on Today" >&2
     exit 1
   fi
-  "$drive" scroll-to "~COMPLETED" down >/dev/null
   open_completed "$name"
   "$drive" shot "$slug-3-completed" >/dev/null
 
@@ -70,7 +84,7 @@ for name in "$plain" "$repeat"; do
     "$drive" tap "$name" >/dev/null
     sleep 2
     expect_notes "$name" 1 "untick $again"
-    reveal "task-row:$name"
+    "$drive" scroll-to "task-row:$name" up >/dev/null
     "$drive" shot "$slug-4-unticked-$again" >/dev/null
     "$drive" tap "$name" >/dev/null
     sleep 2
@@ -79,7 +93,7 @@ for name in "$plain" "$repeat"; do
     "$drive" shot "$slug-5-reticked-$again" >/dev/null
   done
 
-  reveal "task-row:$name"
+  "$drive" scroll-to "task-row:$name" down >/dev/null
   "$drive" tap "$name" >/dev/null
   sleep 2
   expect_notes "$name" 1 "final untick"

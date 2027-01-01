@@ -1,10 +1,17 @@
 import {
   changedFields,
   draftOf,
+  fieldsOf,
   isEmptyEdit,
+  keptEdit,
+  overReferenceText,
   pickFields,
+  seenIn,
+  type EditField,
   type SeenTask,
 } from "@/lib/task-edit";
+import { keepReferenceText } from "@/lib/references/links";
+import { taskAfter, type Shown } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 
 /**
@@ -18,18 +25,30 @@ export type WriteFailure = "changed" | "gone" | "failed";
 export type WriteState =
   | { kind: "idle" }
   | { kind: "writing" }
-  | { kind: "failed"; reason: WriteFailure; found: Partial<SeenTask>; at: number };
+  | {
+      kind: "failed";
+      reason: WriteFailure;
+      found: Partial<SeenTask>;
+      note?: TaskItem;
+      at: number;
+    };
 
 export type WriteJob = {
   edit: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
+  taken: readonly EditField[];
+  shown?: Shown;
 };
+
+type Answer = Shown & { values: Partial<SeenTask> };
 
 export type Session = {
   draft: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
+  taken: readonly EditField[];
+  answer?: Answer;
   write: WriteState;
   queued: boolean;
 };
@@ -37,21 +56,91 @@ export type Session = {
 export type SessionEvent =
   | { type: "change"; patch: Partial<TaskEdit> }
   | { type: "written"; edit: TaskEdit; task: TaskItem; expected: Partial<SeenTask> }
-  | { type: "failed"; reason: WriteFailure; found?: Partial<SeenTask>; at: number }
-  | { type: "retry" };
+  | {
+      type: "failed";
+      reason: WriteFailure;
+      found?: Partial<SeenTask>;
+      note?: TaskItem;
+      at: number;
+    }
+  | { type: "retry" }
+  | { type: "takeTheirs" };
 
 function writing(session: Session): { session: Session; job: WriteJob } {
-  const { draft: edit, base, expected } = session;
+  const { draft: edit, base, taken, answer } = session;
   return {
     session: { ...session, write: { kind: "writing" }, queued: false },
-    job: { edit, base, expected },
+    job: { edit, base, expected: allExpected(session), taken, shown: answer },
   };
+}
+
+function allExpected({ expected, answer }: Session): Partial<SeenTask> {
+  return { ...expected, ...answer?.values };
+}
+
+function withoutOldAnswers(session: Session): Session {
+  const isAsking = session.write.kind === "failed" && session.write.note != null;
+  return isAsking ? { ...session, taken: [], answer: undefined } : session;
+}
+
+function typedIn({ draft, base }: Session): Partial<SeenTask> {
+  return changedFields(draft, draftOf(base));
+}
+
+function fieldsGivenUp(
+  session: Session,
+  { found, note = session.base }: { found: Partial<SeenTask>; note?: TaskItem },
+): Record<"mine" | "theirs", readonly EditField[]> {
+  const { draft, base, taken } = session;
+  const typed = typedIn(session);
+  const answered = taken.filter((field) => !(field in found));
+  const claimed = fieldsOf(typed).filter((field) => !answered.includes(field));
+  const kept = changedFields(keptEdit(draft, base, draftOf(note), answered), draftOf(base));
+  const isOver = "end" in found && claimed.length === 0;
+  return {
+    mine: isOver || claimed.some((field) => !(field in kept)) ? [] : answered,
+    theirs: [...new Set([...taken, ...fieldsOf("end" in found ? { ...typed, ...found } : found)])],
+  };
+}
+
+type Choice = { mine: SeenTask; theirs: SeenTask; refused: EditField[] };
+
+export function choiceIn(session: Session, { found, note }: Shown): Choice {
+  const { draft: edit, base } = session;
+  const typed = changedFields(overReferenceText(edit, base, draftOf(note)), draftOf(base));
+  const givenUp = fieldsGivenUp(session, { found, note });
+  const mine = taskAfter(note, { edit, base, taken: givenUp.mine });
+  const theirs = taskAfter(note, { edit, base, taken: givenUp.theirs });
+  const written = changedFields(mine, seenIn(note));
+  const lost = changedFields(typed, mine);
+  const isPicked = (field: EditField) =>
+    lost[field] != null || (field === "due" && edit.kind !== "[[series]]");
+  const refused = fieldsOf(lost).filter(
+    (field) => isPicked(field) && !(field in written) && !givenUp.mine.includes(field),
+  );
+  return { mine, theirs, refused };
+}
+
+function needsAnAnswer({ mine, theirs, refused }: Choice): boolean {
+  return refused.length > 0 || !isEmptyEdit(changedFields(mine, theirs));
+}
+
+function stillClashes(session: Session): boolean {
+  if (session.write.kind !== "failed" || isEmptyEdit(session.write.found)) {
+    return false;
+  }
+  const { found } = session.write;
+  const typed = typedIn(session);
+  const differs = changedFields(found, session.draft);
+  return (
+    !isEmptyEdit(typed) &&
+    fieldsOf(found).every((field) => field in typed && field in differs)
+  );
 }
 
 /**
  * The write queue of one task, as a pure step. A change starts a write
  * unless one runs; then it waits, and only the latest draft goes next.
- * A failure keeps the draft on screen and starts nothing.
  */
 export function step(
   session: Session,
@@ -60,21 +149,27 @@ export function step(
   switch (event.type) {
     case "change": {
       const draft = { ...session.draft, ...event.patch };
-      if (isEmptyEdit(changedFields(draft, session.draft))) {
+      const changed = changedFields(draft, session.draft);
+      if (isEmptyEdit(changed)) {
         return { session, job: null };
       }
-      const next = { ...session, draft };
+      const taken = session.taken.filter((field) => !(field in changed));
+      const next = { ...session, draft, taken };
       if (session.write.kind === "writing") {
         return { session: { ...next, queued: true }, job: null };
       }
-      return writing(next);
+      return stillClashes(next) ? { session: next, job: null } : writing(withoutOldAnswers(next));
     }
     case "written": {
       const opened = draftOf(session.base);
       const saved = changedFields(event.edit, opened);
-      const newer = changedFields(session.draft, event.edit);
+      const typed = changedFields(session.draft, event.edit);
+      const newer =
+        typed.body === undefined
+          ? typed
+          : { ...typed, body: keepReferenceText(typed.body, event.edit.body, event.task.body) };
       const started = pickFields(
-        { ...opened, ...session.expected },
+        { ...opened, ...allExpected(session) },
         (field) => field in newer && !(field in saved),
       );
       const next = {
@@ -82,6 +177,8 @@ export function step(
         draft: { ...draftOf(event.task), ...newer },
         base: event.task,
         expected: { ...started, ...event.expected },
+        taken: [],
+        answer: undefined,
       };
       if (session.queued && !isEmptyEdit(newer)) {
         return writing(next);
@@ -91,28 +188,32 @@ export function step(
         job: null,
       };
     }
-    case "failed":
-      return {
-        session: {
-          ...session,
-          write: {
-            kind: "failed",
-            reason: event.reason,
-            found: event.found ?? {},
-            at: event.at,
-          },
-          queued: false,
-        },
-        job: null,
+    case "failed": {
+      const { reason, found = {}, note, at } = event;
+      const next: Session = {
+        ...session,
+        write: { kind: "failed", reason, found, note, at },
+        queued: false,
       };
+      return note == null || needsAnAnswer(choiceIn(next, { found, note }))
+        ? { session: next, job: null }
+        : step(next, { type: "takeTheirs" });
+    }
     case "retry":
+    case "takeTheirs": {
       if (session.write.kind !== "failed") {
         return { session, job: null };
       }
+      const { found, note } = session.write;
+      const taken = fieldsGivenUp(session, session.write)[event.type === "retry" ? "mine" : "theirs"];
+      const seen = note == null ? {} : pickFields(seenIn(note), (field) => (taken as string[]).includes(field));
+      const values = { ...session.answer?.values, ...seen, ...found };
       return writing({
         ...session,
-        expected: { ...session.expected, ...session.write.found },
+        taken,
+        answer: note == null ? session.answer : { note, found, values },
       });
+    }
   }
 }
 
@@ -164,6 +265,7 @@ export function reduce(
         draft: draftOf(task),
         base: task,
         expected,
+        taken: [],
         write: { kind: "idle" },
         queued: false,
       };

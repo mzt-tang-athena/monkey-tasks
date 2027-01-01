@@ -693,6 +693,14 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
   `$D new-run` (so each journey) and `android-coldstart.sh` call
   `collapse_shade` from `android-env.sh`. A script of your own that starts
   the app should call it too.
+- A good app can fail a check that runs over midnight on the phone. In a
+  journey that depends on the day, call `phone_to_midday` from
+  `android-env.sh` before you start the app. The phone then has a zone
+  whose time is between 12:00 and 13:00. It gets Pacific/Auckland back
+  when the journey ends. Automatic zone detection stays off on that AVD.
+  The day there can be one before the day launch seeded. Write each date
+  the check needs. A running app keeps the zone it started with, so
+  restart the app before you drive it by hand.
 - `FRESH=1` clears the app data, so the notification permission goes.
   Launch grants it again, so no prompt covers the app.
 - After `force-stop` the old window lingers in the screen tree for a moment. `$D restart` waits for it to go.
