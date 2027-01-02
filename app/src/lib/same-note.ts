@@ -3,12 +3,21 @@ import type { TaskItem } from "@/types/task";
 
 export type SeenNote = Pick<TaskItem, "uri" | "text">;
 
-type Identity = { born: string | null; lines: ReadonlySet<string> };
+type Identity = {
+  born: string | null;
+  lines: ReadonlySet<string>;
+  linesBeforeTicks: ReadonlySet<string>;
+  bodyLines: readonly string[];
+};
 
 const IN_ANY_NAMESAKE = /^(---|(kind|created|title):.*|\s*)$/;
+const TICKED = /^(\s*(?:[-*+]|\d+[.)])\s+\[)[xX]\]/;
 const ZERO_SECONDS = /(T\d{2}:\d{2}):00$/;
 const TO_THE_MINUTE = /T\d{2}:\d{2}/;
 const TO_THE_SECOND = /T\d{2}:\d{2}:\d{2}/;
+
+const linesOf = (text: string) => text.split(/\r?\n/);
+const isOwn = (line: string) => !IN_ANY_NAMESAKE.test(line);
 
 const identities = new WeakMap<SeenNote, Identity>();
 
@@ -18,26 +27,30 @@ function identityOf(note: SeenNote): Identity {
     return known;
   }
   const text = note.text.replace(/^\uFEFF/, "");
-  const { created } = parseFrontmatter("", text).values;
+  const { values, body } = parseFrontmatter("", text);
+  const { created } = values;
+  const lines = linesOf(text);
   const identity = {
     born: typeof created === "string" ? created.replace(ZERO_SECONDS, "$1") : null,
-    lines: new Set(text.split(/\r?\n/)),
+    lines: new Set(lines),
+    linesBeforeTicks: new Set([...lines, ...lines.map((line) => line.replace(TICKED, "$1 ]"))]),
+    bodyLines: linesOf(body).filter(isOwn),
   };
   identities.set(note, identity);
   return identity;
 }
 
-function linesShared(one: SeenNote, other: SeenNote): string[] {
-  const { lines } = identityOf(other);
-  return [...identityOf(one).lines].filter((line) => lines.has(line));
+const keeps = (now: SeenNote, line: string) => identityOf(now).linesBeforeTicks.has(line);
+
+function linesKept(before: SeenNote, now: SeenNote): string[] {
+  return [...identityOf(before).lines].filter((line) => keeps(now, line));
 }
 
 function isRewritten(before: SeenNote, now: SeenNote): boolean {
   const { born, lines } = identityOf(before);
-  const isOwn = (line: string) => !IN_ANY_NAMESAKE.test(line);
   const isProof = (line: string) =>
     isOwn(line) || (TO_THE_MINUTE.test(born ?? "") && line.startsWith("title:"));
-  return [...lines].filter(isOwn).length > 1 && !linesShared(before, now).some(isProof);
+  return [...lines].filter(isOwn).length > 1 && !linesKept(before, now).some(isProof);
 }
 
 export function bornWith(note: SeenNote, others: readonly SeenNote[]): SeenNote[] {
@@ -60,19 +73,22 @@ export function sameNoteBetween(
     if (before.text === after.text) {
       return true;
     }
-    const { born } = identityOf(before);
+    const { born, bodyLines } = identityOf(before);
     if (born != null && born !== identityOf(after).born) {
       return false;
     }
-    const kept = linesShared(before, after).length;
+    const kept = linesKept(before, after).length;
+    const lost = bodyLines.filter((line) => !keeps(after, line));
     const isRival = (other: SeenNote) =>
       other.uri !== before.uri && other.uri !== after.uri && identityOf(other).born === born;
+    const couldBeBefore = (other: SeenNote) =>
+      linesKept(before, other).length >= kept || lost.some((line) => keeps(other, line));
     const tookItsPlace = (other: SeenNote) => {
-      const shared = linesShared(other, after).length;
+      const shared = linesKept(other, after).length;
       return textNow.has(other.uri) ? shared > kept : shared >= kept;
     };
     return (
-      !came.some((other) => isRival(other) && linesShared(before, other).length >= kept) &&
+      !came.some((other) => isRival(other) && couldBeBefore(other)) &&
       !moved.some((other) => isRival(other) && tookItsPlace(other)) &&
       (TO_THE_SECOND.test(born ?? "") || !isRewritten(before, after))
     );

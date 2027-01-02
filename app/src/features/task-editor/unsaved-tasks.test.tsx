@@ -829,9 +829,20 @@ describe("two tasks made from one template on one day", () => {
   const madeFrom = (own: string) =>
     `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\n- [ ] gather\n- [ ] send\n\n${own}\n`;
   const [call, bins] = [madeFrom("Ring Mum."), madeFrom("Green one.")];
+  const ticked = call.replaceAll("[ ]", "[x]");
   const moves = {
-    "takes the name of the open one": null,
-    "swaps names with the open one": call,
+    "the other one takes the name of the open one": { Call: bins },
+    "the other one swaps names with the open one": { Call: bins, Bins: call },
+    "a new one takes the name, and the open one left with its boxes ticked": {
+      Call: madeFrom("Oat."),
+      Bins: bins,
+      "Call Mum": ticked,
+    },
+    "a new one takes the name, and the open one left with a step changed": {
+      Call: madeFrom("Oat."),
+      Bins: bins,
+      "Call Mum": ticked.replace("send", "send by post"),
+    },
   };
   const presses = {
     tick: () => press("mark done"),
@@ -841,12 +852,9 @@ describe("two tasks made from one template on one day", () => {
       fireEvent.blur(nameField());
     },
   };
-  const move = async (left: string | null) => {
-    vault.hooks.write("Tasks/Call.md", bins);
+  const move = async (files: Record<string, string>) => {
     await vault.remove(`${MEMORY_ROOT}/Tasks/Bins.md`);
-    if (left != null) {
-      vault.hooks.write("Tasks/Bins.md", left);
-    }
+    Object.entries(files).forEach(([name, text]) => vault.hooks.write(`Tasks/${name}.md`, text));
   };
 
   beforeEach(async () => {
@@ -856,16 +864,16 @@ describe("two tasks made from one template on one day", () => {
     await press("row Call");
   });
 
-  describe.each(Object.entries(moves))("when the other one %s", (_how, left) => {
+  describe.each(Object.entries(moves))("when %s", (_how, after) => {
     it("closes the sheet", async () => {
-      await move(left);
+      await move(after);
       await readAgain();
 
       expect(sheet()).toBeNull();
     });
 
     it.each(Object.entries(presses))("keeps a %s out of it", async (_what, act) => {
-      await move(left);
+      await move(after);
       const files = vault.hooks.files();
       await act();
       await flush(20);
@@ -878,7 +886,7 @@ describe("two tasks made from one template on one day", () => {
       fireEvent.change(nameField(), { target: { value: "Call Dad" } });
       await flush();
       cleanup();
-      await move(left);
+      await move(after);
       await start();
 
       expect(sheet()).toBeNull();
@@ -908,6 +916,19 @@ describe("two tasks made from one template on one day", () => {
     await start();
 
     expect(nameField().value).toBe("Call Dad");
+    expect(said()).toBe("");
+  });
+
+  it("keeps an edited one open after a restart, when the app renamed its file under the typing", async () => {
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    fireEvent.blur(nameField());
+    fireEvent.change(nameField(), { target: { value: "Call Dad now" } });
+    await flush(20);
+    cleanup();
+    vault.hooks.write("Tasks/Call Dad.md", stored("Call Dad").replace("Ring Mum.", "Ring Gran."));
+    await start();
+
+    expect(nameField().value).toBe("Call Dad now");
     expect(said()).toBe("");
   });
 });
@@ -965,6 +986,19 @@ describe("an edit from another device under an open sheet", () => {
     await readAgain();
     await press("retry save");
     expect(stored("Call")).toContain("title: Call Dad");
+  });
+
+  it("keeps a checklist and its text open when every box gets ticked", async () => {
+    const steps = `---\nkind: "[[tasks]]"\ncreated: 2026-10-20\n---\n\n- [ ] gather\n- [ ] send\n`;
+    vault.hooks.write("Tasks/Call.md", steps);
+    await start();
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    vault.hooks.write("Tasks/Call.md", steps.replaceAll("[ ]", "[x]"));
+    await readAgain();
+
+    expect(nameField().value).toBe("Call Dad");
+    expect(said()).toBe("");
   });
 
   it("lets the sheet delete the task", async () => {

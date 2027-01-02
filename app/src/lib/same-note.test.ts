@@ -46,6 +46,11 @@ describe("sameNoteBetween", () => {
       note("Call", `${MINUTE}:00`, "Ring Mum.", "Ask about Sunday."),
     ],
     ["has a property that no task can hold", ring, note("Call", `${DAY}\ndue: 2026-1`, "Ring Mum.", "Ask about Sunday.")],
+    [
+      "has every box ticked",
+      note("Call", DAY, "- [ ] gather", "  * [ ] pack", "1. [ ] send"),
+      note("Call", DAY, "- [x] gather", "  * [X] pack", "1. [x] send"),
+    ],
   ])("is true for a note that %s", (_what, before, now) => {
     expect(isSameNote([before], [now])).toBe(true);
   });
@@ -58,6 +63,11 @@ describe("sameNoteBetween", () => {
     ],
     ["names another day", ring, note("Call", "2026-10-21", "Ring Mum.", "Ask about Sunday.")],
     ["keeps none of two lines on the same day", ring, note("Call", DAY, "Plumber.", "Kitchen tap.")],
+    [
+      "starts the ticked list over",
+      note("Call", DAY, "- [x] gather", "- [x] send"),
+      note("Call", DAY, "- [ ] gather", "- [ ] send"),
+    ],
     [
       "keeps the title alone on the same day",
       titled(DAY, "Call", "Ring Mum.", "Ask about Sunday."),
@@ -73,6 +83,27 @@ describe("sameNoteBetween", () => {
     expect(isSameNote([ring], [now, at("Call Mum", ring)])).toBe(false);
     expect(isSameNote([ring], [now, note("Milk", DAY, "Oat.")])).toBe(true);
     expect(isSameNote([ring], [now, note("Milk", "2026-10-21", "Ring Mum.", "Ask about Sunday.")])).toBe(true);
+  });
+
+  it.each([
+    ["its kind", /kind: .*\n/g],
+    ["its empty lines", /\n(?=\n|$)/g],
+  ])("is true for a note that lost %s beside a newcomer of that day", (_what, gone) => {
+    const now = { ...ring, text: ring.text.replace(gone, "") };
+
+    expect(isSameNote([ring], [now, note("Milk", DAY, "Oat.")])).toBe(true);
+  });
+
+  it("is true for a note that left its list beside a newcomer of that day on that list", () => {
+    const listed = (name: string, list: string, ...lines: string[]) =>
+      note(name, `${DAY}\nlist: "[[${list}]]"`, ...lines);
+    const then = listed("Call", "Work", "Ring Mum.", "Ask about Sunday.");
+    const now = [
+      listed("Call", "Later", "Ring Mum.", "Ask about Sunday."),
+      listed("Milk", "Work", "Oat."),
+    ];
+
+    expect(isSameNote([then], now)).toBe(true);
   });
 
   describe("beside another task made from one template on that day", () => {
@@ -97,6 +128,23 @@ describe("sameNoteBetween", () => {
       ["changes its own line", rewritten(bins)],
     ])("is true for an edit while that task %s", (_what, other) => {
       expect(isSameNote([call, bins], [edited(call), other])).toBe(true);
+    });
+
+    const fresh = note("Call", DAY, "- [ ] gather", "- [ ] send", "Oat.");
+    const ticked = (each: SeenNote) => ({ ...each, text: each.text.replaceAll("[ ]", "[x]") });
+    const changed = (each: SeenNote) => ({ ...each, text: each.text.replace(/- .*/g, "$& today") });
+
+    it.each([
+      ["as it was", call],
+      ["with its boxes ticked", ticked(call)],
+      ["with its steps changed", changed(call)],
+      ["with one step changed", { ...call, text: call.text.replace("send", "post") }],
+    ])("is false when a new one took the name and the task left %s", (_what, left) => {
+      expect(isSameNote([call, bins], [fresh, bins, at("Call Mum", left)])).toBe(false);
+    });
+
+    it("is true for a task with its boxes ticked beside a new one", () => {
+      expect(isSameNote([call, bins], [ticked(call), bins, at("Milk", fresh)])).toBe(true);
     });
 
     it("is true for an edit while that task goes", () => {
