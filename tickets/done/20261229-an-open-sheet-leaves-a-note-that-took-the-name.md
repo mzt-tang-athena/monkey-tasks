@@ -20,6 +20,8 @@ A delete and a new note with the old name does the same. A save, a tick
 or a delete before the next read also reaches the new note.
 
 ## Acceptance
+Outcome names the cases that stay open. The boxes hold outside them.
+
 - [x] The sheet closes when another note took its task's name
 - [x] A save, a tick or a delete from the sheet changes no other note
 - [x] That holds before the next read, and while a save runs
@@ -32,7 +34,7 @@ or a delete before the next read also reaches the new note.
 - [x] A first sync of 400 same-day tasks leaves it open too
 
 ## Outcome
-An id stays with its note, and no other note gets it in that session. A
+An id stays with its note, as far as the app can tell two notes apart. A
 save, a tick and a delete check the note again at each read of the file.
 `sameNoteBetween` decides for both. It compares what the folder held then
 with what it holds now:
@@ -40,6 +42,8 @@ with what it holds now:
 - The same text is the same note
 - Another `created` value in the raw frontmatter is another note
 - A new file that keeps as many of the old lines could be the old task
+- The same goes for one that keeps a line of text which this file lost
+- A line whose box got ticked is still the same line
 - An old note that left its file could have taken this one
 - Then the app cannot tell, so the answer is no
 - With only a day or a minute in `created`, one old line must remain
@@ -51,11 +55,15 @@ draft off the address. It offers it as text that lost its task. ADR
 `20261210-how-the-app-writes-the-vault` has the rule and its reasons. It
 also lists the open cases, and weighs an id in the note.
 
-Three kinds of case remain:
+These cases remain, and the ADR has each in full:
 
 - A few edits elsewhere still close the sheet of the same note. The text
   stays
-- A task deleted elsewhere and a new one with its name and `created` can
-  read as one edited note
+- A task deleted or archived elsewhere and a new one with its name and
+  `created` can read as one edited note
+- The same goes for a copy that takes its source's name, and for a note
+  with the same text
+- A task renamed elsewhere goes unseen when the same read removes its
+  `created` or changes most of its lines
 - The app overwrites a note that lands between the last read and the
   write, because SAF has no checked write

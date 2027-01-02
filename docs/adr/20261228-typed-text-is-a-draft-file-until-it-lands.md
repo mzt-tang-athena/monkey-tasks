@@ -319,14 +319,18 @@ apart.
 app must know which notes are new, and where an old one went. The
 draft file holds `beside`, the notes with the same `created` at the last
 key. Each has its address and its text. A task that the app made
-names its second, so its list is empty. The cached rows could not serve.
-They hold one tab, and they can be older than the draft. A draft file
-from an older version has no list. Each note of that day then counts as
-new, which can close the sheet and never writes to another note.
+names its second, so its list is empty as a rule. The list leaves out the
+task itself. A rename in the app would turn that entry into another note.
+The cached rows could not serve. They hold one tab, and they can be older
+than the draft. A draft file from an older version has no list. Each note
+of that day then counts as new, which can close the sheet. An old task
+that took the name goes unseen when the two share a line.
 
-**No answer on the banner reaches the new note.** `Keep mine`,
-`Use theirs`, a tick and a delete all stop there. The banner never shows
-a value of the new note.
+**An answer on the banner asks the same rule.** When another note took
+the name, `Keep mine`, `Use theirs`, a tick and a delete all stop there.
+The banner then shows no value of that note. In the open cases of ADR
+`20261210-how-the-app-writes-the-vault` the app takes the new note for
+the task. The banner can then show its value, and an answer reaches it.
 
 **The app also names an unsaved date or list.** Neither has a draft
 file, so the sheet's own state keeps the change until Discard. When text

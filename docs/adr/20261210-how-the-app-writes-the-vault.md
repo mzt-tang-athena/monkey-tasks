@@ -534,23 +534,29 @@ list read, a write and a kept draft.
 
 A rival has the same `created`, and comes in two kinds:
 
-- **A new file** that keeps as many of the old note's lines. It can be
-  the old note under a new name.
+- **A new file** that keeps as many of the old lines as this one. A new
+  file that keeps a line of text that this one lost is a rival too. The
+  file can be the old note, renamed and edited.
 - **Another old note** that left its file, and that shares as many lines
-  with this file. It can have taken the name. When its own file only
+  with this one. It can have taken the name. When its own file only
   changed in place, it must share more lines. Two edits in one read are
   common, and a swap is rare.
 
 With a rival the app cannot tell, so the answer is no. A wrong no closes
 the sheet and offers the text. A wrong yes changes another note.
 
+**A line whose box got ticked is still the same line.** A checklist that
+another device finishes keeps its sheet open. A box that got unticked
+makes another line. A template starts with empty boxes, so a finished
+list that starts over can be a new note.
+
 `created` comes from the raw frontmatter, so a value that the schema
 refuses elsewhere in the note changes nothing. `09:00` and `09:00:00`
 are one time, and both name a minute. Obsidian's date and time field
-writes zero seconds for each minute. A title is no line of its own, because a rename in the app
-changes it. A kept title still proves the same note when `created` names
-a minute. With a plain date it proves nothing, as the new note has the
-same name.
+writes zero seconds for each minute. A title is no line of its own,
+because a rename in the app changes it. A kept title still proves the
+same note when `created` names a minute. With a plain date it proves
+nothing, as the new note has the same name.
 
 Only a read of the vault asks. The app's own write changes the lines of
 its own note, and keeps the id.
@@ -559,6 +565,14 @@ We rejected these options:
 
 - **`created` alone.** The app writes it to the second. Other tools write
   a day or a minute, so two notes can share one.
+- **The count of kept lines alone.** A renamed task that was also edited
+  can keep fewer old lines than a new note from its template. The sheet
+  then stayed on the new note.
+- **A lost property as proof.** Tasks of one day often share a list. A
+  task that moved to another list would then close its sheet, when a new
+  task joined the old list.
+- **Boxes ignored both ways.** A new note from a template would then
+  match a finished list.
 - **A read of the list before each write.** It reads every note for each
   save. The wrapper reads new files only when the text moved. It reads
   the whole folder only when one of them or an old note could be a rival.
@@ -570,19 +584,25 @@ What stays open, and what the user sees:
   after the last read and before the write. Nothing tells the user.
 - Another device can delete a task or move it out of the task folders. It
   can then make a new one with the same name and `created`. The app reads
-  that as an edit in three cases. The two share a line of the note, or
-  the old one has a single line. Or both name one minute and one title.
-  The sheet stays open and shows the new note's values. A tick changes
-  the new note.
+  that as an edit in three cases. The two share a line of the note, such
+  as a template's, or the old one has a single line. Or both name one
+  minute and one title. The sheet stays open and shows the new note's
+  values. A save, a tick or a delete changes the new note.
+- A new note can have the same text as the task. That happens with
+  two tasks fresh from one template that name one day. The app cannot
+  tell them apart, wherever the old task went.
 - A copy made in Obsidian has the `created` of its source. Another device
   can delete the source and give its name to the copy. The app reads the
   copy as the source with an edit.
-- One read can bring a rename and an edit that removes `created`. The
-  renamed note is then no rival.
+- One read can bring a rename and an edit that removes `created`. Or the
+  renamed note keeps fewer old lines than the new one. It also has no old
+  line of text that the new one lacks. The app then sees no rival.
 - An edit elsewhere can close the sheet of the same note. It removes
   `created`, changes its day, or cuts the file short. It changes every
   line of a note that names a day or a minute. Or a copy lands in the
-  same read. The app offers the typed text.
+  same read. Or the edit changes a step of a template while a new task
+  from that template lands. The app offers the typed text. With nothing
+  typed, the sheet closes without a word.
 - A file cut short counts as another note. If it counted as the same one,
   the next read would accept any note.
 - A drag and a menu change in the list do not use the wrapper yet.
