@@ -231,7 +231,8 @@ type Typed = {
   close?: string;
   field: () => HTMLElement;
   text: string;
-  named: string;
+  tells: string;
+  end: string;
 };
 
 const addTask = () => screen.getByPlaceholderText("Add a task");
@@ -242,7 +243,8 @@ const kinds: Record<string, Typed> = {
     close: "close capture",
     field: addTask,
     text: "Buy milk",
-    named: "Buy milk",
+    tells: "Buy milkis not added yet.",
+    end: "Dismiss",
   },
   "a new task on a Planner day": {
     page: PLANNER_DAY,
@@ -250,7 +252,8 @@ const kinds: Record<string, Typed> = {
     close: "close capture",
     field: addTask,
     text: "Book a table",
-    named: "Book a table",
+    tells: "Book a tableis not added yet.",
+    end: "Dismiss",
   },
   "a new Inbox note": {
     page: "/inbox",
@@ -258,28 +261,32 @@ const kinds: Record<string, Typed> = {
     close: "close note capture",
     field: () => screen.getByPlaceholderText("Write a note"),
     text: "Pack socks",
-    named: "Pack socks",
+    tells: "Pack socksis not added yet.",
+    end: "Dismiss",
   },
   "a task's name": {
     page: "/",
     open: ["row Call"],
     field: taskName,
     text: "Call Dad",
-    named: "Call",
+    tells: "Callhas text that is not saved.Call Dad",
+    end: "Discard",
   },
   "a task's note": {
     page: "/",
     open: ["row Call", "edit note"],
     field: () => screen.getByRole("textbox", { name: "Note" }),
     text: "Ask about Sunday",
-    named: "Call",
+    tells: "Callhas text that is not saved.Ask about Sunday",
+    end: "Discard",
   },
   "an Inbox note": {
     page: noteRoute(IDEA),
     open: [],
     field: () => screen.getByLabelText("note body"),
     text: "A better idea",
-    named: "“Idea”",
+    tells: "“Idea”has text that is not saved.",
+    end: "Dismiss",
   },
 };
 const names = Object.keys(kinds);
@@ -294,7 +301,9 @@ const typeInto = async ({ page, open, field, text }: Typed) => {
 };
 const shows = ({ page, field, text }: Typed) => {
   expect(valueOf(field())).toBe(text);
-  expect(fakeRouter.path()).toBe(page);
+  if (field !== kinds["a task's name"].field && field !== kinds["a task's note"].field) {
+    expect(fakeRouter.path()).toBe(page);
+  }
 };
 
 const answerEach = async (expected: Typed[]) => {
@@ -311,8 +320,10 @@ const answerEach = async (expected: Typed[]) => {
       }
     }
     await sheetsGone();
-    await wait(1100);
-    await go("/");
+    if (fakeRouter.path() === noteRoute(IDEA)) {
+      await wait(1100);
+      await go("/");
+    }
   }
   expect(message()).toBeNull();
 };
@@ -334,7 +345,7 @@ describe.each(names)("the text of %s, typed and not saved", (name) => {
   const kind = kinds[name];
   const isToldAndOpens = async () => {
     expect(sheet()).toBeNull();
-    expect(said()).toContain(kind.named);
+    expect(said()).toContain(kind.tells);
     expect(said()).not.toContain("more not saved.");
     await answer("Open");
     shows(kind);
@@ -371,6 +382,22 @@ describe.each(names)("the text of %s, typed and not saved", (name) => {
     await isToldAndOpens();
   });
 
+  it("is not told again once the user ends its message", async () => {
+    await killAndTapReminder();
+    await answer(kind.end);
+    expect(message()).toBeNull();
+    await killAndStart();
+
+    expect(sheet()).toBeNull();
+    expect(message()).toBeNull();
+    await go(kind.page);
+    for (const button of kind.open) {
+      await tap(button);
+    }
+    const kept = valueOf(kind.field()) === kind.text;
+    expect(kept).toBe(kind.end === "Dismiss");
+  });
+
   it("comes back open without a word after a plain start, each time", async () => {
     for (const time of ["first", "second"]) {
       await killAndStart();
@@ -396,6 +423,19 @@ describe.each(underAdd)("a sheet of %s that the user closed", (name) => {
     await tap(kind.open[0]);
     shows(kind);
   });
+});
+
+it.each(underAdd)("Add shows the hidden text of %s, and ends its message", async (name) => {
+  const kind = kinds[name];
+  await typeInto(kind);
+  await killAndTapReminder();
+  await go(kind.page);
+  await tap(kind.open[0]);
+  shows(kind);
+  await tap(kind.close!);
+  await sheetsGone();
+
+  expect(message()).toBeNull();
 });
 
 describe("several texts that wait", () => {

@@ -84,7 +84,7 @@ describe("NoteDock", () => {
     keepDraft({
       kind: "new-note",
       id: 1,
-      open: true,
+      place: "open",
       fields: { title: "Trip", body: "Pack socks" },
     });
     startReturn();

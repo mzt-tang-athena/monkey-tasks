@@ -13,7 +13,7 @@ function isSame(a: CaptureTarget, b: CaptureTarget | null): boolean {
 
 export type CaptureDraft = Pick<
   DraftSession<CaptureKind>,
-  "returned" | "canSend" | "sending" | "putAway"
+  "returned" | "canSend" | "sending" | "putAway" | "take"
 > & {
   text: string;
   setText: (next: string) => void;
@@ -93,6 +93,7 @@ export function useCaptureDraft({
     canSend: draft.canSend,
     sending: draft.sending,
     putAway: draft.putAway,
+    take: draft.take,
     text,
     setText: (next) => change(() => ({ text: next })),
     parsed,

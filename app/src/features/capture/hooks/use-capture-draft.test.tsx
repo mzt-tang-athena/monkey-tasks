@@ -33,6 +33,7 @@ vi.mock("@/stores/tasks/mutations/use-capture-task", () => ({
     (...sent: Parameters<typeof onSend>) =>
       onSend(...sent),
 }));
+vi.mock("expo-router", async () => (await import("@/testing/fake-router")).fakeExpoRouter);
 vi.mock("@/stores/inbox-notes/mutations/use-create-note", () => ({
   useCreateNote: () => vi.fn(),
 }));
@@ -263,7 +264,7 @@ function everyDraft() {
       offered.flatMap((screen, defaultIndex) =>
         [null, today, main, board, work, focus, gone].flatMap((kept) =>
           [typedOn, "2026-10-27"].flatMap((now) =>
-            [true, false].map((open) => ({
+            (["open", "closed"] as const).map((place) => ({
               kind,
               offered,
               screenDay: screen === today ? now : plannerDay,
@@ -271,7 +272,7 @@ function everyDraft() {
               defaultIndex,
               kept,
               now,
-              open,
+              place,
             })),
           ),
         ),
@@ -300,7 +301,7 @@ describe("where a kept capture goes", () => {
       keepDraft({
         kind: each.kind,
         id: 1,
-        open: each.open,
+        place: each.place,
         fields: { text: "Buy milk", references: [], target: each.kept, day: typedOn },
       });
       startReturn();
@@ -318,7 +319,7 @@ describe("where a kept capture goes", () => {
           }),
         { wrapper },
       );
-      if (!each.open) {
+      if (each.place === "closed") {
         await act(async () => result.current.open());
       }
       const pill = targetLabel(result.current.target);
@@ -387,7 +388,7 @@ describe("where a kept capture goes", () => {
     keepDraft({
       kind: "capture-lists",
       id: 1,
-      open: true,
+      place: "open",
       fields: { text: "Buy milk", references: [], target: work, day: null },
     });
     startReturn();
@@ -416,7 +417,7 @@ describe("where a kept capture goes", () => {
     keepDraft({
       kind: "capture-lists",
       id: 7,
-      open: false,
+      place: "closed",
       fields: { text: "Buy milk", references: [], target: focus, day: null },
     });
     targets = [main, work, focus];
@@ -434,7 +435,7 @@ describe("where a kept capture goes", () => {
     keepDraft({
       kind: "capture-lists",
       id: 1,
-      open: true,
+      place: "open",
       fields: { text: "Buy milk", references: [], target: work, day: null },
     });
     startReturn();

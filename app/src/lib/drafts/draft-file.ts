@@ -34,10 +34,11 @@ export type CaptureKind = "capture-lists" | "capture-planner";
 export type TaskDraftKind = "task-name" | "task-note";
 export type DraftFields<K extends DraftKind> = FieldsByKind[K];
 export type Failure = { at: number; message: string; text?: string };
+export type Place = "open" | "hidden" | "closed";
 export type Draft<K extends DraftKind = DraftKind> = {
   kind: K;
   id: number;
-  open: boolean;
+  place: Place;
   failure?: Failure;
   fields: FieldsByKind[K];
 };
@@ -158,15 +159,23 @@ const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
   "inbox-note": parseEdit,
 };
 
+function parsePlace({ place, open }: Raw): Place {
+  if (place === "open" || place === "hidden" || place === "closed") {
+    return place;
+  }
+  return open === true ? "open" : "hidden";
+}
+
 function parseDraft(value: unknown): Draft | null {
-  const { kind, id, open, failure, fields } = rawOf(value);
+  const raw = rawOf(value);
+  const { kind, id, failure, fields } = raw;
   if (!isKind(kind) || typeof id !== "number") {
     return null;
   }
   const parsed = PARSERS[kind](rawOf(fields));
   return parsed == null
     ? null
-    : { kind, id, open: open === true, ...parseFailure(failure), fields: parsed };
+    : { kind, id, place: parsePlace(raw), ...parseFailure(failure), fields: parsed };
 }
 
 function parseFailure(value: unknown): Pick<Draft, "failure"> {

@@ -50,13 +50,13 @@ async function startWithADiscardedRender() {
 
 const capture = { text: "Buy milk", references: [], target: null, day: "2026-10-28" };
 const drafts: { draft: Draft; page: string | null }[] = [
-  { draft: { kind: "capture-lists", id: 1, open: true, fields: capture }, page: null },
+  { draft: { kind: "capture-lists", id: 1, place: "open", fields: capture }, page: null },
   {
-    draft: { kind: "capture-planner", id: 1, open: true, fields: capture },
+    draft: { kind: "capture-planner", id: 1, place: "open", fields: capture },
     page: "/planner?day=2026-10-28",
   },
   {
-    draft: { kind: "new-note", id: 1, open: true, fields: { title: "", body: "Pack socks" } },
+    draft: { kind: "new-note", id: 1, place: "open", fields: { title: "", body: "Pack socks" } },
     page: "/inbox",
   },
 ];
@@ -85,7 +85,7 @@ describe("a first render that React throws away", () => {
   });
 });
 
-it("leaves every open draft closed after an alert", () => {
+it("hides every open draft after an alert", () => {
   drafts.forEach(({ draft }, index) => keepDraft({ ...draft, id: index + 1 }));
   phone.alert = { uri: "memory://vault/Tasks/Call mum.md" };
   renderHook(() => useStart()).unmount();
@@ -93,7 +93,7 @@ it("leaves every open draft closed after an alert", () => {
 
   expect(phone.navigate).not.toHaveBeenCalled();
   expect(drafts.map(({ draft }) => returnedDraft(draft.kind))).toEqual([null, null, null]);
-  expect(keptDrafts().map(({ open }) => open)).toEqual([false, false, false]);
+  expect(keptDrafts().map(({ place }) => place)).toEqual(["hidden", "hidden", "hidden"]);
 });
 
 describe("the list a capture comes back on", () => {
@@ -120,7 +120,7 @@ describe("the list a capture comes back on", () => {
   it("stays as it was when a Planner capture comes back", () => {
     selectList("Finance");
     const fields = { ...capture, target: { kind: "list", name: "Work" } } as CaptureFields;
-    keepDraft({ kind: "capture-planner", id: 1, open: true, fields });
+    keepDraft({ kind: "capture-planner", id: 1, place: "open", fields });
     renderHook(() => useStart());
 
     expect(renderHook(() => useSelectedList()).result.current).toBe("Finance");
@@ -177,13 +177,14 @@ describe.each(drafts)("a start with a $draft.kind draft", ({ draft, page }) => {
     },
   );
 
-  it("opens on the next plain start after a link", () => {
+  it("still waits on the next plain start after a link", () => {
     keepDraft(draft);
     phone.opened = "/settings";
     renderHook(() => useStart()).unmount();
     phone.opened = "/";
     renderHook(() => useStart());
 
-    expect(returnedDraft(draft.kind)?.fields).toEqual(draft.fields);
+    expectWaiting();
+    expect(waitingDraft(draft.kind)?.place).toBe("hidden");
   });
 });

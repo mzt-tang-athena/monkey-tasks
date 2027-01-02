@@ -9,8 +9,8 @@ import { OverlayHost } from "@/components/ui/overlay-host";
 import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { pressWhenReady } from "@/testing/press";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import { keepDraft, keptDrafts } from "@/lib/drafts/draft-file";
-import { startReturn } from "@/lib/drafts/returning";
+import { keptDrafts } from "@/lib/drafts/draft-file";
+import { hideOpenDrafts, startReturn } from "@/lib/drafts/returning";
 import { makeQueryClient } from "@/lib/react-query";
 import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
 import { VaultProvider, useVault } from "@/lib/vault/vault-provider";
@@ -134,11 +134,15 @@ async function freshPendingId(): Promise<() => string> {
     .pendingId;
 }
 
-async function start(): Promise<void> {
+async function start({ retriesReads = true } = {}): Promise<void> {
   cleanup();
   phone.pendingId = await freshPendingId();
   startReturn();
   queries = makeQueryClient();
+  if (!retriesReads) {
+    const defaults = queries.getDefaultOptions();
+    queries.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
+  }
   await act(async () => {
     render(
       <GestureHandlerRootView style={{ flex: 1 }}>
@@ -490,12 +494,12 @@ describe("a save that fails after the sheet closes", () => {
 });
 
 const restart = async () => {
-  keptDrafts().forEach((draft) => keepDraft({ ...draft, open: false }));
+  hideOpenDrafts();
   await start();
 };
 
 describe("a failed save after a restart", () => {
-  it("says nothing once Retry lands, though newer text waits", async () => {
+  it("tells of the newer text, and of no failed save, once Retry lands", async () => {
     failWrites();
     await rename("Call", "Call Dad");
     writeAgain();
@@ -514,7 +518,28 @@ describe("a failed save after a restart", () => {
     await restart();
 
     expect(keptDrafts()).toHaveLength(1);
-    expect(said()).toBe("");
+    expect(said()).toContain("Call Dadhas text that is not saved.Ring the vet");
+  });
+
+  it("tells of text that was returning when the folder cannot be read", async () => {
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await flush();
+    writeCachedRows({
+      root: MEMORY_ROOT,
+      tasksDir: store.tasksDir,
+      tab: "Main",
+      tasks: store.tasks,
+      lists: [],
+      brokenLists: [],
+    });
+    vault.list = async () => {
+      throw new Error("no folder");
+    };
+    await start({ retriesReads: false });
+
+    expect(sheet()).toBeNull();
+    expect(said()).toContain("Callhas text that is not saved.Call Dad");
   });
 
   it("names the text that failed, and Discard keeps the text typed during the save", async () => {
@@ -533,8 +558,8 @@ describe("a failed save after a restart", () => {
     expect(said()).toContain("Call Dadis not saved.");
 
     await press("discard the unsaved change");
-    expect(said()).toBe("");
-    await press("row Call");
+    expect(said()).toContain("Callhas text that is not saved.Call Mum");
+    await press("open the unsaved task");
     expect(nameField().value).toBe("Call Mum");
   });
 
@@ -620,7 +645,7 @@ describe("typed text of a task made in the app, after a restart", () => {
   };
   const made = (name: string) => vault.hooks.read(`Dock/${name}.md`) ?? "";
   const restart = async () => {
-    keptDrafts().forEach((draft) => keepDraft({ ...draft, open: false }));
+    hideOpenDrafts();
     writeCachedRows({
       root: MEMORY_ROOT,
       tasksDir: store.tasksDir,
@@ -1344,7 +1369,7 @@ describe("a save that finds the name from another device", () => {
     await flush();
     expect(stored("Call")).toContain("title: Call Gran");
     await restart();
-    expect(said()).toBe("");
+    expect(said()).toContain("Call Granhas text that is not saved.Call Mum");
 
     await press("row Call");
     expect(nameField().value).toBe("Call Mum");

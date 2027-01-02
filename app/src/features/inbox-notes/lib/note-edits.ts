@@ -2,11 +2,11 @@ import {
   dropDraft,
   failureOf,
   keepDraft,
-  keptDrafts,
   nextDraftId,
   type Draft,
   type Failure,
 } from "@/lib/drafts/draft-file";
+import { waitingDrafts } from "@/lib/drafts/returning";
 import { typedBody } from "@/lib/inbox-notes/body-text";
 import { splitNote } from "@/lib/inbox-notes/model";
 
@@ -42,7 +42,7 @@ function failureIn(save: SaveState, text: string): Failure | undefined {
 export type NoteEdits = ReturnType<typeof createNoteEdits>;
 
 export function createNoteEdits() {
-  let edits = keptDrafts()
+  let edits = waitingDrafts()
     .filter(isNoteDraft)
     .map((draft): NoteEdit => {
       const { failure } = draft;
@@ -95,7 +95,7 @@ export function createNoteEdits() {
       if (text !== splitNote(base).body || edit?.save.kind === "saving") {
         const fields = { folder, uri, fileName, base, text };
         const { id = nextDraftId(), failure } = old ?? {};
-        keep({ kind: "inbox-note", id, open: true, failure, fields });
+        keep({ kind: "inbox-note", id, place: "open", failure, fields });
       } else if (old != null) {
         end(old.id);
       }
@@ -113,8 +113,15 @@ export function createNoteEdits() {
     settle: (folder: string | null, uri: string) => {
       const edit = find(folder, uri);
       if (edit != null) {
-        keep({ ...edit.draft, open: true });
+        keep({ ...edit.draft, place: "open" });
       }
+    },
+    dismiss: (id: number) => {
+      const draft = edits.find((edit) => edit.draft.id === id)?.draft;
+      if (draft != null) {
+        keep({ ...draft, place: "closed" });
+      }
+      mark(id, IDLE);
     },
     sweep: (folder: string | null, uri: string, onDisk: string) => {
       const { body } = splitNote(onDisk);

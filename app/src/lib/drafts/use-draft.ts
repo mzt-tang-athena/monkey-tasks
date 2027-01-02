@@ -4,7 +4,7 @@ import { RETURN_SETTLED_MS, endReturn, returnedDraft, waitingDraft } from "./ret
 import { useSends, wordsOf, type SentKind } from "./sends";
 
 function newDraft<K extends SentKind>(kind: K, fields: DraftFields<K>): Draft<K> {
-  return { kind, id: nextDraftId(), open: false, fields };
+  return { kind, id: nextDraftId(), place: "closed", fields };
 }
 
 function hasText(fields: DraftFields<SentKind>): boolean {
@@ -20,6 +20,7 @@ export type DraftSession<K extends SentKind> = {
   canSend: boolean;
   sending: boolean;
   open: (edit?: Edit<K>) => void;
+  take: (draft: Draft<K>) => void;
   change: (edit: Edit<K>) => void;
   putAway: () => void;
   send: (edit?: Edit<K>) => void;
@@ -56,7 +57,7 @@ export function useDraft<K extends SentKind>(kind: K, blank: DraftFields<K>): Dr
       return copy;
     };
     const change = (edit: Edit<K>) => {
-      show({ ...held, open: true, fields: { ...held.fields, ...edit(held.fields) } });
+      show({ ...held, place: "open", fields: { ...held.fields, ...edit(held.fields) } });
       save();
     };
     const nextUnderAdd = (): Draft<K> => {
@@ -72,16 +73,22 @@ export function useDraft<K extends SentKind>(kind: K, blank: DraftFields<K>): Dr
         if (held === copy || !hasText(held.fields)) {
           held = nextUnderAdd();
         }
+        sends.onScreen(held);
         change(edit);
       },
+      take: (draft: Draft<K>) => {
+        held = draft;
+        sends.onScreen(held);
+        change(() => ({}));
+      },
       putAway: () => {
-        show({ ...held, open: false });
+        show({ ...held, place: "closed" });
         save();
         if (failedTwin() != null) {
           showCopy();
         }
       },
-      saveIfOpen: () => held.open && save(),
+      saveIfOpen: () => held.place === "open" && save(),
       send: async (edit: Edit<K> = () => ({})) => {
         change(edit);
         const sent = { ...held, id: failedTwin()?.id ?? held.id };

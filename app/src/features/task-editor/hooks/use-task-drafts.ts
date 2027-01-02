@@ -193,7 +193,7 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
       unsaved: (id, kind, shown) =>
         of(id).find((draft) => draft.kind === kind && !holds(shown, kind, draft.fields.text))
           ?.fields.text ?? null,
-      settle: (id) => of(id).forEach((draft) => put(id, { ...draft, open: true })),
+      settle: (id) => of(id).forEach((draft) => put(id, { ...draft, place: "open" })),
       fail: (id, edit, base, failure) => {
         const sent = changedFields(edit, draftOf(base));
         of(id)
@@ -219,7 +219,7 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
         const beside = bornWith({ uri, text: before }, tasks);
         const fields = { folder, uri, fileName, base: before, beside, text };
         const { id = nextDraftId(), failure } = old ?? {};
-        put(task.id, { kind, id, open: true, failure, fields });
+        put(task.id, { kind, id, place: "open", failure, fields });
       },
       landed: (id, { edit, base, taken }, written) => {
         const saved = changedFields(edit, draftOf(base));

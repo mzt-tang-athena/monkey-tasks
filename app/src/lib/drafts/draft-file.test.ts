@@ -14,12 +14,19 @@ import { readBreadcrumbs, resetBreadcrumbs } from "@/lib/breadcrumbs";
 import { DRAFTS_BEFORE_FAILURES } from "@/testing/drafts-before-failures";
 import { sharedFakeAppFiles as appFiles } from "@/testing/fake-app-files";
 import { dropDraft, keepDraft, keptDrafts, type Draft } from "./draft-file";
-import { endReturn, markSending, returnedDraft, routesOf, startReturn } from "./returning";
+import {
+  endReturn,
+  markSending,
+  returnedDraft,
+  routesOf,
+  startReturn,
+  waitingDrafts,
+} from "./returning";
 
 const capture: Draft<"capture-planner"> = {
   kind: "capture-planner",
   id: 1,
-  open: true,
+  place: "open",
   fields: {
     text: "Buy milk",
     references: ["oatmeal"],
@@ -30,14 +37,14 @@ const capture: Draft<"capture-planner"> = {
 const note: Draft<"new-note"> = {
   kind: "new-note",
   id: 2,
-  open: true,
+  place: "open",
   fields: { title: "Trip", body: "Pack socks" },
 };
 
 const inboxNote: Draft<"inbox-note"> = {
   kind: "inbox-note",
   id: 3,
-  open: true,
+  place: "open",
   fields: {
     folder: "content://vault",
     uri: "content://vault/Inbox%2F50% off.md",
@@ -97,15 +104,34 @@ describe("a kept draft", () => {
 });
 
 describe("a draft file from before a draft held its failure", () => {
-  it("keeps every field, and says nothing of a save", () => {
+  it("keeps every field, says nothing of a save, and reads as hidden", () => {
     for (const [name, text] of Object.entries(DRAFTS_BEFORE_FAILURES)) {
       new appFiles.File(appFiles.document, name).writeSync(text);
     }
 
     expect(keptDrafts().reverse()).toMatchObject(
-      Object.values(DRAFTS_BEFORE_FAILURES).map((text) => JSON.parse(text)),
+      Object.values(DRAFTS_BEFORE_FAILURES).map((text) => {
+        const { kind, id, fields } = JSON.parse(text);
+        return { kind, id, place: "hidden", fields };
+      }),
     );
     expect(keptDrafts().every((draft) => draft.failure === undefined)).toBe(true);
+  });
+});
+
+describe("the place in a draft file", () => {
+  it.each([
+    ["open", { place: "open" }, "open"],
+    ["hidden", { place: "hidden" }, "hidden"],
+    ["closed", { place: "closed" }, "closed"],
+    ["open from an older version", { open: true }, "open"],
+    ["hidden when an older version closed it", { open: false }, "hidden"],
+    ["hidden for a word this version does not know", { place: "gone" }, "hidden"],
+    ["hidden with no place", {}, "hidden"],
+  ])("reads %s", (_what, value, place) => {
+    putFile("new-note", { ...note, place: undefined, ...value });
+
+    expect(keptDrafts()).toEqual([{ ...note, place }]);
   });
 });
 
@@ -131,7 +157,8 @@ describe("a draft file with bad values", () => {
     ["none of a word", "c.md", []],
     ["none when it has none", undefined, []],
   ])("keeps the typed name and, of the notes beside it, %s", (_what, beside, kept) => {
-    putFile("task-name", { kind: "task-name", id: 7, open: true, fields: { ...inboxNote.fields, beside } });
+    const fields = { ...inboxNote.fields, beside };
+    putFile("task-name", { kind: "task-name", id: 7, place: "open", fields });
 
     expect(keptDrafts().map(({ fields }) => fields)).toEqual([{ ...inboxNote.fields, beside: kept }]);
   });
@@ -147,7 +174,7 @@ describe("a draft file with bad values", () => {
     putFile("capture-lists", {
       kind: "capture-lists",
       id: 7,
-      open: "yes",
+      place: 5,
       fields: { text: "Buy milk", references: [3, "oatmeal"], target: { kind: "list" }, day: "2026-02-31" },
     });
 
@@ -155,7 +182,7 @@ describe("a draft file with bad values", () => {
       {
         kind: "capture-lists",
         id: 7,
-        open: false,
+        place: "hidden",
         fields: { text: "Buy milk", references: ["oatmeal"], target: null, day: null },
       },
     ]);
@@ -163,8 +190,8 @@ describe("a draft file with bad values", () => {
 
   it.each([
     ["text that is not JSON", "{"],
-    ["no text field", { kind: "new-note", id: 7, open: true, fields: {} }],
-    ["an unknown kind", { kind: "toString", id: 7, open: true, fields: { text: "a" } }],
+    ["no text field", { kind: "new-note", id: 7, place: "open", fields: {} }],
+    ["an unknown kind", { kind: "toString", id: 7, place: "open", fields: { text: "a" } }],
     ["nothing", null],
   ])("stays on disk and opens nothing with %s", (_what, value) => {
     const name = putFile("new-note", value);
@@ -178,7 +205,7 @@ describe("a draft file with bad values", () => {
 describe("a start", () => {
   it("returns the newest draft whose sheet was open", () => {
     keepDraft(capture);
-    keepDraft({ ...note, open: false });
+    keepDraft({ ...note, place: "closed" });
 
     expect(startReturn()).toEqual(capture);
     expect(returnedDraft("new-note")).toBeNull();
@@ -190,7 +217,17 @@ describe("a start", () => {
     startReturn();
 
     expect(startReturn()).toBeNull();
-    expect(keptDrafts()).toEqual([{ ...note, open: false }]);
+    expect(keptDrafts()).toEqual([{ ...note, place: "hidden" }]);
+  });
+
+  it("hides every other open draft, and leaves what the user closed", () => {
+    keepDraft(capture);
+    keepDraft({ ...note, place: "closed" });
+    keepDraft(inboxNote);
+
+    expect(startReturn()).toEqual(inboxNote);
+    expect(keptDrafts().map(({ place }) => place)).toEqual(["hidden", "closed", "hidden"]);
+    expect(waitingDrafts().map(({ place }) => place)).toEqual(["open", "closed", "hidden"]);
   });
 
   it("opens normally when it cannot mark the draft first", () => {
