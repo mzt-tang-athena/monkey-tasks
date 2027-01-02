@@ -26,8 +26,9 @@ Only the owner runs these steps, in a terminal on the **build server**.
 No agent runs them, and no agent sees you type.
 
 1. **Any device of yours.** Make a password in your own password
-   manager. Let it generate at least six random words. Save it there,
-   and print it on paper.
+   manager. Let it generate at least six random words. Save it in a
+   vault that the build server has no login for. Print it on paper too.
+   Step 8 makes a second copy for the server.
 
 2. **Build server.** Go to your checkout of this repo on `main`, and
    update it:
@@ -121,10 +122,23 @@ one needs its own plan.
 
 ### Store the password for the build server
 
-The release script gets the password from a command. The variable
-`RELEASE_KEY_PASSWORD_COMMAND` holds the full path of that command. The
-server's own guide says how to store the password and set the variable.
-This repo does not repeat it. Follow that guide now.
+Your own copy stays in your vault and on paper. The server gets a second
+copy, in a place its helper can read. Give the helper access to that one
+item only.
+
+The my-home repo has the steps, in `docs/guides/release-key-password.md`.
+Not every reader can open that repo, so this page has no link. Follow
+that guide now.
+
+The helper is the command that hands the password to the release script.
+`RELEASE_KEY_PASSWORD_COMMAND` holds its full path, in login shells and
+agent shells on the server. In a shell without that variable, the script
+asks on the terminal. With no terminal either, it refuses and names the
+variable.
+
+**Nobody runs the helper on its own in an agent session.** Its output is
+the password, and the session would keep it. That holds for you and for
+an agent.
 
 Then check it in a **new** terminal on the build server:
 
@@ -132,8 +146,7 @@ Then check it in a **new** terminal on the build server:
 echo "$RELEASE_KEY_PASSWORD_COMMAND"
 ```
 
-You see a full path. Never run that path by hand, because it prints the
-password. Let this check run it:
+You see a full path. Do not run that path. Let this check run it:
 
 ```bash
 scripts/release-signing.sh check
@@ -144,9 +157,9 @@ check signs an empty file and deletes it. It never shows the password.
 
 | You see | What to do |
 | --- | --- |
-| nothing at all | the variable is not set, so do the server's guide again |
+| an empty line, or nothing at all | the variable is not set, so do that guide again |
 | `That password does not open the key.` | the stored copy is wrong, store it again |
-| `the password command failed` | read the line above it, and the server's guide |
+| `the password command failed` | read the line above it, and that guide |
 | `not the full path of an executable file` | fix the variable |
 
 ## Back it up in two places
@@ -157,10 +170,9 @@ without the file. Keep them apart.
 | What | First copy | Second copy |
 | --- | --- | --- |
 | Key file | a USB stick at home | a USB stick in another building |
-| Password | your own password manager | the paper, not beside a stick |
+| Password | your own vault | the paper, not beside a stick |
 
-The copies on the build server are not backups. One dead disk takes
-both.
+The server's copies are not backups. Do not count them.
 
 Do this for each stick, on the **build server**. Plug the stick in, and
 find its name and its folder:

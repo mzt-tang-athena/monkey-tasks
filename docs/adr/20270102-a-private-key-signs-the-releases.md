@@ -58,7 +58,8 @@ Releases run without the owner. That is the owner's reason.
 
 `RELEASE_KEY_PASSWORD_COMMAND` names an executable. The release script
 runs it and reads the password from its output. This repo does not say
-where the password lives. The server's own guide does.
+where the password lives. The guide for the server is in the my-home
+repo. The owner's own copy stays out of the server's reach.
 
 The script runs the command before the build. It signs an empty APK to
 prove that the password opens the key. A wrong password then costs
