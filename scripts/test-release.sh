@@ -20,8 +20,24 @@ cat > "$bin/gh" <<'EOF'
 echo "gh $*" >> "${CALLS:?}"
 case "$*" in
     "pr list"*) ;;
+    "release view"*)
+        [ "${GH_IS_DOWN:-0}" = 0 ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+        [ -d "${PUBLISHED:?}" ] || { echo "release not found" >&2; exit 1; }
+        if [ "$(cat "$PUBLISHED.state")" = draft ]; then echo true; else echo false; fi
+        ;;
+    "release edit"*)
+        [ "${GH_PUBLISH_FAILS:-0}" = 0 ] || exit 1
+        case " $* " in
+            *" --draft=false "*) echo live > "${PUBLISHED:?}.state" ;;
+        esac
+        ;;
     "release create"*)
+        case " $* " in
+            *" --draft "*) echo draft > "${PUBLISHED:?}.state" ;;
+            *) echo live > "${PUBLISHED:?}.state" ;;
+        esac
         mkdir "${PUBLISHED:?}"
+        [ "${GH_CREATE_FAILS:-0}" = 0 ] || exit 1
         for file in "$@"; do
             case "$file" in
                 *.apk | *.apk.sha256) cp "$file" "$PUBLISHED"/ ;;
@@ -64,8 +80,7 @@ fixture() {
         "$dir/.claude/skills/verify-monkey-tasks/scripts"
     cp "$here/release.sh" "$here/check-release-notes.sh" "$here/visible-paths.sh" \
         "$here/check-modules.mjs" "$here/release-signing.sh" "$dir/scripts/"
-    fake_public_key "$dir"
-    fake_lineage "$dir/signing"
+    fake_adopted_key "$dir/signing"
     chmod +x "$dir"/scripts/*.sh
     printf '{"expo":{"version":"0.1.0","android":{"versionCode":1}}}\n' \
         > "$dir/app/app.json"
@@ -171,7 +186,7 @@ expect_ok() {
 
 no_steps() {
     local label="$1" dir="$2"
-    if grep -Eq '^(build|smoke|gh release create)' "$calls" 2>/dev/null; then
+    if grep -Eq '^(build|smoke|gh release (create|edit))' "$calls" 2>/dev/null; then
         fail "$label: a step ran: $(cat "$calls")"
     fi
 }
@@ -251,21 +266,48 @@ KEY_FILE="$tmp/gone.p12" expect_refused "a rehearsal with no release key" "$dir"
     "no release key at $tmp/gone.p12" 0.1.0 --no-publish
 
 dir="$(fixture no-terminal)"
-TERMINAL=no expect_refused "an agent with no terminal" "$dir" \
-    "the owner runs this" 0.1.0
+TERMINAL=no expect_refused "no terminal and no password command" "$dir" \
+    "no terminal to ask for the key's password, and RELEASE_KEY_PASSWORD_COMMAND names no command" 0.1.0
 TERMINAL=no expect_ok "a dry run with no terminal" "$dir" 0.1.0 --dry-run
 
-dir="$(fixture no-lineage)"
+dir="$(fixture no-adopted-key)"
 git -C "$dir" rm -qr signing
-git -C "$dir" commit -qm "drop the lineage"
+git -C "$dir" commit -qm "drop the key's fingerprint"
 git -C "$dir" push -q origin main
 write_receipt "$dir"
-expect_refused "no lineage" "$dir" "the owner adopts a key first" 0.1.0
+expect_refused "no adopted key" "$dir" "the owner adopts a key first" 0.1.0
+
+password_command="$tmp/password-command"
+says() {
+    printf '#!/bin/sh\necho ran >> "$CALLS"\n%s\n' "$1" > "$password_command"
+    chmod +x "$password_command"
+}
+dir="$(fixture broken-password-command)"
+export RELEASE_KEY_PASSWORD_COMMAND="$password_command"
+says 'echo SPILLED; echo "the vault is locked" >&2; exit 3'
+TERMINAL=no expect_refused "a password command that fails" "$dir" "the vault is locked" 0.1.0
+says 'echo SPILLED'
+TERMINAL=no expect_refused "a password command with a wrong password" "$dir" \
+    "That password does not open the key" 0.1.0
+TERMINAL=no expect_failed "a dry run with a wrong password" "$dir" \
+    "That password does not open the key" 0.1.0 --dry-run
+case "$out$err" in
+    *SPILLED*) fail "a wrong password shows: $out$err" ;;
+esac
+says "echo '$RELEASE_PASSWORD'"
+TERMINAL=no expect_ok "a release with a password command and no terminal" "$dir" 0.1.0
+[ "$(cat "$published.state")" = live ] || fail "a release with a password command is not live"
+[ "$(grep -E '^(ran|build)' "$calls" | tr '\n' ' ' | sed 's/build [^ ]*/build/')" = "ran build ran " ] ||
+    fail "the password command did not run before and after the build: $(cat "$calls")"
+case "$out$err$(cat "$calls" "$dir"/archive/*)" in
+    *"$RELEASE_PASSWORD"*) fail "the password of the command shows in the output, a call or the archive" ;;
+esac
+unset RELEASE_KEY_PASSWORD_COMMAND
 
 not_released() {
     local label="$1" dir="$2"
     [ ! -e "$dir/archive/monkey-tasks-0.1.0.apk" ] || fail "$label: the archive holds an APK"
-    if grep -Eq '^(smoke|gh release create)' "$calls"; then
+    if grep -Eq '^(smoke|gh release (create|edit))' "$calls"; then
         fail "$label: a later step ran: $(cat "$calls")"
     fi
     [ -z "$(git -C "$dir" ls-remote --tags origin v0.1.0)" ] || fail "$label: the tag was pushed"
@@ -288,19 +330,22 @@ not_released "a wrong password" "$dir"
 dir="$(fixture stranger-key)"
 fake_keystore "$tmp/stranger.p12" "$RELEASE_PASSWORD" "$STRANGER_CERT"
 KEY_FILE="$tmp/stranger.p12" expect_failed "a stranger's key" "$dir" \
-    "no release signature" 0.1.0
+    "has the signer $STRANGER_CERT and not $RELEASE_CERT alone" 0.1.0
 not_released "a stranger's key" "$dir"
 
 dir="$(fixture swapped-signer)"
-export FAKE_SIGNED="{\"new\": \"$PUBLIC_CERT\"}"
+export FAKE_SIGNED="{\"v2\": [\"$PUBLIC_CERT\"], \"v3\": [\"$PUBLIC_CERT\"]}"
 expect_failed "an APK the public key signed" "$dir" "so it is a test build" 0.1.0
 unset FAKE_SIGNED
 not_released "an APK the public key signed" "$dir"
 
 apk=monkey-tasks-0.1.0.apk
 export SWAPPED_TEST_BUILD="$tmp/test-build.apk" ANOTHER_RELEASE="$tmp/another-release.apk"
-printf '{"old": "%s", "new": "%s", "floor": 28, "another": true, "history": %s}\n' \
-    "$PUBLIC_CERT" "$RELEASE_CERT" "$(jq -c .history "$dir/signing/release.lineage")" > "$ANOTHER_RELEASE"
+printf '{"v2": ["%s"], "v3": ["%s"], "lineage": [], "another": true}\n' \
+    "$RELEASE_CERT" "$RELEASE_CERT" > "$ANOTHER_RELEASE"
+signed_by_the_release_key() {
+    [ "$(jq -c '[.v2, .v3]' "$1")" = "[[\"$RELEASE_CERT\"],[\"$RELEASE_CERT\"]]" ]
+}
 
 nothing_published() {
     local label="$1" dir="$2"
@@ -334,7 +379,7 @@ unset DURING_THE_SMOKE
 for folder in "$published" "$dir/archive"; do
     (cd "$folder" && sha256sum -c "$apk.sha256" >/dev/null 2>&1) ||
         fail "a changed archive: $folder holds a wrong APK or checksum"
-    grep -q "\"new\": \"$RELEASE_CERT\"" "$folder/$apk" ||
+    signed_by_the_release_key "$folder/$apk" ||
         fail "a changed archive: $folder holds another APK"
 done
 
@@ -365,7 +410,7 @@ during_the_push() {
 dir="$(fixture archive-swapped-in-the-push)"
 during_the_push "$dir" "cp '$SWAPPED_TEST_BUILD' $apk"
 expect_ok "an archive swapped during the push" "$dir" 0.1.0
-grep -q "\"new\": \"$RELEASE_CERT\"" "$published/$apk" ||
+signed_by_the_release_key "$published/$apk" ||
     fail "an archive swapped during the push was published"
 
 dir="$(fixture checksum-swapped-in-the-push)"
@@ -382,9 +427,10 @@ if grep -q '^gh release create' "$calls"; then
     fail "a test build swapped in during the push was published"
 fi
 
-says_what_to_do() {
+stays_a_draft() {
     local label="$1" dir="$2" line
-    for line in "v0.1.0 is live" "1. Hide the release now: gh release edit v0.1.0 --draft" \
+    [ "$(cat "$published.state")" = draft ] || fail "$label: the release is $(cat "$published.state")"
+    for line in "v0.1.0 is not published" "1. Do not publish the draft" \
         "gh release delete v0.1.0 --yes --cleanup-tag" "$dir/archive/download."; do
         case "$err" in
             *"$line"*) ;;
@@ -404,22 +450,53 @@ dir="$(fixture swapped-in-the-upload)"
 export DURING_THE_UPLOAD='cp "$SWAPPED_TEST_BUILD" *.apk; sha256sum *.apk > monkey-tasks-0.1.0.apk.sha256'
 expect_failed "a test build swapped in during the upload" "$dir" \
     "signer: release-signing: the public debug key signed $apk, so it is a test build" 0.1.0
-says_what_to_do "a test build swapped in during the upload" "$dir"
+stays_a_draft "a test build swapped in during the upload" "$dir"
+
+expect_refused "a second run over a draft that stayed" "$dir" \
+    "an earlier run left a draft for v0.1.0" 0.1.0
+git -C "$dir" push -q origin :refs/tags/v0.1.0
+git -C "$dir" tag -d v0.1.0 >/dev/null
+expect_refused "a second run over a draft with no tag" "$dir" \
+    "gh release delete v0.1.0 --yes --cleanup-tag" 0.1.0
+
+dir="$(fixture another-release-in-the-upload)"
+export DURING_THE_UPLOAD='cp "$ANOTHER_RELEASE" *.apk; sha256sum *.apk > monkey-tasks-0.1.0.apk.sha256'
+expect_failed "another signed APK swapped in during the upload" "$dir" \
+    "downloaded sha256: $(sha256sum "$ANOTHER_RELEASE" | awk '{print $1}')" 0.1.0
+stays_a_draft "another signed APK swapped in during the upload" "$dir"
 
 dir="$(fixture checksum-swapped-in-the-upload)"
 export DURING_THE_UPLOAD='echo "wrong  apk" > monkey-tasks-0.1.0.apk.sha256'
 expect_failed "a checksum swapped in during the upload" "$dir" \
     "$apk.sha256 lists: wrong" 0.1.0
-says_what_to_do "a checksum swapped in during the upload" "$dir"
+stays_a_draft "a checksum swapped in during the upload" "$dir"
 
 dir="$(fixture tools-changed-in-the-upload)"
 cp "$FAKE_TOOLS/lib/apksigner.jar" "$tmp/jar"
 export DURING_THE_UPLOAD="echo changed > '$FAKE_TOOLS/lib/apksigner.jar'"
-expect_failed "a live APK whose signer cannot be read" "$dir" \
+expect_failed "a draft whose signer cannot be read" "$dir" \
     "signer: release-signing: apksigner" 0.1.0
 unset DURING_THE_UPLOAD
 cp "$tmp/jar" "$FAKE_TOOLS/lib/apksigner.jar"
-says_what_to_do "a live APK whose signer cannot be read" "$dir"
+stays_a_draft "a draft whose signer cannot be read" "$dir"
+
+dir="$(fixture upload-fails)"
+GH_CREATE_FAILS=1 expect_failed "an upload that fails" "$dir" \
+    "Delete the draft if there is one: gh release delete v0.1.0 --yes. Then delete the tag: git push origin :refs/tags/v0.1.0" 0.1.0
+if grep -q '^gh release edit' "$calls"; then
+    fail "an upload that fails was published"
+fi
+
+dir="$(fixture publish-fails)"
+GH_PUBLISH_FAILS=1 expect_failed "a checked draft that GitHub does not publish" "$dir" \
+    "Then publish it: gh release edit v0.1.0 --draft=false --verify-tag" 0.1.0
+case "$out" in
+    *"is live"*) fail "a draft that GitHub does not publish: it says live: $out" ;;
+esac
+
+dir="$(fixture github-is-down)"
+GH_IS_DOWN=1 expect_refused "no answer about a release" "$dir" \
+    "could not ask GitHub about a release for v0.1.0: error connecting" 0.1.0
 
 dir="$(fixture hidden-changes)"
 git -C "$dir" update-index --skip-worktree scripts/release-signing.sh
@@ -488,7 +565,7 @@ grep -q '^smoke monkey-tasks-verify ' "$calls" ||
 if grep -q 'gh release create' "$calls"; then
     fail "the rehearsal published: $(cat "$calls")"
 fi
-grep -q "\"new\": \"$RELEASE_CERT\"" "$dir/archive/monkey-tasks-0.1.0.apk" ||
+signed_by_the_release_key "$dir/archive/monkey-tasks-0.1.0.apk" ||
     fail "the rehearsal's APK is not signed with the release key"
 grep -q "$RELEASE_CERT" "$dir/archive/release-notes.md" ||
     fail "the notes do not name the certificate"
@@ -505,26 +582,32 @@ git -C "$dir" checkout -q main
 dir="$(fixture publish)"
 origin="$tmp/origin-publish.git"
 expect_ok "a published release" "$dir" 0.1.0
+
 case "$out" in
     *"is live at v0.1.0"*) ;;
     *) fail "a published release: no closing line: $out" ;;
 esac
-grep -q '^gh release create' "$calls" || fail "the release create did not run"
-grep -q '^gh release download' "$calls" || fail "the download check did not run"
+[ "$(grep -oE '^gh release (create|download|edit)' "$calls" | tr '\n' ' ')" = \
+    "gh release create gh release download gh release edit " ] ||
+    fail "a published release: not a draft, a check and then a release: $(cat "$calls")"
+grep -q '^gh release create v0.1.0 --draft --verify-tag' "$calls" || fail "the release did not start as a draft"
+[ "$(cat "$published.state")" = live ] || fail "a published release is still a draft"
 [ -n "$(git -C "$origin" rev-parse -q --verify refs/tags/v0.1.0)" ] ||
     fail "the tag did not reach origin"
 case "$out" in
-    *"the live APK has the checksum of this run, and it is signed by $RELEASE_CERT"*) ;;
+    *"the APK in the draft has the checksum of this run, and it is signed by $RELEASE_CERT"*) ;;
     *) fail "a published release: no signer of the download: $out" ;;
 esac
 cmp -s "$published/$apk" "$dir/archive/$apk" ||
     fail "the published APK is not the archived one"
 [ -z "$(find "$dir/archive" -name 'download.*' -o -name '.signed.*')" ] ||
     fail "a published release left work folders"
+expect_refused "the same version again" "$dir" "v0.1.0 is already published" 0.1.0
 
 dir="$(fixture download-fails)"
 GH_DOWNLOAD_CORRUPT=1 expect_failed "a failed download check" "$dir" \
-    "is live" 0.1.0
+    "is not published" 0.1.0
+stays_a_draft "a failed download check" "$dir"
 case "$err" in
     *"expected sha256:"*) ;;
     *) fail "a failed download check: stderr misses the expected sum: $err" ;;
@@ -533,17 +616,7 @@ case "$err" in
     *"downloaded sha256:"*) ;;
     *) fail "a failed download check: stderr misses the downloaded sum: $err" ;;
 esac
-case "$err" in
-    *"gh release edit v0.1.0 --draft"*) ;;
-    *) fail "a failed download check: stderr misses the draft command: $err" ;;
-esac
-case "$err" in
-    *"gh release delete v0.1.0 --yes"*) ;;
-    *) fail "a failed download check: stderr misses the delete command: $err" ;;
-esac
-if grep -q '^gh release delete' "$calls"; then
-    fail "the script retracted the release: $(cat "$calls")"
-fi
+
 [ -n "$(git -C "$dir" ls-remote --tags origin v0.1.0)" ] ||
     fail "the release tag is not on origin"
 grep -q '^gh release create' "$calls" ||

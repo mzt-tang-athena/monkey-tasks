@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One release, start to finish: the gate receipt, the tag, the build, the
-# APK and its checksum, the emulator smoke, the notes, the GitHub release
-# and the download check.
+# APK and its checksum, the emulator smoke, the notes, the draft release
+# and its download check, and then the published release.
 #
 # Run it from main after `scripts/gate.sh full`. It refuses unless the
 # tree is clean, HEAD is origin/main, the app version matches, the
@@ -19,8 +19,9 @@ usage: scripts/release.sh <version> [--dry-run] [--no-publish]
                 and stop before the tag is pushed or the release is made.
                 The tag is deleted on the way out.
 
-The script asks for the password of the release key after the build, so
-it needs a terminal and the owner.
+The script needs the password of the release key. It runs the executable
+that RELEASE_KEY_PASSWORD_COMMAND names, before the build and again after
+it. With no such command it asks on the terminal, after the build.
 
 RELEASE_ARCHIVE moves the folder that holds the APK and the notes. Its
 default is ~/code/monkey-tasks/archive/release-<version>.
@@ -139,11 +140,11 @@ printf '  4/8 sign     scripts/release-signing.sh sign, then %s and its .sha256 
 printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh <the signed APK>\n'
 printf '  6/8 notes    cut ## %s from %s into %s\n' "$version" "$tag" "$archive/release-notes.md"
 if $publish; then
-    printf '  7/8 publish  git push origin %s; gh release create %s --verify-tag\n' "$tag" "$tag"
-    printf '  8/8 verify   download the release and check its checksum and its signer\n'
+    printf '  7/8 draft    git push origin %s; gh release create %s --draft --verify-tag\n' "$tag" "$tag"
+    printf '  8/8 publish  download the draft, check its checksum and its signer, and then publish it\n'
 else
-    printf '  7/8 publish  skipped (--no-publish)\n'
-    printf '  8/8 verify   skipped (--no-publish)\n'
+    printf '  7/8 draft    skipped (--no-publish)\n'
+    printf '  8/8 publish  skipped (--no-publish)\n'
 fi
 
 blockers=()
@@ -183,8 +184,8 @@ if ! signing_problems="$(scripts/release-signing.sh check 2>&1)"; then
         block "$problem"
     done <<< "${signing_problems:-scripts/release-signing.sh check failed}"
 fi
-if ! $dry_run && ! { : < /dev/tty; } 2>/dev/null; then
-    block "no terminal to ask for the key's password; the owner runs this"
+if ! $dry_run && [ -z "${RELEASE_KEY_PASSWORD_COMMAND:-}" ] && ! { : < /dev/tty; } 2>/dev/null; then
+    block "no terminal to ask for the key's password, and RELEASE_KEY_PASSWORD_COMMAND names no command"
 fi
 
 escaped="${version//./\\.}"
@@ -211,6 +212,13 @@ if $publish; then
             *) block "could not ask origin about tag $tag" ;;
         esac
     fi
+    asked="$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1)" || true
+    case "$asked" in
+        *"release not found"*) ;;
+        true) block "an earlier run left a draft for $tag; once you know why, delete it: gh release delete $tag --yes --cleanup-tag" ;;
+        false) block "$tag is already published" ;;
+        *) block "could not ask GitHub about a release for $tag: $asked" ;;
+    esac
 fi
 
 if [ ! -f "$receipt" ]; then
@@ -311,20 +319,21 @@ refuse_another_apk "nothing was pushed and no release was made"
 archive_the_apk
 
 if $publish; then
-    say "7/8 publish: push $tag and create the release"
+    say "7/8 draft: push $tag and create a draft of the release"
     git push origin "$tag"
     tag_pushed=true
     refuse_another_apk "no release was made, but $tag is pushed. Delete it: git push origin :refs/tags/$tag; git tag -d $tag"
-    gh release create "$tag" --verify-tag \
+    gh release create "$tag" --draft --verify-tag \
         --title "monkey-tasks $version" \
         --notes-file "$archive/release-notes.md" \
-        "$private/$apk" "$private/$sha_file"
+        "$private/$apk" "$private/$sha_file" ||
+        die "GitHub took no whole draft; nothing is published, but $tag is pushed. Delete the draft if there is one: gh release delete $tag --yes. Then delete the tag: git push origin :refs/tags/$tag; git tag -d $tag"
 
-    say "8/8 verify: download the release and check its checksum and its signer"
+    say "8/8 publish: download the draft, and check its checksum and its signer"
     download="$(mktemp -d "$archive/download.XXXXXX")"
     faults=()
     gh release download "$tag" --dir "$download" --pattern "$apk*" ||
-        faults+=("the download failed, so no one has checked the live files")
+        faults+=("the download failed, so no one has checked the files of the draft")
     got="$(sum_of "$download/$apk" 2>/dev/null || true)"
     [ "$got" = "$signed_sum" ] ||
         faults+=("expected sha256: $signed_sum" "downloaded sha256: ${got:-missing}")
@@ -335,20 +344,21 @@ if $publish; then
         faults+=("signer: $signer")
     if [ ${#faults[@]} -gt 0 ]; then
         {
-            printf 'release: the download check failed; %s is live\n' "$tag"
+            printf 'release: the check of the draft failed; %s is not published\n' "$tag"
             printf '  %s\n' "${faults[@]}"
-            printf '  The script deletes nothing. Do this, in this order:\n'
-            printf '  1. Hide the release now: gh release edit %s --draft\n' "$tag"
-            printf '  2. Install it on no phone.\n'
-            printf '  3. Keep the files for a look: %s\n' "$download"
-            printf '  4. Find what changed the APK, before you sign anything else.\n'
-            printf '  5. Then delete it: gh release delete %s --yes --cleanup-tag\n' "$tag"
+            printf '  The draft and the tag stay on GitHub. Do this, in this order:\n'
+            printf '  1. Do not publish the draft, and install its APK on no phone.\n'
+            printf '  2. Keep the files for a look: %s\n' "$download"
+            printf '  3. Find what changed them, before you sign anything else.\n'
+            printf '  4. Then delete the draft and the tag: gh release delete %s --yes --cleanup-tag\n' "$tag"
         } >&2
         exit 1
     fi
     rm -rf "$download"
+    say "the APK in the draft has the checksum of this run, and it is $signer"
 
-    say "the live APK has the checksum of this run, and it is $signer"
+    gh release edit "$tag" --draft=false --verify-tag ||
+        die "the draft of $tag passed its check, but GitHub did not publish it. Look at it: gh release view $tag. Then publish it: gh release edit $tag --draft=false --verify-tag"
     say "$version is live at $tag"
 else
     say "rehearsal done: the APK, the checksum and the notes are in $archive"

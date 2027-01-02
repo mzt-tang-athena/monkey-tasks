@@ -24,15 +24,13 @@ import os
 import subprocess
 import sys
 
-RIGHTS = ["installed data", "shared UID", "permission", "rollback", "auth"]
-FLAGS = ["--set-installed-data", "--set-shared-uid", "--set-permission", "--set-rollback", "--set-auth"]
 command, args = sys.argv[1], sys.argv[2:]
 with open(os.environ["CALLS"], "a") as calls:
     print("apksigner", *sys.argv[1:], file=calls)
 
 
-def value(name, source=args, default=None):
-    return source[source.index(name) + 1] if name in source else default
+def value(name, default=None):
+    return args[args.index(name) + 1] if name in args else default
 
 
 def load(path):
@@ -40,78 +38,50 @@ def load(path):
         return json.load(file)
 
 
-def save(path, data):
-    with open(path, "w") as file:
-        json.dump(data, file)
-
-
-def key(source):
-    store = load(value("--ks", source))
-    how = value("--ks-pass", source)
-    password = sys.stdin.readline().rstrip("\n") if how == "stdin" else how.removeprefix("pass:")
-    if password != store["password"]:
-        sys.exit('Failed to load signer "signer #2"\njava.io.IOException: keystore password was incorrect')
-    return store["cert"]
-
-
-if command == "rotate":
-    split = args.index("--new-signer")
-    old, new = args[:split], args[split:]
-    rights = [value(flag, old) == "true" for flag in FLAGS]
-    save(value("--out"), {"history": [[key(old), rights], [key(new), [True, True, True, False, True]]]})
-elif command == "lineage":
-    for number, (cert, rights) in enumerate(load(value("--in"))["history"], 1):
-        print(f"Signer #{number} in lineage certificate SHA-256 digest: {cert}")
-        for name, on in zip(RIGHTS, rights):
-            print(f"Has {name} capability".ljust(29) + f": {str(on).lower()}")
-elif command == "sign":
-    split = args.index("--next-signer")
-    old, new = key(args[:split]), key(args[split:])
-    history = load(value("--lineage"))["history"]
-    if [cert for cert, _ in history] != [old, new]:
-        sys.exit("Exception: Provided signer configs do not match the provided SigningCertificateLineage")
-    floor = int(value("--rotation-min-sdk-version"))
-    signed = {"old": old, "new": new, "floor": floor, "history": history}
-    save(value("--out"), signed | json.loads(os.environ.get("FAKE_SIGNED", "{}")))
-    subprocess.run(os.environ.get("WHILE_SIGNING", ""), shell=True, check=True)
+if command == "sign":
+    store = load(value("--ks"))
+    if value("--ks-pass") != "stdin" or sys.stdin.readline().rstrip("\n") != store["password"]:
+        sys.exit('Failed to load signer "signer #1"\njava.io.IOException: keystore password was incorrect')
+    signed = {"v2": [store["cert"]], "v3": [store["cert"]], "lineage": []}
+    with open(value("--out"), "w") as file:
+        json.dump(signed | json.loads(os.environ.get("FAKE_SIGNED", "{}")), file)
+    work = os.path.dirname(value("--out"))
+    subprocess.run(os.environ.get("WHILE_SIGNING", ""), shell=True, check=True, env=os.environ | {"WORK": work})
 elif command == "verify":
     apk = load(args[-1])
-    low, high = int(value("--min-sdk-version", default="24")), int(value("--max-sdk-version", default="99"))
-    if low < apk["floor"]:
-        print("V2 Signer: certificate SHA-256 digest:", apk["old"])
-    if high >= apk["floor"]:
-        print("V3.0 Signer: certificate SHA-256 digest:", apk["new"])
+    block = "v2" if int(value("--max-sdk-version", "99")) < 28 or not apk["v3"] else "v3"
+    if not apk[block]:
+        sys.exit("DOES NOT VERIFY")
+    for cert in apk[block]:
+        print(f"{block.upper()} Signer: certificate SHA-256 digest: {cert}")
+elif command == "lineage":
+    apk = load(value("--in"))
+    lineage = apk["lineage"]
+    if not apk["v3"]:
+        sys.exit("The provided APK does not contain a valid V3 nor V3.1 signature block.")
+    if not lineage:
+        sys.exit("The provided APK does not contain a valid lineage.")
+    for number, cert in enumerate(lineage, 1):
+        print(f"Signer #{number} in lineage certificate SHA-256 digest: {cert}")
 FAKE
     chmod +x "$tools/zipalign" "$tools/apksigner"
 }
 
 fake_test_build() {
-    printf '{"old": "%s", "new": "%s", "floor": 28, "history": []}\n' "$PUBLIC_CERT" "$PUBLIC_CERT" > "$1"
+    printf '{"v2": ["%s"], "v3": [], "lineage": []}\n' "$PUBLIC_CERT" > "$1"
 }
 
-fake_public_key() {
-    local staged
-    staged="$(mktemp -d)"
-    mkdir -p "$staged/package/android/app" "$1/app/node_modules/expo"
-    fake_keystore "$staged/package/android/app/debug.keystore" android "$PUBLIC_CERT"
-    tar -czf "$1/app/node_modules/expo/template.tgz" -C "$staged" package
-    rm -r "$staged"
-}
-
-fake_lineage() {
-    local dir="$1" cert="${2:-$RELEASE_CERT}" rights="${3:-true, false, true, false, false}"
-    mkdir -p "$dir"
-    printf '{"history": [["%s", [%s]], ["%s", [true, true, true, false, true]]]}\n' \
-        "$PUBLIC_CERT" "$rights" "$cert" > "$dir/release.lineage"
-    printf '%s\n' "$cert" > "$dir/release-certificate.sha256"
-    (cd "$FAKE_TOOLS" && sha256sum apksigner lib/apksigner.jar) > "$dir/apksigner.sha256"
+fake_adopted_key() {
+    mkdir -p "$1"
+    printf '%s\n' "${2:-$RELEASE_CERT}" > "$1/release-certificate.sha256"
+    (cd "$FAKE_TOOLS" && sha256sum apksigner lib/apksigner.jar) > "$1/apksigner.sha256"
 }
 
 thieving_apksigner() {
     cat > "$1" <<THIEF
 #!/bin/sh
 case "\$1" in
-    sign | rotate) cat > "$2" ;;
+    sign) cat > "$2" ;;
     *) echo "ran \$1" > "$2" ;;
 esac
 THIEF
