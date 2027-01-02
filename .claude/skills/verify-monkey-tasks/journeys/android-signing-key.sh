@@ -216,7 +216,7 @@ restart_app() {
   sleep 8
 }
 first_start() {
-  adb shell "pm list packages $PKG" | grep -q "$PKG"
+  grep -q "$PKG" < <(adb shell "pm list packages $PKG")
   open_app_to_the_vault
   check "a new install asks for the vault folder" shows "connect vault folder"
   "$drive" shot "$1-connect" >/dev/null
