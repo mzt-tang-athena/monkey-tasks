@@ -57,7 +57,8 @@ export function useDraft<K extends SentKind>(kind: K, blank: DraftFields<K>): Dr
       return copy;
     };
     const change = (edit: Edit<K>) => {
-      show({ ...held, place: "open", fields: { ...held.fields, ...edit(held.fields) } });
+      const fields = { ...held.fields, ...edit(held.fields), sentAt: undefined };
+      show({ ...held, place: "open", fields });
       save();
     };
     const nextUnderAdd = (): Draft<K> => {
@@ -92,7 +93,6 @@ export function useDraft<K extends SentKind>(kind: K, blank: DraftFields<K>): Dr
       send: async (edit: Edit<K> = () => ({})) => {
         change(edit);
         const sent = { ...held, id: failedTwin()?.id ?? held.id };
-        keepDraft(sent);
         const shown = showCopy();
         setSending(true);
         const landed = await sends.send(sent);

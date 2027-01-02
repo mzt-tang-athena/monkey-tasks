@@ -17,7 +17,9 @@ export function markSending({ id }: Draft): () => void {
 }
 
 export function waitingDraft<K extends DraftKind>(kind: K): Draft<K> | undefined {
-  return waitingDrafts().find((draft): draft is Draft<K> => draft.kind === kind);
+  return waitingDrafts().find(
+    (draft): draft is Draft<K> => draft.kind === kind && draft.place !== "sent",
+  );
 }
 
 export function waitingDrafts(): Draft[] {

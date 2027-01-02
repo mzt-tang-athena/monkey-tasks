@@ -96,7 +96,10 @@ describe("NoteDock", () => {
     press("save note");
     await finishMotion();
 
-    expect(state.create).toHaveBeenCalledWith({ title: "Trip", body: "Pack socks" });
+    expect(state.create).toHaveBeenCalledWith(
+      { title: "Trip", body: "Pack socks" },
+      expect.any(Date),
+    );
     expect(keptDrafts()).toEqual([]);
   });
 

@@ -133,6 +133,7 @@ describe("a capture that a new activity or a kill cut short", () => {
       { kind: "main" },
       "2026-10-27",
       ["oatmeal"],
+      expect.any(Date),
     );
   });
 

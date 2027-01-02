@@ -72,7 +72,7 @@ export function useCaptureDraft({
   const send = () => {
     // The latch only stops a second tap on the same draft.
     if (draft.canSend && parsed != null) {
-      draft.send(() => ({ target, day, sentAt: Date.now() }));
+      draft.send(() => ({ target, day }));
     }
   };
 

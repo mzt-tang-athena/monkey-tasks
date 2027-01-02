@@ -9,6 +9,7 @@ import { useReportUnsaved } from "@/lib/unsaved/use-report-unsaved";
 import { useCreateNote } from "@/stores/inbox-notes/mutations/use-create-note";
 import { useCaptureTask } from "@/stores/tasks/mutations/use-capture-task";
 import { todayIso } from "@/utils/dates";
+import { ReportSendsCutShort } from "./components/report-sends-cut-short";
 import { parseCapture } from "./parse";
 
 function nameOf({ fields }: SentDraft): string {
@@ -24,7 +25,7 @@ export function SendsProvider({ children }: { children: React.ReactNode }) {
   const [unsaved, setUnsaved] = React.useState(() =>
     waitingDrafts()
       .filter(isSentKind)
-      .filter(({ failure, place }) => failure != null || place === "hidden"),
+      .filter(({ failure, place }) => failure != null || place === "hidden" || place === "sent"),
   );
 
   const capture = async ({ text, references, target, day, sentAt }: CaptureFields) => {
@@ -33,20 +34,28 @@ export function SendsProvider({ children }: { children: React.ReactNode }) {
     const to = target ?? { kind: "main" };
     const due = to.kind === "today" ? todayIso(at) : day ?? undefined;
     if (parsed != null) {
-      await captureTask(parsed, to, due, references);
+      await captureTask(parsed, to, due, references, at);
     }
   };
 
-  const send = useStableCallback(async (sent: SentDraft): Promise<boolean> => {
-    if (isSending(sent)) {
+  const send = useStableCallback(async (draft: SentDraft): Promise<boolean> => {
+    if (isSending(draft)) {
       return false;
     }
-    const settle = markSending(sent);
+    const settle = markSending(draft);
+    const sentAt = draft.fields.sentAt ?? Date.now();
+    const sent = {
+      ...draft,
+      place: "sent",
+      failure: undefined,
+      fields: { ...draft.fields, sentAt },
+    } as SentDraft;
+    keepDraft(sent);
     setUnsaved(without(sent.id));
     const { fields } = sent;
     try {
       await ("body" in fields
-        ? createNote({ title: fields.title.trim(), body: fields.body })
+        ? createNote({ title: fields.title.trim(), body: fields.body }, new Date(sentAt))
         : capture(fields));
       dropDraft(sent);
       return true;
@@ -60,7 +69,7 @@ export function SendsProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
-  const entryOf = (draft: SentDraft): UnsavedEntry => {
+  const entryOf = (draft: SentDraft, says = "is not added yet."): UnsavedEntry => {
     const name = nameOf(draft);
     const isNote = draft.kind === "new-note";
     const dismiss = () => {
@@ -72,7 +81,7 @@ export function SendsProvider({ children }: { children: React.ReactNode }) {
       return {
         key: `${draft.kind}-${draft.id}`,
         failedAt: draft.id,
-        message: `${name} is not added yet.`,
+        message: `${name} ${says}`,
         quote: name,
         tone: "info",
         actions: [
@@ -109,7 +118,15 @@ export function SendsProvider({ children }: { children: React.ReactNode }) {
       ],
     };
   };
-  useReportUnsaved("sends", unsaved.map(entryOf));
+  const cutShort = unsaved.filter(({ place }) => place === "sent");
+  useReportUnsaved(
+    "sends",
+    unsaved.filter((draft) => !cutShort.includes(draft)).map((draft) => entryOf(draft)),
+  );
+  const onLanded = (draft: SentDraft) => {
+    dropDraft(draft);
+    setUnsaved(without(draft.id));
+  };
 
   const failed = useStableCallback(() => unsaved.filter(({ failure }) => failure != null));
   const sends = React.useMemo(
@@ -120,5 +137,12 @@ export function SendsProvider({ children }: { children: React.ReactNode }) {
     }),
     [failed, send],
   );
-  return <SendsContext.Provider value={sends}>{children}</SendsContext.Provider>;
+  return (
+    <SendsContext.Provider value={sends}>
+      {children}
+      {cutShort.length === 0 ? null : (
+        <ReportSendsCutShort sends={cutShort} entryOf={entryOf} onLanded={onLanded} />
+      )}
+    </SendsContext.Provider>
+  );
 }

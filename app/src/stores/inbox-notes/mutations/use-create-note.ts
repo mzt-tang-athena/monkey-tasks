@@ -15,7 +15,7 @@ import { inboxKey, withNote } from "../query";
  * provider owns a taken name. The new card lands in the cache before
  * the next folder read.
  */
-export function useCreateNote(): (draft: NoteDraft) => Promise<InboxNote> {
+export function useCreateNote(): (draft: NoteDraft, at?: Date) => Promise<InboxNote> {
   const client = useQueryClient();
   const { adapter, root } = useVault();
   const key = inboxKey(root);
@@ -23,7 +23,7 @@ export function useCreateNote(): (draft: NoteDraft) => Promise<InboxNote> {
   const { mutateAsync } = useMutation<
     { folder: string; note: InboxNote },
     Error,
-    NoteDraft,
+    { draft: NoteDraft; at?: Date },
     void
   >({
     mutationKey: [VAULT_SCOPE, "inbox note"],
@@ -34,12 +34,12 @@ export function useCreateNote(): (draft: NoteDraft) => Promise<InboxNote> {
     onMutate: async () => {
       await deferRead(client, key);
     },
-    mutationFn: async (draft) => {
+    mutationFn: async ({ draft, at }) => {
       if (root == null) {
         throw new Error("connect a vault folder first");
       }
       return runInLane("inbox note", adapter, (vault) =>
-        createInboxNote(vault, root, draft),
+        createInboxNote(vault, root, draft, at),
       );
     },
     onSuccess: (created) => {
@@ -58,7 +58,7 @@ export function useCreateNote(): (draft: NoteDraft) => Promise<InboxNote> {
   });
 
   return React.useCallback(
-    async (draft: NoteDraft) => (await mutateAsync(draft)).note,
+    async (draft: NoteDraft, at?: Date) => (await mutateAsync({ draft, at })).note,
     [mutateAsync],
   );
 }
