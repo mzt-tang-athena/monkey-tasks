@@ -194,7 +194,7 @@ export function FakeScreens({ draw }: { draw: (path: string) => React.ReactNode 
     const path = pathOf(screen);
     return (
       <ScreenContext.Provider key={screen.key} value={screen}>
-        <Routed routeKey={screen.key} path={path.startsWith("/note/") ? path : "/task/none"}>
+        <Routed routeKey={screen.key} path={/^\/(note|task)\//.test(path) ? path : "/task/none"}>
           <div aria-hidden={at < all.length - 1}>{draw(path)}</div>
         </Routed>
       </ScreenContext.Provider>
