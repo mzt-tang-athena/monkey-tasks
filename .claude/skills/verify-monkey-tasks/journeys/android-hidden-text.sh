@@ -5,7 +5,7 @@ source "$here/../scripts/android-env.sh"
 source "$here/../scripts/android-drafts.sh"
 source "$here/../scripts/android-reminders.sh"
 
-parts=${1:-reminder early old closed several}
+parts=${1:-reminder early old closed dismissed landed several}
 fields=${2:-task_note task_name capture note inbox}
 tag=$(adb shell date +%H%M%S | tr -d '\r')
 files=/data/data/$package/files
@@ -18,10 +18,11 @@ hide_keyboard() {
   "$drive" keyboard down 10 >/dev/null 2>&1
 }
 seed() { adb shell "mkdir -p '$VAULT_DIR/Dock'; printf -- '$head' '$2' > '$VAULT_DIR/Dock/$1.md'"; }
+first_in_inbox() { echo "209901020304 Idea $1 $tag"; }
 seed_field() {
   case $1 in
     task_*) seed "Call $1 $2 $tag" "$(adb shell date +%F | tr -d '\r')" ;;
-    inbox) adb shell "printf -- '---\nkind: \"[[resources]]\"\ncreated: 2030-01-02T03:04\n---\nFirst line\n' > '$VAULT_DIR/Inbox/Idea $2 $tag.md'" ;;
+    inbox) adb shell "printf -- '---\nkind: \"[[resources]]\"\ncreated: 2030-01-02T03:04\n---\nFirst line\n' > '$VAULT_DIR/Inbox/$(first_in_inbox "$2").md'" ;;
   esac
 }
 open_row() {
@@ -37,8 +38,9 @@ open_field() {
     capture) "$drive" tap Lists >/dev/null && into "add task" ;;
     note) "$drive" tap "Inbox Notes" >/dev/null && into "add note" ;;
     inbox)
-      "$drive" tap "Inbox Notes" >/dev/null && "$drive" scroll-to "note-card:Idea $2 $tag.md" >/dev/null &&
-        "$drive" tap "note-card:Idea $2 $tag.md" >/dev/null && into "note body" &&
+      "$drive" tap "Inbox Notes" >/dev/null &&
+        "$drive" scroll-to "note-card:$(first_in_inbox "$2").md" >/dev/null &&
+        "$drive" tap "note-card:$(first_in_inbox "$2").md" >/dev/null && into "note body" &&
         adb shell input keycombination CTRL_LEFT MOVE_END
       ;;
   esac
@@ -62,7 +64,7 @@ says() {
 }
 names() {
   case $1 in
-    inbox) echo "Idea $2 $tag" ;;
+    inbox) first_in_inbox "$2" ;;
     *) echo "$word" ;;
   esac
 }
@@ -75,6 +77,7 @@ opener() {
     note) echo "open the unsaved new note" ;;
   esac
 }
+dismisser() { local open; open=$(opener "$1"); echo "dismiss ${open#open }"; }
 save_field() {
   hide_keyboard
   case $1 in
@@ -215,6 +218,65 @@ old() {
     finds_and_saves "$field" old
   done
 }
+start_from_link() {
+  adb shell am force-stop "$package"
+  adb shell am start -W -a android.intent.action.VIEW -d "monkeytasks:///settings" "$package" >/dev/null 2>&1
+  "$drive" wait "Settings" 60 >/dev/null 2>&1
+}
+dismissed() {
+  local field
+  restart_on_new_files dismissed
+  for field in $fields; do
+    type_into "$field" dismissed || continue
+    start_from_link
+    report "dismissed, $field: a message tells of the text" tells "$field" dismissed
+    "$drive" shot "dismissed-$field-told" >/dev/null
+    "$drive" tap "$(dismisser "$field")" >/dev/null
+    report "dismissed, $field: Dismiss ends the message" within 5 quiet
+    adb shell am force-stop "$package"
+    start_app
+    wait_for_home
+    sleep 3
+    report "dismissed, $field: the next start opens nothing" no_sheet
+    report "dismissed, $field: the next start says nothing" quiet
+    open_field "$field" dismissed
+    report "dismissed, $field: the text is where it was typed" shown "$word"
+    "$drive" shot "dismissed-$field-found" >/dev/null
+    save_field "$field"
+    report "dismissed, $field: it saves" within 20 in_vault "$word"
+  done
+}
+notes_with() { adb shell "{ grep -rlF '$1' '$VAULT_DIR'; find '$VAULT_DIR' -name '*$1*'; } | sort -u | wc -l" | tr -dc 0-9; }
+landed() {
+  local field watcher caught=/data/local/tmp/hidden-text-sent
+  restart_on_new_files landed
+  for field in capture note; do
+    [[ " $fields " == *" $field "* ]] || continue
+    type_into "$field" landed || continue
+    hide_keyboard
+    adb shell "rm -rf $caught; mkdir $caught; timeout 40 sh -c '
+      until grep -l \"place.:.sent\" $drafts.json >$caught.name 2>/dev/null; do :; done
+      cp -p \$(cat $caught.name) $caught/'" &
+    watcher=$!
+    sleep 1
+    save_field "$field"
+    report "landed, $field: the file says that the text was sent" wait "$watcher"
+    report "landed, $field: it saves" within 20 in_vault "$word"
+    report "landed, $field: the draft goes once it is saved" draft_gone
+    adb shell am force-stop "$package"
+    adb shell "cp -p $caught/* $files/"
+    report "landed, $field: the phone is as a kill before that left it" \
+      adb shell "grep -q '$word' $drafts"
+    start_app
+    wait_for_home
+    report "landed, $field: the start drops the draft" draft_gone
+    sleep 2
+    report "landed, $field: no sheet opens by itself" no_sheet
+    report "landed, $field: no message asks to add it again" quiet
+    "$drive" shot "landed-$field" >/dev/null
+    report "landed, $field: the vault holds one note" test "$(notes_with "$word")" = 1
+  done
+}
 several() {
   local field left
   local -A words=()
@@ -222,9 +284,7 @@ several() {
   for field in $fields; do
     type_into "$field" several || continue
     words[$field]=$word
-    adb shell am force-stop "$package"
-    adb shell am start -W -a android.intent.action.VIEW -d "monkeytasks:///settings" "$package" >/dev/null 2>&1
-    "$drive" wait "Settings" 60 >/dev/null 2>&1
+    start_from_link
     word=${words[$field]}
     report "several, $field: a start from a link tells of it" tells "$field" several
     adb shell am force-stop "$package"
@@ -255,9 +315,10 @@ several() {
 }
 adb shell "rm -f $drafts"
 for part in $parts; do
+  echo "== $part"
   case $part in
-    reminder | early | old | closed | several) "$part" ;;
-    *) echo "a part is reminder, early, old, closed or several" >&2; exit 2 ;;
+    reminder | early | old | closed | dismissed | landed | several) "$part" ;;
+    *) echo "a part is reminder, early, old, closed, dismissed, landed or several" >&2; exit 2 ;;
   esac
 done
 

@@ -95,9 +95,11 @@ Preconditions: a fresh page on `/`.
   `<task> has text that is not saved.` and offers `open the unsaved
   task`. On the emulator, `journeys/android-hidden-text.sh` kills the app
   and taps another task's reminder. That task opens first, and the alert
-  shows once it closes. Its parts are `reminder`, `early`, `old`,
-  `closed` and `several`. Pass `"reminder" "task_note capture"` for one
-  part and two kinds of text, which fits a short slot.
+  shows once it closes. `dismiss the unsaved task` keeps the text, and
+  the open task shows it. The journey's parts are `reminder`, `early`,
+  `old`, `closed`, `dismissed`, `landed` and `several`. Pass
+  `"reminder" "task_note capture"` for one part and two kinds of text,
+  which fits a short slot. All parts take about half an hour.
 - **Closed under the sheet.** Open a task, close it another way, then
   change a field or tap the circle. The sheet must ask, and the note must
   stay as the other way left it. On the emulator,
