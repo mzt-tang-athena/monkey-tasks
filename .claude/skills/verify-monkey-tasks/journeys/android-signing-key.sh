@@ -197,7 +197,7 @@ unsent_files() {
 unsent_texts() {
   local file
   for file in $(unsent_files); do
-    echo "  ${file##*/}: $(adb shell "cat /data/data/$PKG/$file" | tr -d '\r' | cut -c1-220)"
+    echo "  ${file##*/}: $(adb shell "cat /data/data/$PKG/$file" | tr -d '\r' | sed 's#"content://[^"]*"#"content://..."#g')"
   done
 }
 holds_text() { grep -q -- "$1" <<<"$(unsent_texts)"; }
@@ -423,13 +423,17 @@ probe_phase() {
   adb_shell_becomes root 0
 }
 
-restored_files() {
-  adb install "$1" >/dev/null
+install_and_restore() {
+  adb logcat -c
+  adb install "$2" >/dev/null
   sleep 15
-  private_files | grep -c "monkey-tasks-" || true
+  adb logcat -d >"$run/restore-$1.txt"
+  private_files >"$run/restored-$1.txt"
+  echo "  files before the first start: $(paste -sd' ' "$run/restored-$1.txt")"
+  grep -E 'BackupManagerService|LocalTransport|RestoreEngine|FullRestore' "$run/restore-$1.txt" | cut -c1-200 | sed 's/^/  /' || true
 }
 backup_phase() {
-  local kept transport=com.android.localtransport/.LocalTransport was
+  local transport=com.android.localtransport/.LocalTransport was
   echo "== Android's own backup, on a local transport"
   clean_phone
   adb install "$published" >/dev/null
@@ -442,24 +446,27 @@ backup_phase() {
   reveal Sunday
   "$drive" tap Sunday >/dev/null
   sleep 2
-  kept=$(private_files | grep -c "monkey-tasks-" || true)
+
   adb shell input keyevent HOME
   was=$(adb shell bmgr list transports | tr -d '\r' | sed -n 's/^ *\* //p')
   adb shell bmgr enable true >/dev/null
   adb shell bmgr transport "$transport" >/dev/null
   adb shell settings put secure backup_auto_restore 1
   adb shell bmgr backupnow "$PKG" | tr -d '\r' | grep -E "$PKG|finished" | sed 's/^/  /'
-  echo "  app files before: $kept, settings $(app_settings)"
+  echo "  files before: $(private_files | paste -sd' ' -)"
 
   clean_phone
-  echo "  the control, the published APK again: $(restored_files "$published") app files, settings $(app_settings)"
-  check "the control: the same signer gets its settings back" equals "$(app_settings | grep -c sunday)" 1
+  echo "  the control, the published APK again"
+  install_and_restore published "$published"
+  check "the control: the same signer gets shared preferences back" grep -q '^shared_prefs/' "$run/restored-published.txt"
+  check "no backup holds the app's settings, its text or the folder" equals "$(grep -cE '^files/(monkey-tasks|vault-folder)' "$run/restored-published.txt" || true)" 0
 
   clean_phone
   build $((base_code + 1)) owner
-  echo "  the release with the new key: $(restored_files "$candidate") app files, settings $(app_settings)"
-  check "the new key gets nothing back" equals "$(private_files | grep -c "monkey-tasks-" || true)" 0
-  adb logcat -d | grep -iE "signature mismatch|restore.*$PKG|$PKG.*restore" | tail -6 | cut -c1-200 | sed 's/^/  /' || true
+  echo "  the release with the new key"
+  install_and_restore release "$candidate"
+  check "the new key gets nothing back" equals "$(grep -cE '^(shared_prefs|files)/' "$run/restored-release.txt" || true)" 0
+  check "Android says the signer is the reason" grep -q "signatures do not match installed application for $PKG" "$run/restore-release.txt"
   first_start backup
   check "the new install starts on its own" shows "~task-row:"
   [[ -z $was ]] || adb shell bmgr transport "$was" >/dev/null
