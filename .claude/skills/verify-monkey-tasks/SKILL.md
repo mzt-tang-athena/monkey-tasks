@@ -404,7 +404,11 @@ It runs the host checks, creates the AVD when missing, and boots
 it cold (`-no-snapshot`, 2 cores). It stops after 180 s if no
 device appears. A launch that never sees an emulator then fails and
 frees the heavy lock. `ANDROID_VERIFY_WAIT` moves that bound. It sets
-the zone to Pacific/Auckland and hides ANR dialogs. It installs the APK when its
+the zone to Pacific/Auckland and hides ANR dialogs. It turns stylus
+handwriting off, because the emulator's touchscreen counts as a stylus.
+After a real touch the keyboard then shows a pen toolbar in place of its
+keys. Launch also deletes the text an earlier run typed and never saved.
+The app would open on that text again. It installs the APK when its
 hash changed. It writes the sample vault for the device's today with
 `android-seed.ts`, and replaces `/sdcard/Documents/obsidian-vault` with
 it. Then it starts the app. Ready means it printed `ready: a task row
@@ -539,6 +543,16 @@ CPU time between the stages stands in for a profile.
 `journeys/android-cold-start-vault-change.sh` proves that a vault
 change made while the app sat closed shows after a cold start.
 
+`journeys/android-tick-fast-taps.sh` proves that ten taps during one
+write make at most two writes. It stops Android's storage process for
+the burst, so the first write stays open until the last tap lands. On a
+fast host a write can finish between two taps. Each finished write then
+allows one more, and a bare count says nothing.
+
+`journeys/android-one-lane.sh` reads the lane of the process that ran the
+reminder press. It names every job in order, from `heal torn notes`,
+which each start queues first.
+
 ### Doctor
 
 ```sh
@@ -620,6 +634,12 @@ Proven on the emulator so far: `tap`, `wait`, `scroll-to`, `swipe`,
 `frames`, `record`, `note`, `type` and `log`.
 `hold-drag` and `drag` exist but have not run on an APK. Test one
 before you use it.
+
+A journey takes the path of a sample note from `sample_note "<name>"`,
+which `android-env.sh` holds. It reads the path from the sample vault, so
+a note that moves folder takes the journey with it.
+`scripts/check-journey-notes.mjs` runs in CI. It fails on a name the
+sample vault does not hold, and on a sample note's path typed by hand.
 
 Make a journey safe to run again: `journeys/android-list-swipe.sh` is
 the model, since it undoes its own change.

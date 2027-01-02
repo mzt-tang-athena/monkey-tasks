@@ -79,19 +79,30 @@ grab_log() {
   echo "$run/$1.log"
 }
 
-# The lane's numbered breadcrumbs in this phase's log, one per job.
-lane_lines() { grep -o 'breadcrumb lane #[0-9]*' "$1" || true; }
+press_process_lane() {
+  awk '
+    /breadcrumb lane #/ {
+      pid = $0
+      sub(/^[^(]*\( */, "", pid)
+      sub(/\).*/, "", pid)
+      job = $0
+      sub(/^.*breadcrumb lane /, "", job)
+      jobs[pid] = jobs[pid] job "\n"
+      if (job ~ / press done$/) press = pid
+    }
+    END { printf "%s", jobs[press] }' "$1"
+}
 
-expect_sequence() {
-  local log=$1 jobs=$2 phase=$3 got
-  got=$(lane_lines "$log" | wc -l | tr -d ' ')
-  [[ "$got" -eq "$jobs" ]] || fail "$phase left $got lane jobs, wanted $jobs"
-  local last=0 n
-  while read -r n; do
-    [[ -n "$n" ]] || continue
-    ((n == last + 1)) || fail "$phase's lane numbers jump: $n after $last"
-    last=$n
-  done < <(lane_lines "$log" | sed 's/.*#//')
+expect_lane() {
+  local log=$1 phase=$2 got want job n=0
+  shift 2
+  got=$(press_process_lane "$log")
+  want=$(for job in "heal torn notes" "press done" "$@"; do
+    n=$((n + 1))
+    echo "#$n $job"
+  done)
+  [[ "$got" == "$want" ]] ||
+    fail "the process that ran $phase's press queued '$got', wanted '$want'"
 }
 
 seed() {
@@ -243,8 +254,7 @@ check_next_note "$open_name" open
 log=$(grab_log open)
 grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the open log"
 grep -q 'breadcrumb press headless' "$log" && fail "a headless press ran with a screen in front"
-grep -q 'breadcrumb lane' "$log" || fail "no lane job in the open log"
-expect_sequence "$log" 2 open
+expect_lane "$log" open tick
 "$drive" shot open-after >/dev/null
 
 # Phase 2: the app in the background. Both the headless task and the
@@ -310,11 +320,9 @@ grep -q 'breadcrumb press listener' "$log" || fail "no listener caller in the ba
 # The press starts in the live host; the task read it meets waits.
 grep -q 'breadcrumb read waited for the lane' "$log" ||
   fail "the background read never waited for the lane"
-[[ $(grep -c 'breadcrumb lane .* press done' "$log") -eq 1 ]] ||
-  fail "the background press ran more than one lane job"
-jobs=$(lane_lines "$log" | wc -l | tr -d ' ')
-(( jobs >= 2 )) || fail "the background tap never entered the lane"
-expect_sequence "$log" "$jobs" back
+mapfile -t back_ticks < <(grep -o "breadcrumb tick $back_name" "$log" | sed 's/.*/tick/')
+((${#back_ticks[@]} > 0)) || fail "no tap ticked $back_name"
+expect_lane "$log" back "${back_ticks[@]}"
 "$drive" shot back-after >/dev/null
 
 # Phase 3: the app killed. The headless host runs the press first, and
@@ -350,7 +358,7 @@ log=$(grab_log killed)
 grep -q 'breadcrumb press headless' "$log" || fail "no headless caller in the killed log"
 # Opening the app can hand the same stored press to the listener. The
 # claim file stops it, so the lane still holds one job for the press.
-expect_sequence "$log" 1 killed
+expect_lane "$log" killed
 check_completed_row "$killed_name" killed
 
 echo "pass: press and tick on one task per runtime path, one next note, one lane sequence"

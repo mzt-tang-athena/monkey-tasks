@@ -120,10 +120,12 @@ above the keyboard.
 
 `journeys/android-journal-merge.sh` writes the daily note under the
 open line, as Obsidian does. Part one fires a write and a keystroke
-together, then saves twice. Part two merges a line above the operator's
-own line and checks the caret. Part three adds a block above the open
-line and checks that nothing above it moves. It needs an app built
-after the 2026-12-08 merge fix to pass.
+together, then saves twice. The second save asks before it replaces the
+line. Nothing lands until a tap on Retry, and then both lines do. Part
+two merges a line above the operator's own line and checks the caret.
+Part three adds a block above the open line. The line must keep its
+distance from the row above it. A build from before 2026-12-27 saves
+without the question, so it fails.
 
 `journeys/android-journal-kill.sh` stops the app while a line waits. It
 opens a line, then writes the note as another app does, so the save

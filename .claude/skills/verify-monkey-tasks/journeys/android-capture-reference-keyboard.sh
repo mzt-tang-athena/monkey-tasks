@@ -28,6 +28,8 @@ fail() {
   exit 1
 }
 
+trap forget_typed_text EXIT
+
 expect_focused() {
   local shot=$1 want=$2 got
   got=$(node "$ui" "$run/$shot.xml" focused 2>/dev/null) || got=""

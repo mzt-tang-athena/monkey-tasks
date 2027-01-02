@@ -155,6 +155,7 @@ adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 # deadline, and the dialog then covers every screen. Hide the dialogs.
 # An ANR still logs, and android-drive.sh log keeps those lines.
 adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure stylus_handwriting_enabled 0
 scale=1
 [[ "${MOTION:-on}" == off ]] && scale=0
 for key in animator_duration_scale transition_animation_scale window_animation_scale; do
@@ -176,7 +177,7 @@ fi
 adb shell pm path "$PKG" >/dev/null 2>&1 || { echo "$PKG is not installed. Pass an APK." >&2; exit 1; }
 
 # A fresh vault for the device's today, in the device's zone.
-adb shell am force-stop "$PKG"
+forget_typed_text
 if [[ "${FRESH:-0}" == 1 ]]; then
   adb shell pm clear "$PKG" >/dev/null
   # The clear drops the notification grant that install -g made, so

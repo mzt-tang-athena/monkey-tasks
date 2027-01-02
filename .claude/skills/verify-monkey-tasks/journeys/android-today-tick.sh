@@ -12,11 +12,11 @@
 set -euo pipefail
 drive="$(dirname "$0")/../scripts/android-drive.sh"
 source "$(dirname "$0")/../scripts/android-env.sh"
-vault="/sdcard/Documents/obsidian-vault/Tasks"
 plain="Return library books"
 repeat="Supplements"
+repeat_note="$VAULT_DIR/$(sample_note "$repeat")"
 
-notes() { adb shell ls "$vault" | tr -d '\r' | grep -c "^$1" || true; }
+notes() { adb shell "find '$VAULT_DIR' -name '$1*.md'" | grep -c . || true; }
 expect_notes() {
   local name=$1 want=$2 step=$3 deadline=$((SECONDS + 15)) got
   while :; do
@@ -54,7 +54,7 @@ open_completed() {
 run=$("$drive" new-run)
 phone_to_midday
 today=$(adb shell date +%F | tr -d '\r')
-adb shell "sed -i 's/^due:.*/due: ${today}T19:00/' '$vault/$repeat.md'"
+adb shell "sed -i 's/^due:.*/due: ${today}T19:00/' '$repeat_note'"
 "$drive" restart >/dev/null
 "$drive" tap Today >/dev/null
 "$drive" wait "task-row:$repeat" 20 >/dev/null

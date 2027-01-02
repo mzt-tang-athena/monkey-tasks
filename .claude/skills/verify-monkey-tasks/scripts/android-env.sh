@@ -185,6 +185,21 @@ save_adb_log() {
   } >"$run/failed-$(date +%H%M%S)-${step//\//-}.adb.log" 2>&1 </dev/null
 }
 
+forget_typed_text() {
+  local files="/data/data/$PKG/files"
+  adb shell "am force-stop $PKG; rm -f $files/monkey-tasks-draft-* $files/monkey-tasks-journal-line-*"
+}
+
+sample_note() {
+  local found
+  found=$(cd "$APP/src/lib/vault/sample" && find . -name "$1.md" | sed 's|^\./[^/]*/||' | sort -u)
+  if [[ -z "$found" || "$found" == *$'\n'* ]]; then
+    echo "the sample vault holds no single note named '$1', only '$found'" >&2
+    return 1
+  fi
+  echo "$found"
+}
+
 new_run() {
   local run="$EVIDENCE_ROOT/android-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$run"
