@@ -62,7 +62,8 @@ adb shell wm density 480 >/dev/null
 "$drive" has "evergreen:Read a novel" || fail "the strip shows no Read a novel"
 "$drive" shot strip-360 >/dev/null
 "$drive" dump strip-360 >/dev/null
-"$drive" note "Dock/Read a novel.md" novel-before >/dev/null
+novel=$(sample_note "Read a novel")
+"$drive" note "$novel" novel-before >/dev/null
 
 drop_on() {
   local day=$1 label=$2
@@ -99,7 +100,7 @@ grep -q 'series: "\[\[Read a novel\]\]"' "$run/note-dated-second.md" ||
 check_note "Read a novel $second.md" dated-second
 
 "$drive" has "evergreen:Read a novel" || fail "the second drop took the chip out of the strip"
-"$drive" note "Dock/Read a novel.md" novel-after >/dev/null
+"$drive" note "$novel" novel-after >/dev/null
 cmp -s "$run/note-novel-before.md" "$run/note-novel-after.md" ||
   fail "a drop changed the evergreen note"
 check_note "Read a novel.md" novel-after

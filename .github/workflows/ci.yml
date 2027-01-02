@@ -28,6 +28,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Check the shell pipes
         run: make check-pipes test-check-pipes
+      - name: Check the sample notes the Android journeys name
+        run: make check-journey-notes test-check-journey-notes
       - name: Check that the release smoke and the idle watcher can fail
         run: make test-android-release-smoke test-android-idle-watch
       - name: Check that a release stops on a wrong signature

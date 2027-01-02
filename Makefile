@@ -5,11 +5,12 @@ include template.mk
 	test-pc-gate check-modules test-check-modules test-android-port test-android-apk \
 	test-lock-holder test-android-cleanup test-android-ready test-android-launch-ready \
 	check-sync-model test-smoke-wait test-worktree-setup check-pipes test-check-pipes \
-	test-android-release-smoke test-android-idle-watch
+	test-android-release-smoke test-android-idle-watch check-journey-notes \
+	test-check-journey-notes
 
 # What scripts/gate.sh runs for a prose-only branch. Vale reads only the
 # markdown the branch changed, so the run stays quick.
-lint: check-docs check-changelog check-changelog-entry check-pipes
+lint: check-docs check-changelog check-changelog-entry check-pipes check-journey-notes
 
 lint-docs:
 	@scripts/check-docs.sh $(DOCS_MD)
@@ -22,7 +23,7 @@ ci: check-modules typecheck eslint vitest lint test-pre-commit test-release test
 	test-pc-gate test-check-modules test-android-port test-android-apk test-lock-holder \
 	test-android-cleanup test-android-ready test-android-launch-ready \
 	test-smoke-wait test-worktree-setup test-check-pipes \
-	test-android-release-smoke test-android-idle-watch
+	test-android-release-smoke test-android-idle-watch test-check-journey-notes
 
 check-modules:
 	@node scripts/check-modules.mjs app
@@ -69,6 +70,12 @@ check-pipes:
 
 test-check-pipes:
 	@bash scripts/test-check-pipes.sh
+
+check-journey-notes:
+	@node scripts/check-journey-notes.mjs
+
+test-check-journey-notes:
+	@bash scripts/test-check-journey-notes.sh
 
 test-release:
 	@bash scripts/test-check-release-notes.sh

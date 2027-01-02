@@ -15,7 +15,7 @@ drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
 
 task="Book train tickets home"
-note="Tasks/$task.md"
+note=$(sample_note "$task") || exit 1
 run=$("$drive" new-run)
 echo "run: $run"
 

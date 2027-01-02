@@ -19,7 +19,9 @@ drive="$here/../scripts/android-drive.sh"
 edited="Call Mum"
 removed="Read the meter"
 added="Cold start added"
-notes="$VAULT_DIR/Tasks"
+edited_note="$VAULT_DIR/$(sample_note "$edited")"
+removed_note="$VAULT_DIR/$(sample_note "$removed")"
+added_note="$VAULT_DIR/Dock/$added.md"
 
 run=$("$drive" new-run)
 work=$(mktemp -d)
@@ -29,22 +31,22 @@ trap 'rm -rf "$work"' EXIT
 "$drive" tap "Main" >/dev/null
 "$drive" scroll-to "task-row:$removed" >/dev/null
 adb shell am force-stop "$PKG"
-adb shell "cat '$notes/$edited.md'" | tr -d '\r' >"$work/edited.md"
-adb shell "cat '$notes/$removed.md'" | tr -d '\r' >"$work/removed.md"
+adb shell "cat '$edited_note'" | tr -d '\r' >"$work/edited.md"
+adb shell "cat '$removed_note'" | tr -d '\r' >"$work/removed.md"
 [ -s "$work/edited.md" ] && [ -s "$work/removed.md" ] || { echo "the sample notes are missing. Relaunch for a fresh vault." >&2; exit 1; }
 
 restore() {
-  adb shell "rm -f '$notes/$added.md'" >/dev/null 2>&1 || true
-  adb push "$work/edited.md" "$notes/$edited.md" >/dev/null 2>&1 || true
-  adb push "$work/removed.md" "$notes/$removed.md" >/dev/null 2>&1 || true
+  adb shell "rm -f '$added_note'" >/dev/null 2>&1 || true
+  adb push "$work/edited.md" "$edited_note" >/dev/null 2>&1 || true
+  adb push "$work/removed.md" "$removed_note" >/dev/null 2>&1 || true
 }
 trap 'restore; rm -rf "$work"' EXIT
 
 printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-26T09:00\ntitle: %s changed\n---\n' "$edited" >"$work/retitled.md"
 printf -- '---\nkind: "[[tasks]]"\ncreated: 2026-11-26T09:00\n---\n' >"$work/added.md"
-adb push "$work/retitled.md" "$notes/$edited.md" >/dev/null
-adb push "$work/added.md" "$notes/$added.md" >/dev/null
-adb shell "rm '$notes/$removed.md'"
+adb push "$work/retitled.md" "$edited_note" >/dev/null
+adb push "$work/added.md" "$added_note" >/dev/null
+adb shell "rm '$removed_note'"
 
 "$drive" restart >/dev/null
 # A cached first frame draws last session's rows first. The fresh read
@@ -55,7 +57,7 @@ adb shell "rm '$notes/$removed.md'"
 "$drive" scroll-to "task-row:$edited changed" up >/dev/null
 "$drive" gone "task-row:$removed" 10 >/dev/null
 "$drive" shot cold-start-after-vault-change >/dev/null
-"$drive" note "Tasks/$added.md" added >/dev/null
+"$drive" note "${added_note#"$VAULT_DIR"/}" added >/dev/null
 
 echo "pass: a cold start showed the added, retitled and deleted notes"
 echo "evidence: $run"

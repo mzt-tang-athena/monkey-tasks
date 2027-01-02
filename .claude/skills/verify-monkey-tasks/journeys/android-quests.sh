@@ -139,11 +139,12 @@ open_task_sheet() {
   "$drive" wait "~change kind" 20 >/dev/null
 }
 
+supplements=$(sample_note "Supplements")
 open_task_sheet "Supplements"
 "$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:quest" >/dev/null
 sleep 2
-"$drive" note "Tasks/Supplements.md" supplements-quest >/dev/null
+"$drive" note "$supplements" supplements-quest >/dev/null
 grep -q 'kind: "\[\[quests\]\]"' "$run/note-supplements-quest.md" ||
   fail "the Kind chip did not write a quest"
 grep -q 'status:' "$run/note-supplements-quest.md" &&
@@ -153,7 +154,7 @@ check_note "Supplements.md" supplements-quest
 "$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:task" >/dev/null
 sleep 2
-"$drive" note "Tasks/Supplements.md" supplements-task >/dev/null
+"$drive" note "$supplements" supplements-task >/dev/null
 grep -q 'kind: "\[\[tasks\]\]"' "$run/note-supplements-task.md" ||
   fail "the Kind chip did not write a task"
 check_note "Supplements.md" supplements-task
@@ -161,7 +162,7 @@ check_note "Supplements.md" supplements-task
 "$drive" tap "~change kind" >/dev/null
 "$drive" tap "kind-picker:deed" >/dev/null
 sleep 2
-"$drive" note "Tasks/Supplements.md" supplements-deed >/dev/null
+"$drive" note "$supplements" supplements-deed >/dev/null
 grep -q 'kind: "\[\[deeds\]\]"' "$run/note-supplements-deed.md" ||
   fail "the Kind chip did not write a deed"
 grep -q 'status: "\[\[backlog\]\]"' "$run/note-supplements-deed.md" ||

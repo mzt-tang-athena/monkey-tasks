@@ -12,7 +12,9 @@
 # and the app log.
 set -euo pipefail
 drive="$(dirname "$0")/../scripts/android-drive.sh"
+source "$(dirname "$0")/../scripts/android-env.sh"
 task="Call Mum"
+note=$(sample_note "$task")
 completed() { grep -q '^completed:' "$run/note-$1.md"; }
 # The app opens on Today. Book train tickets home has no date, so only
 # Main shows it.
@@ -35,7 +37,7 @@ done
 open_main
 "$drive" wait "task-row:$task" 20 >/dev/null
 
-"$drive" note "Tasks/$task.md" before >/dev/null
+"$drive" note "$note" before >/dev/null
 if completed before; then
   echo "$task is already done. Relaunch for a fresh vault." >&2
   exit 1
@@ -48,13 +50,13 @@ read -r x y _ < <("$drive" bounds "task-row:$task>>$task")
 "$drive" tap "~Completed" >/dev/null
 "$drive" scroll-to "task-row:$task>>$task" >/dev/null
 "$drive" shot tick-after >/dev/null
-"$drive" note "Tasks/$task.md" ticked >/dev/null
+"$drive" note "$note" ticked >/dev/null
 completed ticked || { echo "the note did not gain completed:" >&2; exit 1; }
 
 "$drive" tap "task-row:$task>>$task" >/dev/null
 "$drive" scroll-to "task-row:$task>>$task" up >/dev/null
 "$drive" shot untick-after >/dev/null
-"$drive" note "Tasks/$task.md" unticked >/dev/null
+"$drive" note "$note" unticked >/dev/null
 if completed unticked; then
   echo "the note kept completed: after the untick" >&2
   exit 1
