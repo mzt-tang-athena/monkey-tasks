@@ -14,6 +14,7 @@ desktop.ini
 .worktree.env
 *.pem
 *.key
+*.p12
 
 # Node
 node_modules/

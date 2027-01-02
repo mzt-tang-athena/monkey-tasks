@@ -42,7 +42,16 @@ adb() {
   echo "exit $rc: adb $*" >>"$last"
   return "$rc"
 }
+install_apk() {
+  if adb install -r -g "$apk" >/dev/null; then return 0; fi
+  [[ "${FRESH:-0}" == 1 ]] || return 1
+  grep -qE 'INSTALL_FAILED_(UPDATE_INCOMPATIBLE|VERSION_DOWNGRADE)' "${run:-$STATE}/launch-last-adb.txt" || return 1
+  lap "the app on this emulator is newer or has another signer, so FRESH=1 removes it"
+  adb uninstall "$PKG" >/dev/null
+  adb install -r -g "$apk" >/dev/null
+}
 drive="$SKILL_DIR/scripts/android-drive.sh"
+source "$SKILL_DIR/scripts/android-grant.sh"
 apk=${1:-}
 t0=$SECONDS
 lap() { echo "[$((SECONDS - t0))s] $*"; }
@@ -158,7 +167,7 @@ if [[ -n "$apk" ]]; then
     lap "APK $sha already installed"
   else
     lap "installing $(basename "$apk")"
-    adb install -r -g "$apk" >/dev/null
+    install_apk
     state_set apk_sha "$sha"
     state_set apk "$(realpath "$apk")"
     lap "installed"
@@ -199,46 +208,9 @@ adb shell mkdir -p "$(dirname "$VAULT_DIR")"
 adb push "$seed" "$VAULT_DIR" >/dev/null
 lap "seeded $VAULT_DIR"
 
-collapse_shade
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-# A kept grant shows a task row. A missing one shows the connect notice.
-# A first start on a loaded host took over 90 s.
-deadline=$((SECONDS + 240))
-until "$drive" has "~task-row:" || "$drive" has "connect vault folder"; do
-  ((SECONDS < deadline)) || { "$drive" dump start-stuck >/dev/null; echo "the app showed neither a task row nor the connect notice. See $run/start-stuck.txt" >&2; exit 1; }
-  sleep 1
-done
+open_app_to_the_vault
 if "$drive" has "connect vault folder"; then
-  "$drive" tap "connect vault folder" >/dev/null
-  # The picker opens where it was last. Read which folder it shows, take
-  # one step toward Documents/obsidian-vault, and wait for the header to
-  # change before the next step, so a tap never lands on the next screen.
-  on_screen() { node "$UI" "$UIXML" find "$1" >/dev/null; }
-  tap_at() { local at; at=$(node "$UI" "$UIXML" find "$1") && set -- $at && adb shell input tap "$1" "$2"; }
-  deadline=$((SECONDS + 180))
-  "$drive" peek
-  until on_screen ALLOW; do
-    ((SECONDS < deadline)) || { "$drive" dump picker-stuck >/dev/null; echo "the folder picker did not reach Allow. See $run/picker-stuck.txt" >&2; exit 1; }
-    header=$(node "$UI" "$UIXML" text "~Files " || true)
-    # A folder can list nothing while it loads. A missed tap is fine, the
-    # loop looks again.
-    case "$header" in
-      "Files in obsidian-vault") tap_at "USE THIS FOLDER" || true ;;
-      "Files in Documents") tap_at "dir_list>>obsidian-vault" || true ;;
-      "Files on "*) tap_at "dir_list>>Documents" || true ;;
-      # No picker yet: a slow host can drop the first tap on the notice.
-      "") tap_at "connect vault folder" || tap_at "Show roots" || true ;;
-      *) tap_at "~sdk_gphone" || true ;;
-    esac
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-      sleep 1
-      "$drive" peek
-      on_screen ALLOW && break
-      [[ "$(node "$UI" "$UIXML" text "~Files " || true)" != "$header" ]] && break
-    done
-    if [[ -z "$header" ]] && on_screen "~sdk_gphone"; then tap_at "~sdk_gphone" || true; sleep 2; "$drive" peek; fi
-  done
-  tap_at ALLOW
+  grant_the_vault
   lap "granted $VAULT_DIR"
 else
   lap "kept the grant for $VAULT_DIR"
