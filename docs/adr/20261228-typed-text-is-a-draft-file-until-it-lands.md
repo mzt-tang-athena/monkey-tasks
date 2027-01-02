@@ -302,3 +302,36 @@ of the fields that the user gave up in `taken`. It keeps no second copy
 of a value. It does keep the note that the banner showed, so that a save
 can tell if it moved. `lib/clash.ts` works out the question from the
 session.
+
+## Amendment, 2027-01-02: a draft leaves a note that took its name
+
+Another device can rename or delete an open task, and give its name to a
+new note. The draft went by the file, so the new note showed the text.
+
+**The sheet closes, and the app offers the text.** `leaveTakenNames` runs
+after each good read, before the toasts. It asks `sameNoteBetween` about
+each draft. A draft whose note has gone moves off that address, and
+counts as the text of a lost task. ADR
+`20261210-how-the-app-writes-the-vault` says how the app tells two notes
+apart.
+
+**A draft keeps the notes that lay beside its task.** After a restart the
+app must know which notes are new, and where an old one went. The
+draft file holds `beside`, the notes with the same `created` at the last
+key. Each has its address and its text. A task that the app made
+names its second, so its list is empty as a rule. The list leaves out the
+task itself. A rename in the app would turn that entry into another note.
+The cached rows could not serve. They hold one tab, and they can be older
+than the draft. A draft file from an older version has no list. Each note
+of that day then counts as new, which can close the sheet. An old task
+that took the name goes unseen when the two share a line.
+
+**An answer on the banner asks the same rule.** When another note took
+the name, `Keep mine`, `Use theirs`, a tick and a delete all stop there.
+The banner then shows no value of that note. In the open cases of ADR
+`20261210-how-the-app-writes-the-vault` the app takes the new note for
+the task. The banner can then show its value, and an answer reaches it.
+
+**The app also names an unsaved date or list.** Neither has a draft
+file, so the sheet's own state keeps the change until Discard. When text
+and a date wait together, the toast counts both.

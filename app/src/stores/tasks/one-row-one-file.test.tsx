@@ -108,7 +108,8 @@ type Step =
   | { do: "restart" | "refresh" | "undo" }
   | { do: "tick" | "delete" | "drag"; at: number }
   | { do: "rename"; at: number; name: string }
-  | { do: "elsewhere"; name: string };
+  | { do: "elsewhere"; name: string }
+  | { do: "swap"; at: number; edited: boolean };
 
 const at = fc.nat({ max: 5 });
 const name = fc.constantFrom(...NAMES);
@@ -120,6 +121,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 5, arbitrary: fc.record({ do: fc.constantFrom("tick" as const, "delete" as const, "drag" as const), at }) },
   { weight: 3, arbitrary: fc.record({ do: fc.constant("rename" as const), at, name }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("elsewhere" as const), name }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant("swap" as const), at, edited: fc.boolean() }) },
 );
 
 function changedPaths(before: Record<string, string>): string[] {
@@ -152,6 +154,7 @@ async function play(steps: Step[]): Promise<void> {
   vault = createMemoryVault({ "Tasks/Bins.md": note("Bins") });
   let deleted: DeletedTask | null = null;
   let order = 0;
+  let moves = 0;
   await start();
   for (const each of steps) {
     const before = vault.hooks.files();
@@ -219,6 +222,19 @@ async function play(steps: Step[]): Promise<void> {
         vault.hooks.write(`Tasks/${each.name}.md`, note(each.name));
         await run(() => store.refresh());
         break;
+      case "swap": {
+        moves += 1;
+        const text = vault.hooks.read(aimed!)!;
+        vault.hooks.write(`Tasks/Moved ${moves}.md`, each.edited ? `${text}Edited there.\n` : text);
+        vault.hooks.write(aimed!, note(`taker ${moves}`));
+        await run(() => store.refresh());
+        const taker = store.tasks.find((task) => pathOf(task.uri) === aimed);
+        expect(taker!.id).not.toBe(row!.id);
+        const taken = vault.hooks.files();
+        await run(() => store.toggle(row!));
+        expect(vault.hooks.files()).toEqual(taken);
+        break;
+      }
     }
     expectOneRowPerFile();
   }

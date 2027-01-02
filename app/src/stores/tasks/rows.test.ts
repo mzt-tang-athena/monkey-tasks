@@ -40,6 +40,12 @@ describe("carryIds", () => {
     expect(carryIds(old, next)[0].id).toBe("Tasks/Old.md");
   });
 
+  it("keeps a renamed row's first id when the file gets its first name back", () => {
+    const old = [row("Tasks/New.md", "Tasks/Old.md")];
+
+    expect(carryIds(old, [row("Tasks/Old.md")])[0].id).toBe("Tasks/Old.md");
+  });
+
   it("gives a new note at a renamed row's old uri an id of its own", () => {
     const old = [row("Tasks/New.md", "Tasks/Old.md")];
     const next = [row("Tasks/Old.md"), row("Tasks/New.md")];
@@ -47,6 +53,36 @@ describe("carryIds", () => {
     expect(ids[1]).toBe("Tasks/Old.md");
     expect(ids[0]).not.toBe("Tasks/Old.md");
     expect(new Set(ids).size).toBe(2);
+  });
+
+  it("does not give a gone note's id away while a renamed row holds it", () => {
+    const milk = row("Tasks/Milk.md");
+    const back = carryIds([], carryIds([milk], []).concat(milk));
+    const renamed = back.map((item) => ({ ...item, uri: "Tasks/Oat.md" }));
+    const ids = carryIds(renamed, [row("Tasks/Oat.md"), milk]).map((item) => item.id);
+
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("keeps the id of the last task from a note that takes its name after an empty read", () => {
+    const noteOn = (day: string) => ({ ...row("Tasks/Rent.md"), text: `---\ncreated: ${day}\n---\n` });
+    const rent = noteOn("2026-10-20");
+    expect(carryIds([rent], [])).toEqual([]);
+
+    expect(carryIds([], [noteOn("2026-10-21")])[0].id).not.toBe(rent.id);
+    expect(carryIds([], [rent])[0].id).toBe(rent.id);
+  });
+
+  it("keeps the id of a task that left from an old task that takes its name one read later", () => {
+    const madeFrom = (name: string, ...own: string[]) => ({
+      ...row(`Tasks/${name}.md`),
+      text: ["---", "created: 2026-10-20", "---", "- [ ] gather", "- [ ] send", ...own].join("\n"),
+    });
+    const [tea, oats] = [madeFrom("Tea", "Green."), madeFrom("Oats", "Rolled.")];
+    carryIds([tea, oats], [oats]);
+
+    expect(carryIds([oats], [madeFrom("Tea", "Rolled.")])[0].id).not.toBe(tea.id);
+    expect(carryIds([oats], [madeFrom("Tea", "Green.", "Loose."), oats])[0].id).toBe(tea.id);
   });
 
   it("returns the read's own list when no id changes", () => {

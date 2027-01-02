@@ -102,7 +102,7 @@ describe("a draft file from before a draft held its failure", () => {
       new appFiles.File(appFiles.document, name).writeSync(text);
     }
 
-    expect(keptDrafts().reverse()).toEqual(
+    expect(keptDrafts().reverse()).toMatchObject(
       Object.values(DRAFTS_BEFORE_FAILURES).map((text) => JSON.parse(text)),
     );
     expect(keptDrafts().every((draft) => draft.failure === undefined)).toBe(true);
@@ -120,6 +120,20 @@ describe("a draft file with bad values", () => {
     putFile("new-note", { ...note, failure });
 
     expect(keptDrafts()).toEqual([note]);
+  });
+
+  it.each([
+    [
+      "the whole ones of a list",
+      [null, 3, { uri: "a.md" }, { uri: "b.md", text: 5 }, { uri: "c.md", text: "C" }],
+      [{ uri: "c.md", text: "C" }],
+    ],
+    ["none of a word", "c.md", []],
+    ["none when it has none", undefined, []],
+  ])("keeps the typed name and, of the notes beside it, %s", (_what, beside, kept) => {
+    putFile("task-name", { kind: "task-name", id: 7, open: true, fields: { ...inboxNote.fields, beside } });
+
+    expect(keptDrafts().map(({ fields }) => fields)).toEqual([{ ...inboxNote.fields, beside: kept }]);
   });
 
   it("keeps a draft with fields this version does not know", () => {

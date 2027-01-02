@@ -252,7 +252,7 @@ Each path reads and writes inside the lane.
 | Rename | `renameNote` | note, fresh | same field or done state changed? check, then create | three tries, then editor shows it, draft file |
 | Capture | `createNote` | nothing | provider adds `(1)` | draft file |
 | Evergreen drop | `useCreateNote` (tasks) | nothing | name claims | Retry |
-| Delete | `useDeleteTask` | note, for Undo | none | toast |
+| Delete | `useDeleteTask` | note, for Undo | same note and text? | toast |
 | Restore | `useRestoreTask` | nothing | provider adds `(1)` | toast |
 | Clear done | `useClearCompleted` | each note | still done? | Retry |
 | Button Done | `performAlertPress` | note, folder | checked patch, skip if done or moved | press file |
@@ -270,6 +270,13 @@ Notes on the table:
   patches only the lines it changes. A change another app made before
   that read survives. The checked patch reads again when one lands
   between the read and the write.
+- An editor save, a rename, a delete and a tick in the app check the file
+  first. It must still hold their own note. `onlyThisNote` in
+  `app/src/lib/vault/only-this-note.ts` does that at each read. A new
+  note that took the file's name stops the write with `NoteTakenError`.
+  The app then reads the folder again. `sameNoteBetween` holds the rule.
+  It cannot tell every two notes apart. A write can then still reach the
+  new note. ADR `20261210-how-the-app-writes-the-vault` has each case.
 - The screen names a tick's state from the row that it drew. A tick
   never works out its direction from the cache or the disk.
 - A tick on a repeating task also creates the next note. Untick

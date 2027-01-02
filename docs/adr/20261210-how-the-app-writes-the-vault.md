@@ -499,3 +499,137 @@ allow:
 - **A kept plan and a heal.** The note can still be short for a
   while, but it never stays short. The plan sits in the app's own
   folder, where a move is one rename.
+
+## Amendment, 2027-01-02: a write stays with its note
+
+A note has no id of its own, so a write finds it by its file. Another
+device can rename or delete that file and give its name to a new note.
+The check above compares the file with a fresh read, and that read was
+already the new note. A save, a tick or a delete from an open sheet then
+changed a note that the user never opened.
+
+**A save, a tick and a delete from the app carry the note they started
+from.** `onlyThisNote` in `app/src/lib/vault/only-this-note.ts` wraps the
+lane's writer for one row. Each read of the row's file asks whether it
+still holds the same note. When it does not, the write stops with
+`NoteTakenError`, and the app reads the folder again. Every write reads
+just before it changes the file. That read also meets a note that landed
+after the first one.
+
+**A delete now checks.** This reverses "Deletes keep their read right
+before the remove". The remove reads once more, and stops when the text
+moved. A rename ends in the same remove.
+
+**`sameNoteBetween` in `app/src/lib/same-note.ts` decides.** It compares
+what the folder held then with what it holds now. One rule serves the
+list read, a write and a kept draft.
+
+| The file now holds | Same note? |
+| --- | --- |
+| The same text | yes |
+| Another `created`, or none | no |
+| The same `created`, with a second other than zero | yes, unless a rival |
+| The same day or minute, and a line of the old note | yes, unless a rival |
+| The same day or minute, and none of two or more lines | no |
+
+A rival has the same `created`, and comes in two kinds:
+
+- **A new file** that keeps as many of the old lines as this one. A new
+  file that keeps a line of text that this one lost is a rival too. The
+  file can be the old note, renamed and edited.
+- **Another old note** that left its file, and that shares as many lines
+  with this one. It can have taken the name. When its own file only
+  changed in place, it must share more lines. Two edits in one read are
+  common, and a swap is rare.
+
+With a rival the app cannot tell, so the answer is no. A wrong no closes
+the sheet and offers the text. A wrong yes changes another note.
+
+**A line whose box got ticked is still the same line.** A checklist that
+another device finishes keeps its sheet open. A box that got unticked
+makes another line. A template starts with empty boxes, so a finished
+list that starts over can be a new note.
+
+`created` comes from the raw frontmatter, so a value that the schema
+refuses elsewhere in the note changes nothing. `09:00` and `09:00:00`
+are one time, and both name a minute. Obsidian's date and time field
+writes zero seconds for each minute. A title is no line of its own,
+because a rename in the app changes it. A kept title still proves the
+same note when `created` names a minute. With a plain date it proves
+nothing, as the new note has the same name.
+
+Only a read of the vault asks. The app's own write changes the lines of
+its own note, and keeps the id.
+
+We rejected these options:
+
+- **`created` alone.** The app writes it to the second. Other tools write
+  a day or a minute, so two notes can share one.
+- **The count of kept lines alone.** A renamed task that was also edited
+  can keep fewer old lines than a new note from its template. The sheet
+  then stayed on the new note.
+- **A lost property as proof.** Tasks of one day often share a list. A
+  task that moved to another list would then close its sheet, when a new
+  task joined the old list.
+- **Boxes ignored both ways.** A new note from a template would then
+  match a finished list.
+- **A read of the list before each write.** It reads every note for each
+  save. The wrapper reads new files only when the text moved. It reads
+  the whole folder only when one of them or an old note could be a rival.
+- **An id in each note.** The next section weighs it.
+
+What stays open, and what the user sees:
+
+- SAF has no checked write. The app still overwrites a note that lands
+  after the last read and before the write. Nothing tells the user.
+- Another device can delete a task or move it out of the task folders. It
+  can then make a new one with the same name and `created`. The app reads
+  that as an edit in three cases. The two share a line of the note, such
+  as a template's, or the old one has a single line. Or both name one
+  minute and one title. The sheet stays open and shows the new note's
+  values. A save, a tick or a delete changes the new note.
+- A new note can have the same text as the task. That happens with
+  two tasks fresh from one template that name one day. The app cannot
+  tell them apart, wherever the old task went.
+- A copy made in Obsidian has the `created` of its source. Another device
+  can delete the source and give its name to the copy. The app reads the
+  copy as the source with an edit.
+- One read can bring a rename and an edit that removes `created`. Or the
+  renamed note keeps fewer old lines than the new one. It also has no old
+  line of text that the new one lacks. The app then sees no rival.
+- An edit elsewhere can close the sheet of the same note. It removes
+  `created`, changes its day, or cuts the file short. It changes every
+  line of a note that names a day or a minute. Or a copy lands in the
+  same read. Or the edit changes a step of a template while a new task
+  from that template lands. The app offers the typed text. With nothing
+  typed, the sheet closes without a word.
+- A file cut short counts as another note. If it counted as the same one,
+  the next read would accept any note.
+- A drag and a menu change in the list do not use the wrapper yet.
+
+### An id in the note, weighed on 2027-01-02
+
+The rule compares `created` and lines because a note has no id. The
+long-term choice is an `id` property that the app writes.
+
+| | Compare, as now | An `id` in the frontmatter |
+| --- | --- | --- |
+| A note the app made | `created` names its second, which is close to an id | exact |
+| A note made in Obsidian | day or minute, plus lines | none, until the app or a template writes one |
+| A copy made in Obsidian | a rival while its source exists | the same id twice, so the rule must stay |
+| Notes in the vault today | nothing changes | one write for each, or a mix for good |
+| LiveSync | no extra traffic | each new id is a file change, and it can meet an edit from the desktop |
+| Contracts package | no change | a named property, or `id` lands in a row's `extra` and the export writes it back |
+
+An id settles the open cases only for notes that have one. The notes that
+need it are the ones made outside the app, and those lack it. A missing
+id and a copied id both need today's comparison, so no code goes away.
+
+**Recommendation: write no id into the notes.** Finish the move to
+SQLite instead. ADR `20261214-tasks-live-in-sqlite` gives each row an id.
+Obsidian then gets a read-only copy, and this whole rule goes. Ask again
+if that move stops, or if the app writes to a wrong note in daily use.
+The app should then give an id to the notes it makes and leave old notes
+alone. This rule stays for a note without one. The contracts package must
+name the property first. The owner decides on a new property in the
+notes, and this change adds none.

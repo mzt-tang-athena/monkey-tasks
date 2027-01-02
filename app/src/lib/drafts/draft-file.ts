@@ -1,5 +1,6 @@
 import { deleteJson, listJson, readJson, writeJson } from "@/lib/alerts/json-store";
 import { recordBreadcrumb } from "@/lib/breadcrumbs";
+import type { SeenNote } from "@/lib/same-note";
 import type { CaptureTarget } from "@/types/task";
 import { parseStoredDate } from "@/utils/dates";
 
@@ -18,13 +19,14 @@ export type EditFields = {
   base: string;
   text: string;
 };
+export type TaskTextFields = EditFields & { beside: SeenNote[] };
 
 type FieldsByKind = {
   "capture-lists": CaptureFields;
   "capture-planner": CaptureFields;
   "new-note": NoteFields;
-  "task-name": EditFields;
-  "task-note": EditFields;
+  "task-name": TaskTextFields;
+  "task-note": TaskTextFields;
   "inbox-note": EditFields;
 };
 export type DraftKind = keyof FieldsByKind;
@@ -136,12 +138,23 @@ function parseEdit({ folder, uri, fileName, base, text }: Raw): EditFields | nul
   };
 }
 
+function isSeenNote(value: unknown): value is SeenNote {
+  const { uri, text } = rawOf(value);
+  return typeof uri === "string" && typeof text === "string";
+}
+
+function parseTaskText(raw: Raw): TaskTextFields | null {
+  const fields = parseEdit(raw);
+  const beside = Array.isArray(raw.beside) ? raw.beside.filter(isSeenNote) : [];
+  return fields == null ? null : { ...fields, beside };
+}
+
 const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
   "capture-lists": parseCapture,
   "capture-planner": parseCapture,
   "new-note": parseNote,
-  "task-name": parseEdit,
-  "task-note": parseEdit,
+  "task-name": parseTaskText,
+  "task-note": parseTaskText,
   "inbox-note": parseEdit,
 };
 

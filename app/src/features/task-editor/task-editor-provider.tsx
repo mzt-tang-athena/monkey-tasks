@@ -38,6 +38,7 @@ import { clashOf } from "./lib/clash";
 import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
+  holdsMoreThanText,
   reduce,
   type EditorEvent,
   type EditorState,
@@ -232,6 +233,24 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     [openTask, session, tasks],
   );
 
+  const forgetText = (id: string): void => {
+    if (!holdsMoreThanText(held.current.sessions[id])) {
+      apply({ type: "drop", id });
+    }
+  };
+  const leaveTakenNames = useStableCallback(() => {
+    const left = drafts.leaveTakenNames(tasks);
+    left.forEach((id) => id != null && forgetText(id));
+    if (left.length > 0) {
+      setLost(drafts.sweep(tasks));
+    }
+  });
+  React.useEffect(() => {
+    if (readWell) {
+      leaveTakenNames();
+    }
+  }, [leaveTakenNames, readWell, tasks]);
+
   const afterGoodRead = useStableCallback(() => {
     setLost(drafts.sweep(tasks));
     const uri = drafts.returned()?.fields.uri;
@@ -253,7 +272,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     const id = drafts.end(draft);
     readKept();
     if (id != null) {
-      apply({ type: "drop", id });
+      forgetText(id);
     }
     setLost(lost.filter((each) => each !== draft));
   });
@@ -419,7 +438,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           initialPicker={startPicker}
           draft={session.draft}
           unsaved={(field) => drafts.unsaved(row.id, field, session.draft)}
-          onType={(field, text) => drafts.type(row, field, text, session)}
+          onType={(field, text) => drafts.type(row, field, text, session, tasks)}
           done={row.data != null && taskIsDone(row.data)}
           today={today}
           lists={lists}

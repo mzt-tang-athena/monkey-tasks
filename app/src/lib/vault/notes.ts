@@ -23,13 +23,14 @@ export type NoteText = {
 export async function readNoteFiles(
   adapter: VaultReader,
   folder: string | null,
+  urisToSkip: ReadonlySet<string> = new Set(),
 ): Promise<NoteText[]> {
   if (folder == null) {
     return [];
   }
   const entries = await adapter.list(folder);
   const files = entries.filter(
-    (entry) => !entry.isFolder && entry.name.endsWith(".md"),
+    (entry) => !entry.isFolder && entry.name.endsWith(".md") && !urisToSkip.has(entry.uri),
   );
   const settled = await settleLimited(
     files,
@@ -85,7 +86,7 @@ export async function writeNoteIfUnchanged(
   try {
     current = await adapter.read(uri);
   } catch (error) {
-    throw new NoteUnreadableError(uri, error);
+    throw error instanceof NoteChangedError ? error : new NoteUnreadableError(uri, error);
   }
   if (current !== expected) {
     throw new NoteChangedError(uri);

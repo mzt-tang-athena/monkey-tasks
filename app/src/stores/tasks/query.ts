@@ -27,6 +27,8 @@ export function tasksKey(root: string | null): readonly [string, string | null] 
   return [TASKS_KEY, root];
 }
 
+const readFromVault = new WeakSet<TaskListData>();
+
 /**
  * Every write to the list cache, a read or a tap, keeps the row ids
  * the cache already had, and then keeps each unchanged object, so a
@@ -35,7 +37,7 @@ export function tasksKey(root: string | null): readonly [string, string | null] 
 export function shareRows(old: unknown, next: unknown): unknown {
   const before = old as TaskListData | undefined;
   const after = next as TaskListData;
-  const tasks = carryIds(before?.tasks, after.tasks);
+  const tasks = carryIds(before?.tasks, after.tasks, readFromVault.has(after));
   return replaceEqualDeep(
     before,
     tasks === after.tasks ? after : { ...after, tasks },
@@ -64,7 +66,9 @@ export function tasksQueryOptions(
     queryKey: tasksKey(root),
     queryFn: async ({ signal }): Promise<TaskListData> => {
       await vaultIdle(client, signal);
-      return loadVault(adapter, root as string);
+      const read = await loadVault(adapter, root as string);
+      readFromVault.add(read);
+      return read;
     },
     enabled: root != null,
     networkMode: "always",

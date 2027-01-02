@@ -1,4 +1,5 @@
 import * as React from "react";
+import { onlyThisNote } from "@/lib/vault/only-this-note";
 import type { TaskItem } from "@/types/task";
 import { insertRow, removeRow, rowById } from "../rows";
 import { taskFromText } from "../task-notes";
@@ -23,8 +24,9 @@ const spec: VaultMutationSpec<DeleteVariables, DeletedTask, TaskItem | undefined
   async run({ row }, io) {
     // The text comes from the file, not the row, so Undo puts back the
     // bytes the vault held, even what another app wrote since the read.
-    const text = await io.adapter.read(row.uri);
-    await io.adapter.remove(row.uri);
+    const note = onlyThisNote(io.adapter, row, io.rows());
+    const text = await note.read(row.uri);
+    await note.remove(row.uri);
     return { row: taskFromText(row, text) ?? row, text };
   },
   rollback(rows, _v, previous) {

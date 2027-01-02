@@ -10,6 +10,7 @@ fails a bullet that wraps or runs past 64 characters.
 
 ### Tasks
 
+- An open task no longer changes a new task that took its name.
 - The web app keeps your next click after a first rename.
 
 ## 1.5.3 - 2027-01-02
