@@ -91,6 +91,14 @@ describe("onlyThisNote", () => {
     });
   });
 
+  it("reads an edit beside a task of another folder that shares a line", async () => {
+    const { vault, note } = open(MINE, { "Other/Tasks/Mum.md": MINE });
+    const edited = MINE.replace("Ask about Sunday.", "Ask about Monday.");
+    vault.hooks.write("Tasks/Call.md", edited);
+
+    expect(await note.read(CALL)).toBe(edited);
+  });
+
   it("removes a note that another device edited, once it has read the edit", async () => {
     const { vault, note } = open();
     vault.hooks.write("Tasks/Call.md", `${MINE}Bring cake.\n`);

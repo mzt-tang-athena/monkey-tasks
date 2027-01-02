@@ -40,6 +40,12 @@ describe("carryIds", () => {
     expect(carryIds(old, next)[0].id).toBe("Tasks/Old.md");
   });
 
+  it("keeps a renamed row's first id when the file gets its first name back", () => {
+    const old = [row("Tasks/New.md", "Tasks/Old.md")];
+
+    expect(carryIds(old, [row("Tasks/Old.md")])[0].id).toBe("Tasks/Old.md");
+  });
+
   it("gives a new note at a renamed row's old uri an id of its own", () => {
     const old = [row("Tasks/New.md", "Tasks/Old.md")];
     const next = [row("Tasks/Old.md"), row("Tasks/New.md")];
