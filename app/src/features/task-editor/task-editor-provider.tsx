@@ -277,12 +277,16 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     setLost(lost.filter((each) => each !== draft));
   });
   const discard = useStableCallback((task: UnsavedTask): void => {
-    if (task.draft == null && task.neverSent == null) {
+    if (task.draft == null) {
       drafts.dropWhatFailed(task);
     } else {
       drafts.drop(task);
     }
     apply({ type: "drop", id: task.id });
+  });
+  const dismiss = useStableCallback((task: UnsavedTask): void => {
+    drafts.dismiss(task);
+    readKept();
   });
   React.useEffect(() => {
     if (readWell) {
@@ -337,11 +341,18 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       .map((each): UnsavedEntry => {
         const { id, name, at, neverSent, task } = each;
         const isUnsaved = neverSent == null ? "is not saved." : "has text that is not saved.";
-        const drop = {
-          label: "Discard",
-          accessibilityLabel: "discard the unsaved change",
-          onPress: () => discard(each),
-        };
+        const end =
+          neverSent == null
+            ? {
+                label: "Discard",
+                accessibilityLabel: "discard the unsaved change",
+                onPress: () => discard(each),
+              }
+            : {
+                label: "Dismiss",
+                accessibilityLabel: "dismiss the unsaved task",
+                onPress: () => dismiss(each),
+              };
         return {
           key: `task-${id}`,
           failedAt: at,
@@ -350,14 +361,14 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           ...(neverSent == null ? {} : { reason: neverSent, tone: "info" }),
           actions:
             task == null
-              ? [drop]
+              ? [end]
               : [
                   {
                     label: "Open",
                     accessibilityLabel: "open the unsaved task",
                     onPress: () => opener.open(id),
                   },
-                  drop,
+                  end,
                 ],
         };
       }),

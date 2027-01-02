@@ -115,6 +115,7 @@ export type TaskDrafts = {
   landed: (id: string, job: WriteJob, written: TaskItem) => Partial<TaskEdit>;
   end: (draft: TaskDraft) => string | null;
   dropWhatFailed: (task: Pick<TaskItem, "id" | "uri">) => void;
+  dismiss: (task: Pick<TaskItem, "id" | "uri">) => void;
   drop: (task: Pick<TaskItem, "id" | "uri">) => void;
 };
 
@@ -246,6 +247,8 @@ export function useTaskDrafts(folder: string | null): TaskDrafts {
             ? end(draft)
             : put(task.id, { ...draft, failure: undefined }),
         ),
+      dismiss: (task) =>
+        every(task).forEach((draft) => put(task.id, { ...draft, place: "closed" })),
       drop: (task) => every(task).forEach(end),
     };
   }, [folder, held]);

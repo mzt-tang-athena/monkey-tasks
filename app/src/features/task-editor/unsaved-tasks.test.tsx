@@ -9,7 +9,7 @@ import { OverlayHost } from "@/components/ui/overlay-host";
 import { UnsavedProvider } from "@/components/unsaved/unsaved-provider";
 import { pressWhenReady } from "@/testing/press";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import { keptDrafts } from "@/lib/drafts/draft-file";
+import { isTaskDraft, keepDraft, keptDrafts, nextDraftId } from "@/lib/drafts/draft-file";
 import { hideOpenDrafts, startReturn } from "@/lib/drafts/returning";
 import { makeQueryClient } from "@/lib/react-query";
 import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
@@ -631,6 +631,79 @@ describe("a failed save beside the message of a delete", () => {
     expect(said()).not.toContain("Task deleted");
     expect(said()).toContain("Call Dad");
   }, 10_000);
+});
+
+describe("text that a start hid, while the vault is read", () => {
+  const cacheRows = (tasks = store.tasks) =>
+    writeCachedRows({
+      root: MEMORY_ROOT,
+      tasksDir: store.tasksDir,
+      tab: "Main",
+      tasks,
+      lists: [],
+      brokenLists: [],
+    });
+  const holdTheRead = () => {
+    const { list } = vault;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    vault.list = async (folder) => {
+      await promise;
+      return list(folder);
+    };
+    return async () => {
+      resolve();
+      await flush();
+    };
+  };
+  const typeName = async () => {
+    await press("row Call");
+    fireEvent.change(nameField(), { target: { value: "Call Dad" } });
+    await flush();
+  };
+
+  it("has no message when its task is about to return with newer text", async () => {
+    await typeName();
+    hideOpenDrafts();
+    const [name] = keptDrafts().filter(isTaskDraft);
+    const fields = { ...name.fields, text: "Ask about Sunday" };
+    keepDraft({ kind: "task-note", id: nextDraftId(), place: "open", fields });
+    cacheRows();
+    const finishTheRead = holdTheRead();
+    await start();
+    expect(sheet()).toBeNull();
+    expect(said()).toBe("");
+
+    await finishTheRead();
+    expect(nameField().value).toBe("Call Dad");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" }).value).toBe(
+      "Ask about Sunday",
+    );
+    expect(said()).toBe("");
+  });
+
+  it("waits for the read when last session's rows do not hold its task", async () => {
+    await typeName();
+    cacheRows(store.tasks.filter(({ name }) => name !== "Call"));
+    const finishTheRead = holdTheRead();
+    await restart();
+    expect(said()).toBe("");
+
+    await finishTheRead();
+    expect(said()).toContain("Callhas text that is not saved.Call Dad");
+    await press("open the unsaved task");
+    expect(nameField().value).toBe("Call Dad");
+  });
+
+  it("offers to copy the text when another app deletes the task under the message", async () => {
+    await typeName();
+    await restart();
+    expect(said()).toContain("Callhas text that is not saved.Call Dad");
+
+    await vault.remove(`${MEMORY_ROOT}/Tasks/Call.md`);
+    await readAgain();
+    await press(/^copy/);
+    expect(phone.copied).toEqual(["Call Dad"]);
+  });
 });
 
 describe("typed text of a task made in the app, after a restart", () => {

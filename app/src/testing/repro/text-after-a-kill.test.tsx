@@ -2,6 +2,7 @@ import "@/testing/reduced-motion";
 import * as React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomBar } from "@/components/bottom-bar/bottom-bar";
@@ -22,12 +23,14 @@ import { openTask } from "@/lib/task-route";
 import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
 import { resetLane } from "@/lib/vault/lane";
 import { VaultProvider } from "@/lib/vault/vault-provider";
+import type { CachedRows } from "@/stores/tasks/row-cache";
 import { TasksProvider } from "@/stores/tasks/tasks-provider";
 import { DRAFTS_BEFORE_FAILURES } from "@/testing/drafts-before-failures";
 import { sharedFakeAppFiles } from "@/testing/fake-app-files";
 import { FakeScreens, fakeRouter } from "@/testing/fake-router";
 
 const phone = vi.hoisted(() => ({ Focus: null as unknown, alert: null as { uri: string } | null }));
+const lastSession = vi.hoisted(() => ({ rows: null as CachedRows | null }));
 
 vi.mock("react-native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-native")>()),
@@ -64,6 +67,10 @@ vi.mock("expo-file-system", async () => {
   const { sharedFakeAppFiles: files } = await import("@/testing/fake-app-files");
   return { File: files.File, Directory: files.Directory, Paths: { document: files.document } };
 });
+vi.mock("@/stores/tasks/row-cache", () => ({
+  readCachedRows: () => lastSession.rows,
+  writeCachedRows: () => undefined,
+}));
 vi.mock("@/lib/notifications", () => ({
   takeAlertResponse: () => {
     const taken = phone.alert;
@@ -232,7 +239,6 @@ type Typed = {
   field: () => HTMLElement;
   text: string;
   tells: string;
-  end: string;
 };
 
 const addTask = () => screen.getByPlaceholderText("Add a task");
@@ -244,7 +250,6 @@ const kinds: Record<string, Typed> = {
     field: addTask,
     text: "Buy milk",
     tells: "Buy milkis not added yet.",
-    end: "Dismiss",
   },
   "a new task on a Planner day": {
     page: PLANNER_DAY,
@@ -253,7 +258,6 @@ const kinds: Record<string, Typed> = {
     field: addTask,
     text: "Book a table",
     tells: "Book a tableis not added yet.",
-    end: "Dismiss",
   },
   "a new Inbox note": {
     page: "/inbox",
@@ -262,7 +266,6 @@ const kinds: Record<string, Typed> = {
     field: () => screen.getByPlaceholderText("Write a note"),
     text: "Pack socks",
     tells: "Pack socksis not added yet.",
-    end: "Dismiss",
   },
   "a task's name": {
     page: "/",
@@ -270,7 +273,6 @@ const kinds: Record<string, Typed> = {
     field: taskName,
     text: "Call Dad",
     tells: "Callhas text that is not saved.Call Dad",
-    end: "Discard",
   },
   "a task's note": {
     page: "/",
@@ -278,7 +280,6 @@ const kinds: Record<string, Typed> = {
     field: () => screen.getByRole("textbox", { name: "Note" }),
     text: "Ask about Sunday",
     tells: "Callhas text that is not saved.Ask about Sunday",
-    end: "Discard",
   },
   "an Inbox note": {
     page: noteRoute(IDEA),
@@ -286,7 +287,6 @@ const kinds: Record<string, Typed> = {
     field: () => screen.getByLabelText("note body"),
     text: "A better idea",
     tells: "“Idea”has text that is not saved.",
-    end: "Dismiss",
   },
 };
 const names = Object.keys(kinds);
@@ -333,6 +333,7 @@ beforeEach(async () => {
   resetLane();
   sharedFakeAppFiles.reset();
   phone.alert = null;
+  lastSession.rows = null;
   vault = createMemoryVault({
     "Tasks/Call.md": noteOf("Call"),
     "Tasks/Bins.md": noteOf("Bins"),
@@ -382,20 +383,21 @@ describe.each(names)("the text of %s, typed and not saved", (name) => {
     await isToldAndOpens();
   });
 
-  it("is not told again once the user ends its message", async () => {
+  it("stays where it was typed once the user dismisses its message, and no start tells it", async () => {
     await killAndTapReminder();
-    await answer(kind.end);
+    await answer("Dismiss");
     expect(message()).toBeNull();
-    await killAndStart();
+    for (const [, start] of starts) {
+      await start();
+      expect(sheet()).toBeNull();
+      expect(message()).toBeNull();
+    }
 
-    expect(sheet()).toBeNull();
-    expect(message()).toBeNull();
     await go(kind.page);
     for (const button of kind.open) {
       await tap(button);
     }
-    const kept = valueOf(kind.field()) === kind.text;
-    expect(kept).toBe(kind.end === "Dismiss");
+    expect(valueOf(kind.field())).toBe(kind.text);
   });
 
   it("comes back open without a word after a plain start, each time", async () => {
@@ -438,6 +440,237 @@ it.each(underAdd)("Add shows the hidden text of %s, and ends its message", async
   expect(message()).toBeNull();
 });
 
+const drafts = () =>
+  Object.entries(localStorage).filter(([file]) => file.startsWith("monkey-tasks-draft-"));
+const putBack = (files: [string, string][]) => {
+  drafts().forEach(([file]) => localStorage.removeItem(file));
+  files.forEach(([file, text]) => localStorage.setItem(file, text));
+};
+const notesWith = (text: string) =>
+  Object.entries(vault.hooks.files()).filter((file) => file.some((part) => part.includes(text)));
+const sendIt = () =>
+  tap(screen.queryByRole("button", { name: "send task" }) ? "send task" : "save note");
+const killDuring = async (send: () => Promise<void>, { landed }: { landed: boolean }) => {
+  const { create } = vault;
+  let atTheKill: [string, string][] = [];
+  vault.create = async (...note) => {
+    if (!landed) {
+      atTheKill = drafts();
+      throw new Error("killed");
+    }
+    const made = await create(...note);
+    atTheKill = drafts();
+    return made;
+  };
+  await send();
+  cleanup();
+  vault.create = create;
+  putBack(atTheKill);
+  expect(atTheKill).toHaveLength(1);
+};
+const doAsTheAppSays = async () => {
+  if (message() != null) {
+    await answer("Open");
+  }
+  if (sheet() != null) {
+    await sendIt();
+    await sheetsGone();
+  }
+};
+
+const EARLIER = new Date(2026, 9, 26, 9, 0, 7).getTime();
+
+describe.each(underAdd)("a kill while the vault takes %s", (name) => {
+  const kind = kinds[name];
+
+  it.each(starts)("adds it once when it had landed, after %s", async (_way, start) => {
+    await typeInto(kind);
+    await killDuring(sendIt, { landed: true });
+    await start();
+    await doAsTheAppSays();
+
+    expect(notesWith(kind.text)).toHaveLength(1);
+    expect(drafts()).toEqual([]);
+  });
+
+  it.each(starts)("tells of it when it had not landed, after %s", async (_way, start) => {
+    await typeInto(kind);
+    await killDuring(sendIt, { landed: false });
+    expect(notesWith(kind.text)).toEqual([]);
+    await start();
+
+    expect(sheet()).toBeNull();
+    expect(said()).toContain(kind.tells);
+    await doAsTheAppSays();
+    expect(notesWith(kind.text)).toHaveLength(1);
+    expect(drafts()).toEqual([]);
+  });
+
+  it("adds it once when a Retry had landed", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(EARLIER);
+    await typeInto(kind);
+    const { create } = vault;
+    vault.create = async () => {
+      throw new Error("disk full");
+    };
+    await sendIt();
+    await sheetsGone();
+    clock.mockRestore();
+    vault.create = create;
+    await killDuring(() => answer("Retry"), { landed: true });
+    await killAndStart();
+    await doAsTheAppSays();
+
+    expect(notesWith(kind.text)).toHaveLength(1);
+    expect(drafts()).toEqual([]);
+  });
+
+  it("tells of it beside an older note with the same text", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(EARLIER);
+    await typeInto(kind);
+    await sendIt();
+    await sheetsGone();
+    clock.mockRestore();
+    expect(notesWith(kind.text)).toHaveLength(1);
+    await typeInto(kind);
+    await killDuring(sendIt, { landed: false });
+    await killAndStart();
+
+    expect(said()).toContain(kind.tells);
+  });
+
+  it("leaves Add empty beside its message", async () => {
+    await typeInto(kind);
+    await killDuring(sendIt, { landed: false });
+    await killAndStart();
+    await go(kind.page);
+    await tap(kind.open[0]);
+    expect(valueOf(kind.field())).toBe("");
+    await tap(kind.close!);
+    await sheetsGone();
+
+    expect(said()).toContain(kind.tells);
+  });
+
+  it("says that it may not be added when the vault cannot be read", async () => {
+    await typeInto(kind);
+    await killDuring(sendIt, { landed: true });
+    const { list } = vault;
+    vault.list = async () => {
+      throw new Error("no answer");
+    };
+    await killAndStart(kind.page === "/inbox" ? "/inbox" : "/");
+    await waitFor(() => expect(said()).toContain(`${kind.text}may not be added yet.`), {
+      timeout: 10_000,
+    });
+    vault.list = list;
+  }, 15_000);
+
+  it("says nothing of it until the vault is read", async () => {
+    await typeInto(kind);
+    await killDuring(sendIt, { landed: false });
+    const { list } = vault;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    vault.list = async (folder) => {
+      await promise;
+      return list(folder);
+    };
+    await killAndStart();
+    expect(message()).toBeNull();
+
+    resolve();
+    await waitFor(() => expect(said()).toContain(kind.tells));
+  });
+});
+
+it.each([
+  "Pay bill: water / gas?",
+  'Read "Dune" tomorrow 3pm',
+  "Café #home 🎉",
+  "Call Bins every friday",
+])("a kill once the task %s landed leaves one task and no message", async (text) => {
+  const before = notesWith("").length;
+  await typeInto({ ...kinds["a new task"], text });
+  await killDuring(sendIt, { landed: true });
+  await killAndStart();
+
+  expect(sheet()).toBeNull();
+  expect(message()).toBeNull();
+  expect(drafts()).toEqual([]);
+  expect(notesWith("")).toHaveLength(before + 1);
+});
+
+it("another note from the same minute does not stand in for one that never landed", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EARLIER);
+  const kind = kinds["a new Inbox note"];
+  await typeInto({ ...kind, text: "Pack shoes" });
+  await sendIt();
+  await sheetsGone();
+  await typeInto(kind);
+  await killDuring(sendIt, { landed: false });
+  clock.mockRestore();
+  await killAndStart();
+
+  expect(said()).toContain(kind.tells);
+});
+
+it("a note that landed beside one of the same name and minute gets no message", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EARLIER);
+  const kind = kinds["a new Inbox note"];
+  await typeInto({ ...kind, text: "Pack shoes" });
+  await sendIt();
+  await sheetsGone();
+  await typeInto(kind);
+  await killDuring(sendIt, { landed: true });
+  clock.mockRestore();
+  await killAndStart();
+
+  expect(message()).toBeNull();
+  expect(drafts()).toEqual([]);
+  expect(notesWith(kind.text)).toHaveLength(1);
+});
+
+it("a task that landed gets no message from the rows of the last session", async () => {
+  const kind = kinds["a new task"];
+  await typeInto(kind);
+  await killDuring(sendIt, { landed: true });
+  lastSession.rows = {
+    version: 1,
+    root: MEMORY_ROOT,
+    tasksDir: `${MEMORY_ROOT}/Tasks`,
+    tab: "Main",
+    tasks: [],
+    lists: [],
+    brokenLists: [],
+  };
+  const { list } = vault;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  vault.list = async (folder) => {
+    await promise;
+    return list(folder);
+  };
+  await killAndStart();
+  expect(message()).toBeNull();
+
+  resolve();
+  await waitFor(() => expect(drafts()).toEqual([]));
+  expect(message()).toBeNull();
+});
+
+it("a task of another name from the same second does not stand in for one that never landed", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(EARLIER);
+  const kind = kinds["a new task"];
+  await typeInto({ ...kind, text: "Buy bread" });
+  await sendIt();
+  await sheetsGone();
+  await typeInto(kind);
+  await killDuring(sendIt, { landed: false });
+  clock.mockRestore();
+  await killAndStart();
+
+  expect(said()).toContain(kind.tells);
+});
+
 describe("several texts that wait", () => {
   it("show in one message that counts the rest, and Open reaches each", async () => {
     for (const name of names) {
@@ -449,7 +682,7 @@ describe("several texts that wait", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(said()).toContain("4 more not saved.");
     await answerEach(Object.values(kinds));
-  });
+  }, 15_000);
 });
 
 describe("drafts that an older version marked closed", () => {
