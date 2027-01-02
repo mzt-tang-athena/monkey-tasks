@@ -8,6 +8,10 @@ fails a bullet that wraps or runs past 64 characters.
 
 ## 1.6.0 - unreleased
 
+### Journal
+
+- Four or more quick ticks fold into one line in the Journal.
+
 ### Tasks
 
 - The web app keeps your next click after a first rename.

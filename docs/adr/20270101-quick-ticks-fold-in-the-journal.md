@@ -40,7 +40,7 @@ in. A fourth quick tick beside three loose ones is a fourth loose line.
 A new tick that joins a closed run changes its count and leaves it
 closed.
 
-- A tick within 30 minutes of a stretch joins it and widens it
+- A tick within 30 minutes of one the stretch still draws widens it
 - Two stretches never merge, so a tick between them joins the first
 - A block that lands inside a stretch splits it in two
 - Both parts keep the state, and the first keeps the focus
