@@ -14,6 +14,7 @@ drive="$(dirname "$0")/../scripts/android-drive.sh"
 toggle="~task source:"
 
 run=$("$drive" new-run)
+"$drive" restart >/dev/null
 "$drive" tap Planner >/dev/null
 "$drive" wait "~resize timeline" 20 >/dev/null
 # The choice persists, so a run may start on a hidden half. Show it first.

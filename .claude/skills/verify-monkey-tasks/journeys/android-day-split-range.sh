@@ -55,6 +55,7 @@ at_floor() {
 run=$("$drive" new-run)
 trap '"$drive" restart >/dev/null || true' EXIT
 echo "density: $density dpi" >"$run/panes.txt"
+"$drive" restart >/dev/null
 "$drive" tap Planner >/dev/null
 "$drive" tap Day >/dev/null
 "$drive" wait "$grip" 20 >/dev/null

@@ -15,6 +15,7 @@ run=$("$drive" new-run)
 fail() { echo "fail: $*" >&2; echo "evidence: $run" >&2; exit 1; }
 named() { grep -q "$2" "$run/$1.txt" || fail "$1 has no node named '$2'"; }
 
+"$drive" restart >/dev/null
 "$drive" tap "Inbox Notes" >/dev/null
 "$drive" wait "~note-card:" 20 >/dev/null
 sleep 1

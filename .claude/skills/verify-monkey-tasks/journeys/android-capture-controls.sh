@@ -25,6 +25,8 @@ fail() {
   exit 1
 }
 
+trap forget_typed_text EXIT
+
 "$drive" restart >/dev/null 2>&1
 "$drive" wait "~task-row:" 60 >/dev/null || fail "no task row"
 "$drive" tap "add task" >/dev/null
