@@ -10,7 +10,7 @@ fields=${2:-task_note task_name capture note inbox}
 tag=$(adb shell date +%H%M%S | tr -d '\r')
 files=/data/data/$package/files
 drafts="$files/monkey-tasks-draft-*"
-head='---\nkind: \"[[tasks]]\"\ncreated: 2026-11-25\ndue: %s\n---\n\nProbe body.\n'
+head='---\nkind: "[[tasks]]"\ncreated: 2026-11-25\ndue: %s\n---\n\nProbe body.\n'
 
 hide_keyboard() {
   grep -q "mInputShown=true" < <(adb shell dumpsys input_method) || return 0
@@ -45,7 +45,12 @@ open_field() {
 }
 type_into() {
   word="typed${1//_/}$2$tag"
-  open_field "$1" "$2" || { report "$2, $1: the field opens" false; return 1; }
+  if ! open_field "$1" "$2"; then
+    report "$2, $1: the field opens" false
+    "$drive" shot "$2-$1-stuck" >/dev/null
+    "$drive" dump "$2-$1-stuck" >/dev/null
+    return 1
+  fi
   adb shell input text "$word"
   sleep 1
 }
@@ -177,7 +182,12 @@ early() {
     start_app
     report "early, $field: the start took the text off screen first" \
       adb shell "for i in \$(seq 1 900); do
-        if grep -qE '\"place\":\"hidden\"|\"open\":false' $drafts; then am force-stop $package; exit 0; fi
+        for f in $drafts; do
+          if grep -qF '$word' \"\$f\" && grep -qE '\"place\":\"hidden\"|\"open\":false' \"\$f\"; then
+            am force-stop $package
+            exit 0
+          fi
+        done
         sleep 0.05
       done; exit 1"
     sleep 1
