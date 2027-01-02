@@ -273,7 +273,10 @@ check() {
     local found
     found="$(problems)"
     [ -z "$found" ] || { printf '%s\n' "$found"; exit 1; }
-    [ -n "$password_command" ] || return 0
+    if [ -z "$password_command" ]; then
+        printf 'the key file and signing/ are in order; no password command is set, so no password was tried\n'
+        return
+    fi
     sign "$work/empty.apk" "$work/tried.apk" > /dev/null
     printf 'the password command works: it opens the release key\n'
 }

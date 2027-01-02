@@ -157,7 +157,7 @@ check signs an empty file and deletes it. It never shows the password.
 
 | You see | What to do |
 | --- | --- |
-| an empty line, or nothing at all | the variable is not set, so do that guide again |
+| an empty line, or `no password command is set` | the variable is not set, so do that guide again |
 | `That password does not open the key.` | the stored copy is wrong, store it again |
 | `the password command failed` | read the line above it, and that guide |
 | `not the full path of an executable file` | fix the variable |
@@ -181,8 +181,16 @@ find its name and its folder:
 lsblk -o PATH,LABEL,SIZE,MOUNTPOINT
 ```
 
-You see the stick with a path such as `/dev/sdb1` and a folder. Copy the
-key to that folder:
+You see the stick with a path such as `/dev/sdb1`, and a folder beside
+it. A server without a desktop shows no folder. Then mount the stick
+yourself:
+
+```bash
+udisksctl mount -b <path of the stick>
+```
+
+You see `Mounted`, the path and the folder. It may ask for your login
+password first. Copy the key to that folder:
 
 ```bash
 cp ~/.config/monkey-tasks/release-key.p12 <folder of the stick>/
@@ -195,7 +203,9 @@ udisksctl unmount -b <path of the stick>
 ```
 
 You see `Unmounted`. Pull the stick out and put it back in. Without that
-the test can read the copy in memory, and a bad stick passes.
+the test can read the copy in memory, and a bad stick passes. Run
+`lsblk` again, and mount the stick again if it shows no folder. Its path
+and folder can change.
 
 ## Test a backup
 

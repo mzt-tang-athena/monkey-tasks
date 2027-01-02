@@ -120,7 +120,7 @@ rm -r "$repo/signing"
 fake_adopted_key "$repo/signing"
 typing "$RELEASE_PASSWORD"
 signing check
-expect "a ready checkout" 0 ""
+expect "a ready checkout" 0 "no password command is set, so no password was tried"
 
 signing sign "$tmp/built.apk" "$tmp/out.apk"
 expect "sign" 0 "signed by $RELEASE_CERT"
