@@ -82,8 +82,11 @@ It uses the same JSON store.
 
 - Each key writes the file. An empty field removes it.
 - The file goes once the note lands. A failed save keeps it.
-- A start puts the text back in its field and writes no note. After a
-  tap on a link or an alert, the text waits under Add.
+- A start puts the newest text back in its field and writes no note.
+- Text that a start keeps off screen gets a message with Open. That
+  covers a start from an alert or a link, and every older draft.
+- A draft's `place` says where the text is. A key sets `open`, a start
+  sets `hidden`, and only the user sets `closed`.
 - A capture goes to the list on its pill. When the kept list no longer
   exists, the pill shows the screen's own.
 - A task's draft names its vault folder and its uri. It moves with a
@@ -101,11 +104,11 @@ It uses the same JSON store.
 - Text typed after that failure goes to a second file.
 - A failed name, note body or Inbox note records its text, its time and
   the reason in the draft file. The message comes back after a restart.
-- A start marks the draft closed before it opens the sheet. A sheet that
-  crashes the app opens once.
+- A start hides the draft before it opens the sheet. A sheet that
+  crashes the app opens once, and the next start tells of the text.
 
-ADR `20261228-typed-text-is-a-draft-file-until-it-lands` holds the
-reasons.
+ADRs `20261228-typed-text-is-a-draft-file-until-it-lands` and
+`20270102-text-a-start-hides-gets-a-message` hold the reasons.
 
 ## A note write keeps its planned text
 
