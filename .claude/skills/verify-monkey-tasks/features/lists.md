@@ -48,5 +48,5 @@ Native-only check. Run it after `scripts/android-launch.sh <apk>`:
 - Rows wash in on mount. A screenshot right after `goto` can catch them mid-fade. Wait for a row to be visible first.
 - Start a mouse swipe on a section header, never on a row. A swipe that starts on a row also opens the editor in the `motion` project today. That is bug B1, marked `test.fail` in `app/e2e/specs/lists.spec.ts` until ticket 0059. B1 is a known bug rather than a regression.
 - A touch swipe (`touchSwipe`) does not turn the page in Chromium today. That is bug B2, marked `test.fail` in the suite until ticket 0059.
-- On Android the untick round trip fails today. The note keeps the tail of the ticked text (ticket 0076). The journey reports it and prints the diff. Until 0076 lands, the swipe and the tick steps still prove what they cover.
+- On Android the untick must give the note back byte for byte. The journey compares the two and prints the diff. An APK from before ADR 0045 fails here, because its notes keep the tail of the ticked text (ticket 0076).
 - On Android, Errands slides in with only the repair banner. `Nothing on this list yet.` shows once the page settles.
