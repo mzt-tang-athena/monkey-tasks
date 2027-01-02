@@ -86,7 +86,11 @@ It uses the same JSON store.
 - Text that a start keeps off screen gets a message with Open. That
   covers a start from an alert or a link, and every older draft.
 - A draft's `place` says where the text is. A key sets `open`, a start
-  sets `hidden`, and only the user sets `closed`.
+  sets `hidden`, and only the user sets `closed` or `sent`.
+- Dismiss sets `closed` and keeps the text. It shows again under Add, in
+  its task or in its note.
+- Send sets `sent` and keeps the time. A start drops a `sent` draft when
+  the vault holds its note, and tells of it when not.
 - A capture goes to the list on its pill. When the kept list no longer
   exists, the pill shows the screen's own.
 - A task's draft names its vault folder and its uri. It moves with a
@@ -94,7 +98,7 @@ It uses the same JSON store.
 - A task's draft holds the note's text when the edit began. The first
   save asks when that field changed on disk, or the task closed there.
 - `use-task-drafts.ts` owns a task's draft. The sheet reads from it each
-  time it opens, and Discard ends the draft there.
+  time it opens. Discard on a failed save ends the draft there.
 - A save that fails after the sheet closes shows a toast. Open brings the
   sheet back with the change and Retry. That covers every field.
 - Every failed save waits in one queue, `lib/unsaved`. The last to fail

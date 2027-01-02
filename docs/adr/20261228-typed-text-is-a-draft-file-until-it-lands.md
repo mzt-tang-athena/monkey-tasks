@@ -197,10 +197,11 @@ We rejected these options:
 
 A kill in the middle of a write costs the last key at most.
 
-**A capture can show twice.** The app can die after the note lands and
-before the draft file goes. The next start then shows the text again,
-beside the task it already made. The user empties the field. We accept
-that, because the other order can lose the task.
+**A capture that landed does not ask again.** The app can die after the
+note lands and before the draft file goes. The other order could lose the
+task. The next start finds the note and drops the draft. ADR
+`20270102-text-a-start-hides-gets-a-message` says how. We first accepted
+that the text showed twice.
 
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
