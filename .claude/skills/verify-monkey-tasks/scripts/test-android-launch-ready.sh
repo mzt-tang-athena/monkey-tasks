@@ -103,7 +103,16 @@ case "$*" in
         echo "12-27 04:29:04.400 emulator-5578: another lane" >>"$STUB_DIR/adb-server.log"
         if [ -e "$STUB_DIR/adb-drops" ]; then exit 1; fi
         ;;
-    install*) echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2; exit 1 ;;
+    install*)
+        if [ -e "$STUB_DIR/other-signer" ]; then
+            echo "adb: failed to install app.apk: Failure [$(cat "$STUB_DIR/other-signer")]" >&2
+            exit 1
+        fi
+        if [ -e "$STUB_DIR/uninstalled" ]; then echo Success; exit 0; fi
+        echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" >&2
+        exit 1
+        ;;
+    uninstall*) rm -f "$STUB_DIR/other-signer"; touch "$STUB_DIR/uninstalled"; echo Success ;;
     root)
         if [ -e "$STUB_DIR/root-refused" ]; then echo "adbd cannot run as root in production builds"; exit 0; fi
         if [ -e "$STUB_DIR/device-gone" ]; then touch "$STUB_DIR/link-down"; fi
@@ -319,6 +328,23 @@ grep -qF INSTALL_FAILED_INSUFFICIENT_STORAGE <<<"$out" || fail "a refused instal
 last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
 [ "$last" = "adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]
 exit 1: adb install -r -g $tmp/app.apk" ] || fail "a refused install saved: $last"
+rm -rf "$repo/app/build/verify/evidence"
+
+for refusal in "INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match" \
+    "INSTALL_FAILED_VERSION_DOWNGRADE: Update version code 9 is older than current 10"; do
+    fresh device 2 2
+    echo "$refusal" >"$tmp/other-signer"
+    rc=0
+    out=$(timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
+    [ "$rc" = 1 ] || fail "a launch after $refusal exited $rc, not 1: $out"
+    [ ! -e "$tmp/uninstalled" ] || fail "a launch without FRESH=1 uninstalled the app after $refusal"
+    fresh device 2 2
+    rc=0
+    out=$(FRESH=1 timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
+    [ "$rc" = 0 ] || fail "a fresh launch after $refusal exited $rc: $out"
+    [ -e "$tmp/uninstalled" ] || fail "a fresh launch left the app after $refusal"
+    rm -f "$tmp/uninstalled" "$tmp/other-signer"
+done
 rm -rf "$repo/app/build/verify/evidence"
 
 root_launch() {

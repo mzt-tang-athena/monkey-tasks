@@ -12,6 +12,24 @@ fails a bullet that wraps or runs past 64 characters.
 
 - The web app keeps your next click after a first rename.
 
+## 1.5.4 - unreleased
+
+### Before you update
+
+- This version needs one reinstall. Android refuses the update.
+- Full steps: docs/guides/keep-the-release-key.md in the repo.
+- First save or send all you typed. An uninstall deletes it.
+- Look in Add, and open each task or note you typed in lately.
+- Note your settings, the sync server and its token.
+- Uninstall the app, then install this version.
+- Choose the vault folder and type the sync server again.
+- The notes in your vault and the server's tasks stay.
+
+### Updates
+
+- A private key now signs the app. The old key was public.
+- After this, your phone refuses an update from anyone else.
+
 ## 1.5.3 - 2027-01-02
 
 ### Before you update

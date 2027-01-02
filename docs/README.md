@@ -13,6 +13,8 @@ The index of every doc in this repo. The layout is in
   from a runner or this machine, and the dev client
 - [Cut a release](guides/cut-a-release.md): the release script and its
   checks
+- [Make and keep the release key](guides/keep-the-release-key.md): the
+  owner's steps for the key, its backups, its loss and the one reinstall
 - [Check the vault](guides/check-the-vault.md): what the app reads, and
   the vault check
 - [Seed and drive the preview's vault](guides/preview-vault.md): the

@@ -431,7 +431,8 @@ Launch reads these settings from the environment:
 - `ANDROID_VERIFY_MEMORY`: guest MB, 2048, or 4096 on a Mac.
 - `ANDROID_VERIFY_WAIT`: 180 s for the wait on the device.
 - `MOTION`: on.
-- `FRESH=1`: clear the app data and grant again.
+- `FRESH=1`: clear the app data and grant again. It also removes an app
+  that another key signed, such as the release after a release smoke.
 
 Timings on this host (4 cores) follow. A cold boot took 99 to 150 s and
 the install 19 to 45 s. They run slower when other work loads the host. The picker
@@ -471,6 +472,33 @@ walks in until the button shows, and keeps the screen before the tap as
 the last dump and prints the next tap, `press`, `expand` or `none`.
 `journeys/android-reminder-actions.sh` is the model. It writes tasks that
 fall due in a few minutes, kills the app, then presses a button on each.
+
+### Prove an update from a published release
+
+The release key signs every release from 1.5.4, and it stays on the
+build server. Every build you make carries the public debug key. The
+phone refuses your build over such a release with
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
+Do not uninstall the app to get past it. The update is what you want to
+prove. Sign a copy of the published APK with the public key, install the
+copy, then install your build over it:
+
+```sh
+apksigner sign --ks app/android/app/debug.keystore --ks-pass pass:android \
+  --out <copy.apk> <published.apk>
+```
+
+Never sign a test build with the release key, on any machine. Only
+`scripts/release.sh` uses that key.
+
+`journeys/android-signing-key.sh <published.apk>` proves the one
+reinstall that moves a phone to the release key. Run it when
+`scripts/release-signing.sh` or `minSdk` changes. It needs an instance
+from `android-launch.sh` with a published APK of 1.5.3 or older. It
+makes throwaway keys and never uses the real one. Its `reinstall` phase
+runs `sync-server.mjs`, a scratch sync server on the real sync code. Run
+one or two phases per instance, since the lot takes over 20 minutes. Its
+help lists them.
 
 ### Time a cold start
 
@@ -711,6 +739,9 @@ also stays unproven. Leave those to the phone pass, and say so in the report.
 - `android-env.sh` holds the names, paths and state for one port. The other scripts source it.
 - `android-port.sh` refuses a port adb cannot keep. `android-env.sh` and the heavy wrappers source it.
 - `android-apk.sh <checkout> [--full]` returns an APK, swapping the JS bundle when it can.
+- `apk-variant.py <in> <out> <code> [abi]` copies an APK with another version code, unsigned.
+- `android-grant.sh` opens the app and walks the folder picker. Launch and the signing journey source it.
+- `sync-server.mjs <db> <port> <token file>` serves a scratch task database, and counts requests at `/facts`.
 - `android-build.sh <checkout>` runs the full release build in its own capped unit.
 - `android-release-smoke.sh <apk>` runs the release smoke in its own capped unit.
 - `web-suite.sh <checkout> <tag> <port>` runs the full web suite in its own capped unit.

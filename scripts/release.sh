@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One release, start to finish: the gate receipt, the tag, the build, the
-# APK and its checksum, the emulator smoke, the notes, the GitHub release
-# and the download check.
+# APK and its checksum, the emulator smoke, the notes, the draft release
+# and its download check, and then the published release.
 #
 # Run it from main after `scripts/gate.sh full`. It refuses unless the
 # tree is clean, HEAD is origin/main, the app version matches, the
@@ -19,8 +19,14 @@ usage: scripts/release.sh <version> [--dry-run] [--no-publish]
                 and stop before the tag is pushed or the release is made.
                 The tag is deleted on the way out.
 
+The script needs the password of the release key. It runs the executable
+that RELEASE_KEY_PASSWORD_COMMAND names, before the build and again after
+it. With no such command it asks on the terminal, after the build.
+
 RELEASE_ARCHIVE moves the folder that holds the APK and the notes. Its
 default is ~/code/monkey-tasks/archive/release-<version>.
+RELEASE_KEYSTORE moves the key file. Its default is
+~/.config/monkey-tasks/release-key.p12.
 EOF
 }
 
@@ -36,6 +42,28 @@ die() {
 
 say() {
     printf 'release: %s\n' "$*"
+}
+
+sum_of() {
+    sha256sum "$1" | awk '{print $1}'
+}
+
+write_the_checksum() {
+    printf '%s  %s\n' "$signed_sum" "$apk" > "$private/$sha_file"
+}
+
+archive_the_apk() {
+    write_the_checksum
+    cp "$private/$apk" "$private/$sha_file" "$archive/"
+}
+
+refuse_another_apk() {
+    local reason now
+    reason="$(scripts/release-signing.sh verify "$private/$apk" 2>&1)" || die "$reason; $1"
+    write_the_checksum
+    now="$(sum_of "$private/$apk" || true)"
+    [ "$now" = "$signed_sum" ] ||
+        die "the APK changed after this run signed it. It has sha256 ${now:-none}, not $signed_sum; $1"
 }
 
 version=""
@@ -108,15 +136,15 @@ fi
 printf '  1/8 gate     the full gate receipt for %s\n' "$head"
 printf '  2/8 tag      git tag -a %s -m "monkey-tasks %s"\n' "$tag" "$version"
 printf '  3/8 build    CLEAN=1 ARCHS=%s .claude/skills/verify-monkey-tasks/scripts/android-build.sh %s\n' "$RELEASE_ARCHS" "$root"
-printf '  4/8 copy     %s and its .sha256 into %s\n' "$apk" "$archive"
-printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh %s\n' "$archive/$apk"
+printf '  4/8 sign     scripts/release-signing.sh sign, then %s and its .sha256 into %s\n' "$apk" "$archive"
+printf '  5/8 smoke    ANDROID_VERIFY_AVD=monkey-tasks-verify .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh <the signed APK>\n'
 printf '  6/8 notes    cut ## %s from %s into %s\n' "$version" "$tag" "$archive/release-notes.md"
 if $publish; then
-    printf '  7/8 publish  git push origin %s; gh release create %s --verify-tag\n' "$tag" "$tag"
-    printf '  8/8 verify   download the release and check it against the checksum\n'
+    printf '  7/8 draft    git push origin %s; gh release create %s --draft --verify-tag\n' "$tag" "$tag"
+    printf '  8/8 publish  download the draft, check its checksum and its signer, and then publish it\n'
 else
-    printf '  7/8 publish  skipped (--no-publish)\n'
-    printf '  8/8 verify   skipped (--no-publish)\n'
+    printf '  7/8 draft    skipped (--no-publish)\n'
+    printf '  8/8 publish  skipped (--no-publish)\n'
 fi
 
 blockers=()
@@ -139,6 +167,9 @@ fi
 if [ -n "$(git status --porcelain)" ]; then
     block "the tree is dirty"
 fi
+hidden="$(git ls-files -v | LC_ALL=C grep '^[a-zS]' | cut -c3- | tr '\n' ' ' || true)"
+[ -z "$hidden" ] ||
+    block "git is told to ignore changes to ${hidden% }; clear skip-worktree and assume-unchanged"
 
 app_version="$(jq -r '.expo.version // empty' app/app.json 2>/dev/null || true)"
 [ "$app_version" = "$version" ] ||
@@ -146,6 +177,15 @@ app_version="$(jq -r '.expo.version // empty' app/app.json 2>/dev/null || true)"
 
 if ! modules_drift="$(node scripts/check-modules.mjs app 2>&1)"; then
     block "${modules_drift#check-modules: }"
+fi
+
+if ! signing_problems="$(scripts/release-signing.sh check 2>&1)"; then
+    while IFS= read -r problem; do
+        block "$problem"
+    done <<< "${signing_problems:-scripts/release-signing.sh check failed}"
+fi
+if ! $dry_run && [ -z "${RELEASE_KEY_PASSWORD_COMMAND:-}" ] && ! { : < /dev/tty; } 2>/dev/null; then
+    block "no terminal to ask for the key's password, and RELEASE_KEY_PASSWORD_COMMAND names no command"
 fi
 
 escaped="${version//./\\.}"
@@ -172,6 +212,13 @@ if $publish; then
             *) block "could not ask origin about tag $tag" ;;
         esac
     fi
+    asked="$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1)" || true
+    case "$asked" in
+        *"release not found"*) ;;
+        true) block "an earlier run left a draft for $tag; once you know why, delete it: gh release delete $tag --yes --cleanup-tag" ;;
+        false) block "$tag is already published" ;;
+        *) block "could not ask GitHub about a release for $tag: $asked" ;;
+    esac
 fi
 
 if [ ! -f "$receipt" ]; then
@@ -216,12 +263,14 @@ say "1/8 gate: the receipt for $head passed ($r_mode, $r_at)"
 
 say "2/8 tag: $tag"
 tag_pushed=false
-cleanup_tag() {
+private=""
+cleanup() {
+    [ -z "$private" ] || rm -rf "$private"
     if $publish && $tag_pushed; then return; fi
     git tag -d "$tag" >/dev/null 2>&1 || true
 }
 git tag -a "$tag" -m "monkey-tasks $version"
-trap cleanup_tag EXIT
+trap cleanup EXIT
 if $publish; then
     say "the tag is pushed with the release, after the smoke"
 else
@@ -233,10 +282,14 @@ CLEAN=1 ARCHS="$RELEASE_ARCHS" \
     .claude/skills/verify-monkey-tasks/scripts/android-build.sh "$root"
 [ -f "$built_apk" ] || die "the build left no APK at $built_apk"
 
-say "4/8 copy: $apk and its checksum into $archive"
+say "4/8 sign: $apk and its checksum into $archive"
 mkdir -p "$archive"
-cp "$built_apk" "$archive/$apk"
-(cd "$archive" && sha256sum "$apk" > "$sha_file")
+rm -f "$archive/$apk" "$archive/$sha_file"
+private="$(mktemp -d "$archive/.signed.XXXXXX")"
+scripts/release-signing.sh sign "$built_apk" "$private/$apk" ||
+    die "the APK has no release signature; nothing was pushed and no release was made"
+signed_sum="$(sum_of "$private/$apk")"
+archive_the_apk
 printf '%s\n' "$(git rev-parse --short HEAD)" > "$archive/BUILT_FROM"
 
 say "5/8 smoke: the release pass on the emulator"
@@ -244,7 +297,7 @@ smoke_rc=0
 # The release owns its AVD, so a lane's emulator never takes the port and
 # the AVD keeps the folder grant its first launch walked.
 ANDROID_VERIFY_AVD=monkey-tasks-verify \
-    .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh "$archive/$apk" 2>&1 |
+    .claude/skills/verify-monkey-tasks/scripts/android-release-smoke.sh "$private/$apk" 2>&1 |
     tee "$smoke_log" || smoke_rc=$?
 fail_lines="$(grep -c '^FAIL:' "$smoke_log" 2>/dev/null || true)"
 if [ "$smoke_rc" -ne 0 ] || [ "${fail_lines:-0}" -ne 0 ]; then
@@ -260,37 +313,52 @@ git show "$tag:CHANGELOG.md" | awk -v v="$version" '
     on { print }
 ' > "$archive/release-notes.md"
 [ -s "$archive/release-notes.md" ] || die "the $version section is empty"
+printf '\n### Signature\n\nThe SHA-256 of the certificate that signed this APK:\n\n`%s`\n' \
+    "$(cat signing/release-certificate.sha256)" >> "$archive/release-notes.md"
+refuse_another_apk "nothing was pushed and no release was made"
+archive_the_apk
 
 if $publish; then
-    say "7/8 publish: push $tag and create the release"
+    say "7/8 draft: push $tag and create a draft of the release"
     git push origin "$tag"
     tag_pushed=true
-    gh release create "$tag" --verify-tag \
+    refuse_another_apk "no release was made, but $tag is pushed. Delete it: git push origin :refs/tags/$tag; git tag -d $tag"
+    gh release create "$tag" --draft --verify-tag \
         --title "monkey-tasks $version" \
         --notes-file "$archive/release-notes.md" \
-        "$archive/$apk" "$archive/$sha_file"
+        "$private/$apk" "$private/$sha_file" ||
+        die "GitHub took no whole draft; nothing is published, but $tag is pushed. Delete the draft if there is one: gh release delete $tag --yes. Then delete the tag: git push origin :refs/tags/$tag; git tag -d $tag"
 
-    say "8/8 verify: download the release and check it against the checksum"
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' EXIT
-    download_rc=0
-    gh release download "$tag" --dir "$tmp" --pattern "$apk*" || download_rc=$?
-    want="$(awk '{print $1}' "$archive/$sha_file")"
-    got=""
-    if [ "$download_rc" -eq 0 ]; then
-        got="$(cd "$tmp" && sha256sum "$apk" 2>/dev/null | awk '{print $1}' || true)"
-    fi
-    if [ "$download_rc" -ne 0 ] || [ "$got" != "$want" ]; then
-        printf 'release: the download check failed; %s is live\n' "$tag" >&2
-        printf '  expected sha256: %s\n' "${want:-unknown}" >&2
-        printf '  downloaded sha256: %s\n' "${got:-missing}" >&2
-        printf '  files: %s\n' "$(ls "$tmp" 2>/dev/null | tr '\n' ' ')" >&2
-        printf '  retract it by hand; the script does not:\n' >&2
-        printf '    gh release edit %s --draft\n' "$tag" >&2
-        printf '    gh release delete %s --yes\n' "$tag" >&2
+    say "8/8 publish: download the draft, and check its checksum and its signer"
+    download="$(mktemp -d "$archive/download.XXXXXX")"
+    faults=()
+    gh release download "$tag" --dir "$download" --pattern "$apk*" ||
+        faults+=("the download failed, so no one has checked the files of the draft")
+    got="$(sum_of "$download/$apk" 2>/dev/null || true)"
+    [ "$got" = "$signed_sum" ] ||
+        faults+=("expected sha256: $signed_sum" "downloaded sha256: ${got:-missing}")
+    listed="$(awk '{print $1}' "$download/$sha_file" 2>/dev/null || true)"
+    [ "$listed" = "$signed_sum" ] ||
+        faults+=("$sha_file lists: ${listed:-nothing}")
+    signer="$(scripts/release-signing.sh verify "$download/$apk" 2>&1)" ||
+        faults+=("signer: $signer")
+    if [ ${#faults[@]} -gt 0 ]; then
+        {
+            printf 'release: the check of the draft failed; %s is not published\n' "$tag"
+            printf '  %s\n' "${faults[@]}"
+            printf '  The draft and the tag stay on GitHub. Do this, in this order:\n'
+            printf '  1. Do not publish the draft, and install its APK on no phone.\n'
+            printf '  2. Keep the files for a look: %s\n' "$download"
+            printf '  3. Find what changed them, before you sign anything else.\n'
+            printf '  4. Then delete the draft and the tag: gh release delete %s --yes --cleanup-tag\n' "$tag"
+        } >&2
         exit 1
     fi
+    rm -rf "$download"
+    say "the APK in the draft has the checksum of this run, and it is $signer"
 
+    gh release edit "$tag" --draft=false --verify-tag ||
+        die "the draft of $tag passed its check, but GitHub did not publish it. Look at it: gh release view $tag. Then publish it: gh release edit $tag --draft=false --verify-tag"
     say "$version is live at $tag"
 else
     say "rehearsal done: the APK, the checksum and the notes are in $archive"
