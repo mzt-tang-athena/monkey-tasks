@@ -183,9 +183,19 @@ wait
 }
 "$drive" dump "02-stale" >/dev/null
 "$drive" shot "02-stale" >/dev/null
-# The page read the note again, so this Return lands the merge.
 "$drive" key ENTER >/dev/null
-note_holds "- Wrote this in Obsidian" || { echo "fail: the merge never landed" >&2; fail=1; }
+"$drive" wait "~Note may have changed. Retry saves" 20 >/dev/null || {
+  echo "fail: the save did not ask before it took a line out" >&2
+  fail=1
+}
+"$drive" shot "03-asked" >/dev/null
+"$drive" note "$note" before-retry >/dev/null
+if grep -qF -- "todayx" "$run/note-before-retry.md"; then
+  echo "fail: the save changed the line before the tap on Retry" >&2
+  fail=1
+fi
+"$drive" tap "retry the line" >/dev/null
+note_holds "- Plan the weekend hike todayx" || { echo "fail: the merge never landed" >&2; fail=1; }
 "$drive" dump "03-merged" >/dev/null
 "$drive" shot "03-merged" >/dev/null
 # A key right after the merge goes on the operator's own line.
@@ -279,7 +289,7 @@ settled "~Plan the weekend hike" || { echo "the last line never settled again" >
 typed " today"
 "$drive" dump "07-before-join" >/dev/null
 before_y=$(field_y "$run/07-before-join.xml")
-before_row=$(top_y "16:20" "$run/07-before-join.xml")
+before_row=$(top_y "18:08" "$run/07-before-join.xml")
 # A block above the line, as Obsidian writes one. The file lands first,
 # so the Return stops on it and the page reads the note again.
 adb exec-out cat "$VAULT_DIR/$note" >"$work/now.md"
@@ -295,12 +305,12 @@ page_holds "7:00" || { echo "fail: the page never read the block added above" >&
 "$drive" dump "08-after-join" >/dev/null
 "$drive" shot "08-after-join" >/dev/null
 after_y=$(field_y "$run/08-after-join.xml")
-after_row=$(top_y "16:20" "$run/08-after-join.xml")
+after_row=$(top_y "18:08" "$run/08-after-join.xml")
 if [[ -n $before_y && -n $before_row && -n $after_y && -n $after_row ]] \
-  && { ((before_y - before_row == after_y - after_row)) || ((before_y == after_y)); }; then
-  echo "join: the open line held $((after_y - after_row)) px under 16:20 while a block joined above"
+  && ((before_y - before_row == after_y - after_row)); then
+  echo "join: the open line held $((after_y - after_row)) px under 18:08 while a block joined above"
 else
-  echo "fail: the open line moved from '$((before_y - before_row))' to '$((after_y - after_row))' under 16:20" >&2
+  echo "fail: the open line moved from '$((before_y - before_row))' to '$((after_y - after_row))' under 18:08" >&2
   fail=1
 fi
 # The block another app added joins the end of the page while the line
