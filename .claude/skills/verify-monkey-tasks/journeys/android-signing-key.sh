@@ -125,10 +125,12 @@ shows() { "$drive" has "$1" >/dev/null 2>&1; }
 hides() { ! shows "$1"; }
 shown() { "$drive" wait "$1" "${2:-20}" >/dev/null 2>&1; }
 equals() { [[ "$1" == "$2" ]] || { echo "  '$1' is not '$2'"; return 1; }; }
+keep_the_emulator() { touch "$IDLE_STAMP"; }
 within() {
   local deadline=$((SECONDS + $1))
   until "${@:2}"; do
     ((SECONDS < deadline)) || return 1
+    keep_the_emulator
     sleep 1
   done
 }
@@ -265,7 +267,7 @@ reinstall_phase() {
   rows=$(server_facts rows)
   echo "  the server holds $rows"
   add_a_task "$task"
-  set_a_reminder "$reminder" 660
+  set_a_reminder "$reminder" 480
   "$drive" restart >/dev/null
   open_settings
   reveal Sunday
@@ -371,37 +373,55 @@ JAVA
   d8 --min-api 24 --lib "$jar" --output "$folder" "$folder"/classes/signingprobe/*.class
   aapt2 link -o "$folder/unsigned.apk" --manifest "$folder/AndroidManifest.xml" -I "$jar"
   (cd "$folder" && python3 -I -c 'import zipfile; zipfile.ZipFile("unsigned.apk", "a").write("classes.dex")')
-  zipalign -f 4 "$folder/unsigned.apk" "$folder/probe.apk"
-  apksigner sign --v4-signing-enabled false "${public[@]}" "$folder/probe.apk"
-  adb install -r "$folder/probe.apk" >/dev/null
+  zipalign -f 4 "$folder/unsigned.apk" "$folder/public.apk"
+  cp "$folder/public.apk" "$folder/stranger.apk"
+  apksigner sign --v4-signing-enabled false "${public[@]}" "$folder/public.apk"
+  apksigner sign --v4-signing-enabled false "${stranger[@]}" "$folder/stranger.apk"
+}
+adb_shell_runs_as() { equals "$(timeout 10 adb shell id -u 2>/dev/null | tr -d '\r')" "$1" >/dev/null; }
+adb_shell_becomes() {
+  adb "$1" >/dev/null 2>&1 || true
+  within 60 adb_shell_runs_as "$2" || { echo "adb $1 did not give uid $2" >&2; exit 1; }
 }
 start_the_probe() {
-  adb shell am instrument -w dev.monkey.signingprobe/signingprobe.Probe 2>&1 | tr -d '\r' | tee "$run/probe-$1.txt" |
-    grep -E 'ran_as_uid|private_files|SecurityException' | sed -n 1,3p | cut -c1-240 | sed 's/^/  /'
+  local signer=$1 found=$run/probe-$1-on-$2.txt
+  adb uninstall dev.monkey.signingprobe >/dev/null 2>&1 || true
+  adb install "$work/probe/$signer.apk" >/dev/null
+  adb shell am instrument -w dev.monkey.signingprobe/signingprobe.Probe >"$found" 2>&1 || true
+  grep -E 'ran_as_uid|private_files|SecurityException' "$found" | sed -n 1,3p | cut -c1-240 | sed 's/^/  /' || true
+}
+probe_ran() { grep -q "ran_as_uid=$2" "$run/probe-$1.txt"; }
+probe_refused() {
+  grep -q SecurityException "$run/probe-$1.txt" && ! grep -q ran_as_uid "$run/probe-$1.txt"
+}
+install_and_open() {
+  clean_phone
+  adb install "$1" >/dev/null
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 10
 }
 probe_phase() {
   local uid
   build_the_probe
-  echo "== an app that the public key signed, on the published app"
-  clean_phone
-  adb install "$published" >/dev/null
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 10
+  adb_shell_becomes unroot 2000
+  echo "  the shell runs as uid 2000, because a root shell on a test image skips the signature check"
+  echo "== another app starts code inside the published app"
+  install_and_open "$published"
   uid=$(adb shell dumpsys package "$PKG" | sed -n 's/^ *appId=\([0-9]*\).*/\1/p' | sed -n 1p)
-  start_the_probe published
-  check "the control: it runs code as our app, uid $uid" grep -q "ran_as_uid=$uid" "$run/probe-published.txt"
-  echo "== the same app, on the release with the new key"
-  clean_phone
+  start_the_probe stranger published
+  check "the control: Android refuses an app that a stranger signed" probe_refused stranger-on-published
+  start_the_probe public published
+  check "the control: an app that the public key signed runs as ours, uid $uid" probe_ran public-on-published "$uid"
+  echo "== the same two apps, on the release with the new key"
   build $((base_code + 1)) owner
-  adb install "$candidate" >/dev/null
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 10
-  start_the_probe release
-  check "Android refuses to start it" grep -q "SecurityException" "$run/probe-release.txt"
-  check "it ran nothing" nothing_ran
+  install_and_open "$candidate"
+  start_the_probe stranger release
+  check "Android refuses an app that a stranger signed" probe_refused stranger-on-release
+  start_the_probe public release
+  check "Android refuses an app that the public key signed" probe_refused public-on-release
   adb uninstall dev.monkey.signingprobe >/dev/null 2>&1 || true
+  adb_shell_becomes root 0
 }
-nothing_ran() { ! grep -q ran_as_uid "$run/probe-release.txt"; }
 
 restored_files() {
   adb install "$1" >/dev/null
