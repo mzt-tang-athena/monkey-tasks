@@ -1,107 +1,153 @@
 # Make and keep the release key
 
-One private key signs every release. Only the owner has it. ADR
+One private key signs every release from 1.5.4. ADR
 `20270102-a-private-key-signs-the-releases` has the reasons.
 
-**Do not start yet.** The ADR has two designs, and the owner picks one
-first. Design A costs one reinstall per phone. Design B is a normal
-update, and it leaves the public key a way into the app. Making the key
-and its backups is the same for both. Step 3 below follows design B.
+The owner does three things, in this order:
 
-## When a phone is safe
+1. [Make the key](#make-the-key-once) on the build server, once.
+2. Let the release run. [Cut a release](cut-a-release.md) has the steps.
+3. [Reinstall the app](#reinstall-the-app-once-per-phone) on each phone,
+   once.
 
-A phone refuses a fake update **only after it took its first release
-with the new key**. Until then it also takes any APK that the public key
-signed. In design B, a phone on Android 7 to 8.1 (API 24 to 27) never
-refuses one.
+Every later release is a normal update.
 
-Install the first release with the new key on every phone, soon. Take it
-from this repo's GitHub releases page and nowhere else. In design B
-it installs as an update. A phone that refuses it may already hold a
-fake. Stop there, and do not uninstall before you looked into it. In
-design A every phone refuses it until you uninstall the app.
+## Who can sign
 
-## Before you type the password
+The build server holds the key file and its password. Any process in
+that account can sign a release at any time, and so can an agent there.
+It can also copy the key with its password.
 
-Agents never run these steps. They need the password, and no agent may
-see it. Use a terminal you opened yourself, on the machine that builds
-the releases.
-
-That machine also runs agents in your account. One of them could change
-a tool so that it keeps what you type. It could also swap the APK that
-you sign. The scripts catch the simple ways only, and the ADR lists what
-stays open. Stop the agents first. If a script says that a file changed,
-find out why before you go on.
+Nobody outside the server can sign an update. That is what the key buys.
 
 ## Make the key, once
 
-1. Pick the password in your own password manager. Let it generate at
-   least six random words. Save it there, in a vault that the build
-   machine has no login for. Print it on paper too.
+Only the owner runs these steps, in a terminal on the **build server**.
+No agent runs them, and no agent sees you type.
 
-2. Make the folder and the key:
+1. **Any device of yours.** Make a password in your own password
+   manager. Let it generate at least six random words. Save it there,
+   and print it on paper.
+
+2. **Build server.** Go to your checkout of this repo on `main`, and
+   update it:
+
+   ```bash
+   git pull --ff-only
+   ```
+
+   You see `Already up to date.` or a list of files.
+
+3. **Build server.** Make a folder for the key:
 
    ```bash
    mkdir -p -m 700 ~/.config/monkey-tasks
+   ```
+
+   You see nothing.
+
+4. **Build server.** Make the key:
+
+   ```bash
    ~/Android/jdk/bin/keytool -genkeypair -storetype PKCS12 \
      -keystore ~/.config/monkey-tasks/release-key.p12 -alias release \
      -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 36500 \
      -dname "CN=monkey-tasks"
-   chmod 600 ~/.config/monkey-tasks/release-key.p12
    ```
 
    You see `Enter keystore password:` and `Re-enter new password:`. The
    password does not show as you type it. Then you see a line that
    starts with `Generating`.
 
-3. In a checkout of this repo that has `app/node_modules`, make the
-   three public files:
+5. **Build server.** Close the file to other users:
+
+   ```bash
+   chmod 600 ~/.config/monkey-tasks/release-key.p12
+   ```
+
+   You see nothing.
+
+6. **Build server.** Write the two public files:
 
    ```bash
    scripts/release-signing.sh adopt ~/.config/monkey-tasks/release-key.p12
    ```
 
-   You see `Password of the release key:`, then `wrote` with three
-   paths, then `certificate` with 64 letters and digits. That is the
-   fingerprint. Write it on the paper beside the password.
+   You see `to sign: empty.apk`, then `Password of the release key:`.
+   Then you see `wrote` with two paths, and `certificate` with 64 letters
+   and digits. That is the fingerprint. Write it on the paper beside the
+   password.
 
-   `signing/apksigner.sha256` holds the checksums of the tool that gets
-   your password. Compare them with the same build tools on another
-   machine, if you have one.
+7. **Build server.** [Back the key up](#back-it-up-in-two-places), and
+   [test both backups](#test-a-backup). Do not go on before both work.
 
-4. Back up the key and test both backups, as the next sections say. Do
-   this before you commit anything.
+8. **Build server.** Store the password for the build server. The next
+   section has this step and its check.
 
-5. Commit `signing/` and push it. All three files are public:
+9. **Build server.** Put the two public files in git:
+
+   ```bash
+   git switch -c release-key
+   ```
+
+   You see `Switched to a new branch 'release-key'`.
 
    ```bash
    git add signing
-   git commit -m "feat: [Release] Name the release key"
-   git push
    ```
 
-Commit them before the first release with the new key, and never make
-them twice. A second key needs its own plan, because phones follow the
-first one.
+   You see nothing.
 
-### If `adopt` stops halfway
+   ```bash
+   git commit -m "feat: [Release] Name the release key"
+   ```
 
-Run `adopt` again. It fills a folder beside `signing/` and moves it in
-place at the end, so a stop leaves no `signing/`.
+   You see `2 files changed`.
 
-If a script says `signing/ is half written`, a file went missing later:
+   ```bash
+   git push -u origin release-key
+   ```
 
-- If you committed `signing/`, bring it back. Run
-  `git checkout -- signing`. Never adopt again.
-- If no one committed it, no release used it. Run `rm -r signing`, then
-  `adopt` again.
+   You see `release-key -> release-key`.
 
-### If the build tools change
+   ```bash
+   gh pr create --fill
+   ```
 
-A script says that `apksigner` is not the one that `signing/` records.
-If you did not move to other build tools, do not type the password. Find
-out what changed the file. If you did, run
-`scripts/release-signing.sh record-tools` and commit the change.
+   You see the link of the pull request. Merge it once CI is green.
+
+Never make these files twice. Phones follow the first key, so a second
+one needs its own plan.
+
+### Store the password for the build server
+
+The release script gets the password from a command. The variable
+`RELEASE_KEY_PASSWORD_COMMAND` holds the full path of that command. The
+server's own guide says how to store the password and set the variable.
+This repo does not repeat it. Follow that guide now.
+
+Then check it in a **new** terminal on the build server:
+
+```bash
+echo "$RELEASE_KEY_PASSWORD_COMMAND"
+```
+
+You see a full path. Never run that path by hand, because it prints the
+password. Let this check run it:
+
+```bash
+scripts/release-signing.sh check
+```
+
+You see `the password command works: it opens the release key`. The
+check signs an empty file and deletes it. It never shows the password.
+
+| You see | What to do |
+| --- | --- |
+| nothing at all | the variable is not set, so do the server's guide again |
+| `That password does not open the key.` | the stored copy is wrong, store it again |
+| `the password command failed` | read the line above it, and the server's guide |
+| `not the full path of an executable file` | fix the variable |
 
 ## Back it up in two places
 
@@ -113,111 +159,108 @@ without the file. Keep them apart.
 | Key file | a USB stick at home | a USB stick in another building |
 | Password | your own password manager | the paper, not beside a stick |
 
-Copy the file to each stick, and eject the stick:
+The copies on the build server are not backups. One dead disk takes
+both.
+
+Do this for each stick, on the **build server**. Plug the stick in, and
+find its name and its folder:
 
 ```bash
-cp ~/.config/monkey-tasks/release-key.p12 <stick>/
-udisksctl unmount -b <stick's partition, such as /dev/sdb1>
+lsblk -o PATH,LABEL,SIZE,MOUNTPOINT
 ```
 
-Pull the stick out and put it back in before you test it. Otherwise the
-test can read the copy in memory, and a bad stick passes.
+You see the stick with a path such as `/dev/sdb1` and a folder. Copy the
+key to that folder:
+
+```bash
+cp ~/.config/monkey-tasks/release-key.p12 <folder of the stick>/
+```
+
+You see nothing. Eject the stick:
+
+```bash
+udisksctl unmount -b <path of the stick>
+```
+
+You see `Unmounted`. Pull the stick out and put it back in. Without that
+the test can read the copy in memory, and a bad stick passes.
 
 ## Test a backup
 
-Test each stick with any released APK. Type the password from the paper
-for one stick, and from the password manager for the other. That tests
-all four copies:
+Type the password from the paper for one stick, and from the password
+manager for the other. That tests all four copies. On the **build
+server**, run this for each stick:
 
 ```bash
-scripts/release-signing.sh try-key <stick>/release-key.p12 <released.apk>
+scripts/release-signing.sh try-key <folder of the stick>/release-key.p12
 ```
 
-You see `Password of the release key:`, then `signed by` with the
-fingerprint, then `works: it signs as the release key`. The script signs
-a copy of the APK, checks it and deletes it. Any other ending means the
-backup is bad, so make that copy again. Test them once a year.
+You see `to sign: empty.apk`, then `Password of the release key:`. Then
+you see `signed by` with the fingerprint, and `works: it signs as the
+release key`. Any other ending means the backup is bad, so make that
+copy again. Test them once a year.
 
-### Sign from a stick
+The test always asks for the password. It never uses the server's copy.
 
-`RELEASE_KEYSTORE` can name the file on a stick. Most sticks are FAT,
-which has no file permissions. Linux then often shows the file as
-readable by everyone. `release.sh` refuses such a file, and `chmod`
-changes nothing. Mount the stick for yourself only:
+## Reinstall the app, once per phone
 
-```bash
-udisksctl mount -b <stick's partition> -o umask=077
-```
+Android refuses the first release with the new key as an update. You
+uninstall the app and install it again. Finish one phone before you
+start the next.
 
-No one has tried this on the build server. `try-key` does not check the
-permissions, so it works from any stick.
-
-## If you lose the key or the password
-
-No one can make another update for the phones that have the new key.
-Android offers no way around it. You would make a new key, uninstall the
-app on each phone, and install it again.
-
-The uninstall deletes what the app keeps to itself. That is the
-settings, the sync token, the folder grant and open typing. Any change
-that has not reached the server goes too. The notes in the vault stay.
-
-## If someone else gets the key
-
-With the file alone they can only guess at the password. With both, they
-can sign an update your phone accepts. Stop installing updates, and ask
-an agent to plan a move to another key.
-
-## Check an APK yourself
-
-`signing/release-certificate.sha256` holds the fingerprint. Each GitHub
-release shows it too, under Signature. Compare it with the APK:
-
-```bash
-PATH=~/Android/jdk/bin:$PATH ~/Android/Sdk/build-tools/37.0.0/apksigner \
-  verify --min-sdk-version 28 --print-certs <apk>
-```
-
-The `certificate SHA-256 digest` line must match. A digest that starts
-with `fac61745` is the public debug key. Every release up to 1.5.3 has
-that one, and so does every test build.
-
-## Draft: reinstall the app with the new key
-
-This draft is for design A only. Android refuses the new
-key as an update, so each phone needs one uninstall. Finish one phone
-before you start the next.
+A phone that runs the release key refuses every other signer. Until
+then it also takes a fake update. Do this soon after the release.
 
 ### What the uninstall deletes
 
 | On the phone | After the uninstall |
 | --- | --- |
 | Notes in the vault folder: tasks, journal, inbox | stay, they are in shared storage |
+| Tasks on the sync server | stay |
 | App settings: theme, week start, lists, sort order | gone, back to the defaults |
 | Sync server and token | gone, you type them again |
 | Access to the vault folder | gone, you choose it again |
-| Changes that the sync has not sent | gone for good |
 | Text that you typed and did not send or save | gone for good |
 | A Journal line or a tap on a reminder that has not landed | gone for good |
 | The phone's permissions and sound choices for the app | gone, you set them again |
 | The crash log | gone |
 
-The notes are the only part outside the app's private storage. Android's
-own backup does not bring the rest back. In Android's source, a backup
-goes only to an app with the same signer.
+Android's own backup does not bring these back. It restores an app only
+for the same signer, and the signer changes here. It does no harm
+either: the new install starts empty.
 
-### Before
+### Find text that only this phone has
 
-1. Find the sync server's address and the token where you keep them. The
-   app shows the token as dots, and you cannot copy it from there.
-2. On a computer, download the new APK from the releases page. Check it
-   as the section above says. Then download it on the phone too.
-3. Open the app. Retry or discard each text marked "not saved".
-   Open Add in Lists, the Planner and the Inbox. Send the text in each
-   one, or empty the field. Open the Journal and check that your last
-   lines are on the page.
-4. Open Settings and go to Sync. Tap **Sync now** with the tailnet on.
-   The sync has finished when you see these four:
+**No screen in the app lists this text.** Settings, Sync shows
+`Nothing waiting` while such text still waits. That line counts only
+changes for the sync server. Look in each place, on the **phone**:
+
+1. Hold the app's icon and tap **App info**, then **Force stop**. Open
+   the app again. It sends Journal lines and taps on reminders that
+   waited. It also opens a sheet you had open.
+2. Save what shows. Retry or copy each message that says your text is
+   not saved.
+3. Repeat steps 1 and 2 until the app opens with no sheet and no
+   message.
+4. Open Add in Lists, in the Planner and in the Inbox. Send the text in
+   each one, or empty the field. Open Add again until it shows no text.
+5. **Open each task and Inbox note you typed in lately.** Text can wait
+   there, and the row shows no sign of it. This happens when Android
+   closed the app while you typed, and a reminder opened it next. Save
+   the text if you find some.
+6. Open the Journal and check that your last lines are in Obsidian too.
+
+### Before the uninstall
+
+1. **Any device of yours.** Find the address of the sync server and the
+   token where you keep them. The app shows the token as dots, and you
+   cannot copy it from there.
+2. **A computer.** Download the new APK from this repo's GitHub releases
+   page. [Check it](#check-an-apk-yourself).
+3. **Phone.** Download the same APK from the same page.
+4. **Phone.** Do the steps of the section above.
+5. **Phone.** Open Settings and go to Sync. Tap **Sync now** with the
+   tailnet on. You see these:
 
    - Last sync: `Just now`
    - Not sent yet: `Nothing waiting`
@@ -227,38 +270,87 @@ goes only to an app with the same signer.
    If Held back shows, settle each line first. Retry sends it again.
    Drop gives up this phone's change. If the Server field is empty, this
    phone does not sync, so go on.
-5. Take a screenshot of Settings, for the choices you made there.
-6. Open Obsidian and let LiveSync finish. The notes stay on the phone.
-   This gives you a second copy in case something goes wrong.
+6. **Phone.** Take a screenshot of each part of Settings.
+7. **Phone.** Open Obsidian and let LiveSync finish. The notes stay on
+   the phone. This gives you a second copy.
 
 ### The reinstall
 
-1. Uninstall monkey-tasks: hold its icon, then tap Uninstall.
-2. Open the downloaded APK and tap Install. Android may ask you to allow
-   installs from that app.
-3. Open the app and allow notifications when it asks.
-4. Tap **Connect your vault folder**. Choose `Documents`, then
-   `obsidian-vault`. Tap **Use this folder**, then **Allow**. Your tasks
-   show.
+Every step here is on the **phone**.
+
+1. Hold the app's icon and tap **Uninstall**, then **OK**. Do not choose
+   to keep the app's data, if Android asks.
+2. Open the downloaded APK and tap **Install**. Android may ask you to
+   allow installs from that app. You see `App installed`.
+3. Open the app and tap **Connect your vault folder**. Choose
+   `Documents`, then `obsidian-vault`. Tap **Use this folder**, then
+   **Allow**. Your tasks show.
+4. The app asks to send notifications. Tap **Allow**.
 5. Open Settings and go to Sync. Type the server and the token, and tap
    **Save**. Last sync says `Just now`.
 6. Under Alerts, open **Alarms and reminders** and **Alerts past Do Not
    Disturb**. Each one that is on says `Granted`.
-7. Set the other settings again from your screenshot.
+7. Set the other settings again from your screenshots.
 
-The app plans its reminders again when it reads the vault in step 4. No
-reminder rings between the uninstall and that step.
+The app plans its reminders again in step 3. No reminder rings between
+the uninstall and that step.
 
-### What no one has tried
+If a phone refuses a **later** release, stop. The APK may be a fake. Do
+not uninstall the app before you checked the APK.
 
-| Step | Tried on an emulator |
+## If you lose something
+
+| Lost | What you do |
 | --- | --- |
-| The phone refuses the new key without an uninstall | yes, API 35 |
-| A new install, and choosing the folder | yes, with the public key |
-| Typing the server and the token | yes, on 1.5.2 |
-| An install of an APK that only the private key signed | no |
-| The whole sequence, from a phone with data | no |
-| The notes stay, and the reminders come back | no |
-| What the Sync card shows with a real server | no |
-| Android's own backup after the reinstall | no |
-| Any Android version but 15 | no |
+| The server's copy of the password | store it again from the password manager |
+| The server's key file | copy it back from a stick, then run `chmod 600` on it and the check |
+| One backup | make it again from the other copy, and test it |
+| Every copy of the key, or every copy of the password | make a new key, and reinstall on every phone |
+
+In the last case no one can make another update for the phones. Android
+offers no way around it. Move the old key file out of the folder, and
+delete `signing/` from git. Then start this guide again from the top.
+
+## If someone else gets the key
+
+With the file alone they can only guess at the password. With both, they
+can sign an update that your phone accepts. Stop installing updates.
+Then make a new key, as if you lost the old one.
+
+## Check an APK yourself
+
+`signing/release-certificate.sha256` holds the fingerprint. Each GitHub
+release shows it too, under Signature. On a computer with this repo and
+the build tools, run:
+
+```bash
+scripts/release-signing.sh verify <apk>
+```
+
+You see `signed by` with the fingerprint. Compare it with your paper.
+Any other answer means: do not install it.
+
+## If a script refuses
+
+**`signing/ is half written`.** A file went missing. If you committed
+`signing/`, run `git checkout -- signing`. Never adopt again. If no one
+committed it, no release used it. Delete the folder and run `adopt`
+again.
+
+**`adopt` stopped halfway.** Run it again. It moves `signing/` in place
+at the end, so a stop leaves no folder.
+
+**`apksigner` is not the one whose checksums `signing/` holds.** If you
+did not move to other build tools, do not release. Find out what changed
+the file. If you did, run `scripts/release-signing.sh record-tools` and
+commit the change.
+
+**Other users can reach the key file.** Run `chmod 600` on it.
+
+## What ran, and what did not
+
+An API 35 emulator ran the reinstall with throwaway keys, from the
+published 1.5.2. These have no run:
+
+- the steps on a real phone, and any Android version but 15
+- a USB stick on the build server

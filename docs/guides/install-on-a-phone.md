@@ -6,10 +6,16 @@ follow [the release guide](cut-a-release.md).
 ## A test build does not replace a release
 
 The public debug key signs every build in this guide. The release key
-signs the releases after 1.5.3. A phone with such a release refuses a
+signs the releases from 1.5.4. A phone with such a release refuses a
 test build. That refusal protects you. Do not uninstall the app to
 get past it. That deletes what the app keeps to itself. Use the emulator
 or a phone without the app.
+
+The move to 1.5.4 is the one exception. A phone on 1.5.3 or older
+refuses 1.5.4 as an update. First find the text that only this phone
+has. The release key guide has [the steps][reinstall].
+
+[reinstall]: keep-the-release-key.md#reinstall-the-app-once-per-phone
 
 Install a release only from this repo's GitHub releases page.
 [Check an APK yourself](keep-the-release-key.md#check-an-apk-yourself)
