@@ -237,9 +237,10 @@ then it also takes a fake update. Do this soon after the release.
 | The phone's permissions and sound choices for the app | gone, you set them again |
 | The crash log | gone |
 
-Android's own backup does not bring these back. It restores an app only
-for the same signer, and the signer changes here. It does no harm
-either: the new install starts empty.
+Android's own backup does not bring these back. It never copies the
+app's settings, your text or the vault folder. It also refuses an app
+with another signer. It does no harm either: the new install starts
+empty.
 
 ### Find text that only this phone has
 
