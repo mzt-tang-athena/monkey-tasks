@@ -21,7 +21,7 @@ import type { TaskItem } from "@/types/task";
 import { taskIsDone } from "@mzt-tang-athena/schemas";
 import { EditorSheet } from "./components/editor-sheet";
 import { useTaskDrafts } from "./hooks/use-task-drafts";
-import { draftsOfFailedTasks, failedTasks, type FailedTask } from "./lib/failed-tasks";
+import { draftsOfUnsavedTasks, unsavedTasks, type UnsavedTask } from "./lib/unsaved-tasks";
 import { useSheetClock } from "@/hooks/use-sheet-clock";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import {
@@ -116,14 +116,14 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     setState(next);
   };
 
-  const failed = failedTasks(state, kept, tasks).filter(
-    ({ uri, task }) =>
-      uri !== deleting &&
-      (task != null || status !== "loading") &&
-      (rootUri == null || uri.startsWith(`${rootUri}/`)),
+  const isGone = ({ task }: UnsavedTask) => task == null && readWell && rootUri != null;
+  const unsaved = unsavedTasks(state, kept, tasks).filter(
+    (each) =>
+      each.uri !== deleting &&
+      (each.task != null || (each.neverSent == null ? status !== "loading" : isGone(each))) &&
+      (rootUri == null || each.uri.startsWith(`${rootUri}/`)),
   );
-  const isGone = ({ task }: FailedTask) => task == null && readWell && rootUri != null;
-  const goneIds = failed
+  const goneIds = unsaved
     .filter(isGone)
     .map(({ id }) => id)
     .join("\n");
@@ -265,7 +265,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
       !tasks.some((task) => task.uri === fields.uri && isWorkNote(task)),
   );
   const readKept = useStableCallback(() => {
-    const next = draftsOfFailedTasks(waitingDrafts());
+    const next = draftsOfUnsavedTasks(waitingDrafts());
     setKept((old) => (old.length === 0 && next.length === 0 ? old : next));
   });
   const finishLost = useStableCallback((draft: Draft<TaskDraftKind>): void => {
@@ -276,13 +276,17 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     }
     setLost(lost.filter((each) => each !== draft));
   });
-  const discard = useStableCallback((task: FailedTask): void => {
+  const discard = useStableCallback((task: UnsavedTask): void => {
     if (task.draft == null) {
       drafts.dropWhatFailed(task);
     } else {
       drafts.drop(task);
     }
     apply({ type: "drop", id: task.id });
+  });
+  const dismiss = useStableCallback((task: UnsavedTask): void => {
+    drafts.dismiss(task);
+    readKept();
   });
   React.useEffect(() => {
     if (readWell) {
@@ -298,11 +302,21 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
 
   React.useEffect(readKept, [readKept, rootUri, state.sessions]);
 
+  const tellWhatCannotReturn = useStableCallback(() => {
+    drafts.returned();
+    readKept();
+  });
+  React.useEffect(() => {
+    if (readError != null) {
+      tellWhatCannotReturn();
+    }
+  }, [readError, tellWhatCannotReturn]);
+
   const dropWhatLanded = useStableCallback(() => {
-    if (failed.length === 0) {
+    if (unsaved.length === 0) {
       return;
     }
-    for (const { id, draft, task } of failed) {
+    for (const { id, draft, task } of unsaved) {
       if (task != null && draft != null && isEmptyEdit(changedFields(draft, draftOf(task)))) {
         apply({ type: "drop", id });
       }
@@ -322,30 +336,39 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
         onDone: () => finishLost(draft),
       }),
     ),
-    ...failed
+    ...unsaved
       .filter(({ uri }) => !missing.some(({ fields }) => fields.uri === uri))
       .map((each): UnsavedEntry => {
-        const { id, name, at, task } = each;
-        const drop = {
-          label: "Discard",
-          accessibilityLabel: "discard the unsaved change",
-          onPress: () => discard(each),
-        };
+        const { id, name, at, neverSent, task } = each;
+        const isUnsaved = neverSent == null ? "is not saved." : "has text that is not saved.";
+        const end =
+          neverSent == null
+            ? {
+                label: "Discard",
+                accessibilityLabel: "discard the unsaved change",
+                onPress: () => discard(each),
+              }
+            : {
+                label: "Dismiss",
+                accessibilityLabel: "dismiss the unsaved task",
+                onPress: () => dismiss(each),
+              };
         return {
           key: `task-${id}`,
           failedAt: at,
-          message: `${name} is not saved.${isGone(each) ? " The app cannot find this task." : ""}`,
+          message: `${name} ${isUnsaved}${isGone(each) ? " The app cannot find this task." : ""}`,
           quote: name,
+          ...(neverSent == null ? {} : { reason: neverSent, tone: "info" }),
           actions:
             task == null
-              ? [drop]
+              ? [end]
               : [
                   {
                     label: "Open",
                     accessibilityLabel: "open the unsaved task",
                     onPress: () => opener.open(id),
                   },
-                  drop,
+                  end,
                 ],
         };
       }),

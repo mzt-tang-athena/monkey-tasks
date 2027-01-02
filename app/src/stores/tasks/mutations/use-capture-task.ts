@@ -111,11 +111,12 @@ export function useCaptureTask(): (
   target: CaptureTarget,
   preselectedDue?: string,
   references?: string[],
+  at?: Date,
 ) => Promise<void> {
   const create = useNoteCreator(spec);
   return React.useCallback(
-    (parsed, target, preselectedDue, references = []) =>
-      create(captureDraft(parsed, target, preselectedDue, references)),
+    (parsed, target, preselectedDue, references, at) =>
+      create(captureDraft(parsed, target, preselectedDue, references, at)),
     [create],
   );
 }

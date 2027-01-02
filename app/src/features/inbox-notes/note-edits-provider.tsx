@@ -96,7 +96,7 @@ export function NoteEditsProvider({ children }: { children: React.ReactNode }) {
           edits={here}
           pages={pages}
           onEnd={store.end}
-          onDismiss={(id) => store.mark(id, { kind: "idle" })}
+          onDismiss={store.dismiss}
         />
       ) : null}
     </NoteEditingContext.Provider>

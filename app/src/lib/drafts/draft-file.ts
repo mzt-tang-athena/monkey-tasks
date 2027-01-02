@@ -11,7 +11,7 @@ export type CaptureFields = {
   day: string | null;
   sentAt?: number;
 };
-export type NoteFields = { title: string; body: string };
+export type NoteFields = { title: string; body: string; sentAt?: number };
 export type EditFields = {
   folder: string | null;
   uri: string;
@@ -34,10 +34,11 @@ export type CaptureKind = "capture-lists" | "capture-planner";
 export type TaskDraftKind = "task-name" | "task-note";
 export type DraftFields<K extends DraftKind> = FieldsByKind[K];
 export type Failure = { at: number; message: string; text?: string };
+export type Place = "open" | "hidden" | "closed" | "sent";
 export type Draft<K extends DraftKind = DraftKind> = {
   kind: K;
   id: number;
-  open: boolean;
+  place: Place;
   failure?: Failure;
   fields: FieldsByKind[K];
 };
@@ -101,7 +102,12 @@ function parseDay(value: unknown): string | null {
   return day == null || day.hasTime ? null : (value as string);
 }
 
-function parseCapture({ text, references, target, day, sentAt }: Raw): CaptureFields | null {
+function parseSentAt({ sentAt }: Raw): { sentAt?: number } {
+  return typeof sentAt === "number" ? { sentAt } : {};
+}
+
+function parseCapture(raw: Raw): CaptureFields | null {
+  const { text, references, target, day } = raw;
   if (typeof text !== "string") {
     return null;
   }
@@ -111,17 +117,19 @@ function parseCapture({ text, references, target, day, sentAt }: Raw): CaptureFi
     references: names.filter((name): name is string => typeof name === "string"),
     target: parseTarget(target),
     day: parseDay(day),
-    ...(typeof sentAt === "number" ? { sentAt } : {}),
+    ...parseSentAt(raw),
   };
 }
 
-function parseNote({ title, body }: Raw): NoteFields | null {
+function parseNote(raw: Raw): NoteFields | null {
+  const { title, body } = raw;
   if (typeof title !== "string" && typeof body !== "string") {
     return null;
   }
   return {
     title: typeof title === "string" ? title : "",
     body: typeof body === "string" ? body : "",
+    ...parseSentAt(raw),
   };
 }
 
@@ -158,15 +166,23 @@ const PARSERS: { [K in DraftKind]: (raw: Raw) => FieldsByKind[K] | null } = {
   "inbox-note": parseEdit,
 };
 
+function parsePlace({ place, open }: Raw): Place {
+  if (place === "open" || place === "hidden" || place === "closed" || place === "sent") {
+    return place;
+  }
+  return open === true ? "open" : "hidden";
+}
+
 function parseDraft(value: unknown): Draft | null {
-  const { kind, id, open, failure, fields } = rawOf(value);
+  const raw = rawOf(value);
+  const { kind, id, failure, fields } = raw;
   if (!isKind(kind) || typeof id !== "number") {
     return null;
   }
   const parsed = PARSERS[kind](rawOf(fields));
   return parsed == null
     ? null
-    : { kind, id, open: open === true, ...parseFailure(failure), fields: parsed };
+    : { kind, id, place: parsePlace(raw), ...parseFailure(failure), fields: parsed };
 }
 
 function parseFailure(value: unknown): Pick<Draft, "failure"> {

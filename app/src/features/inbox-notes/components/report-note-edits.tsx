@@ -31,7 +31,7 @@ export function ReportNoteEdits({ edits, pages, onEnd, onDismiss }: Props) {
         const text = fieldText(fields.text);
         return [lostText({ ...entry, item: "note", text, onDone: () => onEnd(id) })];
       }
-      if (save.kind === "idle") {
+      if (save.kind === "idle" && draft.place !== "hidden") {
         return [];
       }
       const { title } = toInboxNote(fields, "");
@@ -39,10 +39,14 @@ export function ReportNoteEdits({ edits, pages, onEnd, onDismiss }: Props) {
       const kept = holdsWhatFailed(draft)
         ? "Your text is still here."
         : "You typed more since, and it is still here.";
+      const says: Pick<UnsavedEntry, "message" | "tone"> =
+        save.kind === "idle"
+          ? { message: `“${title}” has text that is not saved.`, tone: "info" }
+          : { message: `“${title}” did not save. ${kept}` };
       return [
         {
           ...entry,
-          message: `“${title}” did not save. ${kept}`,
+          ...says,
           quote: `“${title}”`,
           onItsOwnScreen: page?.focused,
           actions: [

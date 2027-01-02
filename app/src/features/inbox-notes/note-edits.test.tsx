@@ -96,7 +96,9 @@ const flush = async (turns = 10) => {
   });
 };
 const settle = () =>
-  waitFor(() => expect(keptDrafts().map(({ open }) => open)).toEqual([true]), { timeout: 2000 });
+  waitFor(() => expect(keptDrafts().map(({ place }) => place)).toEqual(["open"]), {
+    timeout: 2000,
+  });
 
 function Grant() {
   const { grant } = useVault();
@@ -924,6 +926,7 @@ describe("a draft that comes back", () => {
     expect(file(OTHER_PATH)).toBe("Other text");
     expect(file()).toBe(NOTE);
     await start();
+    await press("open the unsaved note");
     expect(shownText()).toBe(TYPED);
   });
 });

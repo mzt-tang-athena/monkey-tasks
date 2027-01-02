@@ -113,7 +113,7 @@ const typed: CaptureFields = {
 };
 
 function returnTo(fields: CaptureFields) {
-  keepDraft({ kind: "capture-planner", id: 1, open: true, fields });
+  keepDraft({ kind: "capture-planner", id: 1, place: "open", fields });
   startReturn();
   return render(<Screen />);
 }
@@ -133,12 +133,13 @@ describe("a capture that a new activity or a kill cut short", () => {
       { kind: "main" },
       "2026-10-27",
       ["oatmeal"],
+      expect.any(Date),
     );
   });
 
   it("opens on the next start too, once the sheet has held", async () => {
     returnTo(typed);
-    expect(keptDrafts()[0].open).toBe(false);
+    expect(keptDrafts()[0].place).toBe("hidden");
 
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1050)));
 

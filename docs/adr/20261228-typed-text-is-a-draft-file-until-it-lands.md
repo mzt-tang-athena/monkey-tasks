@@ -34,10 +34,11 @@ does when the user types a new one.
 
 **A start opens the sheet that was open.** It opens the newest such
 draft, on its own tab, and on its own day for the Planner. An alert or a
-link that started the app wins, and the draft waits under Add. A link
-means any start that the router opens on a page other than Lists. An
-alert also marks every draft closed. A font change just after it would
-otherwise open a sheet over the task.
+link that started the app wins, and a message tells of the draft. A link
+means any start that the router opens on a page other than Lists. Any
+start hides every open draft first. A font change just after an alert
+would otherwise open a sheet over the task. ADR
+`20270102-text-a-start-hides-gets-a-message` holds the places of a draft.
 
 **The pill names the list a capture goes to.** Each draw works out the target.
 The kept list holds while the screen offers it. After that, the screen's
@@ -159,11 +160,11 @@ and mark back before it compares or writes. Text typed back to the
 opened text is no draft, whatever the file's endings. Two edits to a
 note with mixed endings can still move an ending to the next line.
 
-**A return cannot trap the user.** The app marks the draft closed before
+**A return cannot trap the user.** The app marks the draft hidden before
 it opens the sheet. It marks the draft open again once the sheet has
 stayed up for one second, or on the next key. A draft that crashes the
-app opens once. The next start is a normal one, and the text waits under
-Add.
+app opens once. The next start is a normal one, and a message tells of
+the text.
 
 **Only the text must be readable.** A bad list, day or reference falls
 back to the screen's own. A file with no readable text stays on disk and
@@ -196,10 +197,11 @@ We rejected these options:
 
 A kill in the middle of a write costs the last key at most.
 
-**A capture can show twice.** The app can die after the note lands and
-before the draft file goes. The next start then shows the text again,
-beside the task it already made. The user empties the field. We accept
-that, because the other order can lose the task.
+**A capture that landed does not ask again.** The app can die after the
+note lands and before the draft file goes. The other order could lose the
+task. The next start finds the note and drops the draft. ADR
+`20270102-text-a-start-hides-gets-a-message` says how. We first accepted
+that the text showed twice.
 
 Each key writes a small file before the next frame. On an emulator that
 adds about 4 ms to a key.
@@ -213,7 +215,7 @@ identity apart from its file. The toast then offers the text to copy.
 
 **An old link can hold a draft back.** Android gives the link that
 started the app to each later activity. The app then opens that page
-again, and the text waits under Add.
+again, and a message tells of the text.
 `20261228-an-old-link-does-not-open-again` covers it.
 
 The caret and the scroll position do not come back. Two web tabs share

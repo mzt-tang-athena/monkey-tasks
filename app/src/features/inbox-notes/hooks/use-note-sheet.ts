@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { BarState } from "@/components/bottom-bar/bottom-bar";
+import { useOpenUnderAdd } from "@/lib/drafts/open-under-add";
 import { useDraft } from "@/lib/drafts/use-draft";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
@@ -79,12 +80,19 @@ export function useNoteSheet({
     draft.send();
   };
 
-  const openSheet = () => {
+  const showSheet = () => {
     setTitleOpen(false);
-    draft.open();
     setMounted(true);
     setOpenState(true);
   };
+  const openSheet = () => {
+    draft.open();
+    showSheet();
+  };
+  useOpenUnderAdd("new-note", focused, (kept) => {
+    draft.take(kept);
+    showSheet();
+  });
 
   return {
     open,

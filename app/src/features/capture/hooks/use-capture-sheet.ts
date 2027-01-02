@@ -3,6 +3,7 @@ import type { BarState } from "@/components/bottom-bar/bottom-bar";
 import { useProgress, type Progress } from "@/lib/motion/progress";
 import { motion } from "@/lib/motion/tokens";
 import type { CaptureKind } from "@/lib/drafts/draft-file";
+import { useOpenUnderAdd } from "@/lib/drafts/open-under-add";
 import type { CaptureTarget } from "@/types/task";
 import { useCaptureDraft, type CaptureDraft } from "./use-capture-draft";
 
@@ -89,12 +90,19 @@ export function useCaptureSheet({
     close();
   };
 
-  const openSheet = () => {
+  const showSheet = () => {
     setReferenceOpen(false);
-    draft.open();
     setMounted(true);
     setOpen(true);
   };
+  const openSheet = () => {
+    draft.open();
+    showSheet();
+  };
+  useOpenUnderAdd(kind, focused, (kept) => {
+    draft.take(kept);
+    showSheet();
+  });
 
   return {
     open,

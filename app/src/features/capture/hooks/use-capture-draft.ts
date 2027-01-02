@@ -13,7 +13,7 @@ function isSame(a: CaptureTarget, b: CaptureTarget | null): boolean {
 
 export type CaptureDraft = Pick<
   DraftSession<CaptureKind>,
-  "returned" | "canSend" | "sending" | "putAway"
+  "returned" | "canSend" | "sending" | "putAway" | "take"
 > & {
   text: string;
   setText: (next: string) => void;
@@ -72,7 +72,7 @@ export function useCaptureDraft({
   const send = () => {
     // The latch only stops a second tap on the same draft.
     if (draft.canSend && parsed != null) {
-      draft.send(() => ({ target, day, sentAt: Date.now() }));
+      draft.send(() => ({ target, day }));
     }
   };
 
@@ -93,6 +93,7 @@ export function useCaptureDraft({
     canSend: draft.canSend,
     sending: draft.sending,
     putAway: draft.putAway,
+    take: draft.take,
     text,
     setText: (next) => change(() => ({ text: next })),
     parsed,

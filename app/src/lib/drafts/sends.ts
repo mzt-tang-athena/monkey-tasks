@@ -6,6 +6,7 @@ export type SentDraft = Draft<SentKind>;
 
 export type Sends = {
   failed: () => SentDraft[];
+  onScreen: (draft: Pick<SentDraft, "id">) => void;
   send: (draft: SentDraft) => Promise<boolean>;
 };
 

@@ -16,7 +16,7 @@ import { SendsProvider } from "@/features/capture/sends-provider";
 import { TaskEditorProvider } from "@/features/task-editor/task-editor-provider";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import { keptDrafts } from "@/lib/drafts/draft-file";
-import { putDraftsAway } from "@/lib/drafts/returning";
+import { hideOpenDrafts } from "@/lib/drafts/returning";
 import { noteRoute } from "@/lib/inbox-notes/model";
 import { makeQueryClient } from "@/lib/react-query";
 import { MEMORY_ROOT, createMemoryVault, type MemoryVault } from "@/lib/vault/adapters/memory";
@@ -310,7 +310,7 @@ const between: [string, () => Promise<void>][] = [
   [
     "after a restart",
     async () => {
-      putDraftsAway();
+      hideOpenDrafts();
       await start();
     },
   ],
@@ -334,14 +334,15 @@ beforeEach(async () => {
 });
 
 describe("drafts from before a draft held its failure", () => {
-  it("say nothing of a save, and each comes back where it was typed", async () => {
+  it("say nothing of a failed save, and each comes back where it was typed", async () => {
     for (const [name, text] of Object.entries(DRAFTS_BEFORE_FAILURES)) {
       localStorage.setItem(name, text);
     }
     await start();
 
     expect(keptDrafts()).toHaveLength(5);
-    expect(said()).toBe("");
+    expect(said()).toContain("Callhas text that is not saved.");
+    expect(said()).toContain("3 more not saved.");
     await owners["a capture"].comesBack();
     await owners["a new note"].comesBack();
     await go("/");
@@ -368,7 +369,7 @@ describe("one save that fails, after a restart", () => {
   it.each(names)("reads as it did before for %s", async (name) => {
     await owners[name].fail();
     const before = entry();
-    putDraftsAway();
+    hideOpenDrafts();
     await start();
 
     expect(before).toHaveLength(1);
@@ -394,7 +395,7 @@ describe("one save that fails, after a restart", () => {
     await tap("close the task");
     await sheetsGone();
     const before = entry();
-    putDraftsAway();
+    hideOpenDrafts();
     await start();
 
     expect(keptDrafts().filter(({ failure }) => failure != null)).toHaveLength(2);
@@ -408,28 +409,11 @@ describe("one save that fails, after a restart", () => {
       await owners[name].fail();
       await press(owners[name].end);
       expect(said()).toBe("");
-      putDraftsAway();
+      hideOpenDrafts();
       await start();
 
       expect(said()).toBe("");
       await owners[name].comesBack();
-    },
-  );
-
-  it.each(names.filter((name) => name !== "a Journal line"))(
-    "says nothing for %s that was typed and never sent",
-    async (name) => {
-      await owners[name].fail();
-      for (const [key, text] of Object.entries(localStorage)) {
-        if (key.startsWith("monkey-tasks-draft-")) {
-          localStorage.setItem(key, JSON.stringify({ ...JSON.parse(text), failure: undefined }));
-        }
-      }
-      putDraftsAway();
-      await start();
-
-      expect(keptDrafts()).toHaveLength(1);
-      expect(said()).toBe("");
     },
   );
 });
@@ -437,7 +421,7 @@ describe("one save that fails, after a restart", () => {
 describe("a start on a page with no tabs", () => {
   it.each(names.filter((name) => name !== "a Journal line"))("tells of %s", async (name) => {
     await owners[name].fail();
-    putDraftsAway();
+    hideOpenDrafts();
     await start("/settings");
 
     expect(said()).toContain(owners[name].tells);
@@ -489,7 +473,7 @@ describe("text typed over a text that failed, and never sent", () => {
     await tap(close);
     await sheetsGone();
     if (when === "after a restart") {
-      putDraftsAway();
+      hideOpenDrafts();
       await start();
     }
 
@@ -553,7 +537,7 @@ describe("text typed over a text that failed, and never sent", () => {
     await owners["a task"].fail();
     await tap("row Call");
     type(screen.getByRole("textbox", { name: "Task name" }), "Ring the vet");
-    putDraftsAway();
+    hideOpenDrafts();
     await start();
 
     expect(said()).toContain("Call Dadis not saved.");
@@ -566,11 +550,11 @@ describe("text typed over a text that failed, and never sent", () => {
     await owners["a task"].fail();
     await tap("row Call");
     type(screen.getByRole("textbox", { name: "Task name" }), "Ring the vet");
-    putDraftsAway();
+    hideOpenDrafts();
     await start();
     await press("discard the unsaved change");
 
-    expect(said()).toBe("");
+    expect(said()).toContain("Callhas text that is not saved.Ring the vet");
     await tap("row Call");
     expect(valueOf(screen.getByRole("textbox", { name: "Task name" }))).toBe("Ring the vet");
   });
@@ -581,7 +565,7 @@ describe("text typed over a text that failed, and never sent", () => {
     type(screen.getByLabelText("note body"), "Ring the vet");
     await go("/inbox");
     const before = said();
-    putDraftsAway();
+    hideOpenDrafts();
     await start();
 
     expect(before).toContain("“Idea”did not save. You typed more since, and it is still here.");

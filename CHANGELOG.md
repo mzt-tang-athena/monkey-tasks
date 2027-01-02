@@ -12,6 +12,9 @@ fails a bullet that wraps or runs past 64 characters.
 
 - An open task no longer changes a new task that took its name.
 - The web app keeps your next click after a first rename.
+- A message now leads back to typing that a restart hid.
+- Dismiss on that message keeps the text where you typed it.
+- After a sudden close, the app checks if it added your task.
 
 ## 1.5.3 - 2027-01-02
 

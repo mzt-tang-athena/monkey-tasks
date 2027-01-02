@@ -166,6 +166,25 @@ test("a capture typed on Today is due today when Main sends it", async ({ page }
   expect(await sendAndReadDue(page)).toBe("2026-10-26");
 });
 
+const hiddenCapture = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: captureText }).filter({ hasText: "is not added yet." });
+const openHiddenCapture = (page: Page) =>
+  page.getByRole("button", { name: "open the unsaved new task" }).click();
+
+test("a link wins, and a message on its page opens the draft", async ({ page }) => {
+  await page.goto("/");
+  await typeCapture(page);
+
+  await page.goto("/settings");
+
+  await expect(hiddenCapture(page)).toBeInViewport({ ratio: 1 });
+  await expect(captureSheet(page)).toHaveCount(0);
+  await openHiddenCapture(page);
+  await expect(captureField(page)).toHaveValue(captureText);
+  await expect(hiddenCapture(page)).toHaveCount(0);
+  expect(await sendAndReadDue(page)).toBe("2026-10-26");
+});
+
 test("a link wins, and the draft waits under Add", async ({ page }) => {
   await page.goto("/");
   await typeCapture(page);
@@ -177,8 +196,11 @@ test("a link wins, and the draft waits under Add", async ({ page }) => {
   await expect(page.getByTestId("lists-toolbar")).toBeVisible();
   await expect(page.getByTestId("day-heading")).toBeHidden();
   await expectNoSheet(page);
+  await expect(hiddenCapture(page)).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "add task" }).click();
   await expect(captureField(page)).toHaveValue(captureText);
+  await closeCapture(page);
+  await expect(hiddenCapture(page)).toHaveCount(0);
 });
 
 test("a Planner capture comes back on its day", async ({ page }) => {
@@ -216,6 +238,7 @@ test("a draft waits, closed, when the sheet was closed", async ({ page }) => {
   await startAgain(page);
 
   await expectNoSheet(page);
+  await expect(hiddenCapture(page)).toHaveCount(0);
   await page.getByRole("button", { name: "add task" }).click();
   await expect(captureField(page)).toHaveValue(captureText);
 });
@@ -237,14 +260,15 @@ test("a sheet that returned survives the vault's late first read", async ({ page
   await expect(captureField(page)).toHaveValue(captureText);
 });
 
-test("a start cut short leaves the draft closed under Add", async ({ page }) => {
+test("a start cut short opens no sheet, and a message opens the draft", async ({ page }) => {
   await page.goto("/");
   await typeCapture(page);
 
   await startAgainAndCutItShort(page);
 
   await expectNoSheet(page);
-  await page.getByRole("button", { name: "add task" }).click();
+  await expect(hiddenCapture(page)).toBeInViewport({ ratio: 1 });
+  await openHiddenCapture(page);
   await expect(captureField(page)).toHaveValue(captureText);
 });
 

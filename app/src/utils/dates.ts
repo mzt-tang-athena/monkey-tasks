@@ -33,9 +33,12 @@ export function todayIso(now: Date = new Date()): string {
  * second resolution, local time, so a note opens with the type it
  * expects.
  */
+export function stampToTheSecond(at: Date): string {
+  return `${formatLocal(at, true)}:${pad(at.getSeconds())}`;
+}
+
 export function nowStamp(): string {
-  const now = new Date();
-  return `${formatLocal(now, true)}:${pad(now.getSeconds())}`;
+  return stampToTheSecond(new Date());
 }
 
 /** Seconds are schema-legal but the app carries no use for them:

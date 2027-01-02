@@ -92,7 +92,7 @@ async function startWithAFailedNote(page: Page) {
   await page.evaluate(() => {
     for (const [key, text] of Object.entries(localStorage)) {
       if (key.startsWith("monkey-tasks-draft-")) {
-        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(text), open: false }));
+        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(text), place: "hidden" }));
       }
     }
   });

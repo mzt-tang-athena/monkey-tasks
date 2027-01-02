@@ -84,7 +84,7 @@ describe("NoteDock", () => {
     keepDraft({
       kind: "new-note",
       id: 1,
-      open: true,
+      place: "open",
       fields: { title: "Trip", body: "Pack socks" },
     });
     startReturn();
@@ -96,7 +96,10 @@ describe("NoteDock", () => {
     press("save note");
     await finishMotion();
 
-    expect(state.create).toHaveBeenCalledWith({ title: "Trip", body: "Pack socks" });
+    expect(state.create).toHaveBeenCalledWith(
+      { title: "Trip", body: "Pack socks" },
+      expect.any(Date),
+    );
     expect(keptDrafts()).toEqual([]);
   });
 

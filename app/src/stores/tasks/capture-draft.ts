@@ -1,4 +1,4 @@
-import { nowStamp } from "@/utils/dates";
+import { nowStamp, stampToTheSecond } from "@/utils/dates";
 import { serializeValue } from "@/utils/yaml";
 import { parseFrontmatter, type TaskStatus } from "@mzt-tang-athena/schemas";
 import { attachReference } from "@/lib/references/links";
@@ -67,6 +67,7 @@ export function captureDraft(
   target: CaptureTarget,
   preselectedDue?: string,
   references: string[] = [],
+  at = new Date(),
 ): NoteDraft {
   const due = preselectedDue && !parsed.due ? preselectedDue : parsed.due;
   const listName = target.kind === "list" ? target.name : undefined;
@@ -75,7 +76,7 @@ export function captureDraft(
   // 20261125-deed-board-is-the-kanban-list).
   const status: TaskStatus | undefined =
     target.kind === "board" ? "[[backlog]]" : undefined;
-  const created = nowStamp();
+  const created = stampToTheSecond(at);
   const recurrence = ruleFor({ ...parsed, due });
   const fileName = `${safeFileName(parsed.name)}.md`;
   const content = captureContent(

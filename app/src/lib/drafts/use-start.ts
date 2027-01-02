@@ -2,7 +2,7 @@ import * as React from "react";
 import { router, usePathname } from "expo-router";
 import { takeAlertResponse, type AlertResponse } from "@/lib/notifications";
 import { selectList } from "@/lib/selected-list";
-import { listOf, putDraftsAway, routesOf, startReturn } from "./returning";
+import { hideOpenDrafts, listOf, routesOf, startReturn } from "./returning";
 
 type Start = { alert: AlertResponse | null; routes: string[] };
 
@@ -10,11 +10,11 @@ let uncommitted: Start | null = null;
 
 function start(opened: string): Start {
   const alert = takeAlertResponse();
-  if (alert != null) {
-    putDraftsAway();
+  if (alert != null || opened !== "/") {
+    hideOpenDrafts();
     return { alert, routes: [] };
   }
-  const draft = opened === "/" ? startReturn() : null;
+  const draft = startReturn();
   const list = draft == null ? null : listOf(draft);
   if (list != null) {
     selectList(list);

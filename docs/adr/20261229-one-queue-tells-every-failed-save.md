@@ -78,7 +78,9 @@ then keeps drawing the old one.
 
 **A draft file records its failed save.** It holds the time, the reason
 and the text. After a restart, only a draft whose save failed says "not
-saved". A draft that nobody tried to save comes back without a word. A
+saved". A draft that nobody tried to save comes back in its sheet
+without a word. When a start hides it instead, the queue tells of it in
+other words (ADR `20270102-text-a-start-hides-gets-a-message`). A
 file with no such record, or with a damaged one, still keeps its text.
 
 We rejected these options:

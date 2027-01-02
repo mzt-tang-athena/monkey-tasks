@@ -3,7 +3,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../scripts/android-env.sh"
 source "$here/../scripts/android-drafts.sh"
-shade="$here/../scripts/android-shade.mjs"
+source "$here/../scripts/android-reminders.sh"
 parts=${*:-tick delete warm cold}
 
 tag=$(adb shell date +%H%M | tr -d '\r')
@@ -23,13 +23,6 @@ capture() {
   sleep 1
 }
 path_of() { adb shell "find '$VAULT_DIR' -name '$1.md'" | tr -d '\r' | sed -n 1p; }
-within() {
-  local deadline=$((SECONDS + $1))
-  until "${@:2}"; do
-    ((SECONDS < deadline)) || return 1
-    sleep 1
-  done
-}
 made() { [[ -n $(path_of "$1") ]]; }
 gone() { ! made "$1"; }
 is_done() { grep -q "^completed:" < <(adb shell "cat '$(path_of "$1")'"); }
@@ -40,30 +33,6 @@ open_row() {
 }
 seed() {
   adb shell "mkdir -p '$VAULT_DIR/Dock'; printf -- '---\nkind: \"[[tasks]]\"\ncreated: 2026-11-25\ndue: %s\n---\n\nProbe body.\n' '$2' > '$VAULT_DIR/Dock/$1.md'"
-}
-in_tray() { grep -q "NotificationRecord(.*${1// /%2520}.md:" < <(adb shell dumpsys notification --noredact); }
-app_in_front() {
-  grep -q "mCurrentFocus.*$package" < <(adb shell dumpsys window)
-}
-tap_reminder() {
-  local at verb x y
-  adb shell cmd statusbar expand-notifications
-  for _ in 1 2 3 4 5 6; do
-    sleep 3
-    app_in_front && return 0
-    "$drive" peek >/dev/null 2>&1
-    read -r verb x y < <(node "$shade" "$UIXML" "$1" Done)
-    [[ $verb == none ]] && return 1
-    if [[ $verb == press ]]; then
-      at=$(node "$UI" "$UIXML" find "$1") || return 1
-      read -r x y _ <<<"$at"
-    fi
-    adb shell input tap "$x" "$y"
-  done
-  app_in_front
-}
-opens() {
-  "$drive" wait "Task name" 60 >/dev/null 2>&1 && [[ $("$drive" text "Task name") == "$1" ]]
 }
 leave() {
   "$drive" key HOME >/dev/null

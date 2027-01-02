@@ -96,6 +96,18 @@ find_node() {
 
 center() { set -- $1; echo "$1 $2"; }
 
+TAB_STRIP_END=300
+lowest_clear_point() {
+  local message at
+  for message in "~not saved" "~not added yet"; do
+    if at=$(node "$UI" "$UIXML" find "$message") && set -- $at && (($4 > 1200)); then
+      echo "$4"
+      return 0
+    fi
+  done
+  echo 2100
+}
+
 # One sample of the soft keyboard, as the window manager sees it: `up`
 # or `down`, then the input method window's frame. The frame moves while
 # the inset animation runs, so two matching frames mean the keyboard has
@@ -323,8 +335,7 @@ case "$cmd" in
     handle=${1:?handle} way=${2:-down}
     dump_ui
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      # Shown means clear of the tab strip and the bottom bar.
-      if at=$(node "$UI" "$UIXML" find "$handle") && set -- $at && (($4 >= 300 && $6 <= 2100)); then
+      if at=$(node "$UI" "$UIXML" find "$handle") && set -- $at && (($4 >= TAB_STRIP_END && $6 <= $(lowest_clear_point))); then
         echo "'$handle' shows at $1 $2"
         exit 0
       fi

@@ -17,37 +17,39 @@ export function markSending({ id }: Draft): () => void {
 }
 
 export function waitingDraft<K extends DraftKind>(kind: K): Draft<K> | undefined {
-  return waitingDrafts().find((draft): draft is Draft<K> => draft.kind === kind);
+  return waitingDrafts().find(
+    (draft): draft is Draft<K> => draft.kind === kind && draft.place !== "sent",
+  );
 }
 
 export function waitingDrafts(): Draft[] {
-  return keptDrafts().filter((draft) => !isSending(draft));
+  return keptDrafts()
+    .filter((draft) => !isSending(draft))
+    .map((draft) => (draft.id === returning ? { ...draft, place: "open" } : draft));
 }
 
+export function hideOpenDrafts(): Draft[] {
+  endReturn();
+  return waitingDrafts()
+    .filter(({ place }) => place === "open")
+    .filter((draft) => keepDraft({ ...draft, place: "hidden" }));
+}
 
 export function startReturn(): Draft | null {
-  const draft = waitingDrafts().find(({ open }) => open);
-  const returns = draft != null && keepDraft({ ...draft, open: false });
-  returning = returns ? draft.id : null;
-  return returns ? draft : null;
+  const [newest = null] = hideOpenDrafts();
+  returning = newest?.id ?? null;
+  return newest;
 }
 
 export function returnedDraft<K extends DraftKind>(kind: K): Draft<K> | null {
   const draft = waitingDrafts().find(
     (each): each is Draft<K> => each.kind === kind && each.id === returning,
   );
-  return draft == null ? null : { ...draft, open: true };
+  return draft ?? null;
 }
 
 export function endReturn(): void {
   returning = null;
-}
-
-export function putDraftsAway(): void {
-  endReturn();
-  waitingDrafts()
-    .filter(({ open }) => open)
-    .forEach((draft) => keepDraft({ ...draft, open: false }));
 }
 
 export function listOf({ kind, fields }: Draft): string | null {
