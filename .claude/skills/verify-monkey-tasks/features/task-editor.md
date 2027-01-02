@@ -91,6 +91,13 @@ Preconditions: a fresh page on `/`.
   background kill and a force-stop. It also deletes a task that holds
   unsaved text, and ticks one. Pass `2 "task_name task_note"` for two
   kills and the task fields only, which fits a short slot.
+- **Hidden text.** Fill `Note`, then load `/settings`. An alert says
+  `<task> has text that is not saved.` and offers `open the unsaved
+  task`. On the emulator, `journeys/android-hidden-text.sh` kills the app
+  and taps another task's reminder. That task opens first, and the alert
+  shows once it closes. Its parts are `reminder`, `early`, `old`,
+  `closed` and `several`. Pass `"reminder" "task_note capture"` for one
+  part and two kinds of text, which fits a short slot.
 - **Closed under the sheet.** Open a task, close it another way, then
   change a field or tap the circle. The sheet must ask, and the note must
   stay as the other way left it. On the emulator,

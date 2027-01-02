@@ -156,9 +156,12 @@ adb shell am start -W -a android.intent.action.VIEW -d "monkeytasks:///settings"
 sleep 2
 link_won() { shows "Settings" && ! sheet_open; }
 report "a link wins over a waiting note" link_won
+tells_of_note() { shown "is not added yet." && shows "~$word"; }
+report "a message on that page tells of the note" tells_of_note
 "$drive" shot link-start >/dev/null
-force_stop
-report "the note waits for the next plain start" shown "$word"
+"$drive" tap "open the unsaved new note" >/dev/null
+report "Open on that page shows the note in its sheet" sheet_open
+report "the note's text is in that sheet" shown "$word"
 
 adb shell settings put system font_scale 1.0
 start_empty
