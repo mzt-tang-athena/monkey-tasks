@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Ten fast taps on one tick, the way a thumb does it: a touch down,
-# 60 ms of finger, then up, written to the touchscreen node. Taps land
-# about 260 ms apart. `input tap` costs 0.3 s, longer than the tick.
+# 60 ms of finger, then up, written to the touchscreen node.
 #
 #   journeys/android-tick-fast-taps.sh [taps]
 #
@@ -17,12 +16,49 @@ drive="$here/../scripts/android-drive.sh"
 source "$here/../scripts/android-env.sh"
 
 taps=${1:-10}
-touch=/dev/input/event2
-width=1080
-height=2400
 run=$("$drive" new-run)
 
 fail() { echo "FAIL: $*" >&2; echo "evidence: $run" >&2; exit 1; }
+touchscreen() {
+  adb shell getevent -lp | tr -d '\r' | awk '
+    /^add device/ { node = $NF; ours = 0 }
+    /^ *name:/ { ours = ($0 ~ /"virtio_input_multi_touch_1"/) }
+    ours && /ABS_MT_POSITION_[XY]/ {
+      match($0, /max [0-9]+/)
+      max = substr($0, RSTART + 4, RLENGTH - 4)
+      if ($0 ~ /POSITION_X/) x = max; else y = max
+      if (x && y) { print node, x, y; x = y = 0 }
+    }'
+}
+provider=""
+freeze_vault() {
+  provider=$(adb shell pidof com.android.externalstorage | tr -d '\r')
+  [[ "$provider" =~ ^[0-9]+$ ]] || fail "one storage process should run, not '$provider'"
+  adb shell kill -STOP "$provider"
+  [[ "$(adb shell "grep '^State:' /proc/$provider/status")" == *T* ]] ||
+    fail "the storage process did not stop"
+}
+thaw_vault() {
+  [[ -z "$provider" ]] || adb shell kill -CONT "$provider"
+  provider=""
+}
+trap thaw_vault EXIT
+ticks_before_first_write() {
+  awk -v row="$2" -v name="$3" '
+    { line = $0 }
+    sub(/^.*breadcrumb write /, "", line) && line == name { exit }
+    sub(/^.*breadcrumb tick /, "", line) && line == row { n++ }
+    END { print n + 0 }' "$1"
+}
+row_state() {
+  local box
+  box=$(grep -o "<node[^>]*CheckBox[^>]*content-desc=\"$1\"[^>]*>" "$2" || true)
+  case "$box" in
+    *'checked="true"'*) echo "done" ;;
+    *'checked="false"'*) echo "open" ;;
+    *) echo "missing" ;;
+  esac
+}
 state_of() {
   if [[ "$1" == *"completed:"* ]]; then echo "done"; else echo "open"; fi
 }
@@ -83,10 +119,12 @@ bounds=$(node "$UI" "$UIXML" find "task-row:$row>>$row" 2>/dev/null) ||
 read -r x y _ <<<"$bounds"
 "$drive" shot before >/dev/null
 
+read -r touch max_x max_y < <(touchscreen) || fail "no touchscreen on this emulator"
+
 # Octal escapes let the device shell's own printf write each frame; a
 # `dd` per frame puts 300 ms between taps on this host.
 frames=$(node --input-type=module -e '
-  const [x, y, w, h] = process.argv.slice(1);
+  const [x, y, w, h, maxX, maxY] = process.argv.slice(1).map(Number);
   const event = (type, code, value) => {
     const buf = Buffer.alloc(24);
     buf.writeUInt16LE(type, 16);
@@ -94,8 +132,8 @@ frames=$(node --input-type=module -e '
     buf.writeInt32LE(value, 20);
     return buf;
   };
-  const dx = Math.round((Number(x) * 32767) / Number(w));
-  const dy = Math.round((Number(y) * 32767) / Number(h));
+  const dx = Math.round((x * maxX) / w);
+  const dy = Math.round((y * maxY) / h);
   const octal = (buf) =>
     [...buf].map((b) => `\\${b.toString(8).padStart(3, "0")}`).join("");
   const down = octal(Buffer.concat([
@@ -104,7 +142,7 @@ frames=$(node --input-type=module -e '
   ]));
   const up = octal(Buffer.concat([event(3, 57, -1), event(0, 0, 0)]));
   process.stdout.write(`${down}\n${up}\n`);
-' "$x" "$y" "$width" "$height")
+' "$x" "$y" "$SCREEN_W" "$SCREEN_H" "$max_x" "$max_y")
 down=${frames%%$'\n'*}
 up=${frames#*$'\n'}
 
@@ -113,6 +151,7 @@ remote="/data/local/tmp/verify-fast-taps.raw"
 adb shell "screenrecord --output-format=frames --size 270x600 '$remote'" &
 recorder=$!
 sleep 1
+freeze_vault
 start=$(date +%s%N)
 adb shell "exec 3>'$touch'
 for _ in \$(seq $taps); do
@@ -122,6 +161,8 @@ for _ in \$(seq $taps); do
   sleep 0.02
 done"
 spent=$(( ($(date +%s%N) - start) / 1000000 ))
+sleep 1
+thaw_vault
 sleep 2
 adb shell pkill -INT screenrecord || true
 wait "$recorder" || true
@@ -140,7 +181,8 @@ after=$(adb shell "cat '$file'" | tr -d '\r')
 log="$run/fast-taps.log"
 "$drive" dump after >/dev/null
 "$drive" shot after >/dev/null
-"$drive" has "task-row:$row" && row_after=shows || row_after=left
+row_after=$(row_state "$row" "$run/after.xml")
+held=$(ticks_before_first_write "$log" "$row" "$name")
 
 rows=$(tick_details "$log")
 wrote=$(write_details "$log")
@@ -153,7 +195,7 @@ notes=$(adb shell "find '$VAULT_DIR' -name '$row*'" | tr -d '\r' | wc -l | tr -d
 echo "row:      $row (the day's only row, so nothing sits below it)"
 echo "taps:     $taps"
 echo "burst:    ${spent} ms, $((spent / taps)) ms per tap"
-echo "ticks on '$row': $ticks"
+echo "ticks on '$row': $ticks, $held of them before the first write"
 echo "ticks on other rows: $others"
 echo "lane:     $lanes jobs"
 echo "writes to '$name': $writes"
@@ -170,7 +212,11 @@ echo "evidence: $run"
 [[ "$others" -eq 0 ]] || fail "a tap landed on another row"
 [[ "$ticks" -gt 0 ]] || fail "no tap landed on '$row'"
 [[ "$ticks" -ge $((taps / 2)) ]] || fail "only $ticks of $taps taps landed"
+[[ "$held" -eq "$ticks" ]] || fail "only $held of $ticks ticks landed during the first write"
+[[ "$writes" -ge 1 ]] || fail "no write reached '$name'"
 [[ "$writes" -le 2 ]] || fail "$writes writes for $taps taps: the burst did not settle"
+[[ "$row_after" == "$(state_of "$after")" ]] ||
+  fail "the row shows $row_after and the note says $(state_of "$after")"
 
 # An odd run ends done; put the note back so the journey can run again.
 if [[ "$after" == *"completed:"* ]]; then
