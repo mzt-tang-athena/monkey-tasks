@@ -9,7 +9,7 @@ depends: []
 
 ## Spec
 
-This code is in PR 426, which is not merged.
+This code came with PR 426.
 
 `.claude/skills/verify-monkey-tasks/journeys/android-signing-key.sh` waits
 with fixed `sleep` calls of 1 to 15 s. Two checks for unsent files sleep

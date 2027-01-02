@@ -9,7 +9,7 @@ depends: []
 
 ## Spec
 
-This code is in PR 426, which is not merged.
+This code came with PR 426.
 
 `read_password` in `scripts/release-signing.sh` runs
 `RELEASE_KEY_PASSWORD_COMMAND` with no time limit. `scripts/release.sh`

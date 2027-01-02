@@ -9,7 +9,7 @@ depends: []
 
 ## Spec
 
-This guide is in PR 426, which is not merged.
+This guide came with PR 426.
 
 `docs/guides/keep-the-release-key.md` tells the owner to make a password
 of at least six random words. It does not say that the password must be

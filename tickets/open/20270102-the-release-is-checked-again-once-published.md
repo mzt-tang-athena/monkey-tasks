@@ -9,13 +9,13 @@ depends: []
 
 ## Spec
 
-This code is in PR 426, which is not merged.
+This code came with PR 426.
 
 `scripts/release.sh` downloads the draft, checks its checksum and its
 signer, and then publishes it. Nothing reads the files again after
 `gh release edit --draft=false`. A file that changes between the check
-and the publish goes out unseen. On main the download comes after the
-publish.
+and the publish goes out unseen. Before PR 426 the download came after
+the publish.
 
 ## Acceptance
 

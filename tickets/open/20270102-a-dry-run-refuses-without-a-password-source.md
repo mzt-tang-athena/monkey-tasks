@@ -9,7 +9,7 @@ depends: []
 
 ## Spec
 
-This code is in PR 426, which is not merged.
+This code came with PR 426.
 
 `scripts/release.sh <version> --dry-run` says `every check passed` with
 no terminal and no `RELEASE_KEY_PASSWORD_COMMAND`. The real run in the
