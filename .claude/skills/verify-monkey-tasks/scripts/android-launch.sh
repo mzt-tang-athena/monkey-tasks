@@ -45,8 +45,8 @@ adb() {
 install_apk() {
   if adb install -r -g "$apk" >/dev/null; then return 0; fi
   [[ "${FRESH:-0}" == 1 ]] || return 1
-  grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE "${run:-$STATE}/launch-last-adb.txt" || return 1
-  lap "another key signed the app on this emulator, so FRESH=1 removes it"
+  grep -qE 'INSTALL_FAILED_(UPDATE_INCOMPATIBLE|VERSION_DOWNGRADE)' "${run:-$STATE}/launch-last-adb.txt" || return 1
+  lap "the app on this emulator is newer or has another signer, so FRESH=1 removes it"
   adb uninstall "$PKG" >/dev/null
   adb install -r -g "$apk" >/dev/null
 }

@@ -105,7 +105,7 @@ case "$*" in
         ;;
     install*)
         if [ -e "$STUB_DIR/other-signer" ]; then
-            echo "adb: failed to install app.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" >&2
+            echo "adb: failed to install app.apk: Failure [$(cat "$STUB_DIR/other-signer")]" >&2
             exit 1
         fi
         if [ -e "$STUB_DIR/uninstalled" ]; then echo Success; exit 0; fi
@@ -330,18 +330,21 @@ last=$(cat "$repo/app/build/verify/evidence"/*/launch-last-adb.txt)
 exit 1: adb install -r -g $tmp/app.apk" ] || fail "a refused install saved: $last"
 rm -rf "$repo/app/build/verify/evidence"
 
-fresh device 2 2
-touch "$tmp/other-signer"
-rc=0
-out=$(timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
-[ "$rc" = 1 ] || fail "a launch over another signer's app exited $rc, not 1: $out"
-[ ! -e "$tmp/uninstalled" ] || fail "a launch without FRESH=1 uninstalled another signer's app"
-fresh device 2 2
-rc=0
-out=$(FRESH=1 timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
-[ "$rc" = 0 ] || fail "a fresh launch over another signer's app exited $rc: $out"
-[ -e "$tmp/uninstalled" ] || fail "a fresh launch left another signer's app"
-rm -f "$tmp/uninstalled" "$tmp/other-signer"
+for refusal in "INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match" \
+    "INSTALL_FAILED_VERSION_DOWNGRADE: Update version code 9 is older than current 10"; do
+    fresh device 2 2
+    echo "$refusal" >"$tmp/other-signer"
+    rc=0
+    out=$(timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
+    [ "$rc" = 1 ] || fail "a launch after $refusal exited $rc, not 1: $out"
+    [ ! -e "$tmp/uninstalled" ] || fail "a launch without FRESH=1 uninstalled the app after $refusal"
+    fresh device 2 2
+    rc=0
+    out=$(FRESH=1 timeout 60 "$launch" "$tmp/app.apk" 2>&1) || rc=$?
+    [ "$rc" = 0 ] || fail "a fresh launch after $refusal exited $rc: $out"
+    [ -e "$tmp/uninstalled" ] || fail "a fresh launch left the app after $refusal"
+    rm -f "$tmp/uninstalled" "$tmp/other-signer"
+done
 rm -rf "$repo/app/build/verify/evidence"
 
 root_launch() {
