@@ -134,14 +134,14 @@ afterEach(async () => {
 });
 
 describe("the task editor and a press", () => {
-  const retry = async () => {
+  const keepMine = async () => {
     expect(screen.getByText("Not saved.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "retry save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^keep mine/ }));
     await flush();
     expect(screen.queryByText("Not saved.")).toBeNull();
   };
 
-  it("asks before a date goes onto a task Done closed, and Retry keeps the press", async () => {
+  it("asks before a date goes onto a task Done closed, and Keep mine keeps the press", async () => {
     await mount();
 
     fireEvent.click(screen.getByRole("button", { name: "open task" }));
@@ -163,7 +163,7 @@ describe("the task editor and a press", () => {
     await flush();
 
     expect(vault.hooks.read("Tasks/Call.md")).not.toContain("due:");
-    await retry();
+    await keepMine();
     const text = vault.hooks.read("Tasks/Call.md") ?? "";
     expect(text).toContain("completed:");
     expect(text).toContain("due:");
@@ -204,22 +204,22 @@ describe("the task editor and a press", () => {
     return files[path] ?? "";
   };
 
-  it("asks before a date goes onto the repeating task Done closed, and Retry leaves the next one alone", async () => {
+  it("asks before a date goes onto the repeating task Done closed, and Keep mine leaves the next one alone", async () => {
     await pressThenPickTomorrow(dated("tasks", "2026-12-28"), { kind: "done" });
 
     expect(call()).toContain("due: 2026-12-28");
-    await retry();
+    await keepMine();
     expect(call()).toContain("completed:");
     expect(call()).toContain("due: 2026-12-29");
     expect(nextNote()).toContain("due: 2027-01-04");
     expect(nextNote()).not.toContain("completed:");
   });
 
-  it("asks when Done moved the date of a quest, and Retry keeps it done", async () => {
+  it("asks when Done moved the date of a quest, and Keep mine keeps it done", async () => {
     await pressThenPickTomorrow(dated("quests", "2026-12-24"), { kind: "done" });
 
     expect(call()).toContain("due: 2026-12-28");
-    await retry();
+    await keepMine();
     expect(call()).toContain("due: 2026-12-29");
     expect(call()).toContain("completed:");
     expect(nextNote()).toContain("due: 2027-01-04");

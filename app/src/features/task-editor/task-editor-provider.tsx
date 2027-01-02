@@ -34,6 +34,7 @@ import { RETURN_SETTLED_MS, waitingDrafts } from "@/lib/drafts/returning";
 import { lostText } from "@/lib/unsaved/lost-text";
 import type { UnsavedEntry } from "@/lib/unsaved/queue";
 import { useReportUnsaved } from "@/lib/unsaved/use-report-unsaved";
+import { clashOf } from "./lib/clash";
 import { findTask, isWorkNote } from "./lib/draft";
 import {
   EMPTY_EDITOR,
@@ -52,15 +53,14 @@ import {
  */
 let renameWarned = false;
 
-/** React Native Web's Alert is a no-op, so the web gets the browser's. */
-function warnRename(): void {
-  const message =
-    "Obsidian sees a delete and a create, so links to the old name will not follow.";
-  if (Platform.OS === "web") {
-    globalThis.alert(message);
-    return;
+const RENAME_WARNING =
+  "Obsidian sees a delete and a create, so links to the old name will not follow.";
+
+function warnRenameOnce(warn: () => void): void {
+  if (!renameWarned) {
+    renameWarned = true;
+    warn();
   }
-  Alert.alert("Rename changes the note file", message, [{ text: "OK" }]);
 }
 
 /** How long a toast with an action stays. */
@@ -98,6 +98,7 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   // a strict render calls twice.
   const held = React.useRef<EditorState>(EMPTY_EDITOR);
   const [notice, notify] = React.useState<Notice | null>(null);
+  const [noticeAfterClose, notifyAfterClose] = React.useState<Notice | null>(null);
   // The picker the sheet opens on, for a caller that asked for one.
   const [startPicker, setStartPicker] = React.useState<"due" | null>(null);
   // The write in flight, so a delete or a tick waits for it.
@@ -105,7 +106,9 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
   const openId = state.openId;
   const session = openId == null ? null : state.sessions[openId] ?? null;
   const row = openId == null ? null : (findTask(tasks, openId) ?? null);
+  const shownNotice = notice ?? (session == null ? noticeAfterClose : null);
   const { mounted, progress } = useSheetClock(session != null);
+  const today = new Date();
 
   const commit = (next: EditorState): void => {
     held.current = next;
@@ -125,39 +128,48 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
     .join("\n");
 
   React.useEffect(() => {
-    if (notice == null) {
+    if (shownNotice == null) {
       return;
     }
-    const timer = setTimeout(() => notify(null), TOAST_MS);
+    const unlessShown = (each: Notice | null) => (each === shownNotice ? null : each);
+    const timer = setTimeout(() => {
+      notify(unlessShown);
+      notifyAfterClose(unlessShown);
+    }, TOAST_MS);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [shownNotice]);
 
   const attempt = React.useCallback(
-    async (id: string, { edit, base, expected }: WriteJob): Promise<SessionEvent> => {
+    async (id: string, job: WriteJob): Promise<SessionEvent> => {
+      const { edit, base, expected, taken, shown } = job;
       const target = findTask(tasks, id);
       if (target == null) {
         return { type: "failed", reason: "gone", at: nextDraftId() };
       }
       // The rename warning follows the file name the write will use,
       // not the display text: only a new file loses the old links.
-      if (
+      const makesNewFile =
         target.data?.title == null &&
-        `${safeFileName(edit.name)}.md` !== target.fileName &&
-        !renameWarned
-      ) {
-        renameWarned = true;
-        warnRename();
+        !taken.includes("name") &&
+        `${safeFileName(edit.name)}.md` !== target.fileName;
+      if (makesNewFile && Platform.OS !== "web") {
+        warnRenameOnce(() =>
+          Alert.alert("Rename changes the note file", RENAME_WARNING, [{ text: "OK" }]),
+        );
       }
       try {
-        const task = await editTask(target, edit, base, expected);
-        return { type: "written", edit, task, expected: drafts.landed(id, edit, base, task) };
+        const task = await editTask(target, edit, base, expected, taken, shown);
+        if (makesNewFile && Platform.OS === "web") {
+          warnRenameOnce(() => notifyAfterClose({ message: RENAME_WARNING }));
+        }
+        return { type: "written", edit, task, expected: drafts.landed(id, job, task) };
       } catch (error) {
         const failure = failureOf(error);
         drafts.fail(id, edit, base, failure);
         return {
           type: "failed",
           reason: error instanceof NoteChangedError ? "changed" : "failed",
-          found: error instanceof FieldsChangedError ? error.found : {},
+          ...(error instanceof FieldsChangedError ? { found: error.found, note: error.note } : {}),
           at: failure.at,
         };
       }
@@ -409,31 +421,33 @@ export function TaskEditorProvider({ children }: { children: React.ReactNode }) 
           unsaved={(field) => drafts.unsaved(row.id, field, session.draft)}
           onType={(field, text) => drafts.type(row, field, text, session)}
           done={row.data != null && taskIsDone(row.data)}
-          today={new Date()}
+          today={today}
           lists={lists}
           write={session.write}
+          clash={clashOf(session, today)}
           onChange={(patch) => apply({ type: "session", id: row.id, event: { type: "change", patch } })}
           onRetry={() => apply({ type: "session", id: row.id, event: { type: "retry" } })}
+          onTakeTheirs={() => apply({ type: "session", id: row.id, event: { type: "takeTheirs" } })}
           onClose={() => apply({ type: "close" })}
           onDelete={() => void remove()}
           onToggle={() => void tick()}
         />
       ) : null}
-      {notice == null ? null : (
+      {shownNotice == null ? null : (
         <Toast
-          message={notice.message}
+          message={shownNotice.message}
           tone="info"
           bottom={insets.bottom + bottomBar.row + spacing.s * 2}
           actions={
-            notice.action == null
+            shownNotice.action == null
               ? []
               : [
                   {
-                    label: notice.action.label,
-                    accessibilityLabel: notice.action.accessibilityLabel,
+                    label: shownNotice.action.label,
+                    accessibilityLabel: shownNotice.action.accessibilityLabel,
                     onPress: () => {
                       notify(null);
-                      notice.action?.run();
+                      shownNotice.action?.run();
                     },
                   },
                 ]

@@ -1,6 +1,6 @@
 import * as React from "react";
-import type { SeenTask } from "@/lib/task-edit";
-import { saveTaskEdit } from "@/lib/vault/save-task-edit";
+import type { EditField, SeenTask } from "@/lib/task-edit";
+import { saveTaskEdit, type Shown } from "@/lib/vault/save-task-edit";
 import type { TaskEdit, TaskItem } from "@/types/task";
 import { rowById, settleRow } from "../rows";
 import {
@@ -15,6 +15,8 @@ export type EditVariables = {
   edit: TaskEdit;
   base: TaskItem;
   expected: Partial<SeenTask>;
+  taken: readonly EditField[];
+  shown?: Shown;
 };
 
 const spec: VaultMutationSpec<EditVariables, Written, string | undefined> = {
@@ -22,9 +24,9 @@ const spec: VaultMutationSpec<EditVariables, Written, string | undefined> = {
   // The editor waits for the save and shows a refusal itself.
   listed: false,
   optimistic: (rows, { id }) => ({ rows, context: rowById(rows, id)?.text }),
-  async run({ id, edit, base, expected }, io) {
+  async run({ id, edit, base, expected, taken, shown }, io) {
     const before = requireRow(io.rows(), id);
-    const after = await saveTaskEdit(io.adapter, before, edit, base, expected);
+    const after = await saveTaskEdit(io.adapter, before, edit, base, expected, taken, shown);
     return { before, after };
   },
   settle: (rows, { id }, r, shown, isLastWrite) => {
@@ -52,11 +54,13 @@ export function useEditTask(): (
   edit: TaskEdit,
   base?: TaskItem,
   expected?: Partial<SeenTask>,
+  taken?: readonly EditField[],
+  shown?: Shown,
 ) => Promise<TaskItem> {
   const { mutateAsync } = useVaultMutation(spec);
   return React.useCallback(
-    async (task, edit, base = task, expected = {}) => {
-      const { after } = await mutateAsync({ id: task.id, edit, base, expected });
+    async (task, edit, base = task, expected = {}, taken = [], shown) => {
+      const { after } = await mutateAsync({ id: task.id, edit, base, expected, taken, shown });
       return after;
     },
     [mutateAsync],

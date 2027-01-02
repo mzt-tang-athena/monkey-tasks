@@ -211,7 +211,16 @@ The listener covers the cached task read only. A press writes task
 notes. The task editor reads the note again on each save. It refuses
 with "The note changed on disk" when a field that the user changed has
 changed there too. It refuses any edit when the task closed or opened
-there since the sheet read it.
+there since the sheet read it. The sheet then shows both values, with
+`Keep mine` and `Use theirs`. `saveTaskEdit` takes the fields that the
+user gave up as `taken`, and leaves them as the note has them. It takes
+the note that the banner showed as `shown`, and asks again if any field
+has moved since. `taskAfter` gives the task that a save would leave, and
+the banner reads both answers from it. An edit never opens a task that
+closed since the sheet read it. The tiles show
+only the links under `## Reference`. `keepReferenceText` takes the other
+lines there from the note, unless the user changed them in the note
+editor.
 
 ## The checked patch
 
