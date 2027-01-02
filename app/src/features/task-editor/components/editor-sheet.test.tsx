@@ -82,6 +82,15 @@ function Sheet({
   );
 }
 
+it("opens the task menu with one press of its button, and closes it with the next", () => {
+  render(<Sheet done={false} onToggle={() => {}} />);
+  const button = screen.getByRole("button", { name: "task menu" });
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
 /** The z index of the nearest layer that sets one. */
 function layerOf(element: HTMLElement): number {
   for (let at = element.parentElement; at != null; at = at.parentElement) {

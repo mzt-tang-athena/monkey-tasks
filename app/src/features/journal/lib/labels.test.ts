@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { askMessage, checkMessage, undeletedMessage } from "@/features/journal/lib/labels";
+import {
+  askMessage,
+  checkMessage,
+  foldWords,
+  undeletedMessage,
+} from "@/features/journal/lib/labels";
+
+describe("a folded Done today", () => {
+  it("counts its tasks, and says task for one", () => {
+    const row = { id: "a", name: "Water the fern", time: null };
+    expect(foldWords([row]).name).toBe("Done today 1 task");
+    expect(foldWords([row, row]).name).toBe("Done today 2 tasks");
+  });
+});
 
 describe("the question about a change the note may have moved past", () => {
   it("names the line, and the day when it is not today", () => {

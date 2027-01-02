@@ -301,7 +301,7 @@ export function EditorSheet({
               <IconButton
                 label="task menu"
                 expanded={menu}
-                onPress={() => setMenu(true)}
+                onPress={() => setMenu((open) => !open)}
               >
                 <Icon name="more" />
               </IconButton>

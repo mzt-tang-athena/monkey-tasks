@@ -1,27 +1,26 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Pressable } from "@/components/ui/pressable";
-import type {
-  DoneLog,
-  DoneTask,
-  Layout,
-  TimelineItem,
-} from "@/lib/journal/done";
+import type { DoneLog, DoneTask, Layout } from "@/lib/journal/done";
 import {
   keptTimeline,
   layoutOf,
   splitTimeline,
   timelineOf,
 } from "@/lib/journal/done";
+import type { DoneRun, PageItem } from "@/lib/journal/fold";
 import type { JournalBlock, JournalPage } from "@/lib/journal/format";
 import type { EditorState } from "@/lib/journal/writing";
 import { fieldPlace, foreignLines } from "@/lib/journal/writing";
 import { journal, spacing, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
 import type { ReferenceNote } from "@/types/reference";
+import { useFolds } from "@/features/journal/hooks/use-folds";
+import { foldWords } from "@/features/journal/lib/labels";
 import { BlockEditor } from "./block-editor";
 import { DoneRow } from "./done-row";
 import { EntryRow } from "./entry-row";
+import { FoldLine } from "./fold-line";
 import { PaperRules } from "./paper-rules";
 
 /**
@@ -48,6 +47,8 @@ export function JournalPaper({
   clock,
   references,
   done,
+  inView,
+  onFold,
   onStart,
   onEdit,
   onText,
@@ -69,6 +70,8 @@ export function JournalPaper({
   references: ReferenceNote[] | null;
   /** Today's ticked tasks, read from the task store. */
   done: DoneLog;
+  inView: boolean;
+  onFold: () => void;
   onStart: () => void;
   onEdit: (blocks: JournalBlock[], ordinal: number, line: number) => void;
   onText: (text: string) => void;
@@ -106,10 +109,27 @@ export function JournalPaper({
     () => fieldPlace(editor, page.blocks),
     [editor, page.blocks],
   );
-  const { above, below } = React.useMemo(
-    () => splitTimeline(timeline, editing),
-    [timeline, editing],
+  const visit = inView ? page.day : null;
+  const timed = useFolds(timeline, visit);
+  const dateOnly = React.useMemo(
+    () => log.dateOnly.map((row) => ({ kind: "done" as const, row })),
+    [log.dateOnly],
   );
+  const doneToday = useFolds(dateOnly, visit);
+  const [firstUnderLine, setFirstUnderLine] = React.useState<string | null>(null);
+  const { above, below } = React.useMemo(() => {
+    if (open) {
+      return splitTimeline(timed.page, editing);
+    }
+    const at = timed.page.findIndex((item) => keyOf(item) === firstUnderLine);
+    return at < 0
+      ? { above: timed.page, below: [] }
+      : { above: timed.page.slice(0, at), below: timed.page.slice(at) };
+  }, [open, timed.page, editing, firstUnderLine]);
+  const underLine = below.length > 0 ? keyOf(below[0]) : null;
+  if (underLine !== firstUnderLine) {
+    setFirstUnderLine(underLine);
+  }
   // The block the field edits can hold lines the session does not: a
   // line another app wrote while the line is open. Those show as rows
   // beside the field, so the operator sees them and the save keeps
@@ -132,14 +152,12 @@ export function JournalPaper({
   // the one blank rule that sits between blocks keeps the two apart.
   const logAbove =
     above.length > 0
-      ? above[above.length - 1].kind === "done"
+      ? above[above.length - 1].kind !== "block"
       : log.dateOnly.length > 0;
-  const logBelow = below.length > 0 && below[0].kind === "done";
-  const endsOnTick =
-    timeline.length > 0
-      ? timeline[timeline.length - 1].kind === "done"
-      : log.dateOnly.length > 0;
-  const gap = <View style={styles.blankRule} testID="journal-gap" />;
+  const logBelow = below.length > 0 && below[0].kind !== "block";
+  const endsOnLog =
+    below.length > 0 ? below[below.length - 1].kind !== "block" : !open && logAbove;
+  const gap = <BlankRule testID="journal-gap" />;
   const fieldTime =
     editor?.target.kind === "block"
       ? editor.target.at.block.time
@@ -173,23 +191,39 @@ export function JournalPaper({
   // drops the native input and the keys typed before the new one takes
   // focus. A fixed index keeps the one field mounted, so the keyboard
   // never leaves it.
-  const row = (item: TimelineItem) =>
-    item.kind === "block" ? (
-      <View key={item.block.id}>
-        <BlockRows
-          block={item.block}
-          ordinal={item.ordinal}
-          onEdit={openAt}
-          onReference={onReference}
-        />
-      </View>
-    ) : (
-      <DoneRow
-        key={item.row.id}
-        row={item.row}
-        onPress={() => onOpenTask(item.row.id)}
-      />
-    );
+  const tick = (row: DoneTask) => (
+    <DoneRow key={row.id} row={row} onPress={() => onOpenTask(row.id)} />
+  );
+  const row = (item: PageItem) => {
+    switch (item.kind) {
+      case "block":
+        return (
+          <View key={keyOf(item)}>
+            <BlockRows
+              block={item.block}
+              ordinal={item.ordinal}
+              onEdit={openAt}
+              onReference={onReference}
+            />
+          </View>
+        );
+      case "done":
+        return tick(item.row);
+      case "run":
+        return [
+          <FoldLine
+            key={keyOf(item)}
+            words={foldWords(item.run.rows)}
+            open={item.run.open}
+            onPress={() => {
+              onFold();
+              timed.turn(item.run.key);
+            }}
+          />,
+          ...(item.run.open ? item.run.rows.map(tick) : []),
+        ];
+    }
+  };
 
   return (
     <View
@@ -200,11 +234,19 @@ export function JournalPaper({
       <View pointerEvents="none" style={styles.hairline} />
       <View style={styles.slot}>
         {log.dateOnly.length === 0 ? null : (
-          <DoneToday rows={log.dateOnly} onOpenTask={onOpenTask} />
+          <DoneToday
+            rows={log.dateOnly}
+            run={runIn(doneToday.page)}
+            onTurn={(run) => {
+              onFold();
+              doneToday.turn(run.key);
+            }}
+            onOpenTask={onOpenTask}
+          />
         )}
-        {above.map(row)}
+        {above.flatMap(row)}
       </View>
-      {(open ? logAbove : endsOnTick) ? gap : null}
+      {(open ? logAbove : below.length > 0 && above.length + log.dateOnly.length > 0) ? gap : null}
       {editor == null
         ? null
         : field(fieldTime ?? clock, fieldTime == null)}
@@ -226,7 +268,8 @@ export function JournalPaper({
             />
           ))}
       {open && logBelow ? gap : null}
-      <View style={styles.slot}>{below.map(row)}</View>
+      <View style={styles.slot}>{below.flatMap(row)}</View>
+      {endsOnLog ? gap : null}
       <Pressable
         style={styles.blank}
         onPress={onStart}
@@ -260,25 +303,59 @@ function useHeldWhile<T>(value: T, hold: boolean, day: string): T {
   return holds ? held.value : value;
 }
 
+function keyOf(item: PageItem): string {
+  switch (item.kind) {
+    case "block":
+      return item.block.id;
+    case "done":
+      return item.row.id;
+    case "run":
+      return `run:${item.run.key}`;
+  }
+}
+
+function runIn(page: PageItem[]): DoneRun | null {
+  return page[0]?.kind === "run" ? page[0].run : null;
+}
+
+function BlankRule({ testID }: { testID?: string }) {
+  const { styles } = useThemedStyles(makeStyles);
+  return <View pointerEvents="none" style={styles.blankRule} testID={testID} />;
+}
+
 /** Today's ticks that hold a date alone, under the day's title. */
 function DoneToday({
   rows,
+  run,
+  onTurn,
   onOpenTask,
 }: {
   rows: DoneTask[];
+  run: DoneRun | null;
+  onTurn: (run: DoneRun) => void;
   onOpenTask: (id: string) => void;
 }) {
   const { styles } = useThemedStyles(makeStyles);
+  const shown = run == null || run.open ? rows : [];
   return (
     <View testID="journal-done-today">
-      <View style={styles.groupRow}>
-        <View style={styles.rail} />
-        <View style={styles.gutter} />
-        <Text style={styles.groupLabel} accessibilityRole="header">
-          Done today
-        </Text>
-      </View>
-      {rows.map((row, index) => (
+      {run == null ? (
+        <View style={styles.groupRow}>
+          <View style={styles.rail} />
+          <View style={styles.gutter} />
+          <Text style={styles.groupLabel} accessibilityRole="header">
+            Done today
+          </Text>
+        </View>
+      ) : (
+        <FoldLine
+          words={foldWords(rows)}
+          open={run.open}
+          onPress={() => onTurn(run)}
+        />
+      )}
+      {run?.open === true ? <BlankRule /> : null}
+      {shown.map((row, index) => (
         <DoneRow
           key={row.id}
           row={row}

@@ -1,8 +1,15 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "../fixtures";
+import { expect, pauseClock, test } from "../fixtures";
 import type { Locator, Page } from "@playwright/test";
 import { completedNotes } from "../data";
-import { failNextCreate, failNextWrite, noteText, putNote, returnToTab } from "../vault";
+import {
+  failNextCreate,
+  failNextWrite,
+  noteText,
+  putNote,
+  returnToTab,
+  slowVault,
+} from "../vault";
 
 /**
  * The Journal tab on the web build: today's note as a page you write
@@ -180,6 +187,437 @@ test("a line under a tick leaves one blank rule", async ({ page }) => {
   const open = (await field.boundingBox())!;
   expect(open.y - (last.y + last.height)).toBe(rule);
 });
+
+const quickTimes = ["20:30", "20:35", "20:41", "20:50", "20:58", "21:04", "21:12", "21:20"];
+const quickName = (index: number) => `Focus step ${index + 1}`;
+const quickRow = (page: Page, index: number) =>
+  page.getByTestId(`journal-done:${quickName(index)}`);
+
+async function tickQuickly(page: Page, completed: string[], from = 0) {
+  for (const [index, time] of completed.entries()) {
+    await putNote(page, `Dock/${quickName(from + index)}.md`, tickedNote(time));
+  }
+  await returnToTab(page);
+}
+
+const today = (times: string[]) => times.map((time) => `2026-10-26T${time}`);
+
+const foldButton = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+
+async function visitAgain(page: Page) {
+  await page.getByRole("tab", { name: "Lists", exact: true }).click();
+  await expect(page.getByTestId("journal-screen")).toBeHidden();
+  await page.getByRole("tab", { name: "Journal", exact: true }).click();
+  await expect(page.getByTestId("journal-screen")).toBeVisible();
+}
+
+test("8 quick ticks read as one line, and a tap opens and closes them in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openJournal(page);
+  await tickQuickly(page, today(quickTimes));
+  const fold = foldButton(page, "20:30, 8 done by 21:20");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(quickRow(page, 0)).toHaveCount(0);
+  await expect(page.getByText("8 done by 21:20")).toBeInViewport({ ratio: 1 });
+
+  const before = await topOf(fold);
+  const chevron = page.getByTestId("journal-fold:20:30").getByTestId("icon:chevron-down");
+  await expect.poll(() => turnOf(chevron)).toBe(-90);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  for (const index of quickTimes.keys()) {
+    await expect(quickRow(page, index)).toContainText(quickTimes[index]);
+  }
+  expect(await topOf(fold)).toBe(before);
+  await expect.poll(() => turnOf(chevron)).toBe(0);
+
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(quickRow(page, 0)).toHaveCount(0);
+});
+
+const targetPlaces = [
+  {
+    where: "at the page's end",
+    note: "8:05\n- Woke up early\n\n19:52\n- Went out\n",
+    ticks: today(quickTimes),
+    fold: "20:30, 8 done by 21:20",
+    text: /^.8 done by 21:20$/,
+    lines: { elsewhere: "Woke up early", above: "Went out", below: "Tap to write" },
+  },
+  {
+    where: "in the middle of the page",
+    note: "8:05\n- Woke up early\n\n19:52\n- Went out\n\n21:30\n- Stretched\n",
+    ticks: today(quickTimes),
+    fold: "20:30, 8 done by 21:20",
+    text: /^.8 done by 21:20$/,
+    lines: { elsewhere: "Woke up early", above: "Went out", below: "Stretched" },
+  },
+  {
+    where: "on Done today",
+    note: "8:05\n- Woke up early\n\n19:52\n- Went out\n",
+    ticks: ["2026-10-26", "2026-10-26", "2026-10-26"],
+    fold: "Done today 4 tasks",
+    text: /^Done today/,
+    lines: { elsewhere: "Went out", below: "Woke up early" },
+  },
+  {
+    where: "on Done today with nothing under it",
+    note: "",
+    ticks: ["2026-10-26", "2026-10-26", "2026-10-26"],
+    fold: "Done today 4 tasks",
+    text: /^Done today/,
+    lines: { below: "Tap to write" },
+  },
+];
+
+for (const { where, note, ticks, fold: name, text: words, lines } of targetPlaces) {
+  test(`a folded line takes a tap on all its 44 px in every state ${where}`, async ({ page }) => {
+    await openJournal(page);
+    await putNote(page, `Tasks/${completedNotes.timed}.md`, tickedNote("2026-10-25T18:08"));
+    await tickQuickly(page, ticks);
+    await expect(page.getByTestId(`journal-done:${completedNotes.timed}`)).toHaveCount(0);
+    await visitAgain(page);
+    const fold = foldButton(page, name);
+    const text = page.getByText(words);
+    const field = page.getByLabel("journal line");
+    const states = [
+      { line: "no", opens: null, is: "open" },
+      ...Object.entries(lines).flatMap(([line, opens]) =>
+        ["just opened", "typed in", "saving"].map((is) => ({ line, opens, is })),
+      ),
+    ];
+    const seen: Record<string, string> = {};
+    for (const { line, opens, is } of states) {
+      await putNote(page, journalPath, note);
+      await returnToTab(page);
+      await expect(page.getByText("typed")).toHaveCount(0);
+      await expect(page.getByTestId(/^journal-entry:/)).toHaveCount(note.split("- ").length - 1);
+      await expect(fold).toHaveAttribute("aria-expanded", "false");
+      if (opens != null) {
+        await page.getByText(opens).click();
+        await expect(field).toBeFocused();
+      }
+      if (is === "typed in" || is === "saving") {
+        await field.pressSequentially(" typed");
+      }
+      if (is === "saving") {
+        await slowVault(page, 1000);
+        await pauseClock(page);
+        await page.getByText("October 2026").click();
+        await expect(field).toBeVisible();
+      }
+      const hit = [await targetPx(fold)];
+      const taps: string[] = [];
+      for (const turned of ["true", "false"]) {
+        const box = (await text.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height + 14, { delay: 50 });
+        taps.push((await fold.getAttribute("aria-expanded")) === turned ? "turns" : "misses");
+        hit.push(await targetPx(fold));
+      }
+      seen[`${line} line ${is}`] = `${hit.join(", ")} px, ${taps.join(", ")}`;
+      await page.clock.resume();
+      await slowVault(page, 0);
+      await page.getByText("October 2026").click();
+      await expect(field).toHaveCount(0);
+      if ((await fold.getAttribute("aria-expanded")) === "true") {
+        await fold.click();
+      }
+    }
+    const all = states.map(({ line, is }) => [`${line} line ${is}`, "44, 44, 44 px, turns, turns"]);
+    expect(seen).toEqual(Object.fromEntries(all));
+  });
+}
+
+test("a fold tapped while a line still saves stays where it is, and the line lands once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openJournal(page);
+  const morning = Array.from({ length: 14 }, (_, index) => `- Early line ${index + 1}`);
+  await putNote(page, journalPath, `7:05\n${morning.join("\n")}\n`);
+  await tickQuickly(
+    page,
+    today(["08:10", "08:14", "08:19", "08:25", "08:31", "08:36", "08:42", "08:50"]),
+  );
+  const fold = foldButton(page, "08:10, 8 done by 08:50");
+  await expect(fold).toBeVisible();
+  const field = await tapPage(page);
+  await field.pressSequentially("Deep work, done");
+  await expect(fold).toBeInViewport({ ratio: 1 });
+  const before = await restingTopOf(fold);
+
+  await slowVault(page, 1000);
+  await pauseClock(page);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(quickRow(page, 7)).toBeAttached();
+  await expect(field).toBeVisible();
+  expect(await topOf(fold)).toBe(before);
+
+  await slowVault(page, 0);
+  await page.clock.resume();
+  await expect(field).toHaveCount(0);
+  await expectNote(page, "- Deep work, done");
+  expect(await restingTopOf(fold)).toBe(before);
+  const note = (await noteText(page, journalPath))!;
+  expect(note.match(/Deep work, done/g)).toHaveLength(1);
+});
+
+test("a press on a fold under an open line turns it, and the focus stays on it", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await tickQuickly(page, today(quickTimes));
+  const fold = foldButton(page, "20:30, 8 done by 21:20");
+  await expect(fold).toBeVisible();
+  await page.getByText("Went out for dessert with others").click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toBeFocused();
+  await field.press("End");
+  await field.pressSequentially(" again");
+
+  await fold.click({ delay: 100 });
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(field).toHaveCount(0);
+  await expect(fold).toBeFocused();
+  await expectNote(page, "Went out for dessert with others again");
+});
+
+test("a folded run at the page's end holds still when you edit the block above and tap the run", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openJournal(page);
+  await tickQuickly(page, today(quickTimes));
+  const fold = foldButton(page, "20:30, 8 done by 21:20");
+  await expect(fold).toBeVisible();
+  await scrollToEnd(fold);
+  const before = await restingTopOf(fold);
+  await page.getByText("Went out for dessert with others").click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toBeFocused();
+  expect(await restingTopOf(fold)).toBe(before);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(field).toHaveCount(0);
+  expect(await restingTopOf(fold)).toBe(before);
+});
+
+test("3 quick ticks hold still and keep the focus when a fourth syncs in, and fold on the next visit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 1200 });
+  await openJournal(page);
+  await tickQuickly(page, today(["20:30", "20:35", "20:40"]));
+  const middle = quickRow(page, 1);
+  await expect(middle).toBeVisible();
+  await middle.focus();
+  const before = await restingTopOf(middle);
+
+  await tickQuickly(page, today(["21:10"]), 3);
+  await expect(quickRow(page, 3)).toBeVisible();
+  for (const index of [0, 1, 2]) {
+    await expect(quickRow(page, index)).toBeVisible();
+  }
+  expect(await restingTopOf(middle)).toBe(before);
+  await expect(middle).toBeFocused();
+
+  await visitAgain(page);
+  await expect(foldButton(page, "20:30, 4 done by 21:10")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(quickRow(page, 0)).toHaveCount(0);
+
+  await tickQuickly(page, today(["21:15"]), 4);
+  await expect(foldButton(page, "20:30, 5 done by 21:15")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+test("quick ticks more than 30 minutes apart stay as they are", async ({ page }) => {
+  await openJournal(page);
+  await tickQuickly(page, today(["20:30", "20:35", "20:40", "21:11"]));
+  for (const index of [0, 1, 2, 3]) {
+    await expect(quickRow(page, index)).toBeVisible();
+  }
+});
+
+test("an open run holds still through an untick and a new tick, and folds after a visit elsewhere", async ({
+  page,
+}) => {
+  await openJournal(page);
+  await tickQuickly(page, today(quickTimes.slice(0, 4)));
+  await foldButton(page, "20:30, 4 done by 20:50").click();
+  const top = await topOf(quickRow(page, 0));
+
+  await quickRow(page, 1).click();
+  const editor = page.getByRole("dialog", { name: "Task" });
+  await editor.getByRole("button", { name: "mark not done" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(quickRow(page, 1)).toHaveCount(0);
+  await expect(foldButton(page, "20:30, 3 done by 20:50")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(await topOf(quickRow(page, 0))).toBe(top);
+
+  await tickQuickly(page, today(["21:04", "21:12"]), 4);
+  await expect(quickRow(page, 5)).toBeVisible();
+  await expect(foldButton(page, "20:30, 5 done by 21:12")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(await topOf(quickRow(page, 0))).toBe(top);
+
+  await visitAgain(page);
+  await expect(foldButton(page, "20:30, 5 done by 21:12")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+test("a line opens above and below a folded run, and the run stays folded", async ({ page }) => {
+  await openJournal(page);
+  await tickQuickly(page, today(quickTimes));
+  const fold = foldButton(page, "20:30, 8 done by 21:20");
+  const text = page.getByText("8 done by 21:20");
+  await expect(fold).toBeVisible();
+
+  const above = "Went out for dessert with others";
+  await page.getByText(above).click();
+  const field = page.getByLabel("journal line");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(new RegExp(above));
+  await field.press("End");
+  await field.pressSequentially(" again");
+  await leave(page);
+  await expectNote(page, `${above} again`);
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+
+  await tapPage(page);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  const line = (await text.boundingBox())!;
+  const rule = 28;
+  expect(await topOf(field)).toBe(line.y + line.height + rule);
+  await field.pressSequentially("Deep work, done");
+  expect(await topOf(text)).toBe(line.y);
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await leave(page);
+  await expectNote(page, "- Deep work, done");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a written line splits quick ticks into two runs", async ({ page }) => {
+  await openJournal(page);
+  await putNote(page, journalPath, "20:45\n- Stretched\n");
+  await tickQuickly(page, today([...quickTimes, "21:25"]));
+  await expect(foldButton(page, "20:50, 6 done by 21:25")).toBeVisible();
+  for (const index of [0, 1, 2]) {
+    await expect(quickRow(page, index)).toBeVisible();
+  }
+  const written = await topOf(page.getByText("Stretched"));
+  expect(await topOf(quickRow(page, 2))).toBeLessThan(written);
+  expect(await topOf(page.getByText("6 done by 21:25"))).toBeGreaterThan(written);
+});
+
+test("Done today folds at 4, and its rows open under a blank rule", async ({ page }) => {
+  await openJournal(page);
+  const day = "2026-10-26";
+  await tickQuickly(page, [day, day]);
+  await expect(quickRow(page, 1)).toBeVisible();
+  await tickQuickly(page, [day], 2);
+  await expect(quickRow(page, 2)).toBeVisible();
+  await expect(quickRow(page, 1)).toBeVisible();
+  await visitAgain(page);
+  const fold = foldButton(page, "Done today 4 tasks");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(quickRow(page, 1)).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Done today 4 tasks", exact: true }),
+  ).toBeVisible();
+  const group = page.getByTestId("journal-done-today");
+  await fold.click();
+  const rows = group.getByTestId(/^journal-done:/);
+  await expect(rows).toHaveCount(4);
+  const button = (await fold.boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(await topOf(rows.first()));
+});
+
+for (const scale of [1, 2]) {
+  test(`a folded run fits 320 px with text at ${scale * 100}%`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openJournal(page);
+    await tickQuickly(page, today(quickTimes));
+    const fold = page.getByTestId("journal-fold:20:30");
+    await expect(fold).toBeVisible();
+    await fold.evaluate((line, by) => {
+      for (const text of line.querySelectorAll<HTMLElement>("[dir=auto]")) {
+        const { fontSize, lineHeight } = getComputedStyle(text);
+        text.style.fontSize = `${parseFloat(fontSize) * by}px`;
+        text.style.lineHeight = `${parseFloat(lineHeight) * by}px`;
+      }
+    }, scale);
+    const box = async (locator: Locator) => (await locator.boundingBox())!;
+    const words = await box(fold.getByText("8 done by 21:20"));
+    const chevron = await box(fold.getByTestId("icon:chevron-down"));
+    const check = await box(fold.getByTestId("icon:check"));
+    expect(check.x + check.width).toBeLessThanOrEqual(words.x);
+    expect(words.x + words.width).toBeLessThanOrEqual(chevron.x);
+    expect(chevron.x + chevron.width).toBeLessThanOrEqual(320);
+    const time = await fold.getByText("20:30").evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { left, right } = range.getBoundingClientRect();
+      return { left, right };
+    });
+    expect(time.left).toBeGreaterThanOrEqual(0);
+    expect(time.right).toBeLessThanOrEqual(check.x);
+  });
+}
+
+async function turnOf(icon: Locator): Promise<number> {
+  return icon.evaluate((glyph) => {
+    const { a, b } = new DOMMatrix(getComputedStyle(glyph.parentElement!).transform);
+    return Math.round((Math.atan2(b, a) * 180) / Math.PI);
+  });
+}
+
+async function targetPx(button: Locator): Promise<number> {
+  return button.evaluate((target) => {
+    const { left, top, width, height } = target.getBoundingClientRect();
+    const rows = Array.from({ length: Math.round(height) }, (_, row) => top + row + 0.5);
+    const at = (y: number) => document.elementFromPoint(left + width / 2, y);
+    return rows.filter((y) => target.contains(at(y))).length;
+  });
+}
+
+async function scrollToEnd(locator: Locator): Promise<void> {
+  await locator.evaluate((element) => {
+    for (let box: Element | null = element; box != null; box = box.parentElement) {
+      box.scrollTop = box.scrollHeight;
+    }
+  });
+}
+
+async function restingTopOf(locator: Locator): Promise<number> {
+  return locator.evaluate(async (element) => {
+    const top = () => element.getBoundingClientRect().top;
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    let last = top();
+    for (let still = 0; still < 10; ) {
+      await frame();
+      still = top() === last ? still + 1 : 0;
+      last = top();
+    }
+    return last;
+  });
+}
 
 /** A box's top edge, in px. */
 async function topOf(locator: Locator): Promise<number> {
@@ -961,6 +1399,8 @@ test.describe("axe", () => {
     await expect(
       page.getByText("Woke up early, before the alarm"),
     ).toBeVisible();
+    await tickQuickly(page, today(quickTimes));
+    await expect(foldButton(page, "20:30, 8 done by 21:20")).toBeVisible();
     const pageScan = await new AxeBuilder({ page }).analyze();
     expect(
       pageScan.violations.filter(

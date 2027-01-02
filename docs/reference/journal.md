@@ -19,9 +19,11 @@ logs today's ticked tasks, read live from the task store (ADR
 | `components/journal-paper.tsx` | The ruled page, the blocks, today's ticks, the session's place and the tap target. |
 | `components/entry-row.tsx` | One ruled line of a block, which opens its block on a tap. |
 | `components/done-row.tsx` | One task ticked today: muted, with a check. A tap opens the task editor. |
+| `components/fold-line.tsx` | The one line of a folded run, and the head of an open one. |
 | `components/reference-sheet.tsx` | A read-only look at `References/<name>.md`. |
 | `hooks/use-journal-writing.ts` | The session, the day on the page, the saves, the kept lines, the retarget and the failure's words. |
 | `hooks/use-clock.ts` | The local clock, ticking on the minute for a new line. |
+| `hooks/use-folds.ts` | The ticks the page has drawn loose or folded since you came to the Journal. |
 | `lib/labels.ts` | The date, the food stat name and the failure words. |
 
 ## The note
@@ -158,6 +160,50 @@ pure functions. A tick counts for a task or a quest. A deed ends with a
 status, so the Board owns it, and a series never carries `completed`.
 One row per name and tick hides a note that a half-done folder move left
 in two places.
+
+### Quick ticks fold
+
+`lib/journal/fold.ts` folds the log as the page draws it (ADR
+`20270101-quick-ticks-fold-in-the-journal`). `FOLD_AT` and
+`FOLD_GAP_MINUTES` hold its two numbers.
+
+| Ticks | The page shows |
+|---|---|
+| 4 or more on your arrival, each within 30 minutes of the one before | One line: the first time, then "7 done by 14:41" |
+| Fewer, a wider gap, or a block between them | Each tick on its own line |
+| 4 or more with a date alone | "Done today" with its count |
+
+A tap on the line opens the run under it, and another tap closes it. The
+open rows look and act as any done row. A tap on the line closes an open
+writing line first. The page does not scroll when a run opens, also while
+that line still saves (`lib/follow.ts`). The tap takes the focus off the
+line at once. Android would otherwise scroll its caret back into view.
+
+`hooks/use-folds.ts` remembers each group of ticks the page has drawn.
+Each is a `Fold { key, state, from, to }`, a stretch of the day in
+minutes.
+The state is `loose`, `closed` or `open`. A tick belongs to the stretch
+its time falls in. An untick, a second tick and a tick that syncs in
+leave the state alone. A line stays below 4 rows, and loose ticks stay
+loose above 3. Two stretches never merge. A block that lands inside one
+splits it, and both parts keep the state. The page forgets all this when
+you move to another tab or page. Each visit then applies the rule afresh.
+
+Rows under a line you write stay mounted when that line closes. A press
+on one of them ends the line and still counts.
+
+The line to write never opens a run. A tap on the blank rules opens it
+one blank rule under the folded line. A tap on a block above edits that
+block.
+
+The button names the count and carries `aria-expanded`. On Android the
+shared press adds the Expand or Collapse action, and it presses the
+button. Its target is 44 pt tall: the ruled line, and 16 pt of the blank
+rule below. A page that ends on a tick keeps that blank rule while a line
+above is open. The target then stays whole, and the page holds still.
+"Done today" stays a heading when it folds.
+
+### Where the log comes from
 
 The page reads the task store, not a query of its own. An untick clears
 the row in the same frame. A big vault can land the store after the

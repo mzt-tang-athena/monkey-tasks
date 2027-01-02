@@ -1,11 +1,8 @@
 import * as React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
-import { useProgress } from "@/lib/motion/progress";
-import { motion } from "@/lib/motion/tokens";
 import { spacing, touchTarget, type, type Palette } from "@/theme/tokens";
 import { useThemedStyles } from "@/theme/theme-provider";
-import { Icon } from "./icon";
+import { FoldChevron } from "./fold-chevron";
 import { Pressable } from "./pressable";
 
 export type SectionTone = "accent" | "danger" | "muted" | "faint";
@@ -77,19 +74,6 @@ export function SectionHeader({
     >
       {row}
     </Pressable>
-  );
-}
-
-/** The chevron turns from right to down on the app's one clock. */
-function FoldChevron({ open }: { open: boolean }) {
-  const turn = useProgress(open, { ms: motion.ms.settle });
-  const style = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${-90 + 90 * turn.value}deg` }],
-  }));
-  return (
-    <Animated.View style={style}>
-      <Icon name="chevron-down" color="inkMuted" />
-    </Animated.View>
   );
 }
 
